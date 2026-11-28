@@ -436,7 +436,9 @@ def village():
         jar.location = xyz((x, 0, z))
         box('JarLid', root, (x, .55, z), (.31, .055, .31), 4)
     rng = random.Random(17)
-    for x, z in ((-6, -4), (-5.3, 4.9), (5.8, -4.8), (6.2, 4.3)):
+    # Southwest grove sits at the courtyard board's west edge so a fighter centred on the (0,7)
+    # cover cell does not stand inside the stalks.
+    for x, z in ((-6, -4), (-6.2, 4.9), (5.8, -4.8), (6.2, 4.3)):
         bamboo_grove(root, x, z, rng)
     for i in range(22):
         bounds = LAYOUT['bounds']

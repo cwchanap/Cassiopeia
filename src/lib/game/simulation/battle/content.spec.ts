@@ -7,10 +7,16 @@ import {
 	LU_PROFILE,
 	MOVES,
 	SECT_HERO_TEMPLATE,
+	SECT_TRAINING_YARD_CELL_SIZE,
+	SECT_TRAINING_YARD_ORIGIN,
+	SECT_TRAINING_YARD_POST_CELLS,
 	SECT_TRAINING_YARD_TERRAIN,
 	SENIOR_BROTHER_LU_TEMPLATE,
 	STARTER_BATTLE_TERRAIN,
-	createSparSetup
+	createSparSetup,
+	sectTrainingYardCellAt,
+	sectTrainingYardCellCentre,
+	sectTrainingYardDimensions
 } from './content';
 import { TERRAIN_BY_CHAR } from './grid';
 import { createBattle, getTurnOrder } from './rules';
@@ -297,7 +303,67 @@ describe('sect training yard terrain', () => {
 
 	it('freezes the authored yard like the shared content catalogs', () => {
 		expect(Object.isFrozen(SECT_TRAINING_YARD_TERRAIN)).toBe(true);
+		expect(Object.isFrozen(SECT_TRAINING_YARD_ORIGIN)).toBe(true);
+		expect(Object.isFrozen(SECT_TRAINING_YARD_POST_CELLS)).toBe(true);
 		expect(Object.isFrozen(LU_PROFILE)).toBe(true);
+	});
+});
+
+describe('sect training yard transform', () => {
+	it('defines the fixed origin and cell size once and derives the board from terrain', () => {
+		expect(SECT_TRAINING_YARD_ORIGIN).toEqual({ x: -6, z: -6 });
+		expect(SECT_TRAINING_YARD_CELL_SIZE).toBe(1.5);
+		expect(sectTrainingYardDimensions()).toEqual({ columns: 8, rows: 8 });
+		expect(sectTrainingYardDimensions(['...', '...'])).toEqual({ columns: 3, rows: 2 });
+		expect(() => sectTrainingYardDimensions([])).toThrow();
+		expect(() => sectTrainingYardDimensions(['...', '..'])).toThrow();
+	});
+
+	it('uses the shared cell-centre calculation for the three post cells', () => {
+		expect(SECT_TRAINING_YARD_POST_CELLS).toEqual([
+			{ x: 2, z: 0 },
+			{ x: 3, z: 0 },
+			{ x: 5, z: 0 }
+		]);
+		expect(SECT_TRAINING_YARD_POST_CELLS.map((cell) => sectTrainingYardCellCentre(cell))).toEqual([
+			{ x: -2.25, z: -5.25 },
+			{ x: -0.75, z: -5.25 },
+			{ x: 2.25, z: -5.25 }
+		]);
+	});
+
+	it('places cell centres from the fixed origin and size', () => {
+		expect(sectTrainingYardCellCentre({ x: 0, z: 0 })).toEqual({ x: -5.25, z: -5.25 });
+		expect(sectTrainingYardCellCentre({ x: 7, z: 7 })).toEqual({ x: 5.25, z: 5.25 });
+		expect(sectTrainingYardCellCentre({ x: 2, z: 1 }, ['......', '......'])).toEqual({
+			x: -2.25,
+			z: -3.75
+		});
+	});
+
+	it('round-trips every cell centre through the inverse picker and rejects off-board points', () => {
+		for (let z = 0; z < 8; z += 1) {
+			for (let x = 0; x < 8; x += 1) {
+				const centre = sectTrainingYardCellCentre({ x, z });
+				expect(sectTrainingYardCellAt(centre)).toEqual({ x, z });
+			}
+		}
+
+		expect(sectTrainingYardCellAt({ x: -6.01, z: 0 })).toBeNull();
+		expect(sectTrainingYardCellAt({ x: 6, z: 0 })).toBeNull();
+		expect(sectTrainingYardCellAt({ x: 0, z: -6.01 })).toBeNull();
+		expect(sectTrainingYardCellAt({ x: 0, z: 6 })).toBeNull();
+	});
+
+	it('validates cells against the terrain-derived bounds', () => {
+		expect(sectTrainingYardCellCentre({ x: 2, z: 1 }, ['......', '......'])).toEqual({
+			x: -2.25,
+			z: -3.75
+		});
+		expect(() => sectTrainingYardCellCentre({ x: -1, z: 0 })).toThrow();
+		expect(() => sectTrainingYardCellCentre({ x: 8, z: 0 })).toThrow();
+		expect(() => sectTrainingYardCellCentre({ x: 0.5, z: 0 })).toThrow();
+		expect(() => sectTrainingYardCellCentre({ x: 6, z: 0 }, ['......', '......'])).toThrow();
 	});
 });
 

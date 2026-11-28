@@ -6,6 +6,7 @@ import type {
 	BattleAiProfile,
 	BattlePillId,
 	BattleSetup,
+	Cell,
 	ExternalArtDefinition,
 	ExternalArtId,
 	FighterTemplate,
@@ -305,6 +306,67 @@ export const SECT_TRAINING_YARD_TERRAIN: readonly string[] = deepFreeze([
 	'........',
 	'T.......'
 ]);
+
+/** Fixed world transform of the spar board: lower corner and 1.5 m cells. */
+export const SECT_TRAINING_YARD_ORIGIN: Readonly<Cell> = deepFreeze({ x: -6, z: -6 });
+export const SECT_TRAINING_YARD_CELL_SIZE = 1.5;
+
+/** The terrain's obstacle cells are the three shared training posts. */
+export const SECT_TRAINING_YARD_POST_CELLS: readonly Cell[] = deepFreeze(
+	SECT_TRAINING_YARD_TERRAIN.flatMap((row, z) =>
+		[...row].flatMap((char, x) => (char === '#' ? [{ x, z }] : []))
+	)
+);
+
+export type SectTrainingYardDimensions = { columns: number; rows: number };
+
+/** Board dimensions come from the authored terrain, never a second 8 x 8 copy. */
+export function sectTrainingYardDimensions(
+	terrain: readonly string[] = SECT_TRAINING_YARD_TERRAIN
+): SectTrainingYardDimensions {
+	if (terrain.length === 0) {
+		throw new Error('training yard terrain needs at least one row');
+	}
+	const columns = terrain[0].length;
+	if (columns === 0 || terrain.some((row) => row.length !== columns)) {
+		throw new Error('training yard terrain must be a non-empty rectangle');
+	}
+	return { columns, rows: terrain.length };
+}
+
+/** World centre of one terrain cell; used by the renderer and the later overlay/picker. */
+export function sectTrainingYardCellCentre(
+	cell: Cell,
+	terrain: readonly string[] = SECT_TRAINING_YARD_TERRAIN
+): { x: number; z: number } {
+	const { columns, rows } = sectTrainingYardDimensions(terrain);
+	if (
+		!Number.isInteger(cell.x) ||
+		!Number.isInteger(cell.z) ||
+		cell.x < 0 ||
+		cell.x >= columns ||
+		cell.z < 0 ||
+		cell.z >= rows
+	) {
+		throw new Error(`cell outside the training yard: ${cell.x},${cell.z}`);
+	}
+
+	return {
+		x: SECT_TRAINING_YARD_ORIGIN.x + (cell.x + 0.5) * SECT_TRAINING_YARD_CELL_SIZE,
+		z: SECT_TRAINING_YARD_ORIGIN.z + (cell.z + 0.5) * SECT_TRAINING_YARD_CELL_SIZE
+	};
+}
+
+/** Inverse picker for the later pointer overlay: world point to cell, or null off-board. */
+export function sectTrainingYardCellAt(
+	position: { x: number; z: number },
+	terrain: readonly string[] = SECT_TRAINING_YARD_TERRAIN
+): Cell | null {
+	const { columns, rows } = sectTrainingYardDimensions(terrain);
+	const x = Math.floor((position.x - SECT_TRAINING_YARD_ORIGIN.x) / SECT_TRAINING_YARD_CELL_SIZE);
+	const z = Math.floor((position.z - SECT_TRAINING_YARD_ORIGIN.z) / SECT_TRAINING_YARD_CELL_SIZE);
+	return x >= 0 && x < columns && z >= 0 && z < rows ? { x, z } : null;
+}
 
 /** Senior Brother Lu fights as the authored Aggressor; the AI profile stays caller-owned. */
 export const LU_PROFILE: BattleAiProfile = deepFreeze({ archetype: 'aggressor' });
