@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import { createStarterItemProgress } from '../items';
+import type { ItemProgress } from '../types';
 import {
 	EXTERNAL_ARTS,
 	INTERNAL_ARTS,
+	LU_PROFILE,
 	MOVES,
 	SECT_HERO_TEMPLATE,
+	SECT_TRAINING_YARD_TERRAIN,
 	SENIOR_BROTHER_LU_TEMPLATE,
-	STARTER_BATTLE_TERRAIN
+	STARTER_BATTLE_TERRAIN,
+	createSparSetup
 } from './content';
 import { TERRAIN_BY_CHAR } from './grid';
+import { createBattle, getTurnOrder } from './rules';
 import type { ExternalArtId, MoveId, MoveTargeting } from './types';
 
 const EXTERNAL_ART_IDS: ExternalArtId[] = [
@@ -248,6 +254,119 @@ describe('starter battle terrain', () => {
 
 		const characters = new Set(STARTER_BATTLE_TERRAIN.join('').split(''));
 		expect([...characters].sort()).toEqual(['#', '.', 'T', '~'].sort());
+	});
+});
+
+function cellsWith(char: string): string[] {
+	const cells: string[] = [];
+	for (const [z, row] of SECT_TRAINING_YARD_TERRAIN.entries()) {
+		for (const [x, value] of [...row].entries()) {
+			if (value === char) {
+				cells.push(`${x},${z}`);
+			}
+		}
+	}
+	return cells;
+}
+
+function bareItemProgress(): ItemProgress {
+	return {
+		version: 1,
+		inventory: {},
+		equipment: { weapon: null, robe: null, accessory: null },
+		quickSlots: { 1: null, 2: null, 3: null },
+		rewardSeed: 1,
+		lastReward: null
+	};
+}
+
+describe('sect training yard terrain', () => {
+	it('is an 8 x 8 yard whose only blockers and cover match the courtyard props', () => {
+		expect(SECT_TRAINING_YARD_TERRAIN).toHaveLength(8);
+		for (const row of SECT_TRAINING_YARD_TERRAIN) {
+			expect(row).toHaveLength(8);
+			for (const char of row) {
+				expect(TERRAIN_BY_CHAR[char]).toBeDefined();
+			}
+		}
+
+		// Three snapped training posts on row 0 and the three bamboo cells fully inside the pad.
+		expect(cellsWith('#')).toEqual(['2,0', '3,0', '5,0']);
+		expect(cellsWith('T')).toEqual(['7,0', '0,1', '0,7']);
+	});
+
+	it('freezes the authored yard like the shared content catalogs', () => {
+		expect(Object.isFrozen(SECT_TRAINING_YARD_TERRAIN)).toBe(true);
+		expect(Object.isFrozen(LU_PROFILE)).toBe(true);
+	});
+});
+
+describe('first-day spar setup', () => {
+	it('uses Aggressor Lu and the proposed facing spawns', () => {
+		expect(LU_PROFILE).toEqual({ archetype: 'aggressor' });
+
+		const setup = createSparSetup(createStarterItemProgress());
+		const hero = setup.fighters.find((fighter) => fighter.id === setup.heroId);
+		const lu = setup.fighters.find((fighter) => fighter.id !== setup.heroId);
+
+		expect(setup.terrain).toBe(SECT_TRAINING_YARD_TERRAIN);
+		expect(hero).toMatchObject({ side: 'squad', cell: { x: 1, z: 3 }, facing: 'E' });
+		expect(lu).toMatchObject({
+			id: 'lu',
+			side: 'enemy',
+			cell: { x: 5, z: 3 },
+			facing: 'W',
+			template: SENIOR_BROTHER_LU_TEMPLATE
+		});
+	});
+
+	it('builds the equipped starter hero from weapon power and robe health', () => {
+		const setup = createSparSetup(createStarterItemProgress());
+		const hero = setup.fighters.find((fighter) => fighter.id === setup.heroId);
+
+		expect(hero?.template.maxHealth).toBe(110);
+		expect(hero?.template.power).toBe(12);
+		expect(hero?.template.agility).toBe(SECT_HERO_TEMPLATE.agility);
+		expect(setup.squadBag).toEqual({ lesser_healing_pill: 3, lesser_qi_pill: 2 });
+	});
+
+	it('keeps base stats and an empty bag without equipment or pills', () => {
+		const setup = createSparSetup(bareItemProgress());
+		const hero = setup.fighters.find((fighter) => fighter.id === setup.heroId);
+
+		expect(hero?.template.maxHealth).toBe(SECT_HERO_TEMPLATE.maxHealth);
+		expect(hero?.template.power).toBe(SECT_HERO_TEMPLATE.power);
+		expect(setup.squadBag).toEqual({
+			lesser_healing_pill: 0,
+			lesser_qi_pill: 0
+		});
+
+		const battle = createBattle(setup).state;
+		expect(battle.squadBag).toEqual({});
+	});
+
+	it('copies the starting pills rather than aliasing the inventory', () => {
+		const items = createStarterItemProgress();
+		const setup = createSparSetup(items);
+
+		items.inventory.lesser_healing_pill = 0;
+		expect(setup.squadBag?.lesser_healing_pill).toBe(3);
+	});
+
+	it('ignores the charm max qi bonus and starts both fighters from their internal art', () => {
+		const items = createStarterItemProgress();
+		items.inventory.jade_breathing_charm = 1;
+		items.equipment.accessory = 'jade_breathing_charm';
+
+		const creation = createBattle(createSparSetup(items));
+		const hero = creation.state.fighters.find((fighter) => fighter.id === 'hero');
+		const lu = creation.state.fighters.find((fighter) => fighter.id === 'lu');
+
+		expect(hero).toMatchObject({ maxHealth: 110, health: 110, maxQi: 100, qi: 100 });
+		expect(lu).toMatchObject({ maxHealth: 100, health: 100, maxQi: 100, qi: 100 });
+		expect(getTurnOrder(creation.state)).toMatchObject({ round: 1, activeId: 'hero' });
+		expect(creation.state.map).toMatchObject({ width: 8, height: 8 });
+		expect(creation.state.squadBag).toEqual({ lesser_healing_pill: 3, lesser_qi_pill: 2 });
 	});
 });
 
