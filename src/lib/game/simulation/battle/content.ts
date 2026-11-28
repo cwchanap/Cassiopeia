@@ -1,6 +1,11 @@
+import { derivePlayerItemStats } from '../items';
+import type { ItemProgress } from '../types';
 import type {
 	AiArchetypeId,
 	AiArchetypeWeights,
+	BattleAiProfile,
+	BattlePillId,
+	BattleSetup,
 	ExternalArtDefinition,
 	ExternalArtId,
 	FighterTemplate,
@@ -284,3 +289,61 @@ export const STARTER_BATTLE_TERRAIN: readonly string[] = deepFreeze([
 	'............',
 	'............'
 ]);
+
+/**
+ * First-day spar map over the courtyard pad: 8 x 8 cells of 1.5 m from the (-6,-6) corner.
+ * Row 0 covers the three snapped training posts and the northeast bamboo; the other bamboo
+ * cells sit on the west edge. The southeast bamboo stays perimeter scenery.
+ */
+export const SECT_TRAINING_YARD_TERRAIN: readonly string[] = deepFreeze([
+	'..##.#.T',
+	'T.......',
+	'........',
+	'........',
+	'........',
+	'........',
+	'........',
+	'T.......'
+]);
+
+/** Senior Brother Lu fights as the authored Aggressor; the AI profile stays caller-owned. */
+export const LU_PROFILE: BattleAiProfile = deepFreeze({ archetype: 'aggressor' });
+
+/**
+ * Fresh spar setup from the village loadout. Weapon power and robe health follow equipment; the
+ * charm's max qi stays out of battle until a later battle can make use of it, so battle qi comes
+ * only from the internal art.
+ */
+export function createSparSetup(items: ItemProgress): BattleSetup {
+	const stats = derivePlayerItemStats(items);
+	const squadBag: Partial<Record<BattlePillId, number>> = {
+		lesser_healing_pill: items.inventory.lesser_healing_pill ?? 0,
+		lesser_qi_pill: items.inventory.lesser_qi_pill ?? 0
+	};
+
+	return {
+		terrain: SECT_TRAINING_YARD_TERRAIN,
+		fighters: [
+			{
+				id: 'hero',
+				side: 'squad',
+				template: {
+					...SECT_HERO_TEMPLATE,
+					maxHealth: stats.maxHealth,
+					power: SECT_HERO_TEMPLATE.power + stats.lightAttackDamageBonus
+				},
+				cell: { x: 1, z: 3 },
+				facing: 'E'
+			},
+			{
+				id: 'lu',
+				side: 'enemy',
+				template: SENIOR_BROTHER_LU_TEMPLATE,
+				cell: { x: 5, z: 3 },
+				facing: 'W'
+			}
+		],
+		heroId: 'hero',
+		squadBag
+	};
+}

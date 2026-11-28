@@ -316,20 +316,6 @@ function createCourtyard(resources: SceneResources): THREE.Group {
 	ground.receiveShadow = true;
 	group.add(ground);
 
-	const pathMaterial = material(
-		new THREE.MeshStandardMaterial({ color: 0xd2d0bf, roughness: 0.85 }),
-		resources
-	);
-	for (let i = -3; i <= 3; i += 1) {
-		const slab = new THREE.Mesh(
-			geometry(new THREE.BoxGeometry(1.15, 0.06, 0.76), resources),
-			pathMaterial
-		);
-		slab.position.set(i * 1.25, 0.04, -3.2);
-		slab.rotation.y = (i % 2) * 0.08;
-		group.add(slab);
-	}
-
 	return group;
 }
 
@@ -350,43 +336,9 @@ function createDuelRing(resources: SceneResources): THREE.Mesh {
 	return ring;
 }
 
-function createShrine(resources: SceneResources): THREE.Group {
-	const group = new THREE.Group();
-	const wood = material(
-		new THREE.MeshStandardMaterial({ color: 0x425348, roughness: 0.7 }),
-		resources
-	);
-	const roof = material(
-		new THREE.MeshStandardMaterial({ color: 0x26332f, roughness: 0.82 }),
-		resources
-	);
-
-	const base = new THREE.Mesh(geometry(new THREE.BoxGeometry(1.8, 0.3, 1), resources), wood);
-	base.position.set(-4.2, 0.15, -3.35);
-	group.add(base);
-
-	const postA = new THREE.Mesh(
-		geometry(new THREE.CylinderGeometry(0.06, 0.08, 1.25, 10), resources),
-		wood
-	);
-	postA.position.set(-4.85, 0.84, -3.35);
-	group.add(postA);
-
-	const postB = postA.clone();
-	postB.position.x = -3.55;
-	group.add(postB);
-
-	const top = new THREE.Mesh(geometry(new THREE.BoxGeometry(1.8, 0.18, 1.1), resources), roof);
-	top.position.set(-4.2, 1.52, -3.35);
-	group.add(top);
-
-	return group;
-}
-
 function createVillageFallback(resources: SceneResources): THREE.Group {
 	const group = new THREE.Group();
 	group.add(createCourtyard(resources));
-	group.add(createShrine(resources));
 	const plaster = material(new THREE.MeshStandardMaterial({ color: 0xd4c8a6 }), resources);
 	const wood = material(new THREE.MeshStandardMaterial({ color: 0x53462d }), resources);
 	const water = material(new THREE.MeshStandardMaterial({ color: 0x568d81 }), resources);
@@ -463,11 +415,13 @@ function createBamboo(resources: SceneResources): THREE.Group[] {
 		resources
 	);
 
+	// The southeast grove sits out at the pad edge so its foliage no longer shades the (6,5) and
+	// (7,6) cell centres; it stays perimeter scenery rather than bamboo cover.
 	for (const [x, z] of [
 		[-6, -4],
 		[-5.3, 4.9],
 		[5.8, -4.8],
-		[6.2, 4.3]
+		[7, 4.9]
 	] as Array<[number, number]>) {
 		const group = new THREE.Group();
 		group.position.set(x, 0, z);
@@ -493,17 +447,21 @@ function createBamboo(resources: SceneResources): THREE.Group[] {
 	return groups;
 }
 
+// Three posts centred in row-0 cells 2, 3 and 5 of SECT_TRAINING_YARD_TERRAIN.
+const TRAINING_POST_CELLS = [-2.25, -0.75, 2.25];
+const TRAINING_POST_Z = -5.25;
+
 function createTrainingPosts(resources: SceneResources): THREE.Mesh[] {
 	const postMat = material(
 		new THREE.MeshStandardMaterial({ color: 0x5f5242, roughness: 0.75 }),
 		resources
 	);
-	return [-1.8, 0, 1.8].map((x) => {
+	return TRAINING_POST_CELLS.map((x) => {
 		const post = new THREE.Mesh(
 			geometry(new THREE.CylinderGeometry(0.11, 0.14, 1.25, 12), resources),
 			postMat
 		);
-		post.position.set(x, 0.63, -5.2);
+		post.position.set(x, 0.63, TRAINING_POST_Z);
 		post.castShadow = true;
 		return post;
 	});
