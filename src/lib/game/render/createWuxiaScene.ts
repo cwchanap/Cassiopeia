@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { createInitialGameState } from '$lib/game/simulation/state';
 import {
+	SECT_TRAINING_YARD_POST_CELLS,
+	sectTrainingYardCellCentre
+} from '$lib/game/simulation/battle';
+import {
 	DASH_MARKERS,
 	getVillager,
 	SHRINE_BELL,
@@ -415,11 +419,12 @@ function createBamboo(resources: SceneResources): THREE.Group[] {
 		resources
 	);
 
-	// The southeast grove sits out at the pad edge so its foliage no longer shades the (6,5) and
-	// (7,6) cell centres; it stays perimeter scenery rather than bamboo cover.
+	// The southwest grove sits at its tile's west edge so a fighter centred on the T cell stands
+	// clear of the stalks; the fallback northwest grove also nudges west off the hero capsule.
+	// The southeast grove stays out at the pad edge so its foliage shades no cell centre.
 	for (const [x, z] of [
-		[-6, -4],
-		[-5.3, 4.9],
+		[-6.4, -4],
+		[-6.2, 4.9],
 		[5.8, -4.8],
 		[7, 4.9]
 	] as Array<[number, number]>) {
@@ -447,21 +452,19 @@ function createBamboo(resources: SceneResources): THREE.Group[] {
 	return groups;
 }
 
-// Three posts centred in row-0 cells 2, 3 and 5 of SECT_TRAINING_YARD_TERRAIN.
-const TRAINING_POST_CELLS = [-2.25, -0.75, 2.25];
-const TRAINING_POST_Z = -5.25;
-
+// The shared yard transform places each training post at the centre of its terrain post cell.
 function createTrainingPosts(resources: SceneResources): THREE.Mesh[] {
 	const postMat = material(
 		new THREE.MeshStandardMaterial({ color: 0x5f5242, roughness: 0.75 }),
 		resources
 	);
-	return TRAINING_POST_CELLS.map((x) => {
+	return SECT_TRAINING_YARD_POST_CELLS.map((cell) => {
+		const centre = sectTrainingYardCellCentre(cell);
 		const post = new THREE.Mesh(
 			geometry(new THREE.CylinderGeometry(0.11, 0.14, 1.25, 12), resources),
 			postMat
 		);
-		post.position.set(x, 0.63, TRAINING_POST_Z);
+		post.position.set(centre.x, 0.63, centre.z);
 		post.castShadow = true;
 		return post;
 	});
