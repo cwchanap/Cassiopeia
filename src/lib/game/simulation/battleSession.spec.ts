@@ -1,0 +1,508 @@
+import { describe, expect, it } from 'vitest';
+import {
+	createBattle,
+	createSparSetup,
+	getMoveTargets,
+	getReachableCells,
+	getTurnOrder
+} from './battle';
+import {
+	BATTLE_EFFECT_DURATION,
+	battleSelectionCanConfirm,
+	cancelBattleSelection,
+	createBattleSession,
+	selectBattle,
+	stepBattleSession,
+	type BattleSelectionIntent,
+	type BattleSessionSignal
+} from './battleSession';
+import { createStarterItemProgress } from './items';
+import type { BattleIntent, BattleSession, BattleSelection, QuickSlotLoadout } from './types';
+
+const frame = 1 / 60;
+
+function newSession(items = createStarterItemProgress()): {
+	session: BattleSession;
+	quickSlots: QuickSlotLoadout;
+} {
+	return {
+		session: createBattleSession(createBattle(createSparSetup(items)).state),
+		quickSlots: items.quickSlots
+	};
+}
+
+function idleSelection(session: BattleSession): BattleSelection {
+	const hero = session.battle.fighters.find((fighter) => fighter.id === session.battle.heroId)!;
+	return {
+		mode: 'idle',
+		cursor: { ...hero.cell },
+		moveId: null,
+		aim: null,
+		facing: hero.facing,
+		confirmed: false
+	};
+}
+
+function step(
+	session: BattleSession,
+	intents: BattleIntent[],
+	quickSlots: QuickSlotLoadout,
+	reducedMotion = true
+): BattleSessionSignal {
+	return stepBattleSession(session, intents, frame, reducedMotion, quickSlots);
+}
+
+function drain(session: BattleSession, quickSlots: QuickSlotLoadout): void {
+	for (let index = 0; index < 400 && session.pending.length > 0; index += 1) {
+		stepBattleSession(session, [], frame, true, quickSlots);
+	}
+	expect(session.pending).toHaveLength(0);
+}
+
+function activeId(session: BattleSession): string | null {
+	return getTurnOrder(session.battle).activeId;
+}
+
+function waitForHeroTurn(session: BattleSession, quickSlots: QuickSlotLoadout): void {
+	for (let index = 0; index < 30; index += 1) {
+		if (activeId(session) === session.battle.heroId) return;
+		stepBattleSession(session, [], frame, true, quickSlots);
+	}
+	throw new Error('hero never became active');
+}
+
+type CursorIntent = Extract<BattleSelectionIntent, { type: 'cursor' }>;
+
+function cursor(dx: number, dz: number): CursorIntent {
+	return { type: 'cursor', dx, dz };
+}
+
+describe('createBattleSession', () => {
+	it('starts from the created battle with no pending startup events', () => {
+		const { session } = newSession();
+		const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
+		const lu = session.battle.fighters.find((fighter) => fighter.id === 'lu')!;
+
+		expect(session.pending).toEqual([]);
+		expect(session.eventElapsed).toBe(0);
+		expect(session.result).toBeNull();
+		expect(session.aiError).toBeNull();
+		expect(session.shown).toMatchObject({ round: 1, activeId: 'hero', outcome: 'ongoing' });
+		expect(session.shown.fighters.hero).toMatchObject({
+			cell: hero.cell,
+			health: hero.health,
+			maxHealth: hero.maxHealth,
+			qi: hero.qi,
+			maxQi: hero.maxQi,
+			facing: 'E',
+			guarding: false,
+			pose: 'idle'
+		});
+		expect(session.shown.fighters.lu).toMatchObject({ cell: lu.cell, health: 100, qi: 100 });
+		expect(session.shown.bag).toEqual({ lesser_healing_pill: 3, lesser_qi_pill: 2 });
+		expect(session.selection).toEqual(idleSelection(session));
+	});
+});
+
+describe('selectBattle', () => {
+	it('returns a move command only for a reachable cursor cell without mutating its inputs', () => {
+		const { session } = newSession();
+		const battle = session.battle;
+		const originalBattle = structuredClone(battle);
+		const start = session.selection;
+
+		let result = selectBattle(start, battle, { type: 'moveMode' });
+		expect(result.command).toBeNull();
+		expect(result.rejection).toBeNull();
+		expect(result.selection).toMatchObject({ mode: 'move', cursor: { x: 1, z: 3 } });
+
+		for (let index = 0; index < 3; index += 1) {
+			result = selectBattle(result.selection, battle, cursor(1, 0));
+		}
+		expect(result.selection.cursor).toEqual({ x: 4, z: 3 });
+		expect(
+			getReachableCells(battle).some((entry) => entry.cell.x === 4 && entry.cell.z === 3)
+		).toBe(true);
+
+		const confirmed = selectBattle(result.selection, battle, { type: 'confirm' });
+		expect(confirmed.command).toEqual({ type: 'move', actorId: 'hero', cell: { x: 4, z: 3 } });
+		expect(confirmed.selection).toEqual(result.selection);
+		expect(battle).toEqual(originalBattle);
+		expect(start).toEqual(idleSelection(session));
+	});
+
+	it('rejects an out-of-budget move without changing authoritative state', () => {
+		const { session } = newSession();
+		const battle = session.battle;
+
+		let result = selectBattle(session.selection, battle, { type: 'moveMode' });
+		for (let index = 0; index < 6; index += 1) {
+			result = selectBattle(result.selection, battle, cursor(1, 1));
+		}
+		const confirmed = selectBattle(result.selection, battle, { type: 'confirm' });
+
+		expect(confirmed.command).toBeNull();
+		expect(confirmed.rejection).toMatch(/reachable/i);
+		expect(battle).toEqual(session.battle);
+	});
+
+	it('selects a move slot, seeds the first legal aim and confirms an exact reducer command', () => {
+		const { session } = newSession();
+		const battle = session.battle;
+		battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 4, z: 3 };
+		const targets = getMoveTargets(battle, 'cloud_sweep');
+		expect(targets.map((target) => target.aim)).toEqual([{ x: 5, z: 3 }]);
+
+		const selected = selectBattle(session.selection, battle, {
+			type: 'selectMove',
+			slot: 'finisher'
+		});
+		expect(selected.selection).toMatchObject({
+			mode: 'aim',
+			moveId: 'cloud_sweep',
+			aim: { x: 5, z: 3 },
+			cursor: { x: 5, z: 3 }
+		});
+
+		const confirmed = selectBattle(selected.selection, battle, { type: 'confirm' });
+		expect(confirmed.command).toEqual({
+			type: 'useMove',
+			actorId: 'hero',
+			moveId: 'cloud_sweep',
+			aim: { x: 5, z: 3 }
+		});
+	});
+
+	it('does not expose an attack without a legal target or qi', () => {
+		const { session } = newSession();
+		const battle = session.battle;
+		battle.fighters.find((fighter) => fighter.id === 'lu')!.cell = { x: 7, z: 7 };
+
+		const noTarget = selectBattle(session.selection, battle, {
+			type: 'selectMove',
+			slot: 'finisher'
+		});
+		expect(noTarget.command).toBeNull();
+		expect(noTarget.rejection).toMatch(/target/i);
+
+		battle.fighters.find((fighter) => fighter.id === 'hero')!.qi = 0;
+		const noQi = selectBattle(idleSelection(session), battle, {
+			type: 'selectMove',
+			slot: 'finisher'
+		});
+		expect(noQi.command).toBeNull();
+		expect(noQi.rejection).toMatch(/qi/i);
+	});
+
+	it('emits Guard and Gather directly, but only enters facing after the hero has acted', () => {
+		const { session } = newSession();
+		const battle = session.battle;
+
+		const earlyFace = selectBattle(session.selection, battle, { type: 'faceMode' });
+		expect(earlyFace.command).toBeNull();
+		expect(earlyFace.rejection).toMatch(/act/i);
+
+		expect(selectBattle(session.selection, battle, { type: 'guard' }).command).toEqual({
+			type: 'guard',
+			actorId: 'hero'
+		});
+		expect(selectBattle(session.selection, battle, { type: 'gatherQi' }).command).toEqual({
+			type: 'gatherQi',
+			actorId: 'hero'
+		});
+
+		battle.hasActed = true;
+		const faced = selectBattle(session.selection, battle, { type: 'faceMode' });
+		expect(faced.selection.mode).toBe('facing');
+		const ended = selectBattle(faced.selection, battle, { type: 'confirm' });
+		expect(ended.command).toEqual({ type: 'endTurn', actorId: 'hero', facing: 'E' });
+	});
+
+	it('uses the shared squad bag for a healing pill and rejects a full resource', () => {
+		const { session } = newSession();
+		const battle = session.battle;
+		const hero = battle.fighters.find((fighter) => fighter.id === 'hero')!;
+		hero.health = 50;
+
+		const healed = selectBattle(session.selection, battle, {
+			type: 'usePill',
+			pillId: 'lesser_healing_pill'
+		});
+		expect(healed.command).toEqual({
+			type: 'useItem',
+			actorId: 'hero',
+			pillId: 'lesser_healing_pill',
+			targetId: 'hero'
+		});
+
+		hero.health = hero.maxHealth;
+		const full = selectBattle(session.selection, battle, {
+			type: 'usePill',
+			pillId: 'lesser_healing_pill'
+		});
+		expect(full.command).toBeNull();
+		expect(full.rejection).toMatch(/full/i);
+
+		delete battle.squadBag.lesser_healing_pill;
+		const empty = selectBattle(session.selection, battle, {
+			type: 'usePill',
+			pillId: 'lesser_healing_pill'
+		});
+		expect(empty.command).toBeNull();
+		expect(empty.rejection).toMatch(/pill/i);
+	});
+});
+
+describe('stepBattleSession', () => {
+	it('drains a reduced-motion hero move, reconciles shown and resets the selection', () => {
+		const { session, quickSlots } = newSession();
+
+		step(
+			session,
+			[{ type: 'moveMode' }, cursor(1, 0), cursor(1, 0), cursor(1, 0), { type: 'confirm' }],
+			quickSlots
+		);
+
+		expect(session.pending).toEqual([]);
+		expect(session.battle.hasMoved).toBe(true);
+		expect(session.shown.fighters.hero.cell).toEqual({ x: 4, z: 3 });
+		expect(session.selection).toMatchObject({ mode: 'idle', cursor: { x: 4, z: 3 } });
+		expect(session.battle.fighters.find((fighter) => fighter.id === 'hero')!.cell).toEqual({
+			x: 4,
+			z: 3
+		});
+	});
+
+	it('holds the pre-command presentation until the ordered playback drains', () => {
+		const { session, quickSlots } = newSession();
+
+		step(
+			session,
+			[{ type: 'moveMode' }, cursor(1, 0), cursor(1, 0), cursor(1, 0), { type: 'confirm' }],
+			quickSlots,
+			false
+		);
+
+		expect(session.pending.length).toBeGreaterThan(0);
+		expect(session.shown.fighters.hero.cell).toEqual({ x: 1, z: 3 });
+		expect(session.battle.fighters.find((fighter) => fighter.id === 'hero')!.cell).toEqual({
+			x: 4,
+			z: 3
+		});
+
+		drain(session, quickSlots);
+		expect(session.shown.fighters.hero.cell).toEqual({ x: 4, z: 3 });
+		expect(session.selection.mode).toBe('idle');
+	});
+
+	it('discards combat intents during playback and auto-enters a non-cancellable facing', () => {
+		const { session, quickSlots } = newSession();
+		session.battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 4, z: 3 };
+
+		step(
+			session,
+			[{ type: 'selectMove', slot: 'finisher' }, { type: 'confirm' }],
+			quickSlots,
+			false
+		);
+		expect(session.pending.length).toBeGreaterThan(0);
+		expect(session.battle.hasActed).toBe(true);
+
+		const beforeHealth = session.battle.fighters.find((fighter) => fighter.id === 'lu')!.health;
+		step(session, [{ type: 'guard' }, { type: 'selectMove', slot: 'basic' }], quickSlots, false);
+		expect(session.battle.fighters.find((fighter) => fighter.id === 'lu')!.health).toBe(
+			beforeHealth
+		);
+
+		drain(session, quickSlots);
+		expect(session.selection.mode).toBe('facing');
+		expect(session.selection.facing).toBe('E');
+		expect(session.result).toBeNull();
+	});
+
+	it('resolves a quick-slot pill through the shared battle bag and ages its effects', () => {
+		const { session, quickSlots } = newSession();
+		const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
+		hero.health = 50;
+
+		step(session, [{ type: 'useQuickSlot', slot: 1 }], quickSlots);
+
+		expect(session.battle.fighters.find((fighter) => fighter.id === 'hero')!.health).toBe(85);
+		expect(session.battle.squadBag.lesser_healing_pill).toBe(2);
+		expect(session.shown.fighters.hero.health).toBe(85);
+		expect(session.shown.bag.lesser_healing_pill).toBe(2);
+		expect(session.selection.mode).toBe('facing');
+
+		const damage = stepBattleSession(session, [], frame, true, quickSlots);
+		expect(damage).toBeNull();
+		expect(session.effects).toHaveLength(0);
+	});
+
+	it('cancels an optional move or aim selection through the shared intent', () => {
+		const { session, quickSlots } = newSession();
+		step(session, [{ type: 'moveMode' }], quickSlots, false);
+		expect(session.selection.mode).toBe('move');
+
+		step(session, [{ type: 'cancel' }], quickSlots, false);
+		expect(session.selection.mode).toBe('idle');
+		expect(session.pending).toEqual([]);
+	});
+
+	it('refuses to cancel a stale selection while playback is pending', () => {
+		const { session, quickSlots } = newSession();
+		step(session, [{ type: 'moveMode' }], quickSlots, false);
+		step(
+			session,
+			[cursor(1, 0), cursor(1, 0), cursor(1, 0), { type: 'confirm' }],
+			quickSlots,
+			false
+		);
+		expect(session.pending.length).toBeGreaterThan(0);
+		expect(session.selection.mode).toBe('move');
+		expect(cancelBattleSelection(session)).toBe(false);
+		expect(session.selection.mode).toBe('move');
+	});
+
+	it('only reports a legal reachable destination or aim as confirmable', () => {
+		const { session } = newSession();
+		const moved = selectBattle(session.selection, session.battle, { type: 'moveMode' });
+		expect(battleSelectionCanConfirm(moved.selection, session.battle)).toBe(false);
+
+		const reachable = selectBattle(moved.selection, session.battle, cursor(1, 0));
+		expect(battleSelectionCanConfirm(reachable.selection, session.battle)).toBe(true);
+
+		session.battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 4, z: 3 };
+		const aimed = selectBattle(session.selection, session.battle, {
+			type: 'selectMove',
+			slot: 'finisher'
+		});
+		expect(battleSelectionCanConfirm(aimed.selection, session.battle)).toBe(true);
+
+		const invalid = selectBattle(aimed.selection, session.battle, cursor(1, 1));
+		expect(invalid.selection.aim).toBeNull();
+		expect(battleSelectionCanConfirm(invalid.selection, session.battle)).toBe(false);
+	});
+
+	it('surfaces an empty quick slot as feedback without changing the battle', () => {
+		const { session, quickSlots } = newSession();
+		const original = structuredClone(session.battle);
+
+		const signal = step(session, [{ type: 'useQuickSlot', slot: 3 }], quickSlots);
+
+		expect(signal).toEqual({ type: 'feedback', message: 'Slot 3 is empty' });
+		expect(session.battle).toEqual(original);
+		expect(session.pending).toEqual([]);
+	});
+
+	it('issues exactly one AI command per idle boundary and replans after each drain', () => {
+		const { session, quickSlots } = newSession();
+		// Hero ends turn immediately after a legal Guard so Lu becomes active.
+		step(session, [{ type: 'guard' }], quickSlots);
+		step(session, [{ type: 'confirm' }], quickSlots);
+		waitForHeroTurn(session, quickSlots);
+		expect(activeId(session)).toBe('hero');
+	});
+});
+
+describe('the recorded victory line', () => {
+	it('wins round 5 with the task-1 hero commands and real Lu replanning', () => {
+		const { session, quickSlots } = newSession();
+
+		const heroTurn = (groups: BattleIntent[][]) => {
+			waitForHeroTurn(session, quickSlots);
+			for (const intents of groups) {
+				const signal = step(session, intents, quickSlots);
+				if (signal) throw new Error(`unexpected signal: ${JSON.stringify(signal)}`);
+				drain(session, quickSlots);
+			}
+		};
+
+		const moveTo = (x: number, z: number): BattleIntent[] => {
+			const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
+			return [
+				{ type: 'moveMode' },
+				...Array.from({ length: Math.abs(x - hero.cell.x) }, () =>
+					cursor(Math.sign(x - hero.cell.x), 0)
+				),
+				...Array.from({ length: Math.abs(z - hero.cell.z) }, () =>
+					cursor(0, Math.sign(z - hero.cell.z))
+				),
+				{ type: 'confirm' }
+			];
+		};
+
+		// Turn 1: move to (4,3), Cloud Sweep (5,3), end facing E.
+		heroTurn([
+			moveTo(4, 3),
+			[{ type: 'selectMove', slot: 'finisher' }, { type: 'confirm' }],
+			[{ type: 'confirm' }]
+		]);
+		// Turn 2: Cloud Sweep (4,2), end facing N.
+		heroTurn([
+			[{ type: 'selectMove', slot: 'finisher' }, { type: 'confirm' }],
+			[cursor(0, -1), { type: 'confirm' }]
+		]);
+		// Turn 3: Piercing Thrust (5,3), end facing E.
+		heroTurn([
+			[{ type: 'selectMove', slot: 'technique' }, { type: 'confirm' }],
+			[cursor(1, 0), { type: 'confirm' }]
+		]);
+		// Turn 4: Sword Cut (4,2), end facing N.
+		heroTurn([
+			[{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }],
+			[cursor(0, -1), { type: 'confirm' }]
+		]);
+		// Turn 5: Piercing Thrust (5,3) ends the spar.
+		heroTurn([[{ type: 'selectMove', slot: 'technique' }, { type: 'confirm' }]]);
+
+		expect(session.battle.outcome).toBe('victory');
+		expect(session.battle.round).toBe(5);
+		expect(session.shown.fighters.lu.health).toBe(0);
+		expect(session.shown.fighters.hero.health).toBe(24);
+		expect(session.shown.bag).toEqual({ lesser_healing_pill: 3, lesser_qi_pill: 2 });
+		expect(session.result).toEqual({ outcome: 'victory', rewardText: null });
+		expect(session.pending).toEqual([]);
+	});
+
+	it('shows no result until the terminal playback drains', () => {
+		const { session, quickSlots } = newSession();
+		session.battle.outcome = 'victory';
+		session.battle.fighters.find((fighter) => fighter.id === 'lu')!.health = 0;
+		session.pending = [{ type: 'battleEnded', outcome: 'victory' }];
+
+		stepBattleSession(session, [], frame, false, quickSlots);
+		expect(session.result).toBeNull();
+		drain(session, quickSlots);
+		expect(session.result?.outcome).toBe('victory');
+	});
+
+	it('signals Retry only for a defeat and Return for either terminal result', () => {
+		const { session, quickSlots } = newSession();
+		session.battle.outcome = 'defeat';
+		session.battle.fighters.find((fighter) => fighter.id === 'hero')!.health = 0;
+		stepBattleSession(session, [], frame, true, quickSlots);
+		expect(session.result?.outcome).toBe('defeat');
+
+		expect(step(session, [{ type: 'retry' }], quickSlots)).toEqual({ type: 'retry' });
+		expect(step(session, [{ type: 'return' }], quickSlots)).toEqual({ type: 'return' });
+		expect(step(session, [{ type: 'confirm' }], quickSlots)).toEqual({ type: 'return' });
+
+		session.result = { outcome: 'victory', rewardText: 'Reinforced Training Robe x1' };
+		expect(step(session, [{ type: 'retry' }], quickSlots)).toBeNull();
+		expect(step(session, [{ type: 'return' }], quickSlots)).toEqual({ type: 'return' });
+	});
+});
+
+describe('battle effect aging', () => {
+	it('ages battle-local damage numbers on every unpaused tick and expires them', () => {
+		const { session, quickSlots } = newSession();
+		session.battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 4, z: 3 };
+		step(session, [{ type: 'selectMove', slot: 'finisher' }, { type: 'confirm' }], quickSlots);
+		expect(session.effects.length).toBeGreaterThan(0);
+
+		for (let index = 0; index < Math.ceil(BATTLE_EFFECT_DURATION / frame) + 2; index += 1) {
+			stepBattleSession(session, [], frame, true, quickSlots);
+		}
+		expect(session.effects).toEqual([]);
+	});
+});

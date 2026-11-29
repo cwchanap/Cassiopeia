@@ -7,9 +7,10 @@ import {
 import { loadGameProgress, saveGameProgress } from '$lib/game/runtime/save';
 import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simulation/state';
 import type {
+	BattleIntent,
+	GameCommand,
 	GameState,
 	HudSnapshot,
-	InventoryCommand,
 	ItemId,
 	QuickSlotNumber
 } from '$lib/game/simulation/types';
@@ -18,9 +19,10 @@ export type GameRuntime = {
 	start(): void;
 	toggleInventory(): void;
 	closeInventory(): void;
-	useInventoryItem(itemId: ItemId): void;
 	equipItem(itemId: ItemId): void;
 	assignQuickSlot(slot: QuickSlotNumber, itemId: ItemId | null): void;
+	battleIntent(intent: BattleIntent): void;
+	togglePause(): void;
 	dispose(): void;
 };
 
@@ -40,6 +42,13 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 	let previousTime = 0;
 	let disposed = false;
 	let started = false;
+	let pendingCommands: GameCommand[] = [];
+	let battleSequence = 0;
+
+	function nextBattleSequence(): number {
+		battleSequence += 1;
+		return battleSequence;
+	}
 
 	function publish(frame?: WuxiaProjectionFrame): void {
 		if (frame) {
@@ -68,7 +77,19 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		const deltaTime = previousTime === 0 ? 1 / 60 : Math.min((now - previousTime) / 1000, 0.05);
 		previousTime = now;
 
-		stepGame(state, input.getSnapshot(), deltaTime);
+		const previousMode = state.mode.kind;
+		const previousSession = state.mode.kind === 'battle' ? state.mode.session : null;
+		const commands = pendingCommands;
+		pendingCommands = [];
+		stepGame(state, input.getSnapshot(), deltaTime, commands);
+
+		const session = state.mode.kind === 'battle' ? state.mode.session : null;
+		if (state.mode.kind !== previousMode || session !== previousSession) {
+			// Enter, Retry, Return and other mode changes discard held movement and edges; otherwise
+			// a key held through the change would move the village on the next frame.
+			input.clear();
+		}
+
 		const frame = scene.render(state, deltaTime);
 		publish(frame ?? undefined);
 		persistProgressIfChanged();
@@ -84,7 +105,7 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		started = true;
 
 		try {
-			input = createInputController(options.host);
+			input = createInputController(options.host, nextBattleSequence);
 			scene = createWuxiaScene(options.host);
 			publish();
 			frameId = window.requestAnimationFrame(loop);
@@ -95,49 +116,38 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		}
 	}
 
-	function runInventoryCommand(command: InventoryCommand): void {
+	function queueCommand(command: GameCommand): void {
 		if (disposed) {
 			return;
 		}
 
-		stepGame(
-			state,
-			{
-				moveX: 0,
-				moveZ: 0,
-				dash: false,
-				lightAttack: false,
-				qiBurst: false,
-				interact: false,
-				pause: false,
-				quickSlot: null,
-				toggleInventory: false
-			},
-			0,
-			[command]
-		);
-		publish();
-		persistProgressIfChanged();
+		// HUD actions share the next RAF step with the keyboard snapshot, preserving frame order
+		// and the live reduced-motion preference. The loop drains this queue.
+		pendingCommands.push(command);
 	}
 
 	function toggleInventory(): void {
-		runInventoryCommand({ type: 'toggleInventory' });
+		queueCommand({ type: 'toggleInventory' });
 	}
 
 	function closeInventory(): void {
-		runInventoryCommand({ type: 'closeInventory' });
-	}
-
-	function useInventoryItem(itemId: ItemId): void {
-		runInventoryCommand({ type: 'useItem', itemId });
+		queueCommand({ type: 'closeInventory' });
 	}
 
 	function equipItem(itemId: ItemId): void {
-		runInventoryCommand({ type: 'equipItem', itemId });
+		queueCommand({ type: 'equipItem', itemId });
 	}
 
 	function assignQuickSlot(slot: QuickSlotNumber, itemId: ItemId | null): void {
-		runInventoryCommand({ type: 'assignQuickSlot', slot, itemId });
+		queueCommand({ type: 'assignQuickSlot', slot, itemId });
+	}
+
+	function battleIntent(intent: BattleIntent): void {
+		queueCommand({ type: 'battleIntent', intent, sequence: nextBattleSequence() });
+	}
+
+	function togglePause(): void {
+		queueCommand({ type: 'togglePause' });
 	}
 
 	function dispose(): void {
@@ -150,6 +160,7 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 
 		input?.dispose();
 		scene?.dispose();
+		pendingCommands = [];
 		input = null;
 		scene = null;
 	}
@@ -158,9 +169,10 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		start,
 		toggleInventory,
 		closeInventory,
-		useInventoryItem,
 		equipItem,
 		assignQuickSlot,
+		battleIntent,
+		togglePause,
 		dispose
 	};
 }

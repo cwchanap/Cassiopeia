@@ -28,7 +28,7 @@ describe('quest progress', () => {
 	it('ignores events that do not match the active step kind', () => {
 		const quest = createInitialQuest();
 
-		expect(advanceQuest(quest, { type: 'duelWon' }).stepIndex).toBe(0);
+		expect(advanceQuest(quest, { type: 'battleWon' }).stepIndex).toBe(0);
 		expect(advanceQuest(quest, { type: 'markerCrossed' }).stepIndex).toBe(0);
 
 		const atSpar = { stepIndex: 4, stepProgress: 0 };
@@ -43,7 +43,7 @@ describe('quest progress', () => {
 	it('counts ordered marker crossings and advances after the third', () => {
 		const atMarkers = { stepIndex: 1, stepProgress: 0 };
 
-		expect(advanceQuest(atMarkers, { type: 'duelWon' })).toEqual(atMarkers);
+		expect(advanceQuest(atMarkers, { type: 'battleWon' })).toEqual(atMarkers);
 		expect(advanceQuest(atMarkers, { type: 'dialogueComplete', villagerId: 'elder_shen' })).toEqual(
 			atMarkers
 		);
@@ -65,7 +65,7 @@ describe('quest progress', () => {
 		expect(step.id).toBe('fetch_medicine');
 		expect(step.grant).toEqual({ itemId: 'lesser_healing_pill', count: 2 });
 
-		expect(advanceQuest(atMedicine, { type: 'duelWon' })).toEqual(atMedicine);
+		expect(advanceQuest(atMedicine, { type: 'battleWon' })).toEqual(atMedicine);
 		expect(advanceQuest(atMedicine, { type: 'markerCrossed' })).toEqual(atMedicine);
 		expect(
 			advanceQuest(atMedicine, { type: 'dialogueComplete', villagerId: 'senior_brother_lu' })
@@ -108,7 +108,7 @@ describe('quest progress', () => {
 		const atBell = { stepIndex: 3, stepProgress: 0 };
 		expect(QUEST_STEPS[3].id).toBe('ring_shrine_bell');
 
-		expect(advanceQuest(atBell, { type: 'duelWon' })).toEqual(atBell);
+		expect(advanceQuest(atBell, { type: 'battleWon' })).toEqual(atBell);
 		expect(advanceQuest(atBell, { type: 'markerCrossed' })).toEqual(atBell);
 		expect(advanceQuest(atBell, { type: 'dialogueComplete', villagerId: 'old_zhu' })).toEqual(
 			atBell
@@ -126,14 +126,14 @@ describe('quest progress', () => {
 		expect(activeQuestStep(done)?.id).toBe('spar');
 	});
 
-	it('completes the quest on the duel win and stays complete', () => {
+	it('completes the quest on the battle win and stays complete', () => {
 		const atSpar = { stepIndex: 4, stepProgress: 0 };
 
-		const done = advanceQuest(atSpar, { type: 'duelWon' });
+		const done = advanceQuest(atSpar, { type: 'battleWon' });
 		expect(done.stepIndex).toBe(QUEST_STEPS.length);
 		expect(activeQuestStep(done)).toBeNull();
 
-		const stillDone = advanceQuest(done, { type: 'duelWon' });
+		const stillDone = advanceQuest(done, { type: 'battleWon' });
 		expect(stillDone.stepIndex).toBe(QUEST_STEPS.length);
 	});
 });

@@ -1,0 +1,665 @@
+import {
+	EXTERNAL_ARTS,
+	LU_PROFILE,
+	MOVES,
+	applyBattleCommand,
+	getMoveTargets,
+	getReachableCells,
+	getTurnOrder,
+	planBattleTurn,
+	sectTrainingYardCellCentre
+} from './battle';
+import type {
+	BattleCommand,
+	BattleEvent,
+	BattleFighter,
+	BattleMoveTarget,
+	BattlePillId,
+	BattleState,
+	Cell,
+	Facing,
+	MoveSlot,
+	ReachableCell
+} from './battle/types';
+import { ITEM_CATALOG, isBattlePill } from './items';
+import type {
+	BattleIntent,
+	BattleSelection,
+	BattleSession,
+	BattleShown,
+	BattleShownFighter,
+	QuickSlotLoadout
+} from './types';
+
+export const BATTLE_EVENT_DURATION = 0.14;
+export const BATTLE_EFFECT_DURATION = 0.65;
+
+export type BattleSelectionIntent =
+	| { type: 'moveMode' }
+	| { type: 'cursor'; dx: number; dz: number }
+	| { type: 'confirm' }
+	| { type: 'selectMove'; slot: MoveSlot }
+	| { type: 'guard' }
+	| { type: 'gatherQi' }
+	| { type: 'faceMode' }
+	| { type: 'usePill'; pillId: BattlePillId };
+
+export type BattleSelectResult = {
+	selection: BattleSelection;
+	command: BattleCommand | null;
+	rejection: string | null;
+};
+
+export type BattleSessionSignal =
+	| { type: 'feedback'; message: string }
+	| { type: 'retry' }
+	| { type: 'return' }
+	| null;
+
+type ResolvedIntent = { ok: true; intent: BattleSelectionIntent } | { ok: false; message: string };
+
+type CombatIntent = Exclude<
+	BattleIntent,
+	{ type: 'retry' } | { type: 'return' } | { type: 'cancel' }
+>;
+
+type AppliedCommand =
+	| { ok: true; state: BattleState; events: BattleEvent[] }
+	| { ok: false; message: string };
+
+/** Initializes presentation from the already-created state; startup events are not replayed. */
+export function createBattleSession(battle: BattleState): BattleSession {
+	return {
+		battle,
+		shown: shownFromBattle(battle),
+		pending: [],
+		eventElapsed: 0,
+		selection: idleSelection(battle),
+		result: null,
+		finalized: false,
+		effects: [],
+		nextEffectId: 1,
+		aiError: null
+	};
+}
+
+/** Pure selection reducer. Rejections never change the battle or emit an engine command. */
+export function selectBattle(
+	selection: BattleSelection,
+	battle: BattleState,
+	intent: BattleSelectionIntent
+): BattleSelectResult {
+	const hero = battle.fighters.find((fighter) => fighter.id === battle.heroId);
+	if (
+		!hero ||
+		hero.health === 0 ||
+		battle.outcome !== 'ongoing' ||
+		getTurnOrder(battle).activeId !== hero.id
+	) {
+		return { selection, command: null, rejection: null };
+	}
+
+	switch (intent.type) {
+		case 'moveMode': {
+			if (battle.hasActed) return rejected(selection, 'You have already acted this turn');
+			if (battle.hasMoved) return rejected(selection, 'You have already moved this turn');
+			return {
+				selection: {
+					mode: 'move',
+					cursor: { ...hero.cell },
+					moveId: null,
+					aim: null,
+					facing: hero.facing,
+					confirmed: false
+				},
+				command: null,
+				rejection: null
+			};
+		}
+		case 'cursor': {
+			if (selection.mode === 'facing') {
+				const facing = facingFromCursor(selection.facing, intent.dx, intent.dz);
+				return {
+					selection: { ...selection, facing, confirmed: false },
+					command: null,
+					rejection: null
+				};
+			}
+			if (selection.mode !== 'move' && selection.mode !== 'aim') {
+				return { selection, command: null, rejection: null };
+			}
+			const cursor = clampCell(
+				{
+					x: selection.cursor.x + Math.sign(intent.dx),
+					z: selection.cursor.z + Math.sign(intent.dz)
+				},
+				battle
+			);
+			const aim =
+				selection.mode === 'aim' && selection.moveId
+					? legalAim(battle, selection.moveId, cursor)
+					: null;
+			return {
+				selection: { ...selection, cursor, aim, confirmed: false },
+				command: null,
+				rejection: null
+			};
+		}
+		case 'confirm': {
+			if (selection.mode === 'facing') {
+				if (!battle.hasActed) return rejected(selection, 'Choose an action first');
+				return {
+					selection,
+					command: { type: 'endTurn', actorId: hero.id, facing: selection.facing },
+					rejection: null
+				};
+			}
+			if (selection.mode === 'move') {
+				const destination = reachableDestination(battle, hero, selection.cursor);
+				if (!destination) {
+					return rejected(selection, 'Select a reachable cell');
+				}
+				return {
+					selection,
+					command: { type: 'move', actorId: hero.id, cell: { ...destination.cell } },
+					rejection: null
+				};
+			}
+			if (selection.mode === 'aim') {
+				const target = legalAimTarget(battle, selection);
+				if (!target) return rejected(selection, 'Select a highlighted target');
+				return {
+					selection,
+					command: {
+						type: 'useMove',
+						actorId: hero.id,
+						moveId: selection.moveId!,
+						aim: { ...target.aim }
+					},
+					rejection: null
+				};
+			}
+			return rejected(selection, 'Choose a move, Guard or Gather');
+		}
+		case 'selectMove': {
+			if (battle.hasActed) return rejected(selection, 'You have already acted this turn');
+			const moveId = EXTERNAL_ARTS[hero.externalArtId].moves[intent.slot];
+			const move = MOVES[moveId];
+			if (hero.qi < move.qiCost) return rejected(selection, 'Not enough qi');
+			const targets = getMoveTargets(battle, moveId);
+			if (targets.length === 0) return rejected(selection, 'No target in range');
+			const aim = targets[0].aim;
+			return {
+				selection: {
+					mode: 'aim',
+					cursor: { ...aim },
+					moveId,
+					aim: { ...aim },
+					facing: hero.facing,
+					confirmed: false
+				},
+				command: null,
+				rejection: null
+			};
+		}
+		case 'guard': {
+			if (battle.hasActed) return rejected(selection, 'You have already acted this turn');
+			return {
+				selection,
+				command: { type: 'guard', actorId: hero.id },
+				rejection: null
+			};
+		}
+		case 'gatherQi': {
+			if (battle.hasActed) return rejected(selection, 'You have already acted this turn');
+			return {
+				selection,
+				command: { type: 'gatherQi', actorId: hero.id },
+				rejection: null
+			};
+		}
+		case 'faceMode': {
+			if (!battle.hasActed) return rejected(selection, 'Act first');
+			return {
+				selection: { ...selection, mode: 'facing', facing: hero.facing, confirmed: false },
+				command: null,
+				rejection: null
+			};
+		}
+		case 'usePill': {
+			if (battle.hasActed) return rejected(selection, 'You have already acted this turn');
+			const count = battle.squadBag[intent.pillId] ?? 0;
+			if (count < 1) return rejected(selection, `No ${ITEM_CATALOG[intent.pillId].name} left`);
+			const effect = ITEM_CATALOG[intent.pillId].consumable;
+			if (effect) {
+				const current = effect.resource === 'health' ? hero.health : hero.qi;
+				const maximum = effect.resource === 'health' ? hero.maxHealth : hero.maxQi;
+				if (current >= maximum) {
+					return rejected(selection, `${effect.resource === 'health' ? 'Health' : 'Qi'} is full`);
+				}
+			}
+			return {
+				selection,
+				command: {
+					type: 'useItem',
+					actorId: hero.id,
+					pillId: intent.pillId,
+					targetId: hero.id
+				},
+				rejection: null
+			};
+		}
+	}
+}
+
+/** True only when the same validation used by Confirm can produce a legal command. */
+export function battleSelectionCanConfirm(
+	selection: BattleSelection,
+	battle: BattleState
+): boolean {
+	const hero = battle.fighters.find((fighter) => fighter.id === battle.heroId);
+	if (
+		!hero ||
+		hero.health === 0 ||
+		battle.outcome !== 'ongoing' ||
+		getTurnOrder(battle).activeId !== hero.id
+	) {
+		return false;
+	}
+
+	switch (selection.mode) {
+		case 'facing':
+			return battle.hasActed;
+		case 'move':
+			return reachableDestination(battle, hero, selection.cursor) !== null;
+		case 'aim':
+			return legalAimTarget(battle, selection) !== null;
+		case 'idle':
+			return false;
+	}
+}
+
+/**
+ * One battle tick. Returns presentation feedback or a lifecycle request; only stepGame mutates
+ * the wider game state. Commands are discarded while playback is pending.
+ */
+export function stepBattleSession(
+	session: BattleSession,
+	intents: readonly BattleIntent[],
+	deltaTime: number,
+	reducedMotion: boolean,
+	quickSlots: QuickSlotLoadout
+): BattleSessionSignal {
+	const dt = Math.min(Math.max(deltaTime, 0), 0.05);
+	ageEffects(session, dt);
+
+	if (session.pending.length > 0) {
+		drainPlayback(session, dt, reducedMotion);
+		if (session.pending.length > 0) return null;
+		afterDrain(session);
+		return null;
+	}
+
+	if (session.result) {
+		for (const intent of intents) {
+			if (intent.type === 'return' || intent.type === 'confirm') return { type: 'return' };
+			if (intent.type === 'retry' && session.result.outcome === 'defeat') {
+				return { type: 'retry' };
+			}
+		}
+		return null;
+	}
+
+	if (session.aiError) return null;
+
+	const turn = getTurnOrder(session.battle);
+	const activeFighterId = turn.activeId;
+	if (!activeFighterId) {
+		afterDrain(session);
+		return null;
+	}
+
+	if (activeFighterId !== session.battle.heroId) {
+		const error = issueAiCommand(session);
+		if (error) {
+			session.aiError = error;
+			return { type: 'feedback', message: error };
+		}
+		drainPlayback(session, dt, reducedMotion);
+		if (session.pending.length === 0) afterDrain(session);
+		return null;
+	}
+
+	if (session.battle.hasActed && session.selection.mode !== 'facing') {
+		session.selection = facingSelection(session.battle);
+	} else if (!session.battle.hasActed && session.selection.mode === 'facing') {
+		session.selection = idleSelection(session.battle);
+	}
+
+	let feedback: string | null = null;
+	for (const intent of intents) {
+		if (intent.type === 'retry' || intent.type === 'return') continue;
+		if (intent.type === 'cancel') {
+			cancelBattleSelection(session);
+			continue;
+		}
+		const resolved = resolveIntent(intent, quickSlots);
+		if (!resolved.ok) {
+			feedback = resolved.message;
+			break;
+		}
+		const selected = selectBattle(session.selection, session.battle, resolved.intent);
+		session.selection = selected.selection;
+		if (selected.rejection) {
+			feedback = selected.rejection;
+			break;
+		}
+		if (!selected.command) continue;
+
+		const applied = applySafely(session.battle, selected.command);
+		if (!applied.ok) {
+			feedback = applied.message;
+			break;
+		}
+		session.battle = applied.state;
+		session.pending = applied.events;
+		session.eventElapsed = 0;
+		break;
+	}
+
+	if (feedback) return { type: 'feedback', message: feedback };
+	if (session.pending.length > 0) {
+		drainPlayback(session, dt, reducedMotion);
+		if (session.pending.length === 0) afterDrain(session);
+	}
+	return null;
+}
+
+/** Escape cancels only an optional movement or aim selection. */
+export function cancelBattleSelection(session: BattleSession): boolean {
+	if (session.pending.length > 0 || session.result) return false;
+	if (session.selection.mode !== 'move' && session.selection.mode !== 'aim') return false;
+	session.selection = idleSelection(session.battle);
+	return true;
+}
+
+function resolveIntent(intent: CombatIntent, quickSlots: QuickSlotLoadout): ResolvedIntent {
+	if (intent.type !== 'useQuickSlot') return { ok: true, intent };
+	const itemId = quickSlots[intent.slot];
+	if (!itemId) return { ok: false, message: `Slot ${intent.slot} is empty` };
+	if (!isBattlePill(itemId)) {
+		return { ok: false, message: `${ITEM_CATALOG[itemId].name} is not a battle pill` };
+	}
+	return { ok: true, intent: { type: 'usePill', pillId: itemId } };
+}
+
+function issueAiCommand(session: BattleSession): string | null {
+	const activeFighterId = getTurnOrder(session.battle).activeId;
+	if (!activeFighterId) return 'Lu has no active fighter';
+	try {
+		const plan = planBattleTurn(session.battle, activeFighterId, LU_PROFILE);
+		const command = plan[0];
+		if (!command) return 'Lu cannot find a legal command';
+		const applied = applySafely(session.battle, command);
+		if (!applied.ok) return `Lu's command was rejected: ${applied.message}`;
+		session.battle = applied.state;
+		session.pending = applied.events;
+		session.eventElapsed = 0;
+		return null;
+	} catch (error) {
+		return `Lu could not act: ${error instanceof Error ? error.message : String(error)}`;
+	}
+}
+
+function applySafely(state: BattleState, command: BattleCommand): AppliedCommand {
+	try {
+		const result = applyBattleCommand(state, command);
+		if (!result.accepted) {
+			return { ok: false, message: result.reason };
+		}
+		return { ok: true, state: result.state, events: result.events };
+	} catch (error) {
+		return { ok: false, message: error instanceof Error ? error.message : String(error) };
+	}
+}
+
+function drainPlayback(session: BattleSession, dt: number, reducedMotion: boolean): void {
+	const duration = reducedMotion ? 0 : BATTLE_EVENT_DURATION;
+	if (duration === 0) {
+		while (session.pending.length > 0) {
+			applyBattleEvent(session, session.pending.shift()!);
+		}
+		session.eventElapsed = 0;
+		return;
+	}
+
+	session.eventElapsed += dt;
+	while (session.pending.length > 0 && session.eventElapsed >= duration) {
+		session.eventElapsed -= duration;
+		applyBattleEvent(session, session.pending.shift()!);
+	}
+	if (session.pending.length === 0) session.eventElapsed = 0;
+}
+
+function applyBattleEvent(session: BattleSession, event: BattleEvent): void {
+	const heroId = session.battle.heroId;
+	switch (event.type) {
+		case 'roundStarted':
+			session.shown.round = event.round;
+			return;
+		case 'turnStarted': {
+			session.shown.activeId = event.actorId;
+			const fighter = session.shown.fighters[event.actorId];
+			if (fighter) {
+				fighter.guarding = false;
+				fighter.pose = 'idle';
+			}
+			return;
+		}
+		case 'moved': {
+			const fighter = session.shown.fighters[event.actorId];
+			const destination = event.path.at(-1);
+			if (fighter && destination) fighter.cell = { ...destination };
+			return;
+		}
+		case 'attacked': {
+			const actor = session.shown.fighters[event.actorId];
+			if (actor) {
+				actor.qi = event.qiAfter;
+				actor.pose = 'strike';
+			}
+			return;
+		}
+		case 'damaged': {
+			const target = session.shown.fighters[event.targetId];
+			if (!target) return;
+			target.health = event.healthAfter;
+			target.pose = event.healthAfter === 0 ? 'defeated' : 'hit';
+			session.effects.push({
+				id: session.nextEffectId,
+				position: sectTrainingYardCellCentre(target.cell),
+				age: 0,
+				damage: event.applied,
+				target: event.targetId === heroId ? 'player' : 'rival'
+			});
+			session.nextEffectId += 1;
+			return;
+		}
+		case 'guarded': {
+			const actor = session.shown.fighters[event.actorId];
+			if (actor) {
+				actor.guarding = true;
+				actor.pose = 'guard';
+			}
+			return;
+		}
+		case 'qiGathered': {
+			const actor = session.shown.fighters[event.actorId];
+			if (actor) actor.qi = event.qiAfter;
+			return;
+		}
+		case 'itemUsed': {
+			const target = session.shown.fighters[event.targetId];
+			if (target) {
+				if (event.resource === 'health') target.health = event.resourceAfter;
+				else target.qi = event.resourceAfter;
+				target.pose = 'idle';
+			}
+			if (event.bagCount > 0) session.shown.bag[event.pillId] = event.bagCount;
+			else delete session.shown.bag[event.pillId];
+			return;
+		}
+		case 'countered': {
+			const actor = session.shown.fighters[event.actorId];
+			if (actor) actor.pose = 'strike';
+			return;
+		}
+		case 'defeated': {
+			const fighter = session.shown.fighters[event.fighterId];
+			if (fighter) fighter.pose = 'defeated';
+			return;
+		}
+		case 'turnEnded': {
+			const actor = session.shown.fighters[event.actorId];
+			if (actor) {
+				actor.facing = event.facingAfter;
+				actor.pose = 'idle';
+			}
+			return;
+		}
+		case 'battleEnded':
+			session.shown.outcome = event.outcome;
+	}
+}
+
+function afterDrain(session: BattleSession): void {
+	reconcileShown(session);
+	if (session.battle.outcome !== 'ongoing') {
+		if (!session.result) {
+			session.result = { outcome: session.battle.outcome, rewardText: null };
+		}
+		session.selection = idleSelection(session.battle);
+		return;
+	}
+	if (getTurnOrder(session.battle).activeId === session.battle.heroId) {
+		session.selection = session.battle.hasActed
+			? facingSelection(session.battle)
+			: idleSelection(session.battle);
+	} else {
+		session.selection = idleSelection(session.battle);
+	}
+}
+
+function reconcileShown(session: BattleSession): void {
+	const shown = shownFromBattle(session.battle);
+	// Keep battle-local damage numbers alive; only fighter/round/turn data reconciles.
+	session.shown = {
+		...shown,
+		fighters: Object.fromEntries(
+			Object.entries(shown.fighters).map(([id, fighter]) => [
+				id,
+				{
+					...fighter,
+					pose: fighter.health === 0 ? ('defeated' as const) : ('idle' as const)
+				}
+			])
+		)
+	};
+}
+
+function shownFromBattle(battle: BattleState): BattleShown {
+	const fighters: Record<string, BattleShownFighter> = {};
+	for (const fighter of battle.fighters) {
+		fighters[fighter.id] = {
+			cell: { ...fighter.cell },
+			facing: fighter.facing,
+			health: fighter.health,
+			maxHealth: fighter.maxHealth,
+			qi: fighter.qi,
+			maxQi: fighter.maxQi,
+			guarding: fighter.guarding,
+			pose: fighter.health === 0 ? 'defeated' : 'idle'
+		};
+	}
+	return {
+		round: battle.round,
+		activeId: getTurnOrder(battle).activeId,
+		outcome: battle.outcome,
+		fighters,
+		bag: { ...battle.squadBag }
+	};
+}
+
+function idleSelection(battle: BattleState): BattleSelection {
+	const hero = battle.fighters.find((fighter) => fighter.id === battle.heroId);
+	return {
+		mode: 'idle',
+		cursor: { ...(hero?.cell ?? { x: 0, z: 0 }) },
+		moveId: null,
+		aim: null,
+		facing: hero?.facing ?? 'E',
+		confirmed: false
+	};
+}
+
+function facingSelection(battle: BattleState): BattleSelection {
+	const hero = battle.fighters.find((fighter) => fighter.id === battle.heroId);
+	return {
+		mode: 'facing',
+		cursor: { ...(hero?.cell ?? { x: 0, z: 0 }) },
+		moveId: null,
+		aim: null,
+		facing: hero?.facing ?? 'E',
+		confirmed: false
+	};
+}
+
+function legalAim(battle: BattleState, moveId: BattleSelection['moveId'], cell: Cell): Cell | null {
+	if (!moveId) return null;
+	const target = getMoveTargets(battle, moveId).find((entry) => sameCell(entry.aim, cell));
+	return target ? { ...target.aim } : null;
+}
+
+function reachableDestination(
+	battle: BattleState,
+	hero: BattleFighter,
+	cell: Cell
+): ReachableCell | null {
+	if (sameCell(cell, hero.cell)) return null;
+	return getReachableCells(battle).find((entry) => sameCell(entry.cell, cell)) ?? null;
+}
+
+function legalAimTarget(battle: BattleState, selection: BattleSelection): BattleMoveTarget | null {
+	if (!selection.moveId || !selection.aim) return null;
+	return (
+		getMoveTargets(battle, selection.moveId).find((entry) => sameCell(entry.aim, selection.aim!)) ??
+		null
+	);
+}
+
+function clampCell(cell: Cell, battle: BattleState): Cell {
+	return {
+		x: Math.max(0, Math.min(battle.map.width - 1, cell.x)),
+		z: Math.max(0, Math.min(battle.map.height - 1, cell.z))
+	};
+}
+
+function facingFromCursor(current: Facing, dx: number, dz: number): Facing {
+	if (dx === 0 && dz === 0) return current;
+	if (Math.abs(dx) >= Math.abs(dz)) return dx > 0 ? 'E' : 'W';
+	return dz > 0 ? 'S' : 'N';
+}
+
+function sameCell(a: Cell, b: Cell): boolean {
+	return a.x === b.x && a.z === b.z;
+}
+
+function ageEffects(session: BattleSession, dt: number): void {
+	if (session.effects.length === 0) return;
+	for (const effect of session.effects) effect.age += dt;
+	session.effects = session.effects.filter((effect) => effect.age < BATTLE_EFFECT_DURATION);
+}
+
+function rejected(selection: BattleSelection, rejection: string): BattleSelectResult {
+	return { selection, command: null, rejection };
+}

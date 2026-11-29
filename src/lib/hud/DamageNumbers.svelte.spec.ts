@@ -8,7 +8,7 @@ const viewport = { width: 960, height: 640 };
 
 function frameAt(x = 0, z = 0) {
 	return {
-		pose: computeWuxiaCameraPose({ mode: 'explore', playerPosition: { x, z }, rival: null }),
+		pose: computeWuxiaCameraPose({ mode: 'explore', playerPosition: { x, z } }),
 		viewport
 	};
 }

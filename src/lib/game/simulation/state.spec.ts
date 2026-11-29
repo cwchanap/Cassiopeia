@@ -1,30 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialGameState, ITEM_FEEDBACK_DURATION, stepGame, toHudSnapshot } from './state';
+import { createStarterItemProgress } from './items';
 import {
-	DASH_COOLDOWN,
-	DASH_DISTANCE,
-	distance,
-	INTERACT_RANGE,
-	LIGHT_ATTACK_TIMING,
-	QI_BURST_COOLDOWN,
-	QI_BURST_COST,
-	QI_BURST_TIMING,
-	RIVAL_ATTACK_COOLDOWN,
-	RIVAL_ATTACK_DAMAGE,
-	RIVAL_STRIKE_TIMING
-} from './combat';
-import {
-	getVillager,
 	DASH_MARKERS,
+	getVillager,
 	PLAYER_SPAWN,
 	QUEST_STEPS,
 	SHRINE_BELL,
 	VILLAGERS
 } from './villageContent';
-import { createStarterItemProgress, getPlayerAttackDamage } from './items';
+import { createBattle, createSparSetup, getTurnOrder } from './battle';
+import { createBattleSession } from './battleSession';
 import { loadGameProgress, saveGameProgress } from '$lib/game/runtime/save';
-import type { GameState, InputSnapshot, Vec2 } from './types';
-import { canStandAt, moveThroughWorld } from './world';
+import type { BattleIntent, GameState, InputSnapshot, Vec2 } from './types';
+import {
+	canStandAt,
+	DASH_COOLDOWN,
+	DASH_DISTANCE,
+	distance,
+	INTERACT_RANGE,
+	moveThroughWorld
+} from './world';
 
 const elder = getVillager('elder_shen');
 const lu = getVillager('senior_brother_lu');
@@ -36,24 +32,20 @@ const idleInput: InputSnapshot = {
 	moveX: 0,
 	moveZ: 0,
 	dash: false,
-	lightAttack: false,
-	qiBurst: false,
 	interact: false,
 	pause: false,
-	quickSlot: null,
-	toggleInventory: false
+	toggleInventory: false,
+	battleIntents: [],
+	reducedMotion: true
 };
 
 const frame = 1 / 60;
 
-function setupDuel(): GameState {
-	const state = createInitialGameState();
-	state.quest = { stepIndex: 4, stepProgress: 0 };
-	state.mode = { kind: 'duel' };
-	state.rival.active = true;
-	state.player.position = { x: 0, z: 0 };
-	state.rival.position = { x: 0.8, z: 0 };
-	return state;
+function battleInput(battleIntents: BattleIntent[]): InputSnapshot {
+	return {
+		...idleInput,
+		battleIntents: battleIntents.map((intent, index) => ({ sequence: index + 1, intent }))
+	};
 }
 
 function advance(state: GameState, seconds: number): void {
@@ -71,6 +63,96 @@ function finishDialogue(state: GameState, lineCount: number): void {
 	}
 }
 
+function battleState(state: GameState) {
+	if (state.mode.kind !== 'battle') throw new Error('expected battle mode');
+	return state.mode.session;
+}
+
+function atSpar(): GameState {
+	const state = createInitialGameState();
+	state.quest = { stepIndex: 4, stepProgress: 0 };
+	state.player.position = { x: lu.position.x - 0.5, z: lu.position.z };
+	return state;
+}
+
+function enterSpar(state: GameState): void {
+	stepGame(state, { ...idleInput, interact: true }, frame);
+	expect(state.mode.kind).toBe('dialogue');
+	finishDialogue(state, lu.questLines.length);
+	expect(state.mode.kind).toBe('battle');
+}
+
+function heroActive(state: GameState): boolean {
+	const session = battleState(state);
+	return getTurnOrder(session.battle).activeId === session.battle.heroId;
+}
+
+function waitForHeroTurn(state: GameState): void {
+	for (let index = 0; index < 300; index += 1) {
+		if (heroActive(state)) return;
+		stepGame(state, idleInput, frame);
+	}
+	throw new Error('hero never became active');
+}
+
+function heroTurn(state: GameState, groups: BattleIntent[][]): void {
+	waitForHeroTurn(state);
+	for (const group of groups) {
+		stepGame(state, battleInput(group), frame);
+	}
+}
+
+function cursor(dx: number, dz: number): BattleIntent {
+	return { type: 'cursor', dx, dz };
+}
+
+function moveTo(state: GameState, x: number, z: number): BattleIntent[] {
+	const hero = battleState(state).battle.fighters.find(
+		(fighter) => fighter.id === battleState(state).battle.heroId
+	)!;
+	return [
+		{ type: 'moveMode' },
+		...Array.from({ length: Math.abs(x - hero.cell.x) }, () =>
+			cursor(Math.sign(x - hero.cell.x), 0)
+		),
+		...Array.from({ length: Math.abs(z - hero.cell.z) }, () =>
+			cursor(0, Math.sign(z - hero.cell.z))
+		),
+		{ type: 'confirm' }
+	];
+}
+
+/** The recorded task-1 victory line, driven only through real stepGame input. */
+function winSpar(state: GameState): void {
+	heroTurn(state, [
+		moveTo(state, 4, 3),
+		[{ type: 'selectMove', slot: 'finisher' }, { type: 'confirm' }],
+		[{ type: 'confirm' }]
+	]);
+	heroTurn(state, [
+		[{ type: 'selectMove', slot: 'finisher' }, { type: 'confirm' }],
+		[cursor(0, -1), { type: 'confirm' }]
+	]);
+	heroTurn(state, [
+		[{ type: 'selectMove', slot: 'technique' }, { type: 'confirm' }],
+		[cursor(1, 0), { type: 'confirm' }]
+	]);
+	heroTurn(state, [
+		[{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }],
+		[cursor(0, -1), { type: 'confirm' }]
+	]);
+	heroTurn(state, [[{ type: 'selectMove', slot: 'technique' }, { type: 'confirm' }]]);
+}
+
+function manualBattle(): GameState {
+	const state = createInitialGameState();
+	state.mode = {
+		kind: 'battle',
+		session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+	};
+	return state;
+}
+
 describe('wuxia simulation state', () => {
 	it('dashes along the last movement heading when stationary', () => {
 		const state = createInitialGameState();
@@ -84,31 +166,7 @@ describe('wuxia simulation state', () => {
 		expect(state.player.position.z).toBeCloseTo(beforeDash.z);
 	});
 
-	it('keeps the duel rival spawn out of the water near the river', () => {
-		const state = createInitialGameState();
-		state.quest = { stepIndex: 4, stepProgress: 0 };
-		state.player.position = { x: 17, z: 8 };
-		state.player.heading = Math.PI / 2;
-		state.mode = {
-			kind: 'dialogue',
-			villagerId: 'senior_brother_lu',
-			lineIndex: lu.questLines.length - 1
-		};
-
-		stepGame(state, { ...idleInput, interact: true }, frame);
-
-		expect(state.mode).toEqual({ kind: 'duel' });
-		expect(canStandAt(state.player.position)).toBe(true);
-		expect(canStandAt(state.rival.position)).toBe(true);
-		expect(
-			Math.hypot(
-				state.player.position.x - state.rival.position.x,
-				state.player.position.z - state.rival.position.z
-			)
-		).toBeGreaterThan(0.75);
-	});
-
-	it('starts exploring the first quest step with villagers at their content posts', () => {
+	it('starts exploring the first quest step with villagers at their authored posts', () => {
 		const state = createInitialGameState();
 		const hud = toHudSnapshot(state);
 
@@ -117,14 +175,11 @@ describe('wuxia simulation state', () => {
 		expect(state.quest).toEqual({ stepIndex: 0, stepProgress: 0 });
 		expect(hud.objective).toBe(QUEST_STEPS[0].instruction);
 		expect(state.player.health).toBe(110);
-		expect(state.rival.health).toBe(100);
-		expect(state.rival.active).toBe(false);
-		expect(state.rival.position).toEqual(lu.position);
-		expect(hud.villagers.find((villager) => villager.id === 'elder_shen')?.position).toEqual(
-			elder.position
+		expect(state.player.qi).toBe(100);
+		expect(hud.villagers.find((villager) => villager.id === 'senior_brother_lu')?.position).toEqual(
+			lu.position
 		);
-		expect(state.player.combatAction.phase).toBe('idle');
-		expect(state.rival.combatAction.phase).toBe('idle');
+		expect(hud.battle).toBeNull();
 	});
 
 	it('keeps the spawn outside every interact range so the first prompt points at the quest', () => {
@@ -161,11 +216,11 @@ describe('wuxia simulation state', () => {
 		expect(toHudSnapshot(state).interactTarget).toBeNull();
 		finishDialogue(state, elder.questLines.length);
 
-		const duel = setupDuel();
-		stepGame(duel, idleInput, frame);
-		expect(toHudSnapshot(duel).interactTarget).toBeNull();
-		stepGame(duel, { ...idleInput, pause: true }, frame);
-		expect(toHudSnapshot(duel).interactTarget).toBeNull();
+		const sparr = atSpar();
+		enterSpar(sparr);
+		expect(toHudSnapshot(sparr).interactTarget).toBeNull();
+		stepGame(sparr, { ...idleInput, pause: true }, frame);
+		expect(toHudSnapshot(sparr).interactTarget).toBeNull();
 	});
 
 	it('runs the Elder dialogue one E edge per line and completes the step on the last line', () => {
@@ -192,10 +247,6 @@ describe('wuxia simulation state', () => {
 		expect(state.mode).toEqual({ kind: 'explore' });
 		expect(state.quest.stepIndex).toBe(1);
 		expect(toHudSnapshot(state).objective).toBe(QUEST_STEPS[1].instruction);
-	});
-
-	it('points the initiate at gate-marker training from Elder Shen’s last line', () => {
-		expect(elder.questLines.at(-1)).toMatch(/gate markers/i);
 	});
 
 	it('offers only ambient lines outside the active step and never advances the quest', () => {
@@ -292,407 +343,411 @@ describe('wuxia simulation state', () => {
 		expect(toHudSnapshot(state).inventory.feedbackIsRejection).toBe(false);
 	});
 
-	it('starts the spar on the last line of Lu’s dialogue and refills the duel', () => {
-		const state = createInitialGameState();
-		state.quest = { stepIndex: 4, stepProgress: 0 };
-		state.player.position = { x: lu.position.x + 0.5, z: lu.position.z };
+	it('starts a fresh turn-based spar on the last line of Lu’s dialogue', () => {
+		const state = atSpar();
 		state.player.health = 40;
 		state.player.qi = 10;
 		state.player.dashCooldown = 0.8;
-		state.rival.health = 12;
+		state.player.heading = 1.25;
 
+		enterSpar(state);
+
+		const session = battleState(state);
+		expect(session.battle.outcome).toBe('ongoing');
+		expect(getTurnOrder(session.battle)).toMatchObject({ round: 1, activeId: 'hero' });
+		expect(session.pending).toEqual([]);
+		expect(session.result).toBeNull();
+		expect(session.shown.fighters.hero).toMatchObject({
+			health: 110,
+			maxHealth: 110,
+			qi: 100,
+			maxQi: 100,
+			cell: { x: 1, z: 3 },
+			facing: 'E'
+		});
+		expect(session.shown.bag).toEqual({ lesser_healing_pill: 3, lesser_qi_pill: 2 });
+
+		// Village pose, health and heading stay frozen for the whole fight.
+		expect(state.player.position).toEqual({ x: lu.position.x - 0.5, z: lu.position.z });
+		expect(state.player.heading).toBe(1.25);
+		expect(state.player.health).toBe(40);
+		expect(state.player.qi).toBe(10);
+		expect(session.battle.heroId).toBe('hero');
+	});
+
+	it('routes battle before village movement, dash, interaction and cooldowns', () => {
+		const state = atSpar();
+		enterSpar(state);
+		const before = {
+			position: { ...state.player.position },
+			heading: state.player.heading,
+			health: state.player.health,
+			qi: state.player.qi,
+			quest: { ...state.quest }
+		};
+		const session = battleState(state);
+
+		stepGame(state, { ...idleInput, moveX: 1, moveZ: 1 }, frame);
+		stepGame(state, { ...idleInput, dash: true }, frame);
 		stepGame(state, { ...idleInput, interact: true }, frame);
-		expect(state.mode).toEqual({ kind: 'dialogue', villagerId: 'senior_brother_lu', lineIndex: 0 });
-		expect(state.rival.active).toBe(false);
 
-		for (let index = 1; index < lu.questLines.length; index++) {
-			stepGame(state, { ...idleInput, interact: true }, frame);
-			expect(state.mode).toEqual({
-				kind: 'dialogue',
-				villagerId: 'senior_brother_lu',
-				lineIndex: index
-			});
+		expect(state.player.position).toEqual(before.position);
+		expect(state.player.heading).toBe(before.heading);
+		expect(state.player.health).toBe(before.health);
+		expect(state.player.qi).toBe(before.qi);
+		expect(state.quest).toEqual(before.quest);
+		expect(battleState(state)).toBe(session);
+		expect(session.battle.hasMoved).toBe(false);
+	});
+
+	it('wins with the recorded real-AI line, finalizes once and returns without a second reward', () => {
+		const state = atSpar();
+		enterSpar(state);
+		const itemsBefore = structuredClone(state.items);
+
+		winSpar(state);
+
+		const session = battleState(state);
+		expect(session.battle.outcome).toBe('victory');
+		expect(session.battle.round).toBe(5);
+		expect(session.shown.fighters.hero.health).toBe(24);
+		expect(session.shown.fighters.lu.health).toBe(0);
+		expect(session.result?.outcome).toBe('victory');
+		expect(session.result?.rewardText).toMatch(/x\d+$/);
+		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+		expect(state.itemFeedback).toMatch(/^Won: /);
+		expect(state.items.inventory.lesser_healing_pill).toBe(
+			itemsBefore.inventory.lesser_healing_pill
+		);
+		expect(state.items.inventory.lesser_qi_pill).toBe(itemsBefore.inventory.lesser_qi_pill);
+
+		const rewardItem = state.items.lastReward!;
+		const inventoryAfterWin = structuredClone(state.items.inventory);
+
+		stepGame(state, battleInput([]), frame);
+		stepGame(state, battleInput([]), frame);
+		expect(state.items.inventory).toEqual(inventoryAfterWin);
+		expect(state.items.lastReward).toEqual(rewardItem);
+
+		stepGame(state, battleInput([{ type: 'return' }]), frame);
+		expect(state.mode).toEqual({ kind: 'explore' });
+		expect(state.player.position).toEqual({ x: lu.position.x - 0.5, z: lu.position.z });
+		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+		expect(state.items.lastReward).toEqual(rewardItem);
+		expect(toHudSnapshot(state).battle).toBeNull();
+
+		// Lu's post-victory dialogue is ambient and cannot start another spar.
+		stepGame(state, { ...idleInput, interact: true }, frame);
+		expect(state.mode.kind).toBe('dialogue');
+		finishDialogue(state, lu.ambientLines.length);
+		expect(state.mode).toEqual({ kind: 'explore' });
+		expect(state.items.lastReward).toEqual(rewardItem);
+	});
+
+	it('reconciles spent battle pills and depleted slots exactly on victory', () => {
+		const state = manualBattle();
+		state.quest = { stepIndex: 4, stepProgress: 0 };
+		const session = battleState(state);
+		const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
+		const rival = session.battle.fighters.find((fighter) => fighter.id === 'lu')!;
+		hero.cell = { x: 4, z: 3 };
+		rival.cell = { x: 5, z: 3 };
+		rival.health = 1;
+		session.battle.squadBag = { lesser_healing_pill: 1 };
+		state.items.inventory.lesser_healing_pill = 1;
+		state.items.quickSlots[2] = 'lesser_qi_pill';
+		state.items.quickSlots[3] = 'lesser_healing_pill';
+
+		heroTurn(state, [[{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }]]);
+
+		expect(battleState(state).result?.outcome).toBe('victory');
+		expect(state.items.inventory.lesser_healing_pill).toBe(1);
+		expect(state.items.inventory.lesser_qi_pill).toBeUndefined();
+		expect(state.items.quickSlots[1]).toBe('lesser_healing_pill');
+		expect(state.items.quickSlots[2]).toBeNull();
+		expect(state.items.quickSlots[3]).toBe('lesser_healing_pill');
+		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+	});
+
+	it('defeats, retries fresh, then returns with items and quest unchanged', () => {
+		const state = atSpar();
+		enterSpar(state);
+		const itemsBefore = structuredClone(state.items);
+		const questBefore = { ...state.quest };
+
+		for (let turn = 0; turn < 6; turn += 1) {
+			heroTurn(state, [[{ type: 'gatherQi' }], [{ type: 'confirm' }]]);
+		}
+		for (let index = 0; index < 300 && !battleState(state).result; index += 1) {
+			stepGame(state, idleInput, frame);
 		}
 
-		stepGame(state, { ...idleInput, interact: true }, frame);
-		expect(state.mode).toEqual({ kind: 'duel' });
-		expect(state.rival.active).toBe(true);
-		expect(state.rival.health).toBe(state.rival.maxHealth);
-		expect(state.player.health).toBe(state.player.maxHealth);
-		expect(state.player.qi).toBe(state.player.maxQi);
-		expect(state.player.dashCooldown).toBe(0);
+		expect(battleState(state).result?.outcome).toBe('defeat');
+		expect(state.quest).toEqual(questBefore);
+		expect(state.items.inventory).toEqual(itemsBefore.inventory);
+		expect(state.items.lastReward).toBeNull();
+
+		const defeatedSession = battleState(state);
+		stepGame(state, battleInput([{ type: 'retry' }]), frame);
+		const retried = battleState(state);
+		expect(retried).not.toBe(defeatedSession);
+		expect(retried.result).toBeNull();
+		expect(retried.pending).toEqual([]);
+		expect(retried.shown.fighters.hero.health).toBe(110);
+		expect(getTurnOrder(retried.battle)).toMatchObject({ round: 1, activeId: 'hero' });
+		expect(state.items.inventory).toEqual(itemsBefore.inventory);
+		expect(state.quest).toEqual(questBefore);
+
+		retried.result = { outcome: 'defeat', rewardText: null };
+		stepGame(state, battleInput([{ type: 'return' }]), frame);
+		expect(state.mode).toEqual({ kind: 'explore' });
+		expect(state.player.position).toEqual({ x: lu.position.x - 0.5, z: lu.position.z });
 	});
 
-	it('light attack waits for its active window, damages once, then recovers', () => {
-		const state = setupDuel();
+	it('shows the result panel only after playback drains', () => {
+		const state = manualBattle();
+		const session = battleState(state);
+		const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
+		const rival = session.battle.fighters.find((fighter) => fighter.id === 'lu')!;
+		hero.cell = { x: 4, z: 3 };
+		rival.cell = { x: 5, z: 3 };
+		rival.health = 1;
 
-		stepGame(state, { ...idleInput, lightAttack: true }, frame);
-		expect(state.player.combatAction.kind).toBe('lightAttack');
-		expect(state.player.combatAction.phase).toBe('startup');
-		expect(state.rival.health).toBe(100);
-
-		const startupProbe = LIGHT_ATTACK_TIMING.startup * (2 / 3);
-		advance(state, startupProbe);
-		expect(state.rival.health).toBe(100);
-
-		advance(state, LIGHT_ATTACK_TIMING.startup - startupProbe + LIGHT_ATTACK_TIMING.active / 2);
-		expect(state.rival.health).toBe(100 - LIGHT_ATTACK_TIMING.damage - 2);
-		expect(state.player.combatAction.hasHit).toBe(true);
-
-		advance(state, LIGHT_ATTACK_TIMING.active / 2 + frame);
-		expect(state.rival.health).toBe(100 - LIGHT_ATTACK_TIMING.damage - 2);
-		expect(state.player.combatAction.phase).toBe('recovery');
-
-		advance(state, LIGHT_ATTACK_TIMING.recovery + frame);
-		expect(state.player.combatAction.phase).toBe('idle');
-	});
-
-	it('resolves a player hit when the final active slice transitions to recovery', () => {
-		const state = setupDuel();
-
-		stepGame(state, { ...idleInput, lightAttack: true }, frame);
-		state.rival.position = { x: LIGHT_ATTACK_TIMING.range + 1, z: 0 };
-
-		advance(state, LIGHT_ATTACK_TIMING.startup - frame + LIGHT_ATTACK_TIMING.active / 2);
-		expect(state.player.combatAction.phase).toBe('active');
-		expect(state.rival.health).toBe(100);
-
-		state.rival.position = { x: LIGHT_ATTACK_TIMING.range * 0.5, z: 0 };
-		stepGame(state, idleInput, LIGHT_ATTACK_TIMING.active / 2);
-
-		expect(state.rival.health).toBe(100 - LIGHT_ATTACK_TIMING.damage - 2);
-		expect(state.player.combatAction.phase).toBe('recovery');
-	});
-
-	it('ignores attack input while the player is already committed', () => {
-		const state = setupDuel();
-
-		stepGame(state, { ...idleInput, lightAttack: true }, frame);
-		const qiBeforeBurstInput = state.player.qi;
-		stepGame(state, { ...idleInput, qiBurst: true }, frame);
-
-		expect(state.player.combatAction.kind).toBe('lightAttack');
-		expect(state.player.qi).toBeGreaterThanOrEqual(qiBeforeBurstInput);
-	});
-
-	it('qi burst consumes qi at action start and damages during its active window', () => {
-		const state = setupDuel();
-		state.player.qi = 60;
-		state.rival.position = { x: 1.5, z: 0 };
-
-		stepGame(state, { ...idleInput, qiBurst: true }, frame);
-		expect(state.player.combatAction.kind).toBe('qiBurst');
-		expect(state.player.combatAction.phase).toBe('startup');
-		expect(state.player.qi).toBe(60 - QI_BURST_COST);
-		expect(state.rival.health).toBe(100);
-
-		advance(state, QI_BURST_TIMING.startup + frame);
-		expect(state.rival.health).toBe(100 - QI_BURST_TIMING.damage - 4);
-		expect(state.player.qiCooldown).toBeGreaterThan(0);
-	});
-
-	it('rival startup delays damage instead of applying damage instantly', () => {
-		const state = setupDuel();
-
-		stepGame(state, idleInput, frame);
-
-		expect(state.rival.combatAction.kind).toBe('rivalStrike');
-		expect(state.rival.combatAction.phase).toBe('startup');
-		expect(state.player.health).toBe(110);
-
-		advance(state, RIVAL_STRIKE_TIMING.startup + frame);
-
-		expect(state.player.health).toBe(110 - RIVAL_STRIKE_TIMING.damage);
-		expect(state.rival.combatAction.hasHit).toBe(true);
-	});
-
-	it('player hit interrupts rival startup through hitstun', () => {
-		const state = setupDuel();
-
-		stepGame(state, idleInput, frame);
-		stepGame(state, { ...idleInput, lightAttack: true }, frame);
-		advance(state, LIGHT_ATTACK_TIMING.startup + frame);
-
-		expect(state.rival.health).toBe(100 - LIGHT_ATTACK_TIMING.damage - 2);
-		expect(state.rival.combatAction.phase).toBe('hitstun');
-		expect(state.rival.rivalAttackCooldown).toBeGreaterThan(0);
-		expect(state.rival.rivalAttackCooldown).toBeLessThanOrEqual(RIVAL_ATTACK_COOLDOWN);
-
-		advance(state, RIVAL_STRIKE_TIMING.startup);
-
-		expect(state.player.health).toBe(110);
-	});
-
-	it('rival enters attack cooldown after strike recovery finishes, preventing immediate consecutive strikes', () => {
-		const state = setupDuel();
-
-		stepGame(state, idleInput, frame);
-		expect(state.rival.combatAction.kind).toBe('rivalStrike');
-
-		// Complete the full rival strike (startup + active + recovery)
-		advance(
+		stepGame(
 			state,
-			RIVAL_STRIKE_TIMING.startup +
-				RIVAL_STRIKE_TIMING.active +
-				RIVAL_STRIKE_TIMING.recovery +
-				frame
+			{
+				...battleInput([{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }]),
+				reducedMotion: false
+			},
+			frame
+		);
+		expect(session.pending.length).toBeGreaterThan(0);
+		expect(session.result).toBeNull();
+		expect(toHudSnapshot(state).battle?.phase).toBe('busy');
+
+		for (let index = 0; index < 300 && session.pending.length > 0; index += 1) {
+			stepGame(state, idleInput, frame);
+		}
+		expect(session.result?.outcome).toBe('victory');
+		expect(toHudSnapshot(state).battle?.phase).toBe('result');
+	});
+
+	it('uses quick-slot pills from the shared battle bag without touching village items', () => {
+		const state = manualBattle();
+		const session = battleState(state);
+		const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
+		const villageItems = structuredClone(state.items);
+		hero.health = 50;
+
+		stepGame(state, battleInput([{ type: 'useQuickSlot', slot: 1 }]), frame);
+
+		expect(
+			battleState(state).battle.fighters.find((fighter) => fighter.id === 'hero')!.health
+		).toBe(85);
+		expect(battleState(state).battle.squadBag.lesser_healing_pill).toBe(2);
+		expect(battleState(state).shown.bag.lesser_healing_pill).toBe(2);
+		expect(state.items.inventory).toEqual(villageItems.inventory);
+		expect(battleState(state).selection.mode).toBe('facing');
+	});
+
+	it('never activates a pill from exploration quick-slot keys', () => {
+		const state = createInitialGameState();
+		state.player.health = 40;
+		const itemsBefore = structuredClone(state.items);
+
+		stepGame(state, battleInput([{ type: 'useQuickSlot', slot: 1 }]), frame);
+
+		expect(state.player.health).toBe(40);
+		expect(state.items.inventory).toEqual(itemsBefore.inventory);
+		expect(state.itemFeedback).toBeNull();
+	});
+
+	it('gates HUD loadout commands while the spar owns the items', () => {
+		const state = atSpar();
+		enterSpar(state);
+		const itemsBefore = structuredClone(state.items);
+
+		stepGame(state, idleInput, 0, [
+			{ type: 'equipItem', itemId: 'tempered_practice_sword' },
+			{ type: 'assignQuickSlot', slot: 3, itemId: 'lesser_qi_pill' }
+		]);
+
+		expect(state.items.equipment).toEqual(itemsBefore.equipment);
+		expect(state.items.quickSlots).toEqual(itemsBefore.quickSlots);
+		expect(state.itemFeedback).toBe('Cannot change your loadout during the spar');
+
+		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
+		expect(state.inventoryOpen).toBe(false);
+		expect(state.itemFeedback).toBe('Cannot open the bag right now');
+	});
+
+	it('applies exact Escape precedence: resume, close bag, cancel selection, then pause', () => {
+		const state = createInitialGameState();
+		state.player.position = { x: elder.position.x + 0.5, z: elder.position.z };
+		stepGame(state, { ...idleInput, interact: true }, frame);
+		stepGame(state, { ...idleInput, pause: true }, frame);
+		expect(state.paused).toBe(true);
+		stepGame(state, { ...idleInput, pause: true }, frame);
+		expect(state.paused).toBe(false);
+		expect(state.mode.kind).toBe('dialogue');
+
+		state.mode = { kind: 'explore' };
+		state.player.position = { ...PLAYER_SPAWN };
+		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
+		expect(state.inventoryOpen).toBe(true);
+		stepGame(state, { ...idleInput, pause: true }, frame);
+		expect(state.inventoryOpen).toBe(false);
+		expect(state.paused).toBe(false);
+
+		const sparr = atSpar();
+		enterSpar(sparr);
+		stepGame(sparr, battleInput([{ type: 'moveMode' }]), frame);
+		expect(battleState(sparr).selection.mode).toBe('move');
+		stepGame(sparr, { ...idleInput, pause: true }, frame);
+		expect(sparr.paused).toBe(false);
+		expect(battleState(sparr).selection.mode).toBe('idle');
+		stepGame(sparr, { ...idleInput, pause: true }, frame);
+		expect(sparr.paused).toBe(true);
+		stepGame(sparr, { ...idleInput, pause: true }, frame);
+		expect(sparr.paused).toBe(false);
+	});
+
+	it('reduces a same-frame HUD move click before a later keyboard cursor edge', () => {
+		const state = manualBattle();
+
+		stepGame(
+			state,
+			{ ...idleInput, battleIntents: [{ sequence: 2, intent: cursor(1, 0) }] },
+			frame,
+			[{ type: 'battleIntent', intent: { type: 'moveMode' }, sequence: 1 }]
 		);
 
-		expect(state.rival.combatAction.phase).toBe('idle');
-		expect(state.rival.rivalAttackCooldown).toBeGreaterThan(0);
-
-		// Rival is in range and idle, but must not strike while on cooldown
-		stepGame(state, idleInput, frame);
-		expect(state.rival.combatAction.phase).toBe('idle');
-
-		// Advance past the remaining cooldown
-		advance(state, state.rival.rivalAttackCooldown + frame);
-		expect(state.rival.rivalAttackCooldown).toBe(0);
-
-		// Now rival can start a new strike
-		stepGame(state, idleInput, frame);
-		expect(state.rival.combatAction.kind).toBe('rivalStrike');
-		expect(state.rival.combatAction.phase).toBe('startup');
+		const session = battleState(state);
+		expect(session.selection.mode).toBe('move');
+		expect(session.selection.cursor).toEqual({ x: 2, z: 3 });
+		expect(session.selection.aim).toBeNull();
 	});
 
-	it('simultaneous active attacks both resolve before end-state checks', () => {
-		const state = setupDuel();
-		state.player.health = RIVAL_STRIKE_TIMING.damage;
-		state.rival.health = LIGHT_ATTACK_TIMING.damage;
-		state.player.combatAction = {
-			kind: 'lightAttack',
-			phase: 'active',
-			elapsed: 0,
-			duration: LIGHT_ATTACK_TIMING.active,
-			hasHit: false
-		};
-		state.rival.combatAction = {
-			kind: 'rivalStrike',
-			phase: 'active',
-			elapsed: 0,
-			duration: RIVAL_STRIKE_TIMING.active,
-			hasHit: false
-		};
+	it('reduces an earlier keyboard cursor edge before a later HUD Confirm', () => {
+		const state = manualBattle();
+		stepGame(state, idleInput, frame, [
+			{ type: 'battleIntent', intent: { type: 'moveMode' }, sequence: 1 }
+		]);
+		expect(battleState(state).selection.mode).toBe('move');
 
-		stepGame(state, idleInput, frame);
+		stepGame(
+			state,
+			{ ...idleInput, battleIntents: [{ sequence: 1, intent: cursor(1, 1) }] },
+			frame,
+			[{ type: 'battleIntent', intent: { type: 'confirm' }, sequence: 2 }]
+		);
 
-		expect(state.player.position).toEqual(PLAYER_SPAWN);
-		expect(state.player.health).toBe(state.player.maxHealth);
-		expect(state.mode).toEqual({ kind: 'explore' });
-		expect(state.quest.stepIndex).toBe(QUEST_STEPS.length);
-		expect(state.itemFeedback).toMatch(/^Won: /);
-		expect(state.rival.position).toEqual(lu.position);
-		expect(state.rival.health).toBe(state.rival.maxHealth);
-	});
-
-	it('dead active attacker cannot deal damage', () => {
-		const state = setupDuel();
-		state.rival.health = 0;
-		state.rival.combatAction = {
-			kind: 'rivalStrike',
-			phase: 'active',
-			elapsed: 0,
-			duration: RIVAL_STRIKE_TIMING.active,
-			hasHit: false
-		};
-
-		stepGame(state, idleInput, frame);
-
-		expect(state.player.health).toBe(110);
-		expect(state.quest.stepIndex).toBe(QUEST_STEPS.length);
-	});
-
-	it('reports player action status through the HUD snapshot', () => {
-		const state = setupDuel();
-
-		expect(toHudSnapshot(state).playerActionStatus).toBe('Ready');
-
-		stepGame(state, { ...idleInput, lightAttack: true }, frame);
-		expect(toHudSnapshot(state).playerActionStatus).toBe('Striking');
-
-		advance(state, LIGHT_ATTACK_TIMING.startup + LIGHT_ATTACK_TIMING.active + frame);
-		expect(toHudSnapshot(state).playerActionStatus).toBe('Recovering');
-	});
-
-	it('starts from equipment-derived max health and qi', () => {
-		const state = createInitialGameState();
-		const hud = toHudSnapshot(state);
-
-		expect(state.player.maxHealth).toBe(110);
-		expect(state.player.health).toBe(110);
-		expect(state.player.maxQi).toBe(100);
-		expect(state.player.qi).toBe(100);
-		expect(hud.playerHealth).toBe(110);
-		expect(hud.playerMaxHealth).toBe(110);
-		expect(hud.playerQi).toBe(100);
-		expect(hud.playerMaxQi).toBe(100);
-		expect(hud.inventory.quickSlots[0]).toMatchObject({
-			slot: 1,
-			itemId: 'lesser_healing_pill',
-			count: 3
+		const session = battleState(state);
+		expect(session.battle.hasMoved).toBe(true);
+		expect(session.battle.fighters.find((fighter) => fighter.id === 'hero')!.cell).toEqual({
+			x: 2,
+			z: 4
 		});
 	});
 
-	it('applies equipment damage bonuses to player attacks', () => {
-		const state = setupDuel();
-
-		stepGame(state, { ...idleInput, lightAttack: true }, frame);
-		advance(state, LIGHT_ATTACK_TIMING.startup + LIGHT_ATTACK_TIMING.active / 2);
-
-		expect(state.rival.health).toBe(100 - LIGHT_ATTACK_TIMING.damage - 2);
-	});
-
-	it('creates a fresh state with the current item progress and derived stats', () => {
-		const state = createInitialGameState();
-		state.items.inventory.jade_breathing_charm = 1;
-		state.items.equipment.accessory = 'jade_breathing_charm';
-
-		const fresh = createInitialGameState(state.items);
-
-		expect(fresh.player.maxHealth).toBe(110);
-		expect(fresh.player.health).toBe(110);
-		expect(fresh.player.maxQi).toBe(120);
-		expect(fresh.player.qi).toBe(120);
-		expect(fresh.items.equipment.accessory).toBe('jade_breathing_charm');
-		expect(fresh.quest).toEqual({ stepIndex: 0, stepProgress: 0 });
-	});
-
-	it('restores saved quest progress into a courtyard exploration spawn', () => {
-		const state = createInitialGameState();
-		state.player.position = { x: 9, z: 4 };
-		state.player.health = 30;
-
-		const fresh = createInitialGameState(state.items, { stepIndex: 1, stepProgress: 0 });
-
-		expect(fresh.quest).toEqual({ stepIndex: 1, stepProgress: 0 });
-		expect(fresh.mode).toEqual({ kind: 'explore' });
-		expect(fresh.paused).toBe(false);
-		expect(fresh.player.position).toEqual(PLAYER_SPAWN);
-		expect(fresh.player.health).toBe(fresh.player.maxHealth);
-		expect(toHudSnapshot(fresh).objective).toBe(QUEST_STEPS[1].instruction);
-	});
-
-	it('opens the inventory overlay and pauses combat simulation', () => {
-		const state = setupDuel();
-
-		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
-		expect(state.inventoryOpen).toBe(true);
-
-		advance(state, RIVAL_STRIKE_TIMING.startup + frame);
-
-		expect(state.rival.combatAction.phase).toBe('idle');
-		expect(state.player.health).toBe(state.player.maxHealth);
-		expect(toHudSnapshot(state).inventory.isOpen).toBe(true);
-	});
-
-	it('closes inventory with pause input before toggling the pause flag', () => {
-		const state = setupDuel();
-		state.inventoryOpen = true;
-
-		stepGame(state, { ...idleInput, pause: true }, frame);
-
-		expect(state.inventoryOpen).toBe(false);
-		expect(state.mode).toEqual({ kind: 'duel' });
-		expect(state.paused).toBe(false);
-	});
-
-	it('pauses the duel without losing the duel mode or rival meter context', () => {
-		const state = setupDuel();
-
-		stepGame(state, { ...idleInput, pause: true }, frame);
-
-		const hud = toHudSnapshot(state);
-		expect(state.paused).toBe(true);
-		expect(hud.isPaused).toBe(true);
-		expect(hud.mode).toBe('duel');
-		expect(state.mode).toEqual({ kind: 'duel' });
-
-		stepGame(state, { ...idleInput, pause: true }, frame);
-		expect(state.paused).toBe(false);
-	});
-
-	it('uses quick-slot consumables during the duel', () => {
-		const state = setupDuel();
-		state.player.health = 50;
-
-		stepGame(state, { ...idleInput, quickSlot: 1 }, frame);
-
-		expect(state.player.health).toBe(85);
-		expect(state.items.inventory.lesser_healing_pill).toBe(2);
-		expect(state.itemFeedback).toBe('Used Lesser Healing Pill');
-	});
-
-	it('keeps consumables when quick-slot use has no benefit', () => {
-		const state = setupDuel();
-
-		stepGame(state, { ...idleInput, quickSlot: 1 }, frame);
-
-		expect(state.player.health).toBe(state.player.maxHealth);
-		expect(state.items.inventory.lesser_healing_pill).toBe(3);
-		expect(state.itemFeedback).toBe('Health is full');
-	});
-
-	it('handles bag commands for equip, assign, and use', () => {
-		const state = setupDuel();
-		state.items.inventory.tempered_practice_sword = 1;
-		state.player.health = 50;
-
-		stepGame(state, idleInput, 0, [{ type: 'equipItem', itemId: 'tempered_practice_sword' }]);
-		expect(state.items.equipment.weapon).toBe('tempered_practice_sword');
-		expect(state.itemFeedback).toBe('Equipped Tempered Practice Sword');
-
-		stepGame(state, idleInput, 0, [
-			{ type: 'assignQuickSlot', slot: 3, itemId: 'lesser_healing_pill' }
-		]);
-		expect(state.items.quickSlots[3]).toBe('lesser_healing_pill');
-
-		stepGame(state, idleInput, 0, [{ type: 'useItem', itemId: 'lesser_healing_pill' }]);
-		expect(state.player.health).toBe(85);
-		expect(state.items.inventory.lesser_healing_pill).toBe(2);
-	});
-
-	it('rejects all item commands while paused and in the same frame as pause', () => {
-		const state = setupDuel();
-		state.quest = { stepIndex: 2, stepProgress: 1 };
-		state.mode = { kind: 'explore' };
-		state.rival.active = false;
-		state.player.health = 50;
-		state.items.inventory.tempered_practice_sword = 1;
-
-		stepGame(state, { ...idleInput, pause: true }, frame, [
-			{ type: 'useItem', itemId: 'lesser_healing_pill' },
-			{ type: 'equipItem', itemId: 'tempered_practice_sword' },
-			{ type: 'assignQuickSlot', slot: 3, itemId: 'lesser_healing_pill' }
+	it('keeps explicit pause ahead of battle intents in the same frame', () => {
+		const state = manualBattle();
+		stepGame(state, { ...battleInput([{ type: 'moveMode' }]), reducedMotion: true }, 0, [
+			{ type: 'togglePause' }
 		]);
 
 		expect(state.paused).toBe(true);
-		expect(state.player.health).toBe(50);
-		expect(state.items.inventory.lesser_healing_pill).toBe(3);
-		expect(state.items.equipment.weapon).toBe('training_sword');
-		expect(state.items.quickSlots[3]).toBeNull();
-		expect(state.quest).toEqual({ stepIndex: 2, stepProgress: 1 });
-		expect(toHudSnapshot(state).inventory.quickSlots[0].usable).toBe(false);
+		expect(battleState(state).selection.mode).toBe('idle');
+	});
 
-		stepGame(state, idleInput, 0, [{ type: 'useItem', itemId: 'lesser_healing_pill' }]);
-		expect(state.player.health).toBe(50);
-		expect(state.items.inventory.lesser_healing_pill).toBe(3);
-		expect(state.itemFeedback).toBe('Cannot use items right now');
-
-		stepGame(state, idleInput, 0, [{ type: 'equipItem', itemId: 'tempered_practice_sword' }]);
-		expect(state.items.equipment.weapon).toBe('training_sword');
-		expect(state.itemFeedback).toBe('Cannot equip items right now');
-
-		stepGame(state, idleInput, 0, [
-			{ type: 'assignQuickSlot', slot: 3, itemId: 'lesser_healing_pill' }
-		]);
-		expect(state.items.quickSlots[3]).toBeNull();
-		expect(state.quest).toEqual({ stepIndex: 2, stepProgress: 1 });
-		expect(state.itemFeedback).toBe('Cannot assign quick slots right now');
-		expect(toHudSnapshot(state).inventory.feedbackIsRejection).toBe(true);
+	it('pauses on Escape during playback instead of cancelling the stale selection', () => {
+		const state = manualBattle();
+		stepGame(state, battleInput([{ type: 'moveMode' }]), frame);
+		stepGame(
+			state,
+			{
+				...battleInput([cursor(1, 0), cursor(1, 0), cursor(1, 0), { type: 'confirm' }]),
+				reducedMotion: false
+			},
+			frame
+		);
+		const session = battleState(state);
+		expect(session.pending.length).toBeGreaterThan(0);
+		expect(session.selection.mode).toBe('move');
 
 		stepGame(state, { ...idleInput, pause: true }, frame);
+
+		expect(state.paused).toBe(true);
+		expect(session.selection.mode).toBe('move');
+	});
+
+	it('disables Confirm without a legal destination or aim and Cancel during playback', () => {
+		const state = manualBattle();
+		stepGame(state, battleInput([{ type: 'moveMode' }]), frame);
+		let hud = toHudSnapshot(state).battle!;
+		expect(hud.confirmEnabled).toBe(false);
+		expect(hud.cancelEnabled).toBe(true);
+
+		const session = battleState(state);
+		session.battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 4, z: 3 };
+		stepGame(state, battleInput([{ type: 'selectMove', slot: 'finisher' }]), frame);
+		hud = toHudSnapshot(state).battle!;
+		expect(hud.selection.aim).toEqual({ x: 5, z: 3 });
+		expect(hud.confirmEnabled).toBe(true);
+
+		stepGame(state, battleInput([cursor(1, 1)]), frame);
+		hud = toHudSnapshot(state).battle!;
+		expect(hud.selection.aim).toBeNull();
+		expect(hud.confirmEnabled).toBe(false);
+
+		stepGame(
+			state,
+			{
+				...battleInput([{ type: 'moveMode' }, cursor(1, 1), { type: 'confirm' }]),
+				reducedMotion: false
+			},
+			frame
+		);
+		expect(battleState(state).pending.length).toBeGreaterThan(0);
+		expect(toHudSnapshot(state).battle!.cancelEnabled).toBe(false);
+	});
+
+	it('does not cancel facing when Escape pauses', () => {
+		const state = manualBattle();
+		const session = battleState(state);
+		const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
+		const rival = session.battle.fighters.find((fighter) => fighter.id === 'lu')!;
+		hero.cell = { x: 4, z: 3 };
+		rival.cell = { x: 5, z: 3 };
+
+		stepGame(
+			state,
+			battleInput([{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }]),
+			frame
+		);
+		expect(battleState(state).selection.mode).toBe('facing');
+
+		stepGame(state, { ...idleInput, pause: true }, frame);
+		expect(state.paused).toBe(true);
+		expect(battleState(state).selection.mode).toBe('facing');
+	});
+
+	it('pauses battle playback and AI, and an explicit HUD pause bypasses selection cancel', () => {
+		const state = manualBattle();
+		stepGame(state, battleInput([{ type: 'moveMode' }]), frame);
+		expect(battleState(state).selection.mode).toBe('move');
+
+		stepGame(state, idleInput, 0, [{ type: 'togglePause' }]);
+		expect(state.paused).toBe(true);
+		expect(battleState(state).selection.mode).toBe('move');
+
+		const before = structuredClone(battleState(state).battle);
+		advance(state, 1);
+		expect(battleState(state).battle).toEqual(before);
+
+		stepGame(state, idleInput, 0, [{ type: 'togglePause' }]);
 		expect(state.paused).toBe(false);
-		expect(toHudSnapshot(state).inventory.quickSlots[0].usable).toBe(true);
+		expect(battleState(state).selection.mode).toBe('move');
 	});
 
 	it('expires item feedback after its duration without aging while paused or in the bag', () => {
@@ -718,93 +773,67 @@ describe('wuxia simulation state', () => {
 		expect(state.itemFeedback).toBeNull();
 	});
 
-	it('grants one victory reward, completes the quest and returns Lu to his post for free roam', () => {
-		const state = setupDuel();
-		state.rival.health = 1;
-
-		stepGame(state, { ...idleInput, lightAttack: true }, frame);
-		advance(state, LIGHT_ATTACK_TIMING.startup + LIGHT_ATTACK_TIMING.active / 2);
-
-		expect(state.mode).toEqual({ kind: 'explore' });
-		expect(state.quest.stepIndex).toBe(QUEST_STEPS.length);
-		expect(state.itemFeedback).toMatch(/^Won: /);
-		expect(state.rival.position).toEqual(lu.position);
-		expect(state.rival.heading).toBe(lu.heading);
-		expect(state.rival.active).toBe(false);
-		expect(state.rival.health).toBe(state.rival.maxHealth);
-		expect(state.rival.combatAction.phase).toBe('idle');
-
-		const firstReward = state.items.lastReward;
-		const inventoryAfterVictory = { ...state.items.inventory };
-
-		stepGame(state, idleInput, frame);
-
-		expect(state.items.lastReward).toEqual(firstReward);
-		expect(state.items.inventory).toEqual(inventoryAfterVictory);
-		expect(toHudSnapshot(state).inventory.lastRewardText).toContain('x');
-	});
-
-	it('returns the player to Ready during free roam after a mid-swing victory', () => {
-		const state = setupDuel();
-		state.rival.health = 1;
-		state.player.combatAction = {
-			kind: 'qiBurst',
-			phase: 'active',
-			elapsed: 0,
-			duration: QI_BURST_TIMING.active,
-			hasHit: false
-		};
-
-		stepGame(state, idleInput, frame);
-		expect(state.mode).toEqual({ kind: 'explore' });
-
-		advance(state, 3);
-		expect(state.player.combatAction.phase).toBe('idle');
-		expect(toHudSnapshot(state).playerActionStatus).toBe('Ready');
-	});
-
-	it('respawns the player on defeat, clears duel effects, and offers the rematch through Lu’s dialogue', () => {
-		const state = setupDuel();
-		state.player.position = { x: 4, z: 3 };
-		state.rival.position = { x: 4.8, z: 3 };
-		state.player.health = 1;
-
-		stepGame(state, idleInput, frame);
-		advance(state, RIVAL_STRIKE_TIMING.startup - QI_BURST_TIMING.startup);
-		stepGame(state, { ...idleInput, qiBurst: true }, frame);
-		advance(state, QI_BURST_TIMING.startup + frame);
-
-		expect(state.mode).toEqual({ kind: 'explore' });
-		expect(state.quest.stepIndex).toBe(4);
-		expect(state.player.position).toEqual(PLAYER_SPAWN);
-		expect(state.player.health).toBe(state.player.maxHealth);
-		expect(state.player.qi).toBe(state.player.maxQi);
-		expect(state.rival.position).toEqual(lu.position);
-		expect(state.rival.active).toBe(false);
-		expect(state.effects).toEqual([]);
-		expect(toHudSnapshot(state).damageNumbers).toEqual([]);
-
-		state.player.position = { x: lu.position.x + 0.5, z: lu.position.z };
-		stepGame(state, { ...idleInput, interact: true }, frame);
-		expect(state.mode.kind).toBe('dialogue');
-		finishDialogue(state, lu.questLines.length);
-		expect(state.mode).toEqual({ kind: 'duel' });
-		expect(state.rival.active).toBe(true);
-		expect(state.rival.health).toBe(state.rival.maxHealth);
-	});
-
-	it('keeps Lu ambient after the quest is complete so no second duel or reward rolls', () => {
+	it('starts from equipment-derived exploration stats and reads the charm as a preview only', () => {
 		const state = createInitialGameState();
-		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
-		state.player.position = { x: lu.position.x + 0.5, z: lu.position.z };
+		const hud = toHudSnapshot(state);
 
-		stepGame(state, { ...idleInput, interact: true }, frame);
-		expect(state.mode.kind).toBe('dialogue');
-		finishDialogue(state, lu.ambientLines.length);
+		expect(state.player.maxHealth).toBe(110);
+		expect(state.player.health).toBe(110);
+		expect(state.player.maxQi).toBe(100);
+		expect(state.player.qi).toBe(100);
+		expect(hud.playerHealth).toBe(110);
+		expect(hud.playerMaxHealth).toBe(110);
+		expect(hud.playerQi).toBe(100);
+		expect(hud.playerMaxQi).toBe(100);
+		expect(hud.inventory.quickSlots[0]).toMatchObject({
+			slot: 1,
+			itemId: 'lesser_healing_pill',
+			count: 3,
+			usable: false
+		});
 
-		expect(state.mode).toEqual({ kind: 'explore' });
-		expect(state.rival.active).toBe(false);
-		expect(state.items.lastReward).toBeNull();
+		state.items.inventory.jade_breathing_charm = 1;
+		state.items.equipment.accessory = 'jade_breathing_charm';
+		const fresh = createInitialGameState(state.items);
+		expect(fresh.player.maxQi).toBe(120);
+		expect(fresh.player.qi).toBe(120);
+
+		const creation = createBattle(createSparSetup(state.items));
+		const hero = creation.state.fighters.find((fighter) => fighter.id === 'hero')!;
+		expect(hero.maxQi).toBe(100);
+		expect(hero.qi).toBe(100);
+	});
+
+	it('keeps bag equip and quick-slot assignment working in exploration', () => {
+		const state = createInitialGameState();
+		state.items.inventory.tempered_practice_sword = 1;
+
+		stepGame(state, idleInput, 0, [{ type: 'equipItem', itemId: 'tempered_practice_sword' }]);
+		expect(state.items.equipment.weapon).toBe('tempered_practice_sword');
+		expect(state.itemFeedback).toBe('Equipped Tempered Practice Sword');
+
+		stepGame(state, idleInput, 0, [
+			{ type: 'assignQuickSlot', slot: 3, itemId: 'lesser_healing_pill' }
+		]);
+		expect(state.items.quickSlots[3]).toBe('lesser_healing_pill');
+		expect(toHudSnapshot(state).inventory.quickSlots[2].usable).toBe(false);
+	});
+
+	it('rejects loadout commands while paused', () => {
+		const state = createInitialGameState();
+		state.items.inventory.tempered_practice_sword = 1;
+		stepGame(state, { ...idleInput, pause: true }, frame);
+
+		stepGame(state, idleInput, 0, [
+			{ type: 'equipItem', itemId: 'tempered_practice_sword' },
+			{ type: 'assignQuickSlot', slot: 3, itemId: 'lesser_healing_pill' }
+		]);
+
+		expect(state.paused).toBe(true);
+		expect(state.items.equipment.weapon).toBe('training_sword');
+		expect(state.items.quickSlots[3]).toBeNull();
+		expect(state.itemFeedback).toBe('Cannot assign quick slots right now');
+		expect(toHudSnapshot(state).inventory.feedbackIsRejection).toBe(true);
 	});
 });
 
@@ -880,6 +909,10 @@ describe('qinggong dash markers', () => {
 		stepGame(state, { ...idleInput, dash: true }, frame);
 		expect(state.player.position).toEqual({ x: 5, z: -6.5 });
 		expect(state.quest.stepProgress).toBe(0);
+	});
+
+	it('exposes the dash cooldown maximum for the HUD sweep', () => {
+		expect(toHudSnapshot(createInitialGameState()).dashCooldownMax).toBe(DASH_COOLDOWN);
 	});
 });
 
@@ -1104,13 +1137,11 @@ describe('hud quest target and player position', () => {
 		});
 	});
 
-	it('tracks Senior Brother Lu at his live rival position', () => {
+	it('keeps Senior Brother Lu at his authored post for the quest marker', () => {
 		const state = atStep(4);
-		state.rival.position = { x: -12.5, z: 6.5 };
-
 		expect(toHudSnapshot(state).questTarget).toEqual({
 			id: 'senior_brother_lu',
-			position: { x: -12.5, z: 6.5 }
+			position: lu.position
 		});
 	});
 
@@ -1138,7 +1169,7 @@ describe('first-day journey', () => {
 		stepGame(state, { ...idleInput, moveZ: -1, dash: true }, frame);
 	}
 
-	it('completes all five steps through real movement, collision, dashes and the duel', () => {
+	it('completes all five steps through real movement, dashes and the turn-based spar', () => {
 		const state = createInitialGameState();
 		const hud = () => toHudSnapshot(state);
 
@@ -1199,23 +1230,23 @@ describe('first-day journey', () => {
 		]) {
 			walkTo(state, waypoint);
 		}
+		const returnPosition = { ...state.player.position };
 		stepGame(state, { ...idleInput, interact: true }, frame);
 		expect(state.mode).toEqual({ kind: 'dialogue', villagerId: 'senior_brother_lu', lineIndex: 0 });
 		finishDialogue(state, lu.questLines.length);
-		expect(state.mode).toEqual({ kind: 'duel' });
+		expect(state.mode.kind).toBe('battle');
 
-		for (let i = 0; i < 60 * 120 && state.mode.kind === 'duel'; i++) {
-			const idle = state.player.combatAction.phase === 'idle';
-			const burst = idle && state.player.qiCooldown === 0 && state.player.qi >= QI_BURST_COST;
-			stepGame(state, { ...idleInput, lightAttack: idle && !burst, qiBurst: burst }, frame);
-		}
-		expect(state.mode).toEqual({ kind: 'explore' });
+		winSpar(state);
+
+		expect(battleState(state).result?.outcome).toBe('victory');
 		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 		expect(state.itemFeedback).toMatch(/^Won: /);
 		expect(state.items.lastReward).not.toBeNull();
 		expect(hud().objective).toContain('free roam');
-		expect(state.rival.position).toEqual(lu.position);
-		expect(state.rival.active).toBe(false);
+
+		stepGame(state, battleInput([{ type: 'return' }]), frame);
+		expect(state.mode).toEqual({ kind: 'explore' });
+		expect(state.player.position).toEqual(returnPosition);
 
 		const inventoryAfterVictory = { ...state.items.inventory };
 		walkTo(state, { x: 4, z: 4 });
@@ -1265,7 +1296,7 @@ describe('hud snapshot contract', () => {
 		expect(hud.objective).toContain('free roam');
 	});
 
-	it('lists every villager id, name and live position through the HUD boundary', () => {
+	it('lists every villager id, name and authored position through the HUD boundary', () => {
 		const state = createInitialGameState();
 		const hud = toHudSnapshot(state);
 
@@ -1279,24 +1310,6 @@ describe('hud snapshot contract', () => {
 		}
 	});
 
-	it('tracks Lu’s live duel position and his reset to the authored post through the HUD', () => {
-		const state = setupDuel();
-		const luEntry = () =>
-			toHudSnapshot(state).villagers.find((villager) => villager.id === 'senior_brother_lu')!;
-
-		state.rival.position = { x: 3, z: 4 };
-		expect(luEntry().position).toEqual({ x: 3, z: 4 });
-
-		state.rival.position = { x: 0.8, z: 0.5 };
-		state.rival.health = 1;
-		stepGame(state, { ...idleInput, lightAttack: true }, frame);
-		advance(state, LIGHT_ATTACK_TIMING.startup + LIGHT_ATTACK_TIMING.active / 2);
-
-		expect(state.mode).toEqual({ kind: 'explore' });
-		expect(state.quest.stepIndex).toBe(QUEST_STEPS.length);
-		expect(luEntry().position).toEqual(lu.position);
-	});
-
 	it('exposes the active villager id through the dialogue snapshot', () => {
 		const state = createInitialGameState();
 		state.player.position = { x: elder.position.x + 0.5, z: elder.position.z };
@@ -1305,71 +1318,92 @@ describe('hud snapshot contract', () => {
 
 		expect(toHudSnapshot(state).dialogue?.villagerId).toBe('elder_shen');
 	});
+
+	it('exposes battle stats, moves, selection and quick slots only in battle', () => {
+		const explore = toHudSnapshot(createInitialGameState());
+		expect(explore.battle).toBeNull();
+		expect(explore.mode).toBe('explore');
+
+		const state = manualBattle();
+		const hud = toHudSnapshot(state);
+		expect(hud.mode).toBe('battle');
+		expect(hud.battle).toMatchObject({
+			round: 1,
+			activeId: 'hero',
+			activeName: 'You',
+			activeIsHero: true,
+			phase: 'select',
+			hero: { cell: { x: 1, z: 3 }, health: 110, maxHealth: 110, qi: 100, maxQi: 100, facing: 'E' },
+			rival: { cell: { x: 5, z: 3 }, health: 100, maxHealth: 100, qi: 100, maxQi: 100, facing: 'W' }
+		});
+		expect(hud.playerHealth).toBe(110);
+		expect(hud.playerQi).toBe(100);
+		expect(hud.battle?.moves.map((move) => move.slot)).toEqual(['basic', 'technique', 'finisher']);
+		expect(hud.battle?.moves.map((move) => move.name)).toEqual([
+			'Sword Cut',
+			'Piercing Thrust',
+			'Cloud Sweep'
+		]);
+		expect(
+			hud.battle?.quickSlots.map((slot) => [slot.slot, slot.pillId, slot.count, slot.usable])
+		).toEqual([
+			[1, 'lesser_healing_pill', 3, false],
+			[2, 'lesser_qi_pill', 2, false],
+			[3, null, 0, false]
+		]);
+		expect(hud.battle?.moveEnabled).toBe(true);
+		expect(hud.battle?.guardEnabled).toBe(true);
+		expect(hud.battle?.gatherEnabled).toBe(true);
+		expect(hud.battle?.faceEnabled).toBe(false);
+		expect(hud.battle?.result).toBeNull();
+	});
+
+	it('exposes forecast data for a selected legal aim', () => {
+		const state = manualBattle();
+		const session = battleState(state);
+		session.battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 4, z: 3 };
+
+		stepGame(state, battleInput([{ type: 'selectMove', slot: 'finisher' }]), frame);
+
+		const hud = toHudSnapshot(state);
+		expect(hud.battle?.selection).toMatchObject({
+			mode: 'aim',
+			moveId: 'cloud_sweep',
+			aim: { x: 5, z: 3 }
+		});
+		expect(hud.battle?.forecast).toMatchObject({
+			moveId: 'cloud_sweep',
+			aim: { x: 5, z: 3 },
+			qiCost: 45,
+			targetIds: ['lu'],
+			outcome: 'ongoing'
+		});
+		expect(hud.battle!.forecast!.damage).toBeGreaterThan(0);
+		expect(hud.battle?.confirmEnabled).toBe(true);
+	});
 });
 
 describe('damage number records', () => {
-	it('exposes no damage numbers before any hit lands', () => {
-		const state = setupDuel();
-
-		expect(toHudSnapshot(state).damageNumbers).toEqual([]);
-
-		stepGame(state, { ...idleInput, dash: true }, frame);
+	it('exposes no damage numbers before a battle hit lands', () => {
+		const state = manualBattle();
 		expect(toHudSnapshot(state).damageNumbers).toEqual([]);
 	});
 
-	it('records applied light-attack damage, target and position on the hit effect', () => {
-		const state = setupDuel();
-		stepGame(state, { ...idleInput, lightAttack: true }, frame);
-		advance(state, LIGHT_ATTACK_TIMING.startup + LIGHT_ATTACK_TIMING.active / 2);
+	it('records battle damage with target and world position and ages it while busy', () => {
+		const state = manualBattle();
+		const session = battleState(state);
+		session.battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 4, z: 3 };
 
-		const [number] = toHudSnapshot(state).damageNumbers;
-		expect(number.damage).toBe(14);
-		expect(number.target).toBe('rival');
-		expect(number.age).toBeGreaterThan(0);
-		expect(state.rival.health).toBe(state.rival.maxHealth - 14);
+		stepGame(
+			state,
+			battleInput([{ type: 'selectMove', slot: 'finisher' }, { type: 'confirm' }]),
+			frame
+		);
 
-		const effect = state.effects.find((entry) => entry.id === number.id);
-		expect(effect?.kind).toBe('hit');
-		expect(number.position).toEqual(effect?.position);
-	});
-
-	it('records qi burst damage on the qi effect without disturbing dash effects', () => {
-		const state = setupDuel();
-		state.rival.position = { x: 2, z: 0 };
-
-		stepGame(state, { ...idleInput, qiBurst: true }, frame);
-		advance(state, QI_BURST_TIMING.startup + QI_BURST_TIMING.active / 2);
-
-		const record = toHudSnapshot(state).damageNumbers.find((entry) => entry.target === 'rival');
-		expect(record?.damage).toBe(getPlayerAttackDamage(state.items, 'qiBurst'));
-		const effect = state.effects.find((entry) => entry.id === record?.id);
-		expect(effect?.kind).toBe('qi');
-		expect(effect?.damage).toBe(record?.damage);
-		expect(effect?.target).toBe('rival');
-	});
-
-	it('tags rival strikes on the player with the rival damage', () => {
-		const state = setupDuel();
-
-		advance(state, RIVAL_STRIKE_TIMING.startup + RIVAL_STRIKE_TIMING.active / 2);
-
-		const [number] = toHudSnapshot(state).damageNumbers;
-		expect(number.target).toBe('player');
-		expect(number.damage).toBe(RIVAL_ATTACK_DAMAGE);
-	});
-
-	it('keeps the clamped killing-blow number alive after the duel ends in the same tick', () => {
-		const state = setupDuel();
-		state.rival.health = 5;
-
-		stepGame(state, { ...idleInput, lightAttack: true }, frame);
-		advance(state, LIGHT_ATTACK_TIMING.startup + LIGHT_ATTACK_TIMING.active / 2);
-
-		expect(state.mode).toEqual({ kind: 'explore' });
 		const [number] = toHudSnapshot(state).damageNumbers;
 		expect(number.target).toBe('rival');
-		expect(number.damage).toBe(5);
-		expect(number.age).toBeLessThan(0.65);
+		expect(number.damage).toBeGreaterThan(0);
+		expect(number.age).toBe(0);
 
 		advance(state, 0.7);
 		expect(toHudSnapshot(state).damageNumbers).toEqual([]);
@@ -1477,15 +1511,19 @@ describe('partial-progress reload', () => {
 		expect(state.quest).toEqual({ stepIndex: 3, stepProgress: 0 });
 		expect(state.items.inventory.lesser_healing_pill).toBe(5);
 	});
-});
 
-describe('HUD cooldown and rival maxima', () => {
-	it('exposes rivalMaxHealth and cooldown maxima for HUD sweep ratios', () => {
-		const state = createInitialGameState();
-		const hud = toHudSnapshot(state);
+	it('abandons an unfinished battle on reload while victory persistence restores the quest', () => {
+		const state = atSpar();
+		enterSpar(state);
+		const reloaded = reloadFrom(state);
+		expect(reloaded.mode).toEqual({ kind: 'explore' });
+		expect(reloaded.quest).toEqual({ stepIndex: 4, stepProgress: 0 });
+		expect(reloaded.items.lastReward).toBeNull();
 
-		expect(hud.rivalMaxHealth).toBe(state.rival.maxHealth);
-		expect(hud.dashCooldownMax).toBe(DASH_COOLDOWN);
-		expect(hud.qiCooldownMax).toBe(QI_BURST_COOLDOWN);
+		winSpar(state);
+		stepGame(state, battleInput([{ type: 'return' }]), frame);
+		const afterWin = reloadFrom(state);
+		expect(afterWin.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+		expect(afterWin.items.lastReward).toEqual(state.items.lastReward);
 	});
 });

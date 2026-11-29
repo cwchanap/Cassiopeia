@@ -1,15 +1,12 @@
-import { distance, INTERACT_RANGE } from './combat';
 import { activeQuestStep } from './quest';
 import { getVillager, SHRINE_BELL, VILLAGERS, type VillagerContent } from './villageContent';
+import { distance, INTERACT_RANGE } from './world';
 import type { GameState, InteractTarget, Vec2, VillagerId } from './types';
 
 export type { InteractTarget };
 
-export function villagerPosition(state: GameState, villagerId: VillagerId): Vec2 {
-	if (villagerId === 'senior_brother_lu') {
-		return state.rival.position;
-	}
-	return getVillager(villagerId).position;
+export function villagerPosition(villagerId: VillagerId): Vec2 {
+	return { ...getVillager(villagerId).position };
 }
 
 export function interactTargets(state: GameState): InteractTarget[] {
@@ -19,7 +16,7 @@ export function interactTargets(state: GameState): InteractTarget[] {
 		targets.push({ id: SHRINE_BELL.id, position: SHRINE_BELL.position });
 	}
 	for (const villager of VILLAGERS) {
-		targets.push({ id: villager.id, position: villagerPosition(state, villager.id) });
+		targets.push({ id: villager.id, position: villagerPosition(villager.id) });
 	}
 	return targets;
 }

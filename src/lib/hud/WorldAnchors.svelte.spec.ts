@@ -16,7 +16,7 @@ const wei = getVillager('peddler_wei');
 
 function frameAt(x = 0, z = 0) {
 	return {
-		pose: computeWuxiaCameraPose({ mode: 'explore', playerPosition: { x, z }, rival: null }),
+		pose: computeWuxiaCameraPose({ mode: 'explore', playerPosition: { x, z } }),
 		viewport
 	};
 }
@@ -228,13 +228,11 @@ describe('WorldAnchors', () => {
 		const targetPosition = { x: bell.x - 3.5, z: bell.z - 2 };
 		const desiredPose = computeWuxiaCameraPose({
 			mode: 'explore',
-			playerPosition: bell,
-			rival: null
+			playerPosition: bell
 		});
 		const trailingPose = computeWuxiaCameraPose({
 			mode: 'explore',
-			playerPosition: { x: bell.x + 6, z: bell.z + 4 },
-			rival: null
+			playerPosition: { x: bell.x + 6, z: bell.z + 4 }
 		});
 		const laggedPose = followCameraPose(trailingPose, desiredPose, 0.4);
 

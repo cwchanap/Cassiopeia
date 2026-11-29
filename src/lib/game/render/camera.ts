@@ -3,9 +3,10 @@ import type { GameModeKind, Vec2 } from '$lib/game/simulation/types';
 export type WuxiaCameraPoseInput = {
 	mode: GameModeKind;
 	playerPosition: Vec2;
-	rival: {
-		active: boolean;
-		position: Vec2;
+	/** Board centre and active fighter for the battle's bounded focus follow. */
+	battle?: {
+		centre: Vec2;
+		active: Vec2;
 	} | null;
 };
 
@@ -49,7 +50,8 @@ const CAMERA_PITCH = (35 * Math.PI) / 180;
 const CAMERA_DISTANCE = 22;
 const CAMERA_TARGET_HEIGHT = 1.2;
 const EXPLORATION_VIEW_HEIGHT = 14;
-const DUEL_VIEW_HEIGHT = 11;
+const BATTLE_VIEW_HEIGHT = 22;
+export const BATTLE_FOCUS_LIMIT = 0.8;
 const CAMERA_NEAR = 0.1;
 const CAMERA_FAR = 160;
 const CAMERA_FOLLOW_PER_FRAME = 0.12;
@@ -67,7 +69,10 @@ const CAMERA_RIGHT = normalise(cross(WORLD_UP, CAMERA_BACKWARD));
 const CAMERA_UP = cross(CAMERA_BACKWARD, CAMERA_RIGHT);
 
 export function computeWuxiaCameraPose(input: WuxiaCameraPoseInput): WuxiaCameraPose {
-	const focus = getCameraFocus(input);
+	const focus =
+		input.mode === 'battle' && input.battle
+			? battleCameraFocus(input.battle.centre, input.battle.active)
+			: input.playerPosition;
 
 	return {
 		position: {
@@ -80,7 +85,19 @@ export function computeWuxiaCameraPose(input: WuxiaCameraPoseInput): WuxiaCamera
 			y: CAMERA_TARGET_HEIGHT,
 			z: focus.z
 		},
-		viewHeight: input.mode === 'duel' ? DUEL_VIEW_HEIGHT : EXPLORATION_VIEW_HEIGHT
+		viewHeight: input.mode === 'battle' ? BATTLE_VIEW_HEIGHT : EXPLORATION_VIEW_HEIGHT
+	};
+}
+
+/** Keeps the battle camera near the board centre instead of chasing a fighter across the grid. */
+export function battleCameraFocus(centre: Vec2, active: Vec2, limit = BATTLE_FOCUS_LIMIT): Vec2 {
+	const dx = active.x - centre.x;
+	const dz = active.z - centre.z;
+	const distance = Math.hypot(dx, dz);
+	if (distance <= limit || distance === 0) return { ...active };
+	return {
+		x: centre.x + (dx / distance) * limit,
+		z: centre.z + (dz / distance) * limit
 	};
 }
 
@@ -171,20 +188,6 @@ export function projectWorldToScreen(
 		y: ((1 - ndcY) / 2) * viewport.height,
 		inView
 	};
-}
-
-function getCameraFocus(input: WuxiaCameraPoseInput): Vec2 {
-	if (input.mode === 'duel' && input.rival?.active) {
-		const dx = input.rival.position.x - input.playerPosition.x;
-		const dz = input.rival.position.z - input.playerPosition.z;
-		const focus = Math.min(0.5, 6 / Math.max(Math.hypot(dx, dz), 0.001));
-		return {
-			x: input.playerPosition.x + dx * focus,
-			z: input.playerPosition.z + dz * focus
-		};
-	}
-
-	return input.playerPosition;
 }
 
 function subtract(a: WuxiaCameraPoint, b: WuxiaCameraPoint): WuxiaCameraPoint {

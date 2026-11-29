@@ -1,6 +1,6 @@
 import type { ItemReward, QuestTargetId, Vec2, VillagerId } from './types';
 
-export type QuestStepKind = 'talk' | 'dashMarkers' | 'receiveItem' | 'object' | 'duel';
+export type QuestStepKind = 'talk' | 'dashMarkers' | 'receiveItem' | 'object' | 'battle';
 
 export type QuestStep = {
 	id: string;
@@ -127,7 +127,7 @@ export const QUEST_STEPS: QuestStep[] = [
 	},
 	{
 		id: 'spar',
-		kind: 'duel',
+		kind: 'battle',
 		targetId: 'senior_brother_lu',
 		title: '切磋 Spar',
 		instruction: 'Speak with Senior Brother Lu and win the spar'

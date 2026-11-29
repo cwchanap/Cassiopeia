@@ -3,7 +3,7 @@ import type { ItemId, MarkerProgress, QuestProgress, QuestTargetId, VillagerId }
 
 export type QuestEvent =
 	| { type: 'dialogueComplete'; villagerId: VillagerId }
-	| { type: 'duelWon' }
+	| { type: 'battleWon' }
 	| { type: 'markerCrossed' }
 	| { type: 'objectUsed'; targetId: QuestTargetId }
 	| { type: 'quickSlotAssigned'; itemId: ItemId };
@@ -35,8 +35,8 @@ export function advanceQuest(progress: QuestProgress, event: QuestEvent): QuestP
 		case 'talk':
 			completed = event.type === 'dialogueComplete' && event.villagerId === step.targetId;
 			break;
-		case 'duel':
-			completed = event.type === 'duelWon';
+		case 'battle':
+			completed = event.type === 'battleWon';
 			break;
 		case 'dashMarkers':
 			if (event.type === 'markerCrossed') {
@@ -100,7 +100,7 @@ function requiredStepEvents(step: QuestStep): number {
 	switch (step.kind) {
 		case 'talk':
 		case 'object':
-		case 'duel':
+		case 'battle':
 			return 1;
 		case 'dashMarkers':
 			return DASH_MARKERS.length;

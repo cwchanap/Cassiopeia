@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import * as THREE from 'three';
 import {
+	BATTLE_FOCUS_LIMIT,
 	CAMERA_AZIMUTH,
+	battleCameraFocus,
 	cameraFollowFactor,
 	computeWuxiaCameraPose,
 	followCameraPose,
@@ -19,21 +21,15 @@ const CAMERA_PITCH = (35 * Math.PI) / 180;
 function explorationPose(x = 0, z = 0): WuxiaCameraPose {
 	return computeWuxiaCameraPose({
 		mode: 'explore',
-		playerPosition: { x, z },
-		rival: null
+		playerPosition: { x, z }
 	});
 }
 
-function duelPose(
-	playerX: number,
-	playerZ: number,
-	rivalX: number,
-	rivalZ: number
-): WuxiaCameraPose {
+function battlePose(activeX: number, activeZ: number): WuxiaCameraPose {
 	return computeWuxiaCameraPose({
-		mode: 'duel',
-		playerPosition: { x: playerX, z: playerZ },
-		rival: { active: true, position: { x: rivalX, z: rivalZ } }
+		mode: 'battle',
+		playerPosition: { x: 0, z: 0 },
+		battle: { centre: { x: 0, z: 0 }, active: { x: activeX, z: activeZ } }
 	});
 }
 
@@ -101,21 +97,30 @@ describe('computeWuxiaCameraPose', () => {
 		expect(second.target.z).toBeCloseTo(2);
 	});
 
-	test('frames the duel around the midpoint of active fighters', () => {
-		const pose = duelPose(-2, 1, 4, 3);
+	test('frames the battle on the board centre with a 22 m view height', () => {
+		const pose = battlePose(5.25, 5.25);
 
-		expect(pose.target.x).toBeCloseTo(1);
-		expect(pose.target.z).toBeCloseTo(2);
-		expect(pose.viewHeight).toBe(11);
+		expect(pose.viewHeight).toBe(22);
+		expect(Math.hypot(pose.target.x, pose.target.z)).toBeCloseTo(BATTLE_FOCUS_LIMIT);
 	});
 
-	test('keeps the duel focus within six metres of the player', () => {
-		const pose = duelPose(35, 23, -20, -25);
+	test('keeps the board centre as the battle baseline when the fighter is near it', () => {
+		const pose = battlePose(0.3, -0.2);
 
-		expect(Math.hypot(pose.target.x - 35, pose.target.z - 23)).toBeCloseTo(6);
+		expect(pose.target.x).toBeCloseTo(0.3);
+		expect(pose.target.z).toBeCloseTo(-0.2);
+		expect(pose.viewHeight).toBe(22);
 	});
 
-	test('uses the exploration view height outside the duel', () => {
+	test('caps the active-fighter focus offset at 0.8 m from the board centre', () => {
+		expect(battleCameraFocus({ x: 0, z: 0 }, { x: 0, z: 0 })).toEqual({ x: 0, z: 0 });
+		const capped = battleCameraFocus({ x: 0, z: 0 }, { x: 6, z: -8 });
+		expect(Math.hypot(capped.x, capped.z)).toBeCloseTo(0.8);
+		expect(capped.x).toBeGreaterThan(0);
+		expect(capped.z).toBeLessThan(0);
+	});
+
+	test('uses the exploration view height outside battle', () => {
 		expect(explorationPose().viewHeight).toBe(14);
 	});
 });
@@ -140,11 +145,7 @@ describe('followCameraPose', () => {
 	});
 
 	test('smooths focus and view height by the same follow factor', () => {
-		const current = computeWuxiaCameraPose({
-			mode: 'duel',
-			playerPosition: { x: 0, z: 0 },
-			rival: { active: true, position: { x: 6, z: 0 } }
-		});
+		const current = battlePose(6, 0);
 		const desired = explorationPose(10, -4);
 		const factor = 0.12;
 		const smoothed = followCameraPose(current, desired, factor);
@@ -419,7 +420,7 @@ describe('projectWorldToScreen', () => {
 
 describe('projectWorldToScreen agreement with THREE.OrthographicCamera', () => {
 	test('matches Vector3.project for several points, view heights and aspect ratios', () => {
-		const poses = [explorationPose(0, 0), duelPose(-2, 1, 4, 3)];
+		const poses = [explorationPose(0, 0), battlePose(4, 3)];
 		const viewports: WuxiaViewport[] = [
 			{ width: 1280, height: 720 },
 			{ width: 900, height: 1600 }
