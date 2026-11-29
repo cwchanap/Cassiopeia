@@ -1,4 +1,4 @@
-import { LIGHT_ATTACK_DAMAGE, MAX_QI, QI_BURST_DAMAGE } from './combat';
+import type { BattlePillId } from './battle/types';
 import type {
 	EquipmentLoadout,
 	EquipmentSlot,
@@ -9,19 +9,19 @@ import type {
 	ItemId,
 	ItemProgress,
 	ItemReward,
-	ItemUseResources,
-	ItemUseResult,
 	PlayerItemStats,
 	QuickSlotNumber
 } from './types';
 
-const PLAYER_BASE_HEALTH = 100;
+export const PLAYER_BASE_HEALTH = 100;
+export const PLAYER_BASE_QI = 100;
 const STARTING_REWARD_SEED = 7;
 const SAVE_VERSION = 1;
 
+const BATTLE_PILLS: readonly BattlePillId[] = ['lesser_healing_pill', 'lesser_qi_pill'];
+
 const emptyStats = {
-	lightAttackDamageBonus: 0,
-	qiBurstDamageBonus: 0,
+	powerBonus: 0,
 	maxHealthBonus: 0,
 	maxQiBonus: 0
 };
@@ -48,12 +48,11 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
 		name: 'Training Sword',
 		shortName: 'Sword',
 		kind: 'equipment',
-		description: 'A basic practice blade. Light attack +2, qi burst +4.',
+		description: 'A basic practice blade. Power +2.',
 		equipmentSlot: 'weapon',
 		stats: {
 			...emptyStats,
-			lightAttackDamageBonus: 2,
-			qiBurstDamageBonus: 4
+			powerBonus: 2
 		}
 	},
 	linen_training_robe: {
@@ -73,12 +72,11 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
 		name: 'Tempered Practice Sword',
 		shortName: 'Temp. Sword',
 		kind: 'equipment',
-		description: 'A better balanced practice blade. Light attack +4, qi burst +8.',
+		description: 'A better balanced practice blade. Power +4.',
 		equipmentSlot: 'weapon',
 		stats: {
 			...emptyStats,
-			lightAttackDamageBonus: 4,
-			qiBurstDamageBonus: 8
+			powerBonus: 4
 		}
 	},
 	reinforced_training_robe: {
@@ -98,7 +96,8 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
 		name: 'Jade Breathing Charm',
 		shortName: 'Jade Charm',
 		kind: 'equipment',
-		description: 'A small charm used for breath control. Max qi +20.',
+		description:
+			'A small charm used for breath control. Max qi +20. Its battle qi effect is not yet active.',
 		equipmentSlot: 'accessory',
 		stats: {
 			...emptyStats,
@@ -183,10 +182,9 @@ export function cloneItemProgress(progress: ItemProgress): ItemProgress {
 
 export function derivePlayerItemStats(progress: ItemProgress): PlayerItemStats {
 	const stats: PlayerItemStats = {
-		maxHealth: PLAYER_BASE_HEALTH,
-		maxQi: MAX_QI,
-		lightAttackDamageBonus: 0,
-		qiBurstDamageBonus: 0
+		maxHealthBonus: 0,
+		maxQiBonus: 0,
+		powerBonus: 0
 	};
 
 	for (const itemId of Object.values(progress.equipment)) {
@@ -199,89 +197,41 @@ export function derivePlayerItemStats(progress: ItemProgress): PlayerItemStats {
 			continue;
 		}
 
-		stats.maxHealth += item.stats.maxHealthBonus;
-		stats.maxQi += item.stats.maxQiBonus;
-		stats.lightAttackDamageBonus += item.stats.lightAttackDamageBonus;
-		stats.qiBurstDamageBonus += item.stats.qiBurstDamageBonus;
+		stats.maxHealthBonus += item.stats.maxHealthBonus;
+		stats.maxQiBonus += item.stats.maxQiBonus;
+		stats.powerBonus += item.stats.powerBonus;
 	}
 
 	return stats;
 }
 
-export function getPlayerAttackDamage(
+/**
+ * Copies the two battle pill counts back into the persistent inventory and clears a quick slot
+ * whose shared pill ran out. Called once when victory finalizes.
+ */
+export function reconcileBattlePills(
 	progress: ItemProgress,
-	kind: 'lightAttack' | 'qiBurst'
-): number {
-	const stats = derivePlayerItemStats(progress);
-
-	if (kind === 'lightAttack') {
-		return LIGHT_ATTACK_DAMAGE + stats.lightAttackDamageBonus;
+	bag: Partial<Record<BattlePillId, number>>
+): void {
+	for (const pillId of BATTLE_PILLS) {
+		const count = bag[pillId] ?? 0;
+		if (count > 0) {
+			progress.inventory[pillId] = count;
+		} else {
+			delete progress.inventory[pillId];
+		}
 	}
 
-	return QI_BURST_DAMAGE + stats.qiBurstDamageBonus;
+	for (const slot of [1, 2, 3] as QuickSlotNumber[]) {
+		const itemId = progress.quickSlots[slot];
+		if (itemId && isBattlePill(itemId) && (progress.inventory[itemId] ?? 0) <= 0) {
+			progress.quickSlots[slot] = null;
+		}
+	}
 }
 
-export function useConsumable(
-	progress: ItemProgress,
-	itemId: ItemId,
-	resources: ItemUseResources
-): ItemUseResult {
-	const item = ITEM_CATALOG[itemId];
-	const count = progress.inventory[itemId] ?? 0;
-
-	if (count <= 0) {
-		return {
-			applied: false,
-			feedback: `${item.name} is unavailable`,
-			resources
-		};
-	}
-
-	if (!item.consumable) {
-		return {
-			applied: false,
-			feedback: `${item.name} cannot be used`,
-			resources
-		};
-	}
-
-	if (item.consumable.resource === 'health') {
-		if (resources.health >= resources.maxHealth) {
-			return {
-				applied: false,
-				feedback: 'Health is full',
-				resources
-			};
-		}
-
-		decrementItem(progress, itemId);
-		return {
-			applied: true,
-			feedback: `Used ${item.name}`,
-			resources: {
-				...resources,
-				health: Math.min(resources.maxHealth, resources.health + item.consumable.amount)
-			}
-		};
-	}
-
-	if (resources.qi >= resources.maxQi) {
-		return {
-			applied: false,
-			feedback: 'Qi is full',
-			resources
-		};
-	}
-
-	decrementItem(progress, itemId);
-	return {
-		applied: true,
-		feedback: `Used ${item.name}`,
-		resources: {
-			...resources,
-			qi: Math.min(resources.maxQi, resources.qi + item.consumable.amount)
-		}
-	};
+export function isBattlePill(itemId: ItemId | null | undefined): itemId is BattlePillId {
+	return itemId === 'lesser_healing_pill' || itemId === 'lesser_qi_pill';
 }
 
 export function equipItem(progress: ItemProgress, itemId: ItemId): string {
@@ -349,7 +299,6 @@ export function createHudInventorySnapshot(
 	progress: ItemProgress,
 	isOpen: boolean,
 	feedback: string | null,
-	isPaused = false,
 	feedbackIsRejection = false
 ): HudInventorySnapshot {
 	const items = Object.entries(progress.inventory)
@@ -371,9 +320,7 @@ export function createHudInventorySnapshot(
 					)
 				: null
 		})),
-		quickSlots: ([1, 2, 3] as QuickSlotNumber[]).map((slot) =>
-			toHudQuickSlot(progress, slot, isPaused)
-		),
+		quickSlots: ([1, 2, 3] as QuickSlotNumber[]).map((slot) => toHudQuickSlot(progress, slot)),
 		feedback,
 		feedbackIsRejection,
 		lastRewardText: formatReward(progress.lastReward)
@@ -398,11 +345,7 @@ function toHudInventoryItem(
 	};
 }
 
-function toHudQuickSlot(
-	progress: ItemProgress,
-	slot: QuickSlotNumber,
-	isPaused: boolean
-): HudQuickSlot {
+function toHudQuickSlot(progress: ItemProgress, slot: QuickSlotNumber): HudQuickSlot {
 	const itemId = progress.quickSlots[slot];
 	if (!itemId) {
 		return {
@@ -421,18 +364,9 @@ function toHudQuickSlot(
 		itemId,
 		label: item.shortName,
 		count,
-		usable: !isPaused && count > 0
+		// Exploration quick slots are read-only loadout indicators for quest step 3.
+		usable: false
 	};
-}
-
-function decrementItem(progress: ItemProgress, itemId: ItemId): void {
-	const nextCount = (progress.inventory[itemId] ?? 0) - 1;
-	if (nextCount <= 0) {
-		delete progress.inventory[itemId];
-		return;
-	}
-
-	progress.inventory[itemId] = nextCount;
 }
 
 function normalizeInventory(raw: unknown): ItemProgress['inventory'] {
@@ -442,8 +376,13 @@ function normalizeInventory(raw: unknown): ItemProgress['inventory'] {
 
 	const inventory: ItemProgress['inventory'] = {};
 	for (const [key, value] of Object.entries(raw)) {
-		if (isItemId(key) && typeof value === 'number' && Number.isFinite(value) && value > 0) {
-			inventory[key] = Math.floor(value);
+		if (!isItemId(key) || typeof value !== 'number' || !Number.isFinite(value)) {
+			continue;
+		}
+		// The battle bag only accepts safe positive integers; drop out-of-range saved counts.
+		const count = Math.floor(value);
+		if (Number.isSafeInteger(count) && count > 0) {
+			inventory[key] = count;
 		}
 	}
 

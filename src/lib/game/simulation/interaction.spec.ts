@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { distance, INTERACT_RANGE } from './combat';
+import { distance, INTERACT_RANGE } from './world';
 import { createInitialGameState } from './state';
 import {
 	interactTargets,
@@ -53,12 +53,11 @@ describe('nearestInteractable', () => {
 });
 
 describe('nearestVillager', () => {
-	it('reads Lu at his live rival position rather than a fixed constant', () => {
+	it('reads Lu at his authored village post', () => {
 		const state = createInitialGameState();
-		state.rival.position = { x: 6, z: 6 };
 
-		expect(nearestVillager(state, { x: 6.5, z: 6 })?.id).toBe('senior_brother_lu');
-		expect(nearestVillager(state, lu.position)).toBeNull();
+		expect(nearestVillager(state, lu.position)?.id).toBe('senior_brother_lu');
+		expect(nearestVillager(state, { x: lu.position.x + 6, z: lu.position.z })).toBeNull();
 	});
 
 	it('locates Auntie Qin at her authored street post', () => {

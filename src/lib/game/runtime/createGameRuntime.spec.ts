@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import type { GameProgress } from './save';
@@ -9,7 +9,31 @@ const saveAdapter = vi.hoisted(() => ({
 	saveGameProgress: vi.fn()
 }));
 
+const browserMocks = vi.hoisted(() => ({
+	getSnapshot: vi.fn(),
+	clear: vi.fn(),
+	disposeInput: vi.fn(),
+	render: vi.fn(() => null),
+	disposeScene: vi.fn(),
+	raf: null as FrameRequestCallback | null
+}));
+
 vi.mock('$lib/game/runtime/save', () => saveAdapter);
+
+vi.mock('$lib/game/input/createInputController', () => ({
+	createInputController: () => ({
+		getSnapshot: browserMocks.getSnapshot,
+		clear: browserMocks.clear,
+		dispose: browserMocks.disposeInput
+	})
+}));
+
+vi.mock('$lib/game/render/createWuxiaScene', () => ({
+	createWuxiaScene: () => ({
+		render: browserMocks.render,
+		dispose: browserMocks.disposeScene
+	})
+}));
 
 function freshProgress(): GameProgress {
 	return {
@@ -19,17 +43,48 @@ function freshProgress(): GameProgress {
 }
 
 function createRuntime(onHudUpdate = vi.fn()) {
-	return createGameRuntime({
+	const runtime = createGameRuntime({
 		host: {} as HTMLElement,
 		onHudUpdate,
 		onError: vi.fn()
 	});
+	runtime.start();
+	return runtime;
+}
+
+function frame(now = 1000): void {
+	const callback = browserMocks.raf;
+	if (!callback) throw new Error('runtime did not request an animation frame');
+	browserMocks.raf = null;
+	callback(now);
 }
 
 describe('game runtime progress persistence', () => {
 	beforeEach(() => {
+		vi.stubGlobal('window', {
+			requestAnimationFrame: vi.fn((callback: FrameRequestCallback) => {
+				browserMocks.raf = callback;
+				return 1;
+			}),
+			cancelAnimationFrame: vi.fn()
+		});
+		browserMocks.getSnapshot.mockReset();
+		browserMocks.getSnapshot.mockReturnValue({
+			moveX: 0,
+			moveZ: 0,
+			dash: false,
+			interact: false,
+			pause: false,
+			toggleInventory: false,
+			battleIntents: [],
+			reducedMotion: true
+		});
 		saveAdapter.loadGameProgress.mockReturnValue(freshProgress());
 		saveAdapter.saveGameProgress.mockReset();
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
 	});
 
 	it('loads saved items and quest into the initial state', () => {
@@ -39,28 +94,30 @@ describe('game runtime progress persistence', () => {
 		});
 		const onHudUpdate = vi.fn();
 
-		const runtime = createRuntime(onHudUpdate);
-		runtime.closeInventory();
+		createRuntime(onHudUpdate);
 
 		expect(onHudUpdate).toHaveBeenCalled();
 		expect(onHudUpdate.mock.calls[0][0].objective).toBe(QUEST_STEPS[1].instruction);
 		expect(onHudUpdate.mock.calls[0][0].mode).toBe('explore');
 	});
 
-	it('publishes zero-dt inventory updates without a projection frame', () => {
+	it('publishes initial and queued HUD updates without a projection frame', () => {
 		const onHudUpdate = vi.fn();
-
 		const runtime = createRuntime(onHudUpdate);
-		runtime.closeInventory();
 
-		expect(onHudUpdate).toHaveBeenCalled();
 		expect(onHudUpdate.mock.calls[0]).toHaveLength(1);
+		runtime.closeInventory();
+		frame();
+
+		expect(onHudUpdate.mock.calls.at(-1)).toHaveLength(1);
 	});
 
 	it('skips writes while items and quest are unchanged', () => {
 		const runtime = createRuntime();
 
+		frame();
 		runtime.closeInventory();
+		frame(2000);
 
 		expect(saveAdapter.saveGameProgress).not.toHaveBeenCalled();
 	});
@@ -71,6 +128,7 @@ describe('game runtime progress persistence', () => {
 		const runtime = createRuntime();
 
 		runtime.assignQuickSlot(3, 'lesser_qi_pill');
+		frame();
 		expect(saveAdapter.saveGameProgress).toHaveBeenCalledTimes(1);
 		expect(saveAdapter.saveGameProgress.mock.calls[0][0].quest).toEqual({
 			stepIndex: 0,
@@ -78,6 +136,7 @@ describe('game runtime progress persistence', () => {
 		});
 
 		runtime.closeInventory();
+		frame(2000);
 		expect(saveAdapter.saveGameProgress).toHaveBeenCalledTimes(2);
 		expect(saveAdapter.saveGameProgress.mock.calls[1][0].items.quickSlots[3]).toBe(
 			'lesser_qi_pill'

@@ -2,7 +2,46 @@ import layout from '../world-layout.json';
 import type { Vec2 } from './types';
 
 export const WORLD_BOUNDS = layout.bounds;
+export const INTERACT_RANGE = 1.5;
+export const DASH_COOLDOWN = 1.2;
+export const PLAYER_SPEED = 4.2;
+export const DASH_DISTANCE = 2.15;
+export const DASH_MARKER_RADIUS = 1;
 const BODY_RADIUS = 0.28;
+
+export function distance(a: Vec2, b: Vec2): number {
+	const dx = a.x - b.x;
+	const dz = a.z - b.z;
+	return Math.hypot(dx, dz);
+}
+
+export function distanceToSegment(point: Vec2, from: Vec2, to: Vec2): number {
+	const dx = to.x - from.x;
+	const dz = to.z - from.z;
+	const lengthSquared = dx * dx + dz * dz;
+	if (lengthSquared === 0) {
+		return distance(point, from);
+	}
+	const t = Math.max(
+		0,
+		Math.min(1, ((point.x - from.x) * dx + (point.z - from.z) * dz) / lengthSquared)
+	);
+	return distance(point, { x: from.x + t * dx, z: from.z + t * dz });
+}
+
+export function normaliseMove(x: number, z: number): Vec2 {
+	const length = Math.hypot(x, z);
+	if (length <= 1) {
+		return { x, z };
+	}
+
+	return { x: x / length, z: z / length };
+}
+
+export function cooldown(value: number, deltaTime: number): number {
+	return Math.max(0, value - deltaTime);
+}
+
 export function buildingFootprint(building: { width: number; depth: number; turn: number }): {
 	width: number;
 	depth: number;

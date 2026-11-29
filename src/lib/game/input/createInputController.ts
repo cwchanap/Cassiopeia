@@ -1,8 +1,10 @@
 import { screenDirectionToWorld } from '$lib/game/render/camera';
-import type { InputSnapshot } from '$lib/game/simulation/types';
+import type { BattleIntent, BattleIntentEvent, InputSnapshot } from '$lib/game/simulation/types';
 
 export type InputController = {
 	getSnapshot(): InputSnapshot;
+	/** Drops held keys and edge-triggered intents after a mode/session change. */
+	clear(): void;
 	dispose(): void;
 };
 
@@ -17,47 +19,82 @@ const trackedKeys = new Set([
 	'arrowright'
 ]);
 
-export function createInputController(target: HTMLElement): InputController {
+const CURSOR_STEPS: Record<string, BattleIntent> = {
+	w: { type: 'cursor', dx: 0, dz: -1 },
+	arrowup: { type: 'cursor', dx: 0, dz: -1 },
+	s: { type: 'cursor', dx: 0, dz: 1 },
+	arrowdown: { type: 'cursor', dx: 0, dz: 1 },
+	a: { type: 'cursor', dx: -1, dz: 0 },
+	arrowleft: { type: 'cursor', dx: -1, dz: 0 },
+	d: { type: 'cursor', dx: 1, dz: 0 },
+	arrowright: { type: 'cursor', dx: 1, dz: 0 }
+};
+
+const TEXT_INPUT = 'input, textarea, select, [contenteditable="true"]';
+const INTERACTIVE =
+	'button, a[href], [role="button"], [role="link"], [role="dialog"], [role="menuitem"], [role="region"][tabindex]';
+
+export function createInputController(
+	target: HTMLElement,
+	nextSequence: () => number = createSequence()
+): InputController {
 	const heldKeys = new Set<string>();
 	let dash = false;
-	let lightAttack = false;
-	let qiBurst = false;
 	let interact = false;
 	let pause = false;
-	let quickSlot: InputSnapshot['quickSlot'] = null;
 	let toggleInventory = false;
+	let battleIntents: BattleIntentEvent[] = [];
 
 	target.tabIndex = 0;
 
 	function onKeydown(event: KeyboardEvent): void {
 		const key = event.key.toLowerCase();
+		const focused = event.target instanceof HTMLElement ? event.target : null;
+		const editing = focused?.matches(TEXT_INPUT) ?? false;
+		const interactive = editing || (focused !== null && focused.closest(INTERACTIVE) !== null);
 
-		if (trackedKeys.has(key) || key === ' ') {
+		if (!interactive && (trackedKeys.has(key) || key === ' ' || key === 'enter')) {
 			event.preventDefault();
-		}
-
-		if (trackedKeys.has(key)) {
-			heldKeys.add(key);
 		}
 
 		if (event.repeat) {
 			return;
 		}
 
-		if (key === ' ') {
-			dash = true;
-		} else if (key === 'j') {
-			lightAttack = true;
-		} else if (key === 'k') {
-			qiBurst = true;
-		} else if (key === 'e') {
-			interact = true;
-		} else if (key === 'escape') {
+		if (trackedKeys.has(key) && !interactive) {
+			heldKeys.add(key);
+			pushBattleIntent(CURSOR_STEPS[key]);
+		}
+
+		// Escape and the existing Bag I/B shortcuts stay usable over focused HUD buttons.
+		if (key === 'escape') {
 			pause = true;
-		} else if (key === '1' || key === '2' || key === '3') {
-			quickSlot = Number(key) as InputSnapshot['quickSlot'];
-		} else if (key === 'i' || key === 'b') {
+			return;
+		}
+		if (!editing && (key === 'i' || key === 'b')) {
 			toggleInventory = true;
+			return;
+		}
+
+		// Let native activation in a focused button/dialog work instead of duplicating it.
+		if (interactive) {
+			return;
+		}
+
+		if (key === ' ') dash = true;
+		else if (key === 'e') {
+			interact = true;
+			pushBattleIntent({ type: 'faceMode' });
+		} else if (key === 'm') pushBattleIntent({ type: 'moveMode' });
+		else if (key === 'enter') pushBattleIntent({ type: 'confirm' });
+		else if (key === 'j') pushBattleIntent({ type: 'selectMove', slot: 'basic' });
+		else if (key === 'k') pushBattleIntent({ type: 'selectMove', slot: 'technique' });
+		else if (key === 'l') pushBattleIntent({ type: 'selectMove', slot: 'finisher' });
+		else if (key === 'g') pushBattleIntent({ type: 'guard' });
+		else if (key === 'q') pushBattleIntent({ type: 'gatherQi' });
+		else if (key === 'r') pushBattleIntent({ type: 'retry' });
+		else if (key === '1' || key === '2' || key === '3') {
+			pushBattleIntent({ type: 'useQuickSlot', slot: Number(key) as 1 | 2 | 3 });
 		}
 	}
 
@@ -80,23 +117,33 @@ export function createInputController(target: HTMLElement): InputController {
 			moveX: move.x,
 			moveZ: move.z,
 			dash,
-			lightAttack,
-			qiBurst,
 			interact,
 			pause,
-			quickSlot,
-			toggleInventory
+			toggleInventory,
+			battleIntents,
+			reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 		};
 
 		dash = false;
-		lightAttack = false;
-		qiBurst = false;
 		interact = false;
 		pause = false;
-		quickSlot = null;
 		toggleInventory = false;
+		battleIntents = [];
 
 		return snapshot;
+	}
+
+	function clear(): void {
+		heldKeys.clear();
+		dash = false;
+		interact = false;
+		pause = false;
+		toggleInventory = false;
+		battleIntents = [];
+	}
+
+	function pushBattleIntent(intent: BattleIntent): void {
+		battleIntents.push({ sequence: nextSequence(), intent });
 	}
 
 	window.addEventListener('keydown', onKeydown);
@@ -105,10 +152,16 @@ export function createInputController(target: HTMLElement): InputController {
 
 	return {
 		getSnapshot,
+		clear,
 		dispose() {
 			window.removeEventListener('keydown', onKeydown);
 			window.removeEventListener('keyup', onKeyup);
 			target.removeEventListener('pointerdown', onPointerdown);
 		}
 	};
+}
+
+function createSequence(): () => number {
+	let sequence = 0;
+	return () => ++sequence;
 }

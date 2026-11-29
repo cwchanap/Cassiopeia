@@ -1,24 +1,18 @@
 import {
-	canHit,
-	cooldown,
-	DASH_COOLDOWN,
-	DASH_DISTANCE,
-	DASH_MARKER_RADIUS,
-	distanceToSegment,
-	LIGHT_ATTACK_TIMING,
-	normaliseMove,
-	PLAYER_BASE_HEALTH,
-	PLAYER_SPEED,
-	QI_BURST_COOLDOWN,
-	QI_BURST_COST,
-	QI_BURST_TIMING,
-	RIVAL_ATTACK_COOLDOWN,
-	RIVAL_ATTACK_RANGE,
-	RIVAL_SPEED,
-	RIVAL_STRIKE_TIMING,
-	distance
-} from './combat';
-import { moveThroughWorld, regionAt } from './world';
+	EXTERNAL_ARTS,
+	MOVES,
+	createBattle,
+	createSparSetup,
+	forecastMove,
+	getMoveTargets
+} from './battle';
+import {
+	battleSelectionCanConfirm,
+	cancelBattleSelection,
+	createBattleSession,
+	stepBattleSession
+} from './battleSession';
+import { activeDialogueLine, advanceDialogue } from './dialogue';
 import {
 	assignQuickSlot,
 	cloneItemProgress,
@@ -27,60 +21,55 @@ import {
 	derivePlayerItemStats,
 	equipItem,
 	formatReward,
-	getPlayerAttackDamage,
 	grantItem,
 	grantVictoryReward,
-	useConsumable
+	isBattlePill,
+	ITEM_CATALOG,
+	PLAYER_BASE_HEALTH,
+	PLAYER_BASE_QI,
+	reconcileBattlePills
 } from './items';
-import { activeDialogueLine, advanceDialogue } from './dialogue';
 import { interactTargets, nearestInteractTarget, villagerPosition } from './interaction';
 import { activeQuestStep, advanceQuest, createInitialQuest, markerProgress } from './quest';
 import { DASH_MARKERS, getVillager, PLAYER_SPAWN, SHRINE_BELL, VILLAGERS } from './villageContent';
-import type { AttackTiming } from './combat';
+import {
+	cooldown,
+	DASH_COOLDOWN,
+	DASH_DISTANCE,
+	DASH_MARKER_RADIUS,
+	distanceToSegment,
+	moveThroughWorld,
+	normaliseMove,
+	PLAYER_SPEED,
+	regionAt
+} from './world';
 import type {
-	CombatActionKind,
-	CombatActionState,
-	CombatEffect,
-	FighterState,
+	BattleSession,
+	GameCommand,
 	GameState,
+	HudBattle,
+	HudBattleForecast,
+	HudBattleMove,
+	HudBattleQuickSlot,
 	HudSnapshot,
 	InputSnapshot,
-	InventoryCommand,
-	ItemId,
-	PlayerActionStatus,
+	QuickSlotNumber,
 	Vec2,
 	VillagerId
 } from './types';
 
-type PendingHit = {
-	attacker: FighterState;
-	target: FighterState;
-	damage: number;
-	hitstun: number;
-	effect: CombatEffect['kind'];
-	position: Vec2;
-};
-
 const QUEST_COMPLETE_OBJECTIVE = 'First day complete — free roam';
 export const ITEM_FEEDBACK_DURATION = 3;
-
-function idleCombatAction(): CombatActionState {
-	return {
-		kind: 'none',
-		phase: 'idle',
-		elapsed: 0,
-		duration: 0,
-		hasHit: false
-	};
-}
+const BATTLE_MOVE_SLOTS = ['basic', 'technique', 'finisher'] as const;
 
 export function createInitialGameState(
 	itemProgress = createStarterItemProgress(),
 	questProgress = createInitialQuest()
 ): GameState {
 	const items = cloneItemProgress(itemProgress);
-	const playerStats = derivePlayerItemStats(items);
-	const lu = getVillager('senior_brother_lu');
+	const stats = derivePlayerItemStats(items);
+	const maxHealth = PLAYER_BASE_HEALTH + stats.maxHealthBonus;
+	const maxQi = PLAYER_BASE_QI + stats.maxQiBonus;
 	const state: GameState = {
 		mode: { kind: 'explore' },
 		paused: false,
@@ -89,30 +78,11 @@ export function createInitialGameState(
 		player: {
 			position: { ...PLAYER_SPAWN },
 			heading: 0,
-			health: playerStats.maxHealth,
-			maxHealth: playerStats.maxHealth,
-			qi: playerStats.maxQi,
-			maxQi: playerStats.maxQi,
-			dashCooldown: 0,
-			attackCooldown: 0,
-			qiCooldown: 0,
-			rivalAttackCooldown: 0,
-			active: true,
-			combatAction: idleCombatAction()
-		},
-		rival: {
-			position: { ...lu.position },
-			heading: lu.heading,
-			health: PLAYER_BASE_HEALTH,
-			maxHealth: PLAYER_BASE_HEALTH,
-			qi: 0,
-			maxQi: 0,
-			dashCooldown: 0,
-			attackCooldown: 0,
-			qiCooldown: 0,
-			rivalAttackCooldown: 0,
-			active: false,
-			combatAction: idleCombatAction()
+			health: maxHealth,
+			maxHealth,
+			qi: maxQi,
+			maxQi,
+			dashCooldown: 0
 		},
 		effects: [],
 		elapsed: 0,
@@ -134,18 +104,26 @@ export function stepGame(
 	state: GameState,
 	input: InputSnapshot,
 	deltaTime: number,
-	commands: InventoryCommand[] = []
+	commands: GameCommand[] = []
 ): void {
 	const dt = Math.min(Math.max(deltaTime, 0), 0.05);
+	const explicitPause = commands.some((command) => command.type === 'togglePause');
+	if (explicitPause) {
+		state.paused = !state.paused;
+		updatePrompt(state);
+		return;
+	}
 
 	if (input.pause) {
-		if (state.inventoryOpen) {
+		if (state.paused) {
+			state.paused = false;
+		} else if (state.inventoryOpen) {
 			state.inventoryOpen = false;
-			updatePrompt(state);
-			return;
+		} else if (state.mode.kind === 'battle' && cancelBattleSelection(state.mode.session)) {
+			// Escape only cancels an optional move/aim selection before it pauses.
+		} else {
+			state.paused = true;
 		}
-
-		state.paused = !state.paused;
 		updatePrompt(state);
 		return;
 	}
@@ -181,8 +159,44 @@ export function stepGame(
 		return;
 	}
 
+	if (state.mode.kind === 'battle') {
+		// Keyboard and HUD edges share one monotonic arrival sequence; reduce in that order, not in
+		// channel order. Pause commands still run before this branch and keep their priority.
+		const intents = [
+			...input.battleIntents,
+			...commands.flatMap((command) =>
+				command.type === 'battleIntent'
+					? [{ sequence: command.sequence, intent: command.intent }]
+					: []
+			)
+		]
+			.sort((left, right) => left.sequence - right.sequence)
+			.map((event) => event.intent);
+
+		const signal = stepBattleSession(
+			state.mode.session,
+			intents,
+			dt,
+			input.reducedMotion,
+			state.items.quickSlots
+		);
+		if (signal?.type === 'feedback') {
+			setItemFeedback(state, signal.message, true);
+		} else if (signal?.type === 'retry') {
+			beginSpar(state);
+			setItemFeedback(state, 'Spar restarted');
+		} else if (signal?.type === 'return') {
+			state.mode = { kind: 'explore' };
+			updatePrompt(state);
+			return;
+		}
+		finalizeBattleIfNeeded(state);
+		updatePrompt(state);
+		return;
+	}
+
 	state.elapsed += dt;
-	updateCooldowns(state, dt);
+	state.player.dashCooldown = cooldown(state.player.dashCooldown, dt);
 	updateEffects(state, dt);
 	handleDashMarkers(state, movePlayer(state, input, dt));
 
@@ -191,25 +205,16 @@ export function stepGame(
 		handleInteract(state, input);
 	}
 
-	if (state.mode.kind === 'duel') {
-		const qiBeforeAttacks = state.player.qi;
-		handleQuickSlotUse(state, input.quickSlot);
-		handlePlayerAttacks(state, input);
-		updateRival(state, dt);
-		resolveActiveHits(state);
-		advanceCombatAction(state.player, dt);
-		advanceCombatAction(state.rival, dt);
-		resolveActiveHits(state);
-		resolveEndState(state);
-		if (state.mode.kind === 'duel' && state.player.qi === qiBeforeAttacks) {
-			state.player.qi = Math.min(state.player.maxQi, state.player.qi + dt * 5);
-		}
-	}
 	updatePrompt(state);
 }
 
 export function toHudSnapshot(state: GameState): HudSnapshot {
 	const step = activeQuestStep(state.quest);
+	const battle = state.mode.kind === 'battle' ? hudBattle(state, state.mode.session) : null;
+	const playerHealth = battle ? battle.hero.health : Math.round(state.player.health);
+	const playerMaxHealth = battle ? battle.hero.maxHealth : Math.round(state.player.maxHealth);
+	const playerQi = battle ? battle.hero.qi : Math.round(state.player.qi);
+	const playerMaxQi = battle ? battle.hero.maxQi : Math.round(state.player.maxQi);
 	return {
 		mode: state.mode.kind,
 		quest: step
@@ -218,43 +223,38 @@ export function toHudSnapshot(state: GameState): HudSnapshot {
 		villagers: VILLAGERS.map((villager) => ({
 			id: villager.id,
 			name: villager.name,
-			position: { ...villagerPosition(state, villager.id) }
+			position: { ...villagerPosition(villager.id) }
 		})),
 		objective: step?.instruction ?? QUEST_COMPLETE_OBJECTIVE,
 		markerProgress: markerProgress(state.quest),
 		prompt: state.prompt,
 		dialogue: activeDialogueLine(state),
-		damageNumbers: state.effects
-			.filter((effect) => effect.damage !== undefined)
-			.map((effect) => ({
-				id: effect.id,
-				position: { ...effect.position },
-				age: effect.age,
-				damage: effect.damage!,
-				target: effect.target!
-			})),
+		damageNumbers:
+			state.mode.kind === 'battle'
+				? state.mode.session.effects.map((effect) => ({
+						id: effect.id,
+						position: { ...effect.position },
+						age: effect.age,
+						damage: effect.damage,
+						target: effect.target
+					}))
+				: [],
 		interactTarget: hudInteractTarget(state),
 		questTarget: hudQuestTarget(state),
 		playerPosition: { ...state.player.position },
 		region: regionAt(state.player.position),
-		playerHealth: Math.round(state.player.health),
-		playerMaxHealth: Math.round(state.player.maxHealth),
-		playerQi: Math.round(state.player.qi),
-		playerMaxQi: Math.round(state.player.maxQi),
-		rivalHealth: Math.round(state.rival.health),
-		rivalMaxHealth: Math.round(state.rival.maxHealth),
+		playerHealth,
+		playerMaxHealth,
+		playerQi,
+		playerMaxQi,
 		dashCooldown: state.player.dashCooldown,
 		dashCooldownMax: DASH_COOLDOWN,
-		attackCooldown: state.player.attackCooldown,
-		qiCooldown: state.player.qiCooldown,
-		qiCooldownMax: QI_BURST_COOLDOWN,
-		playerActionStatus: getPlayerActionStatus(state.player.combatAction),
+		battle,
 		isPaused: state.paused,
 		inventory: createHudInventorySnapshot(
 			state.items,
 			state.inventoryOpen,
 			state.itemFeedback,
-			state.paused,
 			state.itemFeedbackIsRejection
 		)
 	};
@@ -285,27 +285,144 @@ function hudQuestTarget(state: GameState): HudSnapshot['questTarget'] {
 	return target ? { id: target.id, position: { ...target.position } } : null;
 }
 
-function getPlayerActionStatus(combatAction: CombatActionState): PlayerActionStatus {
-	if (combatAction.phase === 'hitstun') {
-		return 'Staggered';
-	}
+function hudBattle(state: GameState, session: BattleSession): HudBattle {
+	const battle = session.battle;
+	const hero = battle.fighters.find((fighter) => fighter.id === battle.heroId)!;
+	const rival =
+		battle.fighters.find((fighter) => fighter.side === 'enemy') ??
+		battle.fighters.find((fighter) => fighter.id !== battle.heroId)!;
+	const shownHero = session.shown.fighters[hero.id];
+	const shownRival = session.shown.fighters[rival.id];
+	const activeId = session.shown.activeId ?? '';
+	const activeIsHero = activeId === hero.id;
+	const heroCanAct =
+		activeIsHero &&
+		hero.health > 0 &&
+		battle.outcome === 'ongoing' &&
+		session.pending.length === 0 &&
+		session.result === null &&
+		session.aiError === null;
+	const canAct = heroCanAct && !battle.hasActed;
+	const canFace = heroCanAct && battle.hasActed;
+	const selection = session.selection;
 
-	if (combatAction.phase === 'recovery') {
-		return 'Recovering';
-	}
+	const selectionView = {
+		mode: selection.mode,
+		cursor: { ...selection.cursor },
+		moveId: selection.moveId,
+		aim: selection.aim ? { ...selection.aim } : null,
+		facing: selection.facing
+	};
 
-	if (combatAction.phase === 'startup' || combatAction.phase === 'active') {
-		return 'Striking';
-	}
+	const moves: HudBattleMove[] = BATTLE_MOVE_SLOTS.map((slot) => {
+		const moveId = EXTERNAL_ARTS[hero.externalArtId].moves[slot];
+		const move = MOVES[moveId];
+		const affordable = hero.qi >= move.qiCost;
+		const targets = canAct && affordable ? getMoveTargets(battle, moveId) : [];
+		const enabled = canAct && affordable && targets.length > 0;
+		const reason = !canAct
+			? null
+			: !affordable
+				? 'Not enough qi'
+				: targets.length === 0
+					? 'No target in range'
+					: null;
+		return { slot, moveId, name: move.name, qiCost: move.qiCost, enabled, reason };
+	});
 
-	return 'Ready';
+	const quickSlots: HudBattleQuickSlot[] = ([1, 2, 3] as QuickSlotNumber[]).map((slot) => {
+		const itemId = state.items.quickSlots[slot];
+		const pillId = isBattlePill(itemId) ? itemId : null;
+		if (!pillId) {
+			return { slot, pillId: null, label: 'Empty', count: 0, usable: false };
+		}
+		const effect = ITEM_CATALOG[pillId].consumable;
+		const full = effect
+			? effect.resource === 'health'
+				? hero.health >= hero.maxHealth
+				: hero.qi >= hero.maxQi
+			: true;
+		return {
+			slot,
+			pillId,
+			label: ITEM_CATALOG[pillId].shortName,
+			count: session.shown.bag[pillId] ?? 0,
+			usable: canAct && (battle.squadBag[pillId] ?? 0) > 0 && !full
+		};
+	});
+
+	return {
+		round: session.shown.round,
+		activeId,
+		activeName: activeIsHero ? 'You' : 'Senior Brother Lu',
+		activeIsHero,
+		phase: session.result
+			? 'result'
+			: session.pending.length > 0
+				? 'busy'
+				: selection.mode === 'facing'
+					? 'facing'
+					: 'select',
+		hero: shownFighter(shownHero),
+		rival: shownFighter(shownRival),
+		selection: selectionView,
+		moves,
+		forecast: hudForecast(battle, session, canAct, selectionView),
+		quickSlots,
+		moveEnabled: canAct && !battle.hasMoved,
+		guardEnabled: canAct,
+		gatherEnabled: canAct,
+		faceEnabled: canFace,
+		confirmEnabled:
+			selection.mode === 'facing'
+				? canFace
+				: selection.mode === 'move' || selection.mode === 'aim'
+					? canAct && battleSelectionCanConfirm(session.selection, battle)
+					: false,
+		cancelEnabled:
+			session.pending.length === 0 &&
+			session.result === null &&
+			(selection.mode === 'move' || selection.mode === 'aim'),
+		result: session.result,
+		error: session.aiError
+	};
 }
 
-function updateCooldowns(state: GameState, deltaTime: number): void {
-	state.player.dashCooldown = cooldown(state.player.dashCooldown, deltaTime);
-	state.player.attackCooldown = cooldown(state.player.attackCooldown, deltaTime);
-	state.player.qiCooldown = cooldown(state.player.qiCooldown, deltaTime);
-	state.rival.rivalAttackCooldown = cooldown(state.rival.rivalAttackCooldown, deltaTime);
+function shownFighter(fighter: BattleSession['shown']['fighters'][string]): HudBattle['hero'] {
+	return {
+		cell: { ...fighter.cell },
+		health: Math.round(fighter.health),
+		maxHealth: fighter.maxHealth,
+		qi: Math.round(fighter.qi),
+		maxQi: fighter.maxQi,
+		facing: fighter.facing,
+		guarding: fighter.guarding
+	};
+}
+
+function hudForecast(
+	battle: BattleSession['battle'],
+	session: BattleSession,
+	canAct: boolean,
+	selection: HudBattle['selection']
+): HudBattleForecast | null {
+	if (!canAct || selection.mode !== 'aim' || !selection.moveId || !selection.aim) return null;
+	const target = getMoveTargets(battle, selection.moveId).find(
+		(entry) => entry.aim.x === selection.aim!.x && entry.aim.z === selection.aim!.z
+	);
+	if (!target) return null;
+	const result = forecastMove(battle, battle.heroId, selection.moveId, selection.aim);
+	if (!result.accepted) return null;
+	return {
+		moveId: result.forecast.moveId,
+		aim: { ...result.forecast.aim },
+		damage: result.forecast.hits.reduce((total, hit) => total + hit.applied, 0),
+		counter: result.forecast.counters.reduce((total, hit) => total + hit.applied, 0),
+		qiCost: result.forecast.qiCost,
+		actorHealthAfter: result.forecast.actorHealthAfter,
+		targetIds: [...target.targetIds],
+		outcome: result.forecast.outcome
+	};
 }
 
 function updateEffects(state: GameState, deltaTime: number): void {
@@ -346,7 +463,7 @@ function movePlayer(
 	});
 	state.player.position = to;
 	state.player.dashCooldown = DASH_COOLDOWN;
-	addEffect(state, 'dash', to);
+	addEffect(state, to);
 	return from.x === to.x && from.z === to.z ? null : { from, to };
 }
 
@@ -401,77 +518,36 @@ function finishDialogue(state: GameState, villagerId: VillagerId): void {
 			}
 			break;
 		}
-		case 'duel':
-			startDuel(state);
+		case 'battle':
+			beginSpar(state);
 			break;
 	}
 }
 
-function startDuel(state: GameState): void {
-	state.mode = { kind: 'duel' };
-	state.player.health = state.player.maxHealth;
-	state.player.qi = state.player.maxQi;
-	state.player.dashCooldown = 0;
-	state.player.attackCooldown = 0;
-	state.player.qiCooldown = 0;
-	state.player.combatAction = idleCombatAction();
-	state.effects = [];
+function beginSpar(state: GameState): void {
+	const creation = createBattle(createSparSetup(state.items));
+	state.mode = { kind: 'battle', session: createBattleSession(creation.state) };
+	state.interactTarget = null;
+}
 
-	state.rival.active = true;
-	state.rival.health = state.rival.maxHealth;
-	state.rival.rivalAttackCooldown = 0;
-	state.rival.combatAction = idleCombatAction();
-	for (let i = 0; i < 8; i++) {
-		const angle = state.player.heading + 0.35 + (i * Math.PI) / 4;
-		state.rival.position = moveThroughWorld(state.player.position, {
-			x: state.player.position.x + Math.sin(angle) * 1.1,
-			z: state.player.position.z + Math.cos(angle) * 1.1
-		});
-		if (distance(state.rival.position, state.player.position) >= 0.8) break;
+function finalizeBattleIfNeeded(state: GameState): void {
+	if (state.mode.kind !== 'battle') {
+		return;
 	}
-	state.rival.heading = Math.atan2(
-		state.player.position.x - state.rival.position.x,
-		state.player.position.z - state.rival.position.z
-	);
-}
-
-function resetRivalToPost(state: GameState): void {
-	const lu = getVillager('senior_brother_lu');
-	state.rival.position = { ...lu.position };
-	state.rival.heading = lu.heading;
-	state.rival.health = state.rival.maxHealth;
-	state.rival.active = false;
-	state.rival.combatAction = idleCombatAction();
-	state.rival.rivalAttackCooldown = 0;
-}
-
-function respawnPlayer(state: GameState): void {
-	state.player.position = { ...PLAYER_SPAWN };
-	state.player.heading = 0;
-	state.player.health = state.player.maxHealth;
-	state.player.qi = state.player.maxQi;
-	state.player.dashCooldown = 0;
-	state.player.attackCooldown = 0;
-	state.player.qiCooldown = 0;
-	state.player.combatAction = idleCombatAction();
-	state.effects = [];
-}
-
-function handlePlayerAttacks(state: GameState, input: InputSnapshot): void {
-	if (!canStartAction(state.player)) {
+	const session = state.mode.session;
+	if (!session.result || session.finalized) {
+		return;
+	}
+	session.finalized = true;
+	if (session.result.outcome !== 'victory') {
 		return;
 	}
 
-	if (input.lightAttack) {
-		startAttack(state.player, 'lightAttack', LIGHT_ATTACK_TIMING);
-		return;
-	}
-
-	if (input.qiBurst && state.player.qiCooldown === 0 && state.player.qi >= QI_BURST_COST) {
-		startAttack(state.player, 'qiBurst', QI_BURST_TIMING);
-		state.player.qi -= QI_BURST_COST;
-		state.player.qiCooldown = QI_BURST_COOLDOWN;
-	}
+	reconcileBattlePills(state.items, session.battle.squadBag);
+	const reward = grantVictoryReward(state.items);
+	session.result.rewardText = formatReward(reward);
+	state.quest = advanceQuest(state.quest, { type: 'battleWon' });
+	setItemFeedback(state, `Won: ${formatReward(reward)}`);
 }
 
 function setItemFeedback(state: GameState, feedback: string | null, isRejection = false): void {
@@ -491,8 +567,18 @@ function updateItemFeedback(state: GameState, deltaTime: number): void {
 	}
 }
 
-function processInventoryCommands(state: GameState, commands: InventoryCommand[]): void {
+function processInventoryCommands(state: GameState, commands: GameCommand[]): void {
 	for (const command of commands) {
+		if (command.type === 'togglePause' || command.type === 'battleIntent') {
+			continue;
+		}
+
+		if (command.type === 'closeInventory') {
+			state.inventoryOpen = false;
+			setItemFeedback(state, 'Bag closed');
+			continue;
+		}
+
 		if (command.type === 'toggleInventory') {
 			if (bagOpenBlocked(state)) {
 				setItemFeedback(state, 'Cannot open the bag right now', true);
@@ -503,33 +589,25 @@ function processInventoryCommands(state: GameState, commands: InventoryCommand[]
 			continue;
 		}
 
-		if (command.type === 'closeInventory') {
-			state.inventoryOpen = false;
-			setItemFeedback(state, 'Bag closed');
+		if (state.paused) {
+			setItemFeedback(
+				state,
+				command.type === 'equipItem'
+					? 'Cannot equip items right now'
+					: 'Cannot assign quick slots right now',
+				true
+			);
 			continue;
 		}
 
-		if (command.type === 'useItem') {
-			if (state.paused) {
-				setItemFeedback(state, 'Cannot use items right now', true);
-				continue;
-			}
-			useInventoryItem(state, command.itemId);
+		if (state.mode.kind !== 'explore') {
+			setItemFeedback(state, 'Cannot change your loadout during the spar', true);
 			continue;
 		}
 
 		if (command.type === 'equipItem') {
-			if (state.paused) {
-				setItemFeedback(state, 'Cannot equip items right now', true);
-				continue;
-			}
 			setItemFeedback(state, equipItem(state.items, command.itemId));
 			refreshPlayerStats(state);
-			continue;
-		}
-
-		if (state.paused) {
-			setItemFeedback(state, 'Cannot assign quick slots right now', true);
 			continue;
 		}
 
@@ -544,252 +622,31 @@ function processInventoryCommands(state: GameState, commands: InventoryCommand[]
 }
 
 function processInventoryInput(state: GameState, input: InputSnapshot): void {
-	if (input.toggleInventory) {
-		if (bagOpenBlocked(state)) {
-			setItemFeedback(state, 'Cannot open the bag right now', true);
-			return;
-		}
-		state.inventoryOpen = !state.inventoryOpen;
-		setItemFeedback(state, state.inventoryOpen ? 'Bag opened' : 'Bag closed');
+	if (!input.toggleInventory) {
+		return;
 	}
+
+	if (bagOpenBlocked(state)) {
+		setItemFeedback(state, 'Cannot open the bag right now', true);
+		return;
+	}
+	state.inventoryOpen = !state.inventoryOpen;
+	setItemFeedback(state, state.inventoryOpen ? 'Bag opened' : 'Bag closed');
 }
 
 function bagOpenBlocked(state: GameState): boolean {
-	return !state.inventoryOpen && (state.paused || state.mode.kind === 'dialogue');
-}
-
-function handleQuickSlotUse(state: GameState, slot: InputSnapshot['quickSlot']): void {
-	if (slot === null) {
-		return;
-	}
-
-	const itemId = state.items.quickSlots[slot];
-	if (!itemId) {
-		setItemFeedback(state, `Slot ${slot} is empty`);
-		return;
-	}
-
-	useInventoryItem(state, itemId);
-}
-
-function useInventoryItem(state: GameState, itemId: ItemId): void {
-	const result = useConsumable(state.items, itemId, {
-		health: state.player.health,
-		maxHealth: state.player.maxHealth,
-		qi: state.player.qi,
-		maxQi: state.player.maxQi
-	});
-
-	state.player.health = result.resources.health;
-	state.player.qi = result.resources.qi;
-	setItemFeedback(state, result.feedback);
+	return (
+		!state.inventoryOpen &&
+		(state.paused || state.mode.kind === 'dialogue' || state.mode.kind === 'battle')
+	);
 }
 
 function refreshPlayerStats(state: GameState): void {
 	const stats = derivePlayerItemStats(state.items);
-	state.player.maxHealth = stats.maxHealth;
-	state.player.maxQi = stats.maxQi;
+	state.player.maxHealth = PLAYER_BASE_HEALTH + stats.maxHealthBonus;
+	state.player.maxQi = PLAYER_BASE_QI + stats.maxQiBonus;
 	state.player.health = Math.min(state.player.health, state.player.maxHealth);
 	state.player.qi = Math.min(state.player.qi, state.player.maxQi);
-}
-
-function canStartAction(fighter: FighterState): boolean {
-	return fighter.active && fighter.health > 0 && fighter.combatAction.phase === 'idle';
-}
-
-function startAttack(fighter: FighterState, kind: CombatActionKind, timing: AttackTiming): void {
-	fighter.combatAction = {
-		kind,
-		phase: 'startup',
-		elapsed: 0,
-		duration: timing.startup,
-		hasHit: false
-	};
-}
-
-function enterHitstun(fighter: FighterState, duration: number): void {
-	if (fighter.health <= 0) {
-		return;
-	}
-
-	if (fighter.combatAction.kind === 'rivalStrike') {
-		fighter.rivalAttackCooldown = RIVAL_ATTACK_COOLDOWN;
-	}
-
-	fighter.combatAction = {
-		kind: 'none',
-		phase: 'hitstun',
-		elapsed: 0,
-		duration,
-		hasHit: false
-	};
-}
-
-function advanceCombatAction(fighter: FighterState, deltaTime: number): void {
-	let remaining = deltaTime;
-
-	while (remaining > 0 && fighter.combatAction.phase !== 'idle') {
-		const action = fighter.combatAction;
-		const timeLeft = action.duration - action.elapsed;
-
-		if (remaining < timeLeft) {
-			action.elapsed += remaining;
-			return;
-		}
-
-		remaining -= Math.max(0, timeLeft);
-		advanceCombatActionPhase(fighter);
-	}
-}
-
-function advanceCombatActionPhase(fighter: FighterState): void {
-	const action = fighter.combatAction;
-
-	if (action.phase === 'startup') {
-		const timing = getActionTiming(action.kind);
-		action.phase = 'active';
-		action.elapsed = 0;
-		action.duration = timing.active;
-		return;
-	}
-
-	if (action.phase === 'active') {
-		const timing = getActionTiming(action.kind);
-		action.phase = 'recovery';
-		action.elapsed = 0;
-		action.duration = timing.recovery;
-		return;
-	}
-
-	if (action.phase === 'recovery' || action.phase === 'hitstun') {
-		if (action.kind === 'rivalStrike') {
-			fighter.rivalAttackCooldown = RIVAL_ATTACK_COOLDOWN;
-		}
-		fighter.combatAction = idleCombatAction();
-	}
-}
-
-function getActionTiming(kind: CombatActionKind): AttackTiming {
-	if (kind === 'qiBurst') {
-		return QI_BURST_TIMING;
-	}
-
-	if (kind === 'rivalStrike') {
-		return RIVAL_STRIKE_TIMING;
-	}
-
-	return LIGHT_ATTACK_TIMING;
-}
-
-function collectActiveHit(
-	state: GameState,
-	attacker: FighterState,
-	target: FighterState,
-	effect: CombatEffect['kind']
-): PendingHit | null {
-	const action = attacker.combatAction;
-
-	if (
-		!attacker.active ||
-		attacker.health <= 0 ||
-		action.phase !== 'active' ||
-		action.hasHit ||
-		target.health <= 0 ||
-		!canHit(attacker, target, getActionTiming(action.kind).range)
-	) {
-		return null;
-	}
-
-	const timing = getActionTiming(action.kind);
-	const damage =
-		attacker === state.player && (action.kind === 'lightAttack' || action.kind === 'qiBurst')
-			? getPlayerAttackDamage(state.items, action.kind)
-			: timing.damage;
-	return {
-		attacker,
-		target,
-		damage,
-		hitstun: timing.hitstun,
-		effect,
-		position: target.position
-	};
-}
-
-function resolveActiveHits(state: GameState): void {
-	const playerHit = collectActiveHit(
-		state,
-		state.player,
-		state.rival,
-		state.player.combatAction.kind === 'qiBurst' ? 'qi' : 'hit'
-	);
-	const rivalHit = collectActiveHit(state, state.rival, state.player, 'hit');
-	const hits = [playerHit, rivalHit].filter((hit): hit is PendingHit => hit !== null);
-
-	for (const hit of hits) {
-		const healthBefore = hit.target.health;
-		hit.target.health = Math.max(0, hit.target.health - hit.damage);
-		hit.attacker.combatAction.hasHit = true;
-		addEffect(
-			state,
-			hit.effect,
-			hit.position,
-			healthBefore - hit.target.health,
-			hit.target === state.player ? 'player' : 'rival'
-		);
-	}
-
-	for (const hit of hits) {
-		enterHitstun(hit.target, hit.hitstun);
-	}
-}
-
-function updateRival(state: GameState, deltaTime: number): void {
-	if (!state.rival.active || state.rival.health <= 0) {
-		return;
-	}
-
-	const dx = state.player.position.x - state.rival.position.x;
-	const dz = state.player.position.z - state.rival.position.z;
-	const range = Math.hypot(dx, dz);
-
-	if (range > RIVAL_ATTACK_RANGE && range > 0.01 && state.rival.combatAction.phase === 'idle') {
-		// ponytail: local wall sliding; add pathfinding if duels need pursuit across the village.
-		state.rival.position = moveThroughWorld(state.rival.position, {
-			x: state.rival.position.x + (dx / range) * RIVAL_SPEED * deltaTime,
-			z: state.rival.position.z + (dz / range) * RIVAL_SPEED * deltaTime
-		});
-		state.rival.heading = Math.atan2(dx, dz);
-	}
-
-	if (
-		range <= RIVAL_ATTACK_RANGE &&
-		canStartAction(state.rival) &&
-		state.rival.rivalAttackCooldown === 0
-	) {
-		startAttack(state.rival, 'rivalStrike', RIVAL_STRIKE_TIMING);
-	}
-}
-
-function resolveEndState(state: GameState): void {
-	if (state.rival.health <= 0) {
-		const reward = grantVictoryReward(state.items);
-		setItemFeedback(state, `Won: ${formatReward(reward)}`);
-		state.quest = advanceQuest(state.quest, { type: 'duelWon' });
-		state.player.combatAction = idleCombatAction();
-		resetRivalToPost(state);
-		if (state.player.health <= 0) {
-			respawnPlayer(state);
-		}
-		state.mode = { kind: 'explore' };
-		return;
-	}
-
-	if (state.player.health <= 0) {
-		respawnPlayer(state);
-		resetRivalToPost(state);
-		setItemFeedback(state, 'Defeated — find your breath and speak with Lu again');
-		state.mode = { kind: 'explore' };
-	}
 }
 
 function updatePrompt(state: GameState): void {
@@ -814,8 +671,8 @@ function updatePrompt(state: GameState): void {
 		return;
 	}
 
-	if (state.mode.kind === 'duel') {
-		state.prompt = 'J: strike  K: qi burst  Space: dash';
+	if (state.mode.kind === 'battle') {
+		state.prompt = null;
 		return;
 	}
 
@@ -838,20 +695,11 @@ function updatePrompt(state: GameState): void {
 	state.prompt = reward ? `Victory. Won: ${reward}` : 'The village is yours to explore.';
 }
 
-function addEffect(
-	state: GameState,
-	kind: CombatEffect['kind'],
-	position: Vec2,
-	damage?: number,
-	target?: CombatEffect['target']
-): void {
+function addEffect(state: GameState, position: Vec2): void {
 	state.effects.push({
 		id: state.nextEffectId,
-		kind,
 		position: { ...position },
-		age: 0,
-		damage,
-		target
+		age: 0
 	});
 	state.nextEffectId += 1;
 }

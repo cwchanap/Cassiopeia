@@ -15,7 +15,7 @@ export type HudLayout = {
 	map: boolean;
 	anchors: boolean;
 	techniques: boolean;
-	rivalBar: boolean;
+	battle: boolean;
 	dialogue: boolean;
 	banner: boolean;
 	damageNumbers: boolean;
@@ -31,11 +31,11 @@ export function hudLayout({
 	const overlay = isPaused || bagOpen;
 	return {
 		vitals: mode !== 'dialogue' && !bagOpen,
-		quest: overlay || mode === 'dialogue' ? null : mode === 'duel' ? 'line' : 'full',
+		quest: mode === 'explore' && !overlay ? 'full' : null,
 		map: mode === 'explore' && !overlay,
 		anchors: mode === 'explore' && !overlay,
-		techniques: mode !== 'dialogue',
-		rivalBar: mode === 'duel' && !bagOpen,
+		techniques: mode === 'explore',
+		battle: mode === 'battle' && !bagOpen,
 		dialogue: mode === 'dialogue' && !overlay,
 		banner: mode === 'explore' && !overlay,
 		damageNumbers: mode !== 'dialogue' && !overlay,

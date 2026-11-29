@@ -8,8 +8,9 @@ import {
 	grantItem,
 	grantVictoryReward,
 	isItemProgressSave,
+	ITEM_CATALOG,
 	normalizeItemProgress,
-	useConsumable
+	reconcileBattlePills
 } from './items';
 import type { ItemProgress } from './types';
 
@@ -33,10 +34,9 @@ describe('item system rules', () => {
 		const progress = createStarterItemProgress();
 
 		expect(derivePlayerItemStats(progress)).toEqual({
-			maxHealth: 110,
-			maxQi: 100,
-			lightAttackDamageBonus: 2,
-			qiBurstDamageBonus: 4
+			maxHealthBonus: 10,
+			maxQiBonus: 0,
+			powerBonus: 2
 		});
 	});
 
@@ -111,41 +111,42 @@ describe('item system rules', () => {
 		expect(isItemProgressSave('starter')).toBe(false);
 	});
 
-	it('uses healing and qi consumables only when they apply a benefit', () => {
+	it('labels the charm battle qi effect as not yet active', () => {
+		expect(ITEM_CATALOG.jade_breathing_charm.description).toMatch(
+			/battle qi effect is not yet active/i
+		);
+	});
+
+	it('drops non-safe saved counts without losing valid entries', () => {
+		const normalized = normalizeItemProgress({
+			version: 1,
+			inventory: {
+				lesser_healing_pill: 9007199254740992,
+				lesser_qi_pill: 2,
+				training_sword: 1.9
+			},
+			equipment: { weapon: 'training_sword', robe: null, accessory: null },
+			quickSlots: { 1: 'lesser_healing_pill', 2: 'lesser_qi_pill', 3: null },
+			rewardSeed: 7,
+			lastReward: null
+		});
+
+		expect(normalized.inventory).toEqual({ lesser_qi_pill: 2, training_sword: 1 });
+		expect(normalized.quickSlots[1]).toBeNull();
+		expect(normalized.quickSlots[2]).toBe('lesser_qi_pill');
+	});
+
+	it('reconciles spent battle pills and clears depleted quick slots', () => {
 		const progress = createStarterItemProgress();
+		progress.quickSlots[3] = 'lesser_healing_pill';
 
-		const healed = useConsumable(progress, 'lesser_healing_pill', {
-			health: 40,
-			maxHealth: 110,
-			qi: 20,
-			maxQi: 100
-		});
+		reconcileBattlePills(progress, { lesser_healing_pill: 1, lesser_qi_pill: 0 });
 
-		expect(healed.applied).toBe(true);
-		expect(healed.resources.health).toBe(75);
-		expect(progress.inventory.lesser_healing_pill).toBe(2);
-
-		const fullHealth = useConsumable(progress, 'lesser_healing_pill', {
-			health: 110,
-			maxHealth: 110,
-			qi: 20,
-			maxQi: 100
-		});
-
-		expect(fullHealth.applied).toBe(false);
-		expect(fullHealth.feedback).toBe('Health is full');
-		expect(progress.inventory.lesser_healing_pill).toBe(2);
-
-		const restoredQi = useConsumable(progress, 'lesser_qi_pill', {
-			health: 80,
-			maxHealth: 110,
-			qi: 40,
-			maxQi: 100
-		});
-
-		expect(restoredQi.applied).toBe(true);
-		expect(restoredQi.resources.qi).toBe(75);
-		expect(progress.inventory.lesser_qi_pill).toBe(1);
+		expect(progress.inventory.lesser_healing_pill).toBe(1);
+		expect(progress.inventory.lesser_qi_pill).toBeUndefined();
+		expect(progress.quickSlots[1]).toBe('lesser_healing_pill');
+		expect(progress.quickSlots[2]).toBeNull();
+		expect(progress.quickSlots[3]).toBe('lesser_healing_pill');
 	});
 
 	it('equips valid gear and rejects invalid equipment requests', () => {
@@ -194,6 +195,13 @@ describe('item system rules', () => {
 
 		grantItem(progress, 'jade_breathing_charm', 1);
 		expect(progress.inventory.jade_breathing_charm).toBe(1);
+	});
+
+	it('pins the starter seed reward used by the browser victory journey', () => {
+		expect(grantVictoryReward(createStarterItemProgress())).toEqual({
+			itemId: 'reinforced_training_robe',
+			count: 1
+		});
 	});
 
 	it('grants deterministic victory rewards and formats reward feedback', () => {

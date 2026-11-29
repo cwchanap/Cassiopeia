@@ -1,15 +1,21 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as THREE from 'three';
-import { createInitialGameState, stepGame } from '$lib/game/simulation/state';
-import type { CombatEffect, InputSnapshot } from '$lib/game/simulation/types';
+import { createInitialGameState } from '$lib/game/simulation/state';
+import type { DashEffect } from '$lib/game/simulation/types';
+import {
+	createBattle,
+	createSparSetup,
+	sectTrainingYardCellCentre
+} from '$lib/game/simulation/battle';
+import { createBattleSession } from '$lib/game/simulation/battleSession';
 import {
 	DASH_MARKERS,
 	getVillager,
-	QUEST_STEPS,
 	SHRINE_BELL,
 	VILLAGERS
 } from '$lib/game/simulation/villageContent';
 import { IS_INK, PLAYER_RENDER_ORDER } from './inkSilhouette';
+import { battleCameraFocus } from './camera';
 import type { AssetTargets } from './wuxiaAssets';
 import {
 	cloneVillagerModel,
@@ -92,9 +98,8 @@ describe('syncEffects', () => {
 			materials: [] as THREE.Material[]
 		};
 		const meshes = new Map<number, THREE.Mesh>();
-		const effect: CombatEffect = {
+		const effect: DashEffect = {
 			id: 7,
-			kind: 'dash',
 			position: { x: 1, z: 2 },
 			age: 0
 		};
@@ -492,46 +497,59 @@ describe('scene lifecycle', () => {
 		handle.dispose();
 	});
 
-	test('renders Lu visible at his authored post and heading after a real duel victory', () => {
+	test('seeds the bounded battle pose on the first battle frame', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle } = createScene();
+		const state = createInitialGameState();
+
+		// A normal Lu approach: the village camera has had time to settle away from the board.
+		state.player.position = { x: 2.1, z: 1 };
+		let villageFrame = handle.render(state, 1 / 60);
+		for (let index = 0; index < 60; index += 1) villageFrame = handle.render(state, 1 / 60);
+		expect(villageFrame!.pose.viewHeight).toBe(14);
+
+		state.mode = {
+			kind: 'battle',
+			session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+		};
+		const battleFrame = handle.render(state, 1 / 60);
+		const expected = battleCameraFocus({ x: 0, z: 0 }, sectTrainingYardCellCentre({ x: 1, z: 3 }));
+
+		expect(battleFrame).not.toBeNull();
+		expect(battleFrame!.pose.viewHeight).toBe(22);
+		expect(battleFrame!.pose.target.x).toBeCloseTo(expected.x, 10);
+		expect(battleFrame!.pose.target.z).toBeCloseTo(expected.z, 10);
+		expect(Math.hypot(battleFrame!.pose.target.x, battleFrame!.pose.target.z)).toBeCloseTo(0.8);
+
+		handle.dispose();
+	});
+
+	test('moves Lu onto the battle board and returns him to his authored post', () => {
 		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
 		const { handle, scene } = createScene();
 
-		const idleInput: InputSnapshot = {
-			moveX: 0,
-			moveZ: 0,
-			dash: false,
-			lightAttack: false,
-			qiBurst: false,
-			interact: false,
-			pause: false,
-			quickSlot: null,
-			toggleInventory: false
-		};
 		const state = createInitialGameState();
 		state.quest = { stepIndex: 4, stepProgress: 0 };
-		state.mode = { kind: 'duel' };
-		state.rival.active = true;
-		state.rival.position = { x: 1.2, z: 0.5 };
-		state.rival.heading = 0;
-		state.rival.health = 1;
+		state.mode = {
+			kind: 'battle',
+			session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+		};
 
 		handle.render(state, 1 / 60);
-		const duelist = actorAt(scene, state.rival.position);
+		const battleCell = sectTrainingYardCellCentre({ x: 5, z: 3 });
+		const duelist = actorAt(scene, battleCell);
 		expect(duelist).toBeDefined();
 		expect(duelist!.visible).toBe(true);
-
-		stepGame(state, { ...idleInput, lightAttack: true }, 1 / 60);
-		for (let i = 0; i < 600 && state.mode.kind === 'duel'; i++) {
-			stepGame(state, idleInput, 1 / 60);
+		for (const other of [getVillager('elder_shen'), getVillager('auntie_qin')]) {
+			const actor = actorAt(scene, other.position);
+			expect(actor?.visible).toBe(false);
 		}
-		expect(state.mode).toEqual({ kind: 'explore' });
-		expect(state.quest.stepIndex).toBe(QUEST_STEPS.length);
-		expect(state.rival.active).toBe(false);
 
+		state.mode = { kind: 'explore' };
 		handle.render(state, 1 / 60);
 
 		const lu = getVillager('senior_brother_lu');
-		expect(actorAt(scene, { x: 1.2, z: 0.5 })).toBeUndefined();
+		expect(actorAt(scene, battleCell)).toBeUndefined();
 		const post = actorAt(scene, lu.position);
 		expect(post).toBe(duelist);
 		expect(post!.rotation.y).toBeCloseTo(lu.heading);

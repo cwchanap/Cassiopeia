@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createStarterItemProgress } from '../items';
+import { createStarterItemProgress, normalizeItemProgress } from '../items';
 import type { ItemProgress } from '../types';
 import {
 	EXTERNAL_ARTS,
@@ -390,8 +390,8 @@ describe('first-day spar setup', () => {
 		const setup = createSparSetup(createStarterItemProgress());
 		const hero = setup.fighters.find((fighter) => fighter.id === setup.heroId);
 
-		expect(hero?.template.maxHealth).toBe(110);
-		expect(hero?.template.power).toBe(12);
+		expect(hero?.template.maxHealth).toBe(SECT_HERO_TEMPLATE.maxHealth + 10);
+		expect(hero?.template.power).toBe(SECT_HERO_TEMPLATE.power + 2);
 		expect(hero?.template.agility).toBe(SECT_HERO_TEMPLATE.agility);
 		expect(setup.squadBag).toEqual({ lesser_healing_pill: 3, lesser_qi_pill: 2 });
 	});
@@ -417,6 +417,36 @@ describe('first-day spar setup', () => {
 
 		items.inventory.lesser_healing_pill = 0;
 		expect(setup.squadBag?.lesser_healing_pill).toBe(3);
+	});
+
+	it('turns non-safe in-memory pill counts into an empty bag instead of throwing at entry', () => {
+		const items = createStarterItemProgress();
+		items.inventory.lesser_healing_pill = 9007199254740992;
+		items.inventory.lesser_qi_pill = 2.5;
+
+		const setup = createSparSetup(items);
+		expect(setup.squadBag).toEqual({ lesser_healing_pill: 0, lesser_qi_pill: 0 });
+		expect(createBattle(setup).state.squadBag).toEqual({});
+	});
+
+	it('creates a battle from a normalized malformed save', () => {
+		const saved = normalizeItemProgress({
+			version: 1,
+			inventory: {
+				lesser_healing_pill: 9007199254740992,
+				lesser_qi_pill: 1,
+				training_sword: 1,
+				linen_training_robe: 1
+			},
+			equipment: { weapon: 'training_sword', robe: 'linen_training_robe', accessory: null },
+			quickSlots: { 1: 'lesser_healing_pill', 2: 'lesser_qi_pill', 3: null },
+			rewardSeed: 7,
+			lastReward: null
+		});
+
+		const creation = createBattle(createSparSetup(saved));
+		expect(creation.state.squadBag).toEqual({ lesser_qi_pill: 1 });
+		expect(creation.state.fighters.find((fighter) => fighter.id === 'hero')?.health).toBe(110);
 	});
 
 	it('ignores the charm max qi bonus and starts both fighters from their internal art', () => {

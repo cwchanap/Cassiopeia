@@ -4,9 +4,9 @@
 	import type { HudSnapshot, ItemId, QuickSlotNumber } from '$lib/game/simulation/types';
 	import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 	import { hudLayout } from '$lib/hud/layout';
-	import { HUD_HANZI_LABELS } from '$lib/hud/labels';
 	import Vitals from '$lib/hud/Vitals.svelte';
 	import TechniqueBar from '$lib/hud/TechniqueBar.svelte';
+	import BattleHud from '$lib/hud/BattleHud.svelte';
 	import QuestScroll from '$lib/hud/QuestScroll.svelte';
 	import MiniMap from '$lib/hud/MiniMap.svelte';
 	import WorldAnchors from '$lib/hud/WorldAnchors.svelte';
@@ -17,6 +17,7 @@
 	import '$lib/hud/hud.css';
 
 	let runtime: GameRuntime | null = null;
+	let sceneHost: HTMLDivElement | null = null;
 	let bagReturnFocus: HTMLElement | null = null;
 	let errorMessage = $state<string | null>(null);
 	const itemArt: Record<ItemId, number> = {
@@ -43,14 +44,15 @@
 	const modeLabel = $derived(
 		hud.isPaused
 			? 'Paused'
-			: hud.mode === 'duel'
-				? 'Duel'
+			: hud.mode === 'battle'
+				? 'Spar'
 				: hud.mode === 'dialogue'
 					? (hud.dialogue?.speaker ?? 'Dialogue')
 					: 'Quest'
 	);
 
 	const mountRuntime: Attachment<HTMLDivElement> = (node) => {
+		sceneHost = node;
 		runtime = createGameRuntime({
 			host: node,
 			onHudUpdate(snapshot, nextFrame) {
@@ -73,6 +75,7 @@
 		return () => {
 			runtime?.dispose();
 			runtime = null;
+			sceneHost = null;
 		};
 	};
 
@@ -174,10 +177,6 @@
 		runtime?.closeInventory();
 	}
 
-	function useItem(itemId: ItemId): void {
-		runtime?.useInventoryItem(itemId);
-	}
-
 	function equipItem(itemId: ItemId): void {
 		runtime?.equipItem(itemId);
 	}
@@ -211,7 +210,7 @@
 		aria-label="Mountain sect courtyard"
 	></div>
 
-	<div class="hud-layer" class:inventory-open={hud.inventory.isOpen}>
+	<div class={['hud-layer', { 'inventory-open': hud.inventory.isOpen }]}>
 		{#if layout.map}
 			<MiniMap playerPosition={hud.playerPosition} target={hud.questTarget} />
 		{/if}
@@ -246,19 +245,14 @@
 			/>
 		{/if}
 
-		{#if layout.rivalBar}
-			<section class="rival-status ink-panel" aria-label="Rival disciple">
-				<div>
-					<span class="eyebrow">Senior Brother Lu</span><strong
-						>{hud.rivalHealth}/{hud.rivalMaxHealth}</strong
-					>
-				</div>
-				<span class="rival-seal hanzi" lang="zh" aria-hidden="true">{HUD_HANZI_LABELS.enemy}</span>
-				<div class="brush-bar rival-meter">
-					<meter aria-label="Rival health" min="0" max={hud.rivalMaxHealth} value={hud.rivalHealth}
-					></meter>
-				</div>
-			</section>
+		{#if layout.battle && hud.battle}
+			<BattleHud
+				battle={hud.battle}
+				isPaused={hud.isPaused}
+				onIntent={(intent) => runtime?.battleIntent(intent)}
+				onPause={() => runtime?.togglePause()}
+				onPointerActivate={() => sceneHost?.focus()}
+			/>
 		{/if}
 
 		{#if layout.dialogue && hud.dialogue}
@@ -278,20 +272,18 @@
 					isPaused={hud.isPaused}
 					dashCooldown={hud.dashCooldown}
 					dashCooldownMax={hud.dashCooldownMax}
-					qiCooldown={hud.qiCooldown}
-					qiCooldownMax={hud.qiCooldownMax}
-					playerActionStatus={hud.playerActionStatus}
 					quickSlots={hud.inventory.quickSlots}
 					{itemArt}
-					onUseItem={useItem}
 					onToggleBag={toggleInventory}
 				/>
 			{/if}
 		</div>
-		<div class="control-hint" hidden={hud.mode === 'dialogue'}>
-			<span><kbd>W A S D</kbd> / <kbd>Arrows</kbd> Move</span>
-		</div>
-		<div class="pause-hint" hidden={hud.mode === 'dialogue'}><kbd>Esc</kbd> Pause</div>
+		{#if hud.mode === 'explore'}
+			<div class="control-hint">
+				<span><kbd>W A S D</kbd> / <kbd>Arrows</kbd> Move</span>
+			</div>
+			<div class="pause-hint"><kbd>Esc</kbd> Pause</div>
+		{/if}
 
 		{#if hud.inventory.feedback && layout.itemFeedback}
 			<p class="item-feedback" data-testid="item-feedback" role="status">
@@ -334,13 +326,6 @@
 									<span>{item.description}</span>
 								</div>
 								<small>x{item.count}</small>
-								<button
-									type="button"
-									data-testid={`bag-use-${item.itemId}`}
-									onclick={() => useItem(item.itemId)}
-								>
-									Use
-								</button>
 								<div class="slot-actions" role="group" aria-label={`Assign ${item.name}`}>
 									<span>Quick slot</span>
 									{#each [1, 2, 3] as slot (slot)}
@@ -462,7 +447,6 @@
 		pointer-events: auto;
 		background: #1b181580;
 	}
-	.hud-layer.inventory-open .rival-status,
 	.hud-layer.inventory-open .bottom-hud,
 	.hud-layer.inventory-open .control-hint,
 	.hud-layer.inventory-open .pause-hint,
@@ -499,105 +483,6 @@
 		background-image: url('/images/wuxia/hud-atlas.png');
 		background-size: 400% 200%;
 		background-repeat: no-repeat;
-	}
-	.rival-status.ink-panel {
-		position: absolute;
-		top: 20px;
-		left: 52%;
-		width: min(400px, calc(100% - 620px));
-		padding: 10px 18px 11px 24px;
-		border: 0;
-		border-radius: 0;
-		background: none;
-		box-shadow: none;
-		transform: translateX(-50%);
-		isolation: isolate;
-	}
-	.rival-status::before {
-		position: absolute;
-		z-index: -1;
-		inset: 0;
-		background: linear-gradient(105deg, rgb(27 24 21 / 96%), rgb(27 24 21 / 91%));
-		clip-path: polygon(1% 8%, 12% 0, 88% 4%, 100% 16%, 98% 52%, 100% 84%, 88% 100%, 2% 95%, 0 50%);
-		content: '';
-	}
-	.rival-seal {
-		position: absolute;
-		top: 10px;
-		left: -3px;
-		display: grid;
-		place-items: center;
-		width: 19px;
-		height: 19px;
-		border-radius: 2px;
-		background: var(--cinnabar);
-		color: var(--paper);
-		font-size: 15px;
-		line-height: 1;
-		transform: rotate(-5deg);
-	}
-	.rival-status .eyebrow {
-		color: var(--paper);
-		font-size: 16px;
-		font-weight: 600;
-		letter-spacing: 0.02em;
-		text-transform: none;
-	}
-	.rival-status > div:first-child {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin-bottom: 6px;
-	}
-	.rival-status strong {
-		color: color-mix(in srgb, var(--paper) 80%, transparent);
-		font-size: 11px;
-		font-weight: 400;
-		font-variant-numeric: tabular-nums;
-	}
-	.rival-status .rival-meter {
-		height: 9px;
-		padding: 0;
-		border: 0;
-		border-radius: 0;
-		background: rgb(236 226 204 / 18%);
-		box-shadow: none;
-		clip-path: polygon(0 50%, 3% 0, 97% 0, 100% 50%, 97% 100%, 3% 100%);
-	}
-	.rival-meter meter {
-		appearance: none;
-		display: block;
-		width: 100%;
-		height: 100%;
-		border: 0;
-		border-radius: inherit;
-		background: transparent;
-	}
-	.rival-meter meter::-webkit-meter-inner-element {
-		display: block;
-		height: 100%;
-	}
-	.rival-meter meter::-webkit-meter-bar {
-		height: 100%;
-		border: 0;
-		border-radius: inherit;
-		background: transparent;
-	}
-	.rival-meter meter::-webkit-meter-optimum-value {
-		border-radius: inherit;
-		background: linear-gradient(
-			90deg,
-			color-mix(in srgb, var(--cinnabar) 78%, var(--ink)),
-			var(--cinnabar)
-		);
-	}
-	.rival-meter meter::-moz-meter-bar {
-		border-radius: inherit;
-		background: linear-gradient(
-			90deg,
-			color-mix(in srgb, var(--cinnabar) 78%, var(--ink)),
-			var(--cinnabar)
-		);
 	}
 	.bottom-hud {
 		position: absolute;
@@ -831,13 +716,6 @@
 		align-items: center;
 		gap: 12px;
 	}
-	@media (min-width: 721px) and (max-width: 900px) {
-		.rival-status.ink-panel {
-			top: 112px;
-			left: 50%;
-			width: min(440px, calc(100% - 52px));
-		}
-	}
 	@media (max-width: 860px) {
 		.control-hint,
 		.pause-hint {
@@ -845,13 +723,6 @@
 		}
 	}
 	@media (max-width: 720px) {
-		.rival-status.ink-panel {
-			left: auto;
-			right: 16px;
-			top: 90px;
-			width: min(230px, calc(100% - 32px));
-			transform: none;
-		}
 		.bottom-hud {
 			bottom: max(12px, env(safe-area-inset-bottom));
 			max-width: calc(100% - 20px);
@@ -898,9 +769,6 @@
 		}
 	}
 	@media (max-height: 540px) and (min-width: 600px) {
-		.rival-status.ink-panel {
-			top: 120px;
-		}
 		.bottom-hud {
 			width: 540px;
 			bottom: 8px;

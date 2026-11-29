@@ -1,3 +1,14 @@
+import type {
+	BattleEvent,
+	BattleOutcome,
+	BattlePillId,
+	BattleState,
+	Cell,
+	Facing,
+	MoveId,
+	MoveSlot
+} from './battle/types';
+
 export type VillagerId =
 	| 'elder_shen'
 	| 'senior_brother_lu'
@@ -15,7 +26,7 @@ export type InteractTarget = {
 export type GameMode =
 	| { kind: 'explore' }
 	| { kind: 'dialogue'; villagerId: VillagerId; lineIndex: number }
-	| { kind: 'duel' };
+	| { kind: 'battle'; session: BattleSession };
 
 export type GameModeKind = GameMode['kind'];
 
@@ -29,20 +40,7 @@ export type Vec2 = {
 	z: number;
 };
 
-export type CombatActionKind = 'none' | 'lightAttack' | 'qiBurst' | 'rivalStrike';
-
-export type CombatActionPhase = 'idle' | 'startup' | 'active' | 'recovery' | 'hitstun';
-
-export type CombatActionState = {
-	kind: CombatActionKind;
-	phase: CombatActionPhase;
-	elapsed: number;
-	duration: number;
-	hasHit: boolean;
-};
-
-export type PlayerActionStatus = 'Ready' | 'Striking' | 'Recovering' | 'Staggered';
-
+/** Village player state. Battle resources live in the spar session, never here. */
 export type FighterState = {
 	position: Vec2;
 	heading: number;
@@ -51,32 +49,25 @@ export type FighterState = {
 	qi: number;
 	maxQi: number;
 	dashCooldown: number;
-	attackCooldown: number;
-	qiCooldown: number;
-	rivalAttackCooldown: number;
-	active: boolean;
-	combatAction: CombatActionState;
 };
 
 export type InputSnapshot = {
 	moveX: number;
 	moveZ: number;
 	dash: boolean;
-	lightAttack: boolean;
-	qiBurst: boolean;
 	interact: boolean;
 	pause: boolean;
-	quickSlot: QuickSlotNumber | null;
 	toggleInventory: boolean;
+	/** Arrival-sequenced raw battle edges; selection rules live in stepGame. */
+	battleIntents: BattleIntentEvent[];
+	reducedMotion: boolean;
 };
 
-export type CombatEffect = {
+/** Village dash flourish. Battle damage numbers live in the fight session. */
+export type DashEffect = {
 	id: number;
-	kind: 'dash' | 'hit' | 'qi';
 	position: Vec2;
 	age: number;
-	damage?: number;
-	target?: 'player' | 'rival';
 };
 
 export type ItemId =
@@ -99,8 +90,7 @@ export type ConsumableEffect =
 	| { resource: 'qi'; amount: number };
 
 export type EquipmentStats = {
-	lightAttackDamageBonus: number;
-	qiBurstDamageBonus: number;
+	powerBonus: number;
 	maxHealthBonus: number;
 	maxQiBonus: number;
 };
@@ -136,32 +126,20 @@ export type ItemProgress = {
 	lastReward: ItemReward | null;
 };
 
+/** Equipment bonuses only; village and battle add them to their own base stats. */
 export type PlayerItemStats = {
-	maxHealth: number;
-	maxQi: number;
-	lightAttackDamageBonus: number;
-	qiBurstDamageBonus: number;
+	maxHealthBonus: number;
+	maxQiBonus: number;
+	powerBonus: number;
 };
 
-export type ItemUseResources = {
-	health: number;
-	maxHealth: number;
-	qi: number;
-	maxQi: number;
-};
-
-export type ItemUseResult = {
-	applied: boolean;
-	feedback: string;
-	resources: ItemUseResources;
-};
-
-export type InventoryCommand =
+export type GameCommand =
 	| { type: 'toggleInventory' }
 	| { type: 'closeInventory' }
-	| { type: 'useItem'; itemId: ItemId }
 	| { type: 'equipItem'; itemId: ItemId }
-	| { type: 'assignQuickSlot'; slot: QuickSlotNumber; itemId: ItemId | null };
+	| { type: 'assignQuickSlot'; slot: QuickSlotNumber; itemId: ItemId | null }
+	| { type: 'battleIntent'; intent: BattleIntent; sequence: number }
+	| { type: 'togglePause' };
 
 export type HudInventoryItem = {
 	itemId: ItemId;
@@ -185,6 +163,7 @@ export type HudQuickSlot = {
 	itemId: ItemId | null;
 	label: string;
 	count: number;
+	/** Exploration slots are read-only loadout indicators; battle uses its own. */
 	usable: boolean;
 };
 
@@ -204,14 +183,164 @@ export type MarkerProgress = {
 	total: number;
 };
 
+export type BattlePose = 'idle' | 'strike' | 'guard' | 'hit' | 'defeated';
+
+export type BattleShownFighter = {
+	cell: Cell;
+	facing: Facing;
+	health: number;
+	maxHealth: number;
+	qi: number;
+	maxQi: number;
+	guarding: boolean;
+	pose: BattlePose;
+};
+
+/** Presentation-only battle view folded from events; authoritative rules stay in `battle`. */
+export type BattleShown = {
+	round: number;
+	activeId: string | null;
+	outcome: BattleOutcome;
+	fighters: Record<string, BattleShownFighter>;
+	bag: Partial<Record<BattlePillId, number>>;
+};
+
+export type BattleSelectionMode = 'idle' | 'move' | 'aim' | 'facing';
+
+export type BattleSelection = {
+	mode: BattleSelectionMode;
+	cursor: Cell;
+	moveId: MoveId | null;
+	aim: Cell | null;
+	facing: Facing;
+	/** A pointer selected this aim once; a second click on it confirms. */
+	confirmed: boolean;
+};
+
+export type BattleResult = {
+	outcome: Exclude<BattleOutcome, 'ongoing'>;
+	rewardText: string | null;
+};
+
+export type BattleEffect = {
+	id: number;
+	position: Vec2;
+	age: number;
+	damage: number;
+	target: 'player' | 'rival';
+};
+
+/** One battle-mode owner: authoritative state, presentation, playback and selection. */
+export type BattleSession = {
+	battle: BattleState;
+	shown: BattleShown;
+	pending: BattleEvent[];
+	eventElapsed: number;
+	selection: BattleSelection;
+	result: BattleResult | null;
+	finalized: boolean;
+	effects: BattleEffect[];
+	nextEffectId: number;
+	aiError: string | null;
+};
+
+/** A raw battle edge with the monotonic arrival sequence shared by keyboard and HUD input. */
+export type BattleIntentEvent = {
+	sequence: number;
+	intent: BattleIntent;
+};
+
+export type BattleIntent =
+	| { type: 'moveMode' }
+	| { type: 'cursor'; dx: number; dz: number }
+	| { type: 'confirm' }
+	| { type: 'selectMove'; slot: MoveSlot }
+	| { type: 'guard' }
+	| { type: 'gatherQi' }
+	| { type: 'faceMode' }
+	| { type: 'useQuickSlot'; slot: QuickSlotNumber }
+	| { type: 'cancel' }
+	| { type: 'retry' }
+	| { type: 'return' };
+
+export type HudBattlePhase = 'select' | 'facing' | 'busy' | 'result';
+
+export type HudBattleFighter = {
+	cell: Cell;
+	health: number;
+	maxHealth: number;
+	qi: number;
+	maxQi: number;
+	facing: Facing;
+	guarding: boolean;
+};
+
+export type HudBattleSelection = {
+	mode: BattleSelectionMode;
+	cursor: Cell;
+	moveId: MoveId | null;
+	aim: Cell | null;
+	facing: Facing;
+};
+
+export type HudBattleMove = {
+	slot: MoveSlot;
+	moveId: MoveId;
+	name: string;
+	qiCost: number;
+	enabled: boolean;
+	reason: string | null;
+};
+
+export type HudBattleForecast = {
+	moveId: MoveId;
+	aim: Cell;
+	damage: number;
+	counter: number;
+	qiCost: number;
+	actorHealthAfter: number;
+	targetIds: string[];
+	outcome: BattleOutcome;
+};
+
+export type HudBattleQuickSlot = {
+	slot: QuickSlotNumber;
+	pillId: BattlePillId | null;
+	label: string;
+	count: number;
+	usable: boolean;
+};
+
+/** Plain battle HUD data; legal options come from authoritative state, stats from `shown`. */
+export type HudBattle = {
+	round: number;
+	activeId: string;
+	activeName: string;
+	activeIsHero: boolean;
+	phase: HudBattlePhase;
+	hero: HudBattleFighter;
+	rival: HudBattleFighter;
+	selection: HudBattleSelection;
+	moves: HudBattleMove[];
+	forecast: HudBattleForecast | null;
+	quickSlots: HudBattleQuickSlot[];
+	moveEnabled: boolean;
+	guardEnabled: boolean;
+	gatherEnabled: boolean;
+	faceEnabled: boolean;
+	confirmEnabled: boolean;
+	cancelEnabled: boolean;
+	result: BattleResult | null;
+	error: string | null;
+};
+
 export type GameState = {
 	mode: GameMode;
 	paused: boolean;
 	quest: QuestProgress;
 	prompt: string | null;
 	player: FighterState;
-	rival: FighterState;
-	effects: CombatEffect[];
+	effects: DashEffect[];
 	elapsed: number;
 	nextEffectId: number;
 	items: ItemProgress;
@@ -281,14 +410,9 @@ export type HudSnapshot = {
 	playerMaxHealth: number;
 	playerQi: number;
 	playerMaxQi: number;
-	rivalHealth: number;
-	rivalMaxHealth: number;
 	dashCooldown: number;
 	dashCooldownMax: number;
-	attackCooldown: number;
-	qiCooldown: number;
-	qiCooldownMax: number;
-	playerActionStatus: PlayerActionStatus;
+	battle: HudBattle | null;
 	isPaused: boolean;
 	inventory: HudInventorySnapshot;
 };

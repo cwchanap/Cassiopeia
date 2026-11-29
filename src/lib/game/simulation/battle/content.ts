@@ -372,15 +372,15 @@ export function sectTrainingYardCellAt(
 export const LU_PROFILE: BattleAiProfile = deepFreeze({ archetype: 'aggressor' });
 
 /**
- * Fresh spar setup from the village loadout. Weapon power and robe health follow equipment; the
- * charm's max qi stays out of battle until a later battle can make use of it, so battle qi comes
- * only from the internal art.
+ * Fresh spar setup from the village loadout. The battle template owns the base stats; equipment
+ * adds its bonuses. The charm's max qi stays out of battle until a later battle can make use of
+ * it, so battle qi comes only from the internal art.
  */
 export function createSparSetup(items: ItemProgress): BattleSetup {
 	const stats = derivePlayerItemStats(items);
 	const squadBag: Partial<Record<BattlePillId, number>> = {
-		lesser_healing_pill: items.inventory.lesser_healing_pill ?? 0,
-		lesser_qi_pill: items.inventory.lesser_qi_pill ?? 0
+		lesser_healing_pill: safePillCount(items.inventory.lesser_healing_pill),
+		lesser_qi_pill: safePillCount(items.inventory.lesser_qi_pill)
 	};
 
 	return {
@@ -391,8 +391,8 @@ export function createSparSetup(items: ItemProgress): BattleSetup {
 				side: 'squad',
 				template: {
 					...SECT_HERO_TEMPLATE,
-					maxHealth: stats.maxHealth,
-					power: SECT_HERO_TEMPLATE.power + stats.lightAttackDamageBonus
+					maxHealth: SECT_HERO_TEMPLATE.maxHealth + stats.maxHealthBonus,
+					power: SECT_HERO_TEMPLATE.power + stats.powerBonus
 				},
 				cell: { x: 1, z: 3 },
 				facing: 'E'
@@ -408,4 +408,9 @@ export function createSparSetup(items: ItemProgress): BattleSetup {
 		heroId: 'hero',
 		squadBag
 	};
+}
+
+/** A malformed in-memory count must not crash live battle entry; the save boundary drops it too. */
+function safePillCount(count: number | undefined): number {
+	return typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? count : 0;
 }

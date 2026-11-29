@@ -1,10 +1,5 @@
 <script lang="ts">
-	import type {
-		GameModeKind,
-		HudQuickSlot,
-		ItemId,
-		PlayerActionStatus
-	} from '$lib/game/simulation/types';
+	import type { GameModeKind, HudQuickSlot, ItemId } from '$lib/game/simulation/types';
 	import { HUD_HANZI_LABELS } from './labels';
 
 	let {
@@ -12,24 +7,16 @@
 		isPaused,
 		dashCooldown,
 		dashCooldownMax,
-		qiCooldown,
-		qiCooldownMax,
-		playerActionStatus,
 		quickSlots,
 		itemArt,
-		onUseItem,
 		onToggleBag
 	}: {
 		mode: GameModeKind;
 		isPaused: boolean;
 		dashCooldown: number;
 		dashCooldownMax: number;
-		qiCooldown: number;
-		qiCooldownMax: number;
-		playerActionStatus: PlayerActionStatus;
 		quickSlots: HudQuickSlot[];
 		itemArt: Record<ItemId, number>;
-		onUseItem: (itemId: ItemId) => void;
 		onToggleBag: () => void;
 	} = $props();
 
@@ -61,7 +48,7 @@
 	busy: boolean,
 	arc: number
 )}
-	<div class="technique" class:unavailable={!available} class:cooling class:busy>
+	<div class={['technique', { unavailable: !available, cooling, busy }]}>
 		<div class="medallion technique-art">
 			{@render art(index)}
 			{#if arc > 0}<span class="medallion-sweep" style:--sweep={arc} aria-hidden="true"></span>{/if}
@@ -86,39 +73,16 @@
 			false,
 			sweep(dashCooldown, dashCooldownMax)
 		)}
-		{@render medallion(
-			'Strike',
-			HUD_HANZI_LABELS.strike,
-			'J',
-			2,
-			isPaused ? 'Paused' : mode === 'duel' ? playerActionStatus : 'Duel only',
-			mode === 'duel',
-			false,
-			mode === 'duel' && playerActionStatus !== 'Ready',
-			0
-		)}
-		{@render medallion(
-			'Qi burst',
-			HUD_HANZI_LABELS.qiBurst,
-			'K',
-			3,
-			isPaused ? 'Paused' : mode === 'duel' ? cooldownText(qiCooldown) : 'Duel only',
-			mode === 'duel',
-			qiCooldown > 0,
-			false,
-			sweep(qiCooldown, qiCooldownMax)
-		)}
 	</section>
 	<section class="quick-slots" data-testid="quick-slots" aria-label="Quick slots">
 		{#each quickSlots as slot (slot.slot)}
 			<button
 				type="button"
-				class:empty={!slot.itemId}
+				class={{ empty: !slot.itemId }}
 				disabled={!slot.usable}
 				aria-label={`${slot.label}${slot.itemId ? `, ${slot.count} remaining` : ''}, slot ${slot.slot}`}
 				title={`${slot.label} · ${slot.slot}`}
 				data-testid={`quick-slot-${slot.slot}`}
-				onclick={() => slot.itemId && onUseItem(slot.itemId)}
 			>
 				<span class="medallion slot-art"
 					>{#if slot.itemId}{@render art(itemArt[slot.itemId])}{:else}<span
@@ -168,9 +132,8 @@
 	}
 	.techniques {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 8px;
-		flex: 3;
+		flex: 1;
 		padding-right: 10px;
 		border-right: 1px solid rgb(236 226 204 / 25%);
 	}

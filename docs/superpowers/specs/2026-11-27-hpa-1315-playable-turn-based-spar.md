@@ -169,15 +169,15 @@ coordinates; no phase/selection rules there. Runtime maps positions through
 the last WuxiaProjectionFrame and supplies cells to stepGame. Existing village
 movement, interaction and dash remain unchanged.
 
-| Operation | Mouse | Keyboard |
-| --- | --- | --- |
-| Move | Hover jade cell for route/cost; click reachable cell | M; arrows/WASD; Enter |
-| Moves | Choose move button, select aim, then Confirm | J/K/L choose basic/technique/finisher; arrows/WASD; Enter |
-| Item | Click assigned quick slot | 1/2/3 |
-| Guard / Gather | Click action | G / Q |
-| Face / end turn | Automatically enter facing after action; choose facing, Confirm | E focuses facing; arrows/WASD; Enter |
-| Result | Retry (defeat) / Return | R retries defeat; Enter returns |
-| Cancel / pause | Cancel / pause button | Escape resumes, closes bag, cancels optional selection, or pauses (in that order) |
+| Operation       | Mouse                                                           | Keyboard                                                                          |
+| --------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Move            | Hover jade cell for route/cost; click reachable cell            | M; arrows/WASD; Enter                                                             |
+| Moves           | Choose move button, select aim, then Confirm                    | J/K/L choose basic/technique/finisher; arrows/WASD; Enter                         |
+| Item            | Click assigned quick slot                                       | 1/2/3                                                                             |
+| Guard / Gather  | Click action                                                    | G / Q                                                                             |
+| Face / end turn | Automatically enter facing after action; choose facing, Confirm | E focuses facing; arrows/WASD; Enter                                              |
+| Result          | Retry (defeat) / Return                                         | R retries defeat; Enter returns                                                   |
+| Cancel / pause  | Cancel / pause button                                           | Escape resumes, closes bag, cancels optional selection, or pauses (in that order) |
 
 Optional move → required action → facing endTurn; acting consumes movement
 opportunity. Guard/Gather can substitute for attack; no skip-action. Keyboard
