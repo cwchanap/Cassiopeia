@@ -446,8 +446,10 @@ function createBattleOverlay(resources: SceneResources): BattleOverlay {
 		new THREE.MeshBasicMaterial({
 			color: 0x73b79a,
 			transparent: true,
-			opacity: 0.24,
-			depthWrite: false
+			opacity: 0.6,
+			// The tint must write depth: a non-writing translucent tile never
+			// composites over the courtyard in the live frame.
+			depthWrite: true
 		}),
 		resources
 	);
