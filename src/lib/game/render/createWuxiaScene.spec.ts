@@ -5,6 +5,8 @@ import type { DashEffect } from '$lib/game/simulation/types';
 import {
 	createBattle,
 	createSparSetup,
+	getReachableCells,
+	sectTrainingYardCellAt,
 	sectTrainingYardCellCentre
 } from '$lib/game/simulation/battle';
 import { createBattleSession } from '$lib/game/simulation/battleSession';
@@ -558,6 +560,48 @@ describe('scene lifecycle', () => {
 		for (const mesh of meshes) {
 			expect(mesh.visible).toBe(true);
 			mesh.traverseAncestors((ancestor) => expect(ancestor.visible).toBe(true));
+		}
+
+		handle.dispose();
+	});
+
+	test('tints exactly the reachable cells with a compositing range material', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+
+		const state = createInitialGameState();
+		const session = createBattleSession(createBattle(createSparSetup(state.items)).state);
+		state.mode = { kind: 'battle', session };
+		handle.render(state, 1 / 60);
+
+		const reachable = new Set(
+			getReachableCells(session.battle).map((entry) => `${entry.cell.x},${entry.cell.z}`)
+		);
+		expect(reachable.size).toBeGreaterThan(0);
+		const tiles: THREE.Mesh[] = [];
+		scene.traverse((object) => {
+			if (
+				object instanceof THREE.Mesh &&
+				object.geometry.type === 'PlaneGeometry' &&
+				(object.material as THREE.Material).transparent
+			) {
+				tiles.push(object);
+			}
+		});
+		expect(tiles).toHaveLength(64);
+		// The range tint must composite over the courtyard: a non-writing translucent
+		// material renders nothing in the live frame (verified against screenshots).
+		const range = tiles[0].material as THREE.MeshBasicMaterial;
+		for (const tile of tiles) {
+			expect(tile.material).toBe(range);
+		}
+		expect(range.transparent).toBe(true);
+		expect(range.depthWrite).toBe(true);
+		expect(range.opacity).toBeGreaterThanOrEqual(0.5);
+		for (const tile of tiles) {
+			const cell = sectTrainingYardCellAt({ x: tile.position.x, z: tile.position.z });
+			expect(cell).not.toBeNull();
+			expect(tile.visible).toBe(reachable.has(`${cell!.x},${cell!.z}`));
 		}
 
 		handle.dispose();
