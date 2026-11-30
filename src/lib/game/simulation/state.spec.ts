@@ -858,6 +858,18 @@ describe('qinggong dash markers', () => {
 		}
 	});
 
+	it('launches a north dash from the persisted heading after movement keys are released', () => {
+		const state = setupMarkers();
+		state.player.heading = 0;
+		state.player.position = { x: 0, z: -1 };
+
+		stepGame(state, { ...idleInput, moveZ: -1 }, frame);
+		expect(state.player.heading).toBeCloseTo(Math.PI);
+
+		stepGame(state, { ...idleInput, dash: true }, frame);
+		expect(state.quest.stepProgress).toBe(1);
+	});
+
 	it('advances stepProgress once when a real dash crosses the next marker', () => {
 		const state = setupMarkers();
 		state.player.position = { x: 0, z: -1 };

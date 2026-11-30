@@ -38,7 +38,7 @@ Vitest is split into two projects (see `vite.config.ts`):
 - **client**: browser-mode (Playwright/Chromium headless), picks up `*.svelte.{test,spec}.{js,ts}`. Used for component tests via `vitest-browser-svelte`.
 - **server**: Node, picks up the rest of `*.{test,spec}.{js,ts}`. Used for pure simulation logic.
 
-Playwright e2e tests live alongside routes with the `.e2e.ts` suffix (see `playwright.config.ts` `testMatch`); the webServer builds + previews the app on port 4173 — they do **not** share the dev server.
+Playwright e2e tests live alongside routes with the `.e2e.ts` suffix (see `playwright.config.ts` `testMatch`); the webServer builds + previews the app on the test-only loopback default `127.0.0.1:4175`, or `PLAYWRIGHT_PORT` when set. Standalone `bun run preview` still uses port 4173. E2E tests do **not** share the dev server.
 
 ## Architecture
 

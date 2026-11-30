@@ -4,10 +4,19 @@ import {
 	projectWorldToScreen,
 	screenDirectionToWorld
 } from '$lib/game/render/camera';
-import { DASH_MARKERS, getVillager } from '$lib/game/simulation/villageContent';
+import { DASH_MARKERS, getVillager, PLAYER_SPAWN } from '$lib/game/simulation/villageContent';
 import type { Vec2 } from '$lib/game/simulation/types';
+import { driveDash } from '$lib/test-harness/dashDriver';
+import { walkLeg } from '$lib/test-harness/walkLeg';
 
 const VIEWPORT = { width: 960, height: 640 };
+const QIN_ANCHOR_HEIGHT = 1.95;
+const QIN_PROBE_HEIGHT = 0.45;
+
+// Sanity check only; build identity comes from the launched preview's readiness output.
+async function expectCassiopeia(page: Page): Promise<void> {
+	await expect(page).toHaveTitle(/Cassiopeia/);
+}
 
 async function attachHudShot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
 	const shotPath = testInfo.outputPath(`${name}.png`);
@@ -42,6 +51,20 @@ const VICTORY_REWARD = {
 	text: 'Reinforced Training Robe x1'
 };
 
+// Readiness and the per-leg deadline are separate budgets: 120 s covers the one-time GLB swap,
+// each 300 s leg is the restored walking acceptance budget, and 60 s covers the final capture and
+// assertions. Quiet-runner timings are unmeasured; this host renders 3-4 s frames, so a leg can
+// still miss its deadline here without indicating a route defect.
+const JADE_READY_TIMEOUT = 120_000;
+const JADE_LEG_TIMEOUT = 300_000;
+const JADE_FINAL_RESERVE = 60_000;
+const JADE_TEST_TIMEOUT = JADE_READY_TIMEOUT + 2 * JADE_LEG_TIMEOUT + JADE_FINAL_RESERVE;
+const FIRST_DAY_TEST_TIMEOUT = 480_000;
+const DASH_DRIVER_TIMEOUT = 120_000;
+// The dash driver must stop with enough time for the outer test to report and tear the page down;
+// never let a marker's driver deadline consume the whole first-day budget.
+const DASH_CLEANUP_RESERVE = 30_000;
+
 async function expectBagItemCount(page: Page, testId: string, count: number): Promise<void> {
 	const bagItem = page.getByTestId(testId);
 
@@ -51,25 +74,55 @@ async function expectBagItemCount(page: Page, testId: string, count: number): Pr
 
 const elder = getVillager('elder_shen');
 const lu = getVillager('senior_brother_lu');
-const qin = getVillager('auntie_qin');
 
-type DiscProbe = { samples: number; sig: number; run: number };
 type Signature = 'maroon' | 'darkGreen' | 'nearBlack' | 'paleGold' | 'sage';
+
+type DiscProbe = {
+	samples: number;
+	sig: number;
+	run: number;
+	x: number;
+	y: number;
+	anchor: { left: number; top: number } | null;
+	inView: boolean;
+};
+
+type DiscRequest =
+	| { x: number; y: number; r: number; sig?: Signature }
+	| {
+			anchorVillagerId: string;
+			offsetX: number;
+			offsetY: number;
+			r: number;
+			sig?: Signature;
+	  };
 
 function projectAt(point: { x: number; y: number; z: number }, focus: Vec2) {
 	const pose = computeWuxiaCameraPose({ mode: 'explore', playerPosition: focus });
 	return projectWorldToScreen(point, pose, VIEWPORT);
 }
 
+/**
+ * The rendered anchor's inline left/top is the actual projection at 1.95 m. The screen delta to
+ * the 0.45 m chest is the difference of two orthographic projections; the fixed camera orientation
+ * makes that delta translation-invariant, so the smoothed camera focus no longer matters.
+ */
+function screenHeightDelta(fromHeight: number, toHeight: number): { x: number; y: number } {
+	const pose = computeWuxiaCameraPose({
+		mode: 'explore',
+		playerPosition: { x: 0, z: 0 }
+	});
+	const from = projectWorldToScreen({ x: 0, y: fromHeight, z: 0 }, pose, VIEWPORT);
+	const to = projectWorldToScreen({ x: 0, y: toHeight, z: 0 }, pose, VIEWPORT);
+	return { x: to.x - from.x, y: to.y - from.y };
+}
+
 // Reads back the preserved WebGL canvas through a 2D copy. Each disc is sampled on a
 // strided grid; `sig` counts samples matching the named signature and `run` is the
 // longest run of consecutive matching samples on one scan line — a real ring band or
 // robe is contiguous, while flagstone speckle never forms a run.
-async function probeDiscs(
-	page: Page,
-	discs: { x: number; y: number; r: number; sig?: Signature }[]
-): Promise<DiscProbe[]> {
-	return page.evaluate((requests) => {
+async function probeDiscs(page: Page, requests: DiscRequest[]): Promise<DiscProbe[]> {
+	return page.evaluate((rawRequests) => {
 		const signatures: Record<string, (r: number, g: number, b: number) => boolean> = {
 			maroon: (r, g, b) => r > g + 12 && r > b + 12 && r < 170 && g < 110,
 			darkGreen: (r, g, b) => g > r + 8 && g > b + 8 && g <= 140,
@@ -77,20 +130,53 @@ async function probeDiscs(
 			paleGold: (r, g, b) => r > 220 && g > 210 && b > 170 && r > b + 15 && r - g < 25,
 			sage: (r, g, b) => g > r + 8 && g > b + 10 && g < 215
 		};
-		const empty = { samples: 0, sig: 0, run: 0 };
+		const discs = rawRequests.map((request) => {
+			if ('anchorVillagerId' in request) {
+				const anchor = document.querySelector<HTMLElement>(
+					`[data-villager-id="${request.anchorVillagerId}"]`
+				);
+				const left = anchor ? parseFloat(anchor.style.left) : Number.NaN;
+				const top = anchor ? parseFloat(anchor.style.top) : Number.NaN;
+				return {
+					x: left + request.offsetX,
+					y: top + request.offsetY,
+					r: request.r,
+					sig: request.sig,
+					anchor: { left, top }
+				};
+			}
+			return { x: request.x, y: request.y, r: request.r, sig: request.sig, anchor: null };
+		});
 		const canvas = document.querySelector<HTMLCanvasElement>('canvas.wuxia-canvas');
+		const inView = (x: number, y: number) =>
+			Number.isFinite(x) &&
+			Number.isFinite(y) &&
+			canvas !== null &&
+			x >= 0 &&
+			y >= 0 &&
+			x <= canvas.clientWidth &&
+			y <= canvas.clientHeight;
+		const empty = (disc: (typeof discs)[number]) => ({
+			samples: 0,
+			sig: 0,
+			run: 0,
+			x: disc.x,
+			y: disc.y,
+			anchor: disc.anchor,
+			inView: false
+		});
 		if (!canvas || canvas.width < 8 || canvas.clientWidth === 0) {
-			return requests.map(() => empty);
+			return discs.map(empty);
 		}
 		const probe = document.createElement('canvas');
 		probe.width = canvas.width;
 		probe.height = canvas.height;
 		const ctx = probe.getContext('2d', { willReadFrequently: true });
-		if (!ctx) return requests.map(() => empty);
+		if (!ctx) return discs.map(empty);
 		ctx.drawImage(canvas, 0, 0);
 		const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
 		const scale = (canvas.width / canvas.clientWidth + canvas.height / canvas.clientHeight) / 2;
-		return requests.map(({ x, y, r, sig }) => {
+		return discs.map(({ x, y, r, sig, anchor }) => {
 			const px = Math.round((x * canvas.width) / canvas.clientWidth);
 			const py = Math.round((y * canvas.height) / canvas.clientHeight);
 			const pr = Math.max(3, Math.round(r * scale));
@@ -117,9 +203,9 @@ async function probeDiscs(
 					}
 				}
 			}
-			return stats;
+			return { ...stats, x, y, anchor, inView: inView(x, y) };
 		});
-	}, discs);
+	}, requests);
 }
 
 // The actor's robe/skin signature fills its projected chest disc while the paired disc
@@ -136,6 +222,46 @@ async function expectActorVisible(
 		{ x: point.x + dx, y: point.y, r, sig: signature }
 	]);
 	console.log('actorProbe', signature, JSON.stringify({ point, target, control }));
+	expect(target.samples).toBeGreaterThan(0);
+	expect(target.sig).toBeGreaterThan(20);
+	expect(target.sig).toBeGreaterThan(control.sig * 3 + 10);
+}
+
+async function expectAnchorActorVisible(
+	page: Page,
+	villagerId: string,
+	heightDelta: { x: number; y: number },
+	signature: Signature,
+	{ r = 11, dx = 30 }: { r?: number; dx?: number } = {}
+): Promise<void> {
+	await expect(page.locator(`[data-villager-id="${villagerId}"]`)).toBeVisible();
+	const [target, control] = await probeDiscs(page, [
+		{
+			anchorVillagerId: villagerId,
+			offsetX: heightDelta.x,
+			offsetY: heightDelta.y,
+			r,
+			sig: signature
+		},
+		{
+			anchorVillagerId: villagerId,
+			offsetX: heightDelta.x + dx,
+			offsetY: heightDelta.y,
+			r,
+			sig: signature
+		}
+	]);
+	console.log(
+		'actorProbe',
+		signature,
+		JSON.stringify({
+			anchor: target.anchor,
+			point: { x: target.x, y: target.y },
+			target,
+			control
+		})
+	);
+	expect(target.inView).toBe(true);
 	expect(target.samples).toBeGreaterThan(0);
 	expect(target.sig).toBeGreaterThan(20);
 	expect(target.sig).toBeGreaterThan(control.sig * 3 + 10);
@@ -178,13 +304,29 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 }, testInfo) => {
 	// Software WebGL can drop below 5 fps; the capped simulation step then advances only a
 	// fraction of a game second per wall second, so keep wall-clock limits generous.
-	test.setTimeout(480000);
+	test.setTimeout(FIRST_DAY_TEST_TIMEOUT);
+	const testStarted = performance.now();
+	const outerDashDeadline = testStarted + FIRST_DAY_TEST_TIMEOUT - DASH_CLEANUP_RESERVE;
+	let phaseStarted = testStarted;
+	const markPhase = (phase: string) => {
+		const now = performance.now();
+		console.log(
+			'phase',
+			JSON.stringify({
+				phase,
+				ms: Math.round(now - phaseStarted),
+				totalMs: Math.round(now - testStarted)
+			})
+		);
+		phaseStarted = now;
+	};
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.goto('/');
 	await page.evaluate(() => localStorage.clear());
 	await page.reload();
 
 	await expect(page.getByTestId('game-shell')).toBeVisible();
+	await expectCassiopeia(page);
 	await expect(page.getByTestId('objective-chip')).toContainText('拜师 Pay Respects');
 	await expect(page.getByTestId('objective-chip')).toContainText(
 		'Pay respects to Elder Shen in the courtyard'
@@ -234,6 +376,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	expect(await page.locator('[data-testid="game-prompt"]').count()).toBeLessThanOrEqual(1);
 	await attachHudShot(page, testInfo, 'hud-1-explore');
 
+	markPhase('boot');
 	// The bag restores focus to the real pointer opener.
 	await page.getByTestId('bag-toggle').click();
 	await expect(page.getByTestId('bag-panel')).toBeVisible();
@@ -251,6 +394,13 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId('bag-panel')).toBeHidden();
 	await expect(page.getByTestId('bag-toggle')).toBeFocused();
 	await expect(page.getByTestId('quick-slot-3')).toContainText('Qi Pill');
+
+	// The bag intentionally restores focus to its pointer opener. A focused button owns the
+	// keyboard (native activation, no movement), so click the scene as a player would to resume
+	// exploration instead of moving focus programmatically.
+	await page.locator('canvas.wuxia-canvas').click();
+	await expect(page.getByTestId('scene-host')).toBeFocused();
+	markPhase('bag-focus');
 
 	const prompt = page.getByTestId('game-prompt');
 	const renderedFrames = (count: number) =>
@@ -355,6 +505,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(objectiveChip).toContainText('Dash through the three gate markers in order');
 	await expect(objectiveChip).toContainText('0/3');
 	await expect(page.getByTestId('bag-toggle')).toBeEnabled();
+	markPhase('elder-dialogue');
 
 	await page.reload();
 	await expect(page.getByTestId('game-shell')).toBeVisible();
@@ -367,41 +518,113 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	// exact spawn point — the marker projections are deterministic.
 	await renderedFrames(6);
 	await expectActiveMarker(page, { x: 0, z: 0 });
+	markPhase('reload-dash');
+
+	// Calibrate the minimap's pixels-per-metre from the known spawn-to-first-marker offset.
+	const spawnMarker = DASH_MARKERS[0];
+	const spawnTransform = await page.getByTestId('map-target').getAttribute('transform');
+	const spawnMatch = spawnTransform && /translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(spawnTransform);
+	if (!spawnMatch) throw new Error('Missing first dash marker minimap offset at spawn');
+	const spawnDistance = Math.hypot(spawnMarker.x - PLAYER_SPAWN.x, spawnMarker.z - PLAYER_SPAWN.z);
+	const mapScale = Math.hypot(Number(spawnMatch[1]), Number(spawnMatch[2])) / spawnDistance;
+	expect(mapScale).toBeGreaterThan(0);
+
+	// The active marker is the quest target; invert its live minimap offset to recover the player.
+	const readPlayerPosition = (marker: Vec2): Promise<Vec2> =>
+		page
+			.evaluate((scale) => {
+				const translate = (element: Element | null) => {
+					const transform = element?.getAttribute('transform') ?? '';
+					const match = /translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(transform);
+					return match ? { x: Number(match[1]), y: Number(match[2]) } : null;
+				};
+				const onMap = translate(document.querySelector('[data-testid="map-target"]'));
+				if (onMap) return { right: onMap.x / scale, down: onMap.y / scale };
+				const rim = translate(document.querySelector('[data-testid="map-rim-target"]'));
+				const metresText =
+					document.querySelector('[data-testid="map-rim-metres"]')?.textContent ?? '';
+				const metres = Number(/([\d.]+)m/.exec(metresText)?.[1]);
+				if (!rim || !metres) return null;
+				const magnitude = Math.hypot(rim.x, rim.y);
+				if (magnitude === 0) return null;
+				return { right: (rim.x / magnitude) * metres, down: (rim.y / magnitude) * metres };
+			}, mapScale)
+			.then((offset) => {
+				if (!offset) throw new Error('Missing dash marker minimap offset');
+				const delta = screenDirectionToWorld(offset.right, offset.down);
+				return { x: marker.x - delta.x, z: marker.z - delta.z };
+			});
 
 	const qinggongReady = page.locator('.technique', { hasText: 'Qinggong' }).locator('small');
-	let markerTaps = 0;
-	const dashThroughNextMarker = async (expected: RegExp) => {
-		await expect(async () => {
-			const [first, second] = markerTaps++ % 2 ? ['w', 'd'] : ['d', 'w'];
-			await page.keyboard.down(first);
-			await page.keyboard.down(second);
-			await renderedFrames(2);
-			await page.keyboard.press('Space');
-			await renderedFrames(3);
-			await page.keyboard.up(first);
-			await page.keyboard.up(second);
-			await expect(qinggongReady).toHaveText('Ready', { timeout: 90000 });
-			expect(await objectiveChip.innerText()).toMatch(expected);
-		}).toPass({ timeout: 150000 });
+	let spacePresses = 0;
+	const keyboard = {
+		down: (key: string) => {
+			if (key === 'Space') spacePresses += 1;
+			return page.keyboard.down(key);
+		},
+		up: (key: string) => page.keyboard.up(key)
 	};
-	await dashThroughNextMarker(/1\/3/);
-	await dashThroughNextMarker(/2\/3/);
-	await dashThroughNextMarker(/Fetch medicine from Auntie Qin/);
+
+	const dashThroughNextMarker = async (expected: RegExp, marker: Vec2, label: string) => {
+		const started = performance.now();
+		const before = spacePresses;
+		const deadline = Math.min(performance.now() + DASH_DRIVER_TIMEOUT, outerDashDeadline);
+		if (deadline <= performance.now()) {
+			throw new Error(`First-day outer budget exhausted before ${label}`);
+		}
+		try {
+			await driveDash({
+				control: keyboard,
+				marker,
+				deadline,
+				waitTick: () => renderedFrames(1),
+				readPosition: () => readPlayerPosition(marker),
+				waitForReady: () => expect(qinggongReady).toHaveText('Ready', { timeout: 90000 }),
+				description: label
+			});
+			expect(spacePresses - before).toBe(1);
+			// The driver only dispatches the native Space. The ordered HUD is the progress proof.
+			await expect(objectiveChip).toContainText(expected);
+		} catch (error) {
+			// Any driver failure ends this page. Keep the original failure for the report.
+			// A raced keydown/keyup is not cancelled; closing is the terminal path.
+			await page.close().catch(() => {});
+			throw error;
+		}
+		console.log(
+			'dashPhase',
+			JSON.stringify({
+				marker: label,
+				elapsedMs: Math.round(performance.now() - started),
+				spacePresses: spacePresses - before
+			})
+		);
+	};
+	await dashThroughNextMarker(/1\/3/, DASH_MARKERS[0], 'marker-1');
+	await dashThroughNextMarker(/2\/3/, DASH_MARKERS[1], 'marker-2');
+	await dashThroughNextMarker(/Fetch medicine from Auntie Qin/, DASH_MARKERS[2], 'marker-3');
+	expect(spacePresses).toBe(3);
+	markPhase('dash-markers');
 
 	await page.reload();
 	await expect(page.getByTestId('game-shell')).toBeVisible();
 	await expect(objectiveChip).toContainText('Fetch medicine from Auntie Qin');
 	await expect(objectiveChip).toContainText('assign a pill to a quick slot');
 	await expect(prompt).toHaveCount(0);
+	markPhase('reload-qin');
 
 	await walkFramesToPrompt(['w', 'd'], 'Press E to speak with Auntie Qin');
 
 	await renderedFrames(8);
-	// The walk stops within interact range of Qin; the camera focus only needs to be
-	// near the stop point — her dark robe fills the disc regardless of the exact stop.
-	const qinPoint = projectAt({ ...qin.position, y: 0.45 }, { x: 0.6, z: -8.7 });
-	expect(qinPoint.inView).toBe(true);
-	await expectActorVisible(page, qinPoint, 'nearBlack', { r: 20, dx: 46 });
+	// Probe from the anchor's actual last published head projection, not a smoothed camera pose.
+	await expectAnchorActorVisible(
+		page,
+		'auntie_qin',
+		screenHeightDelta(QIN_ANCHOR_HEIGHT, QIN_PROBE_HEIGHT),
+		'nearBlack',
+		{ r: 20, dx: 46 }
+	);
+	markPhase('qin-probe');
 
 	await page.keyboard.press('e');
 	await expect(prompt).toContainText('Auntie Qin:');
@@ -432,6 +655,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId('bag-panel')).toBeHidden();
 	await expect(page.getByTestId('bag-toggle')).toBeFocused();
 	await expect(objectiveChip).toContainText('Whispering Bamboo Shrine');
+	markPhase('qin-bag');
 
 	await page.evaluate(() => {
 		localStorage.setItem(
@@ -466,6 +690,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId('game-shell')).toBeVisible();
 	await expect(objectiveChip).toContainText('Speak with Senior Brother Lu and win the spar');
 	await expect(prompt).toHaveCount(0);
+	markPhase('reload-spar');
 
 	await walkFramesToPrompt(['s', 'd'], 'Press E to speak with Senior Brother Lu');
 	await page.keyboard.press('e');
@@ -502,6 +727,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId('battle-hero-qi')).toHaveText('100/100');
 	await expect(page.getByTestId('battle-rival-qi')).toHaveText('100/100');
 	await expect(page.getByTestId('objective-chip')).toHaveCount(0);
+	markPhase('spar-start');
 	await expect(page.getByTestId('bag-toggle')).toHaveCount(0);
 	await attachHudShot(page, testInfo, 'hud-3-battle');
 
@@ -571,6 +797,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId('battle-rival-health')).toHaveText('0/100');
 	await expect(page.getByTestId('battle-hero-health')).toHaveText('24/110');
 	await attachHudShot(page, testInfo, 'hud-3b-victory');
+	markPhase('spar-victory');
 
 	await page.keyboard.press('Enter');
 	await expect(battleResult).toBeHidden();
@@ -597,6 +824,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId('bag-panel')).toBeVisible();
 	await expectBagItemCount(page, VICTORY_REWARD.testId, 1);
 	await page.getByTestId('bag-close').click();
+	markPhase('reward-reload');
 
 	await page.evaluate(() => {
 		localStorage.setItem('cassiopeia.gameProgress.v2', '{');
@@ -621,6 +849,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId('bag-panel')).toBeVisible();
 	await expectBagItemCount(page, 'bag-item-lesser_qi_pill', 2);
 	await page.getByTestId('bag-close').click();
+	markPhase('fallback');
 
 	await page.setViewportSize({ width: 1180, height: 720 });
 	await expect(page.getByTestId('objective-chip')).toBeInViewport();
@@ -654,6 +883,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 			}
 		}
 	}
+	markPhase('responsive');
 });
 
 type BannerProbe = {
@@ -681,6 +911,7 @@ test('bag focus returns to the real pointer opener', async ({ page }) => {
 	test.setTimeout(120000);
 	await page.goto('/');
 	await expect(page.getByTestId('game-shell')).toBeVisible();
+	await expectCassiopeia(page);
 	await expect(page.locator('canvas')).toBeVisible();
 	await page.getByTestId('bag-toggle').click();
 	await expect(page.getByTestId('bag-panel')).toBeVisible();
@@ -690,10 +921,37 @@ test('bag focus returns to the real pointer opener', async ({ page }) => {
 	await expect(page.getByTestId('bag-toggle')).toBeFocused();
 });
 
+test('reduced-motion bag restores pointer focus after assigning a quick slot', async ({ page }) => {
+	test.setTimeout(120000);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.goto('/');
+	await page.evaluate(() => localStorage.clear());
+	await page.reload();
+	await expect(page.getByTestId('game-shell')).toBeVisible();
+	await expectCassiopeia(page);
+	await expect(page.locator('canvas')).toBeVisible();
+	await page.getByTestId('bag-toggle').click();
+	await expect(page.getByTestId('bag-close')).toBeFocused();
+	await page.keyboard.press('Shift+Tab');
+	await expect(page.getByTestId('bag-panel').locator(':focus')).toHaveCount(1);
+	await expect(page.getByTestId('bag-item-training_sword')).toContainText('Equipped');
+	await page.getByTestId('bag-assign-lesser_qi_pill-slot-3').click();
+	await expect(page.getByTestId('item-feedback')).toHaveText('Assigned Lesser Qi Pill to slot 3');
+	await expect(page.getByTestId('bag-assign-lesser_qi_pill-slot-3')).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await page.getByTestId('bag-close').click();
+	await expect(page.getByTestId('bag-panel')).toBeHidden();
+	await expect(page.getByTestId('bag-toggle')).toBeFocused();
+	await expect(page.getByTestId('quick-slot-3')).toContainText('Qi Pill');
+});
+
 test('place banner probe resolves without waiting when the banner is absent', async ({ page }) => {
 	test.setTimeout(60000);
 	await page.goto('/');
 	await expect(page.getByTestId('game-shell')).toBeVisible();
+	await expectCassiopeia(page);
 	// A direct await verifies the probe resolves as soon as the page can run it. A banner-seeking
 	// probe would never resolve; an arbitrary 2 s race only measured main-thread scheduling under
 	// software WebGL.
@@ -704,70 +962,57 @@ test('place banner probe resolves without waiting when the banner is absent', as
 test('announces the Jadebank Market arrival banner via the z = 0 bridge route', async ({
 	page
 }, testInfo) => {
-	test.setTimeout(480000);
+	test.setTimeout(JADE_TEST_TIMEOUT);
 	await page.goto('/');
 	await page.evaluate(() => localStorage.clear());
 	await page.reload();
 	await expect(page.getByTestId('game-shell')).toBeVisible();
+	await expectCassiopeia(page);
 	await expect(page.getByTestId('mini-map')).toBeVisible();
+	// Wait out the one-time GLB swap before measuring movement; walking during the fallback-to-
+	// loaded transition otherwise spends part of the budget on a loading hitch.
+	await expect(page.locator('canvas')).not.toHaveAttribute('data-assets', 'loading', {
+		timeout: JADE_READY_TIMEOUT
+	});
+	await expect(page.locator('canvas')).toHaveAttribute('data-assets', 'ready');
 
-	const readPlayerPosition = async (): Promise<Vec2 | null> => {
-		const rim = page.getByTestId('map-rim-target');
-		const rimMetres = page.getByTestId('map-rim-metres');
-		if ((await rim.count()) === 0 || (await rimMetres.count()) === 0) {
-			return null;
-		}
-		const transform = await rim.getAttribute('transform').catch(() => null);
-		const metresText = await rimMetres.textContent().catch(() => null);
-		const match = transform && /translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(transform);
-		const metres = metresText && Number(/([\d.]+)m/.exec(metresText)?.[1]);
-		if (!match || !metres) {
-			return null;
-		}
-		const magnitude = Math.hypot(Number(match[1]), Number(match[2]));
-		if (magnitude === 0) {
-			return null;
-		}
-		const delta = screenDirectionToWorld(
-			(Number(match[1]) / magnitude) * metres,
-			(Number(match[2]) / magnitude) * metres
-		);
-		return { x: elder.position.x - delta.x, z: elder.position.z - delta.z };
-	};
+	// One DOM read keeps the rim bearing and metre label from different movement frames.
+	const readPlayerPosition = (): Promise<Vec2 | null> =>
+		page.evaluate((target) => {
+			const rim = document.querySelector('[data-testid="map-rim-target"]');
+			const metresText = document.querySelector('[data-testid="map-rim-metres"]')?.textContent;
+			const transform = rim?.getAttribute('transform') ?? null;
+			const match = transform && /translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(transform);
+			const metres = metresText && Number(/([\d.]+)m/.exec(metresText)?.[1]);
+			if (!match || !metres) return null;
+			const magnitude = Math.hypot(Number(match[1]), Number(match[2]));
+			if (magnitude === 0) return null;
+			const right = (Number(match[1]) / magnitude) * metres;
+			const down = (Number(match[2]) / magnitude) * metres;
+			const cos = Math.cos(Math.PI / 4);
+			const sin = Math.sin(Math.PI / 4);
+			return {
+				x: target.x - (right * cos + down * sin),
+				z: target.z - (-right * sin + down * cos)
+			};
+		}, elder.position);
 
-	const walkBatchesUntil = async (
+	const walkBatchesUntil = (
 		keys: string[],
 		done: () => Promise<boolean>,
 		description: string,
 		perFrame = false
-	) => {
-		// Every batch waits three software-WebGL frames for ~0.05 s of simulation each. The route
-		// itself is ~28 m at 4.2 m/s, i.e. >130 frames before slowdown.
-		const deadline = Date.now() + 180000;
-		while (Date.now() < deadline) {
-			for (const key of keys) {
-				await page.keyboard.down(key);
-			}
-			let finished = false;
-			try {
-				for (let frame = 0; frame < 3 && !finished; frame++) {
-					await waitFrames(page, 1);
-					if (perFrame || frame === 2) {
-						finished = await done();
-					}
-				}
-			} finally {
-				for (const key of keys) {
-					await page.keyboard.up(key);
-				}
-			}
-			if (finished || (await done())) {
-				return;
-			}
-			await waitFrames(page, 1);
-		}
-		throw new Error(`Timed out while walking: ${description}`);
-	};
+	) =>
+		walkLeg({
+			control: page.keyboard,
+			keys,
+			description,
+			timeoutMs: JADE_LEG_TIMEOUT,
+			// Readiness checks are deliberately every other frame unless the banner probe needs
+			// every frame. Both the frame wait and the probe are bounded inside walkLeg.
+			waitFrames: () => waitFrames(page, perFrame ? 1 : 2),
+			done
+		});
 
 	const arrival: { hanzi: string | null; name: string | null; opacity: number; shot: string } = {
 		hanzi: null,
@@ -779,7 +1024,7 @@ test('announces the Jadebank Market arrival banner via the z = 0 bridge route', 
 	await walkBatchesUntil(
 		['s', 'd'],
 		async () => ((await readPlayerPosition())?.x ?? 0) >= 22,
-		'crossing the z = 0 bridge east to x >= 21'
+		'crossing the z = 0 bridge east to x >= 22'
 	);
 	await walkBatchesUntil(
 		['s', 'a'],
@@ -789,10 +1034,8 @@ test('announces the Jadebank Market arrival banner via the z = 0 bridge route', 
 				arrival.hanzi = info.hanzi;
 				arrival.name = info.name;
 				arrival.opacity = info.opacity;
-				// The banner is a 5 s wall-clock transient. On software WebGL a full-page
-				// screenshot can itself take longer than that, so its survival after the capture is
-				// not a product assertion; visibility/opacity/text above are captured before it.
-				await page.screenshot({ path: arrival.shot });
+				// Values are captured while visible; the evidence screenshot is taken only after the
+				// helper releases movement keys, so a slow capture cannot keep walking the hero.
 				return true;
 			}
 			if (info?.visible) {
@@ -800,9 +1043,16 @@ test('announces the Jadebank Market arrival banner via the z = 0 bridge route', 
 			}
 			return ((await readPlayerPosition())?.z ?? 0) >= 28;
 		},
-		'heading south along x ~= 24 into Jadebank Market at z >= 27',
+		'heading south along x ~= 24 into Jadebank Market at z >= 28',
 		true
 	);
+
+	if (arrival.hanzi) {
+		// The banner is a 5 s wall-clock transient. On software WebGL a full-page screenshot can
+		// itself take longer than that, so its survival after the capture is not a product
+		// assertion; visibility/opacity/text above were captured before it.
+		await page.screenshot({ path: arrival.shot });
+	}
 
 	if (arrival.opacity < 0.8) {
 		throw new Error(
