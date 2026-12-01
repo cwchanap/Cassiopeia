@@ -67,8 +67,8 @@ type BattleOverlay = {
 	group: THREE.Group;
 	tiles: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[];
 	tints: Record<'range' | 'aim' | 'affected' | 'hit', THREE.MeshBasicMaterial>;
-	path: THREE.Line;
-	cursor: THREE.LineLoop;
+	path: THREE.InstancedMesh;
+	cursor: THREE.Mesh;
 	heroRing: THREE.Group;
 	rivalRing: THREE.Group;
 };
@@ -322,6 +322,7 @@ export function createWuxiaScene(host: HTMLElement): WuxiaScene {
 		disposed = true;
 		for (const clone of glbVillagers) clone.removeFromParent();
 		disposeAssets();
+		battleOverlay.path.dispose();
 		for (const mesh of effects.values()) {
 			scene.remove(mesh);
 			disposeObject(mesh, resources);
@@ -470,33 +471,32 @@ function createBattleOverlay(resources: SceneResources): BattleOverlay {
 		}
 	}
 
-	const cursorGeometry = geometry(new THREE.BufferGeometry(), resources);
-	const half = cell * 0.42;
-	cursorGeometry.setAttribute(
-		'position',
-		new THREE.Float32BufferAttribute(
-			[-half, 0, -half, half, 0, -half, half, 0, half, -half, 0, half],
-			3
-		)
+	const gold = material(
+		new THREE.MeshBasicMaterial({ color: 0xeebb53, toneMapped: false }),
+		resources
 	);
-	const cursor = new THREE.LineLoop(
-		cursorGeometry,
-		material(new THREE.LineBasicMaterial({ color: 0xf2d18d }), resources)
+	const cursorGeometry = geometry(
+		new THREE.RingGeometry(
+			cell * 0.39 * Math.SQRT2,
+			cell * 0.46 * Math.SQRT2,
+			4,
+			1,
+			Math.PI / 4
+		).rotateX(-Math.PI / 2),
+		resources
 	);
-	cursor.position.y = 0.04;
+	const cursor = new THREE.Mesh(cursorGeometry, gold);
 	group.add(cursor);
 
-	const pathGeometry = geometry(new THREE.BufferGeometry(), resources);
-	pathGeometry.setAttribute(
-		'position',
-		new THREE.Float32BufferAttribute(
-			new Float32Array(YARD_DIMENSIONS.columns * YARD_DIMENSIONS.rows * 3),
-			3
-		)
+	const pathWidth = 0.13;
+	const pathGeometry = geometry(
+		new THREE.PlaneGeometry(pathWidth, cell + pathWidth).rotateX(-Math.PI / 2),
+		resources
 	);
-	const path = new THREE.Line(
+	const path = new THREE.InstancedMesh(
 		pathGeometry,
-		material(new THREE.LineBasicMaterial({ color: 0xf2d18d }), resources)
+		gold,
+		YARD_DIMENSIONS.columns * YARD_DIMENSIONS.rows - 1
 	);
 	path.name = 'battle-path';
 	path.visible = false;
@@ -511,20 +511,23 @@ function createBattleOverlay(resources: SceneResources): BattleOverlay {
 	marker.setAttribute(
 		'position',
 		new THREE.Float32BufferAttribute(
-			[-cell * 0.11, 0, cell * 0.34, 0, 0, cell * 0.48, cell * 0.11, 0, cell * 0.34],
+			[-cell * 0.15, 0, cell * 0.39, 0, 0, cell * 0.6, cell * 0.15, 0, cell * 0.39],
 			3
 		)
 	);
 	const fighterRing = (name: string, color: number) => {
 		const ring = new THREE.Group();
 		ring.name = `battle-${name}-ring`;
-		const ringMaterial = material(new THREE.MeshBasicMaterial({ color }), resources);
+		const ringMaterial = material(
+			new THREE.MeshBasicMaterial({ color, toneMapped: false }),
+			resources
+		);
 		ring.add(new THREE.Mesh(ringGeometry, ringMaterial), new THREE.Mesh(marker, ringMaterial));
 		group.add(ring);
 		return ring;
 	};
-	const heroRing = fighterRing('hero', 0xf2d18d);
-	const rivalRing = fighterRing('rival', 0xc05b45);
+	const heroRing = fighterRing('hero', 0xeebb53);
+	const rivalRing = fighterRing('rival', 0xb94a38);
 
 	return { group, tiles, tints, path, cursor, heroRing, rivalRing };
 }
@@ -613,14 +616,17 @@ function updateBattleOverlay(overlay: BattleOverlay, session: BattleSession): vo
 				)?.path
 			: undefined;
 	overlay.path.visible = !!route && route.length > 1;
-	if (route) {
-		const positions = overlay.path.geometry.getAttribute('position') as THREE.BufferAttribute;
-		route.forEach((cell, index) => {
-			const centre = sectTrainingYardCellCentre(cell);
-			positions.setXYZ(index, centre.x, 0.065, centre.z);
-		});
-		positions.needsUpdate = true;
-		overlay.path.geometry.setDrawRange(0, route.length);
+	if (route && overlay.path.visible) {
+		const transform = new THREE.Matrix4();
+		overlay.path.count = route.length - 1;
+		for (let index = 0; index < overlay.path.count; index++) {
+			const from = sectTrainingYardCellCentre(route[index]);
+			const to = sectTrainingYardCellCentre(route[index + 1]);
+			transform.makeRotationY(Math.atan2(to.x - from.x, to.z - from.z));
+			transform.setPosition((from.x + to.x) / 2, 0.068, (from.z + to.z) / 2);
+			overlay.path.setMatrixAt(index, transform);
+		}
+		overlay.path.instanceMatrix.needsUpdate = true;
 	}
 
 	const hero = shown.fighters[battle.heroId];
@@ -629,7 +635,7 @@ function updateBattleOverlay(overlay: BattleOverlay, session: BattleSession): vo
 	const cursorCell = sectTrainingYardCellCentre(selection.cursor);
 	const heroCell = sectTrainingYardCellCentre(hero.cell);
 	const rivalCell = sectTrainingYardCellCentre(rival.cell);
-	overlay.cursor.position.set(cursorCell.x, 0.04, cursorCell.z);
+	overlay.cursor.position.set(cursorCell.x, 0.07, cursorCell.z);
 	overlay.cursor.visible = canSelect;
 	overlay.heroRing.position.set(heroCell.x, 0.055, heroCell.z);
 	overlay.rivalRing.position.set(rivalCell.x, 0.055, rivalCell.z);

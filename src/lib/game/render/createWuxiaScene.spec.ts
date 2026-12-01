@@ -625,15 +625,18 @@ describe('scene lifecycle', () => {
 		)!.path;
 		handle.render(state, 1 / 60);
 
-		const path = scene.getObjectByName('battle-path') as THREE.Line;
+		const path = scene.getObjectByName('battle-path') as THREE.InstancedMesh;
 		expect(path.visible).toBe(true);
-		const positions = path.geometry.getAttribute('position');
-		expect(path.geometry.drawRange.count).toBe(expected.length);
-		expected.forEach((cell, index) => {
-			const centre = sectTrainingYardCellCentre(cell);
-			expect(positions.getX(index)).toBeCloseTo(centre.x);
-			expect(positions.getZ(index)).toBeCloseTo(centre.z);
-		});
+		expect(path.count).toBe(expected.length - 1);
+		const matrix = new THREE.Matrix4();
+		for (let index = 0; index < path.count; index++) {
+			const from = sectTrainingYardCellCentre(expected[index]);
+			const to = sectTrainingYardCellCentre(expected[index + 1]);
+			path.getMatrixAt(index, matrix);
+			const middle = new THREE.Vector3().setFromMatrixPosition(matrix);
+			expect(middle.x).toBeCloseTo((from.x + to.x) / 2);
+			expect(middle.z).toBeCloseTo((from.z + to.z) / 2);
+		}
 		session.result = { outcome: 'victory', rewardText: null };
 		handle.render(state, 1 / 60);
 		expect(path.visible).toBe(false);
