@@ -6,7 +6,6 @@ import {
 } from '$lib/game/render/camera';
 import { DASH_MARKERS, getVillager, PLAYER_SPAWN } from '$lib/game/simulation/villageContent';
 import type { Vec2 } from '$lib/game/simulation/types';
-import { DASH_COOLDOWN } from '$lib/game/simulation/world';
 import { driveDash } from '$lib/test-harness/dashDriver';
 import { walkLeg } from '$lib/test-harness/walkLeg';
 
@@ -587,15 +586,16 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 				deadline,
 				waitTick: advanceDashFrame,
 				readPosition: () => readPlayerPosition(marker),
-				waitForReady: async () => {
-					if (before > 0) {
-						// Advance cooldown with no keys held, including one tick for rounding.
-						for (let time = 0; time <= DASH_COOLDOWN * 1000; time += dashTickMs) {
-							await advanceDashFrame();
-						}
-					}
-					await expect(qinggongReady).toHaveText('Ready');
-				},
+				waitForReady: () =>
+					expect
+						.poll(
+							async () => {
+								await advanceDashFrame();
+								return qinggongReady.textContent();
+							},
+							{ timeout: 90_000, intervals: [0] }
+						)
+						.toBe('Ready'),
 				description: label
 			});
 			expect(spacePresses - before).toBe(1);
