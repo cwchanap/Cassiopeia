@@ -606,4 +606,36 @@ describe('scene lifecycle', () => {
 
 		handle.dispose();
 	});
+
+	test('shows the engine path for the selected reachable cell and clears it on cancel', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+		const state = createInitialGameState();
+		const session = createBattleSession(createBattle(createSparSetup(state.items)).state);
+		state.mode = { kind: 'battle', session };
+		session.selection.mode = 'move';
+		session.selection.cursor = { x: 4, z: 3 };
+		const expected = getReachableCells(session.battle).find(
+			(entry) => entry.cell.x === 4 && entry.cell.z === 3
+		)!.path;
+		handle.render(state, 1 / 60);
+
+		const path = scene.getObjectByName('battle-path') as THREE.Line;
+		expect(path.visible).toBe(true);
+		const positions = path.geometry.getAttribute('position');
+		expect(path.geometry.drawRange.count).toBe(expected.length);
+		expected.forEach((cell, index) => {
+			const centre = sectTrainingYardCellCentre(cell);
+			expect(positions.getX(index)).toBeCloseTo(centre.x);
+			expect(positions.getZ(index)).toBeCloseTo(centre.z);
+		});
+		session.result = { outcome: 'victory', rewardText: null };
+		handle.render(state, 1 / 60);
+		expect(path.visible).toBe(false);
+		session.result = null;
+		session.selection.mode = 'idle';
+		handle.render(state, 1 / 60);
+		expect(path.visible).toBe(false);
+		handle.dispose();
+	});
 });

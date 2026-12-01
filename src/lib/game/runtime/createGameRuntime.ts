@@ -1,4 +1,5 @@
 import { createInputController, type InputController } from '$lib/game/input/createInputController';
+import { projectWorldToScreen, unprojectToGround } from '$lib/game/render/camera';
 import {
 	createWuxiaScene,
 	type WuxiaProjectionFrame,
@@ -6,6 +7,7 @@ import {
 } from '$lib/game/render/createWuxiaScene';
 import { loadGameProgress, saveGameProgress } from '$lib/game/runtime/save';
 import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simulation/state';
+import { sectTrainingYardCellAt, sectTrainingYardCellCentre } from '$lib/game/simulation/battle';
 import type {
 	BattleIntent,
 	GameCommand,
@@ -44,6 +46,7 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 	let started = false;
 	let pendingCommands: GameCommand[] = [];
 	let battleSequence = 0;
+	let lastBattleFrame: { frame: WuxiaProjectionFrame; session: object } | null = null;
 
 	function nextBattleSequence(): number {
 		battleSequence += 1;
@@ -91,6 +94,8 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		}
 
 		const frame = scene.render(state, deltaTime);
+		lastBattleFrame =
+			frame && state.mode.kind === 'battle' ? { frame, session: state.mode.session } : null;
 		publish(frame ?? undefined);
 		persistProgressIfChanged();
 
@@ -105,7 +110,7 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		started = true;
 
 		try {
-			input = createInputController(options.host, nextBattleSequence);
+			input = createInputController(options.host, nextBattleSequence, onPointer);
 			scene = createWuxiaScene(options.host);
 			publish();
 			frameId = window.requestAnimationFrame(loop);
@@ -113,6 +118,48 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 			options.onError(
 				error instanceof Error ? error.message : 'Unable to initialize the 3D scene.'
 			);
+		}
+	}
+
+	function onPointer(kind: 'hover' | 'click', x: number, y: number): void {
+		if (
+			disposed ||
+			state.mode.kind !== 'battle' ||
+			!lastBattleFrame ||
+			lastBattleFrame.session !== state.mode.session
+		)
+			return;
+		const { frame } = lastBattleFrame;
+		const rect = options.host.getBoundingClientRect();
+		if (
+			options.host.clientWidth !== frame.viewport.width ||
+			options.host.clientHeight !== frame.viewport.height ||
+			rect.width <= 0 ||
+			rect.height <= 0
+		)
+			return;
+		const point = {
+			x: ((x - rect.left) * frame.viewport.width) / rect.width,
+			y: ((y - rect.top) * frame.viewport.height) / rect.height
+		};
+		const ground = unprojectToGround(point, frame.pose, frame.viewport);
+		if (!ground) return;
+		let cell = sectTrainingYardCellAt(ground);
+		if (state.mode.session.selection?.mode === 'aim') {
+			let closest = (0.65 * frame.viewport.height) / frame.pose.viewHeight;
+			for (const fighter of Object.values(state.mode.session.shown.fighters)) {
+				if (fighter.health <= 0) continue;
+				const position = sectTrainingYardCellCentre(fighter.cell);
+				const body = projectWorldToScreen({ ...position, y: 1.1 }, frame.pose, frame.viewport);
+				const distance = Math.hypot(point.x - body.x, point.y - body.y);
+				if (body.inView && distance < closest) {
+					closest = distance;
+					cell = fighter.cell;
+				}
+			}
+		}
+		if (cell) {
+			battleIntent({ type: kind === 'hover' ? 'hoverCell' : 'clickCell', cell });
 		}
 	}
 

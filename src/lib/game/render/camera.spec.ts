@@ -10,6 +10,7 @@ import {
 	orthoFrustum,
 	projectWorldToScreen,
 	screenDirectionToWorld,
+	unprojectToGround,
 	worldDirectionToScreen,
 	type WuxiaCameraPoint,
 	type WuxiaCameraPose,
@@ -415,6 +416,32 @@ describe('projectWorldToScreen', () => {
 		});
 		expect(projectWorldToScreen(pose.target, pose, { width: 0, height: 720 }).inView).toBe(false);
 		expect(projectWorldToScreen(pose.target, pose, { width: 1280, height: 0 }).inView).toBe(false);
+	});
+});
+
+describe('unprojectToGround', () => {
+	test.each([
+		{ width: 960, height: 640 },
+		{ width: 1440, height: 900 }
+	])('recovers every board cell at bounded camera focus in $width x $height', (viewport) => {
+		for (const pose of [battlePose(-6, -6), battlePose(6, 6)]) {
+			for (let x = 0; x < 8; x++) {
+				for (let z = 0; z < 8; z++) {
+					const point = { x: -6 + (x + 0.5) * 1.5, y: 0, z: -6 + (z + 0.5) * 1.5 };
+					const screen = projectWorldToScreen(point, pose, viewport);
+					const ground = unprojectToGround(screen, pose, viewport);
+					expect(ground?.x).toBeCloseTo(point.x, 8);
+					expect(ground?.z).toBeCloseTo(point.z, 8);
+				}
+			}
+		}
+	});
+
+	test('rejects invalid viewport and coordinates outside the canvas', () => {
+		const pose = battlePose(0, 0);
+		expect(unprojectToGround({ x: 0, y: 0 }, pose, { width: 0, height: 640 })).toBeNull();
+		expect(unprojectToGround({ x: -1, y: 20 }, pose, { width: 960, height: 640 })).toBeNull();
+		expect(unprojectToGround({ x: NaN, y: 20 }, pose, { width: 960, height: 640 })).toBeNull();
 	});
 });
 

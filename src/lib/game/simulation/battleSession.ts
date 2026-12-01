@@ -37,6 +37,7 @@ export const BATTLE_EFFECT_DURATION = 0.65;
 export type BattleSelectionIntent =
 	| { type: 'moveMode' }
 	| { type: 'cursor'; dx: number; dz: number }
+	| { type: 'hoverCell' | 'clickCell'; cell: Cell }
 	| { type: 'confirm' }
 	| { type: 'selectMove'; slot: MoveSlot }
 	| { type: 'guard' }
@@ -141,6 +142,51 @@ export function selectBattle(
 					: null;
 			return {
 				selection: { ...selection, cursor, aim, confirmed: false },
+				command: null,
+				rejection: null
+			};
+		}
+		case 'hoverCell':
+		case 'clickCell': {
+			const cell = intent.cell;
+			if (
+				!Number.isInteger(cell.x) ||
+				!Number.isInteger(cell.z) ||
+				cell.x < 0 ||
+				cell.z < 0 ||
+				cell.x >= battle.map.width ||
+				cell.z >= battle.map.height
+			) {
+				return { selection, command: null, rejection: null };
+			}
+			if (selection.mode === 'facing') {
+				if (intent.type === 'hoverCell') return { selection, command: null, rejection: null };
+				return {
+					selection: {
+						...selection,
+						facing: facingFromCursor(selection.facing, cell.x - hero.cell.x, cell.z - hero.cell.z)
+					},
+					command: null,
+					rejection: null
+				};
+			}
+			if (selection.mode !== 'move' && selection.mode !== 'aim') {
+				return { selection, command: null, rejection: null };
+			}
+			const same = sameCell(selection.cursor, cell);
+			const aim = selection.mode === 'aim' ? legalAim(battle, selection.moveId, cell) : null;
+			const next = {
+				...selection,
+				cursor: { ...cell },
+				aim,
+				confirmed: same && selection.confirmed
+			};
+			if (intent.type === 'hoverCell') return { selection: next, command: null, rejection: null };
+			if (selection.mode === 'move' || (next.confirmed && aim)) {
+				return selectBattle(next, battle, { type: 'confirm' });
+			}
+			return {
+				selection: { ...next, confirmed: aim !== null },
 				command: null,
 				rejection: null
 			};
