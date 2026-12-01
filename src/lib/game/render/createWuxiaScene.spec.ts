@@ -5,11 +5,16 @@ import type { DashEffect } from '$lib/game/simulation/types';
 import {
 	createBattle,
 	createSparSetup,
+	getMoveTargets,
 	getReachableCells,
 	sectTrainingYardCellAt,
 	sectTrainingYardCellCentre
 } from '$lib/game/simulation/battle';
-import { createBattleSession } from '$lib/game/simulation/battleSession';
+import {
+	createBattleSession,
+	selectBattle,
+	stepBattleSession
+} from '$lib/game/simulation/battleSession';
 import {
 	DASH_MARKERS,
 	getVillager,
@@ -636,6 +641,109 @@ describe('scene lifecycle', () => {
 		session.selection.mode = 'idle';
 		handle.render(state, 1 / 60);
 		expect(path.visible).toBe(false);
+		handle.dispose();
+	});
+
+	test('shows only legal aims, then the selected pattern and hit cell, and clears them during playback', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+		const state = createInitialGameState();
+		const battle = createBattle(createSparSetup(state.items)).state;
+		battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 4, z: 3 };
+		const session = createBattleSession(battle);
+		state.mode = { kind: 'battle', session };
+		const selected = selectBattle(session.selection, battle, {
+			type: 'selectMove',
+			slot: 'finisher'
+		});
+		session.selection = { ...selected.selection, aim: null };
+		const targets = getMoveTargets(battle, 'cloud_sweep');
+		const cellKey = (cell: { x: number; z: number }) => `${cell.x},${cell.z}`;
+		const cellsTinted = (materialName: string) => {
+			const cells: string[] = [];
+			scene.traverseVisible((object) => {
+				if (!(object instanceof THREE.Mesh) || object.material.name !== materialName) return;
+				const cell = sectTrainingYardCellAt(object.position);
+				if (cell) cells.push(cellKey(cell));
+			});
+			return cells.sort();
+		};
+
+		handle.render(state, 1 / 60);
+		expect(targets).toHaveLength(1);
+		expect(cellsTinted('battle-aim')).toEqual(['5,3']);
+
+		session.selection = selected.selection;
+		handle.render(state, 1 / 60);
+		expect(cellsTinted('battle-hit')).toEqual(['5,3']);
+		const affected = targets[0].cells
+			.map(cellKey)
+			.filter((key) => key !== '5,3')
+			.sort();
+		expect(affected.length).toBeGreaterThan(0);
+		expect(cellsTinted('battle-affected')).toEqual(affected);
+
+		stepBattleSession(session, [{ type: 'confirm' }], 1 / 60, false, state.items.quickSlots);
+		expect(session.pending.length).toBeGreaterThan(0);
+		handle.render(state, 1 / 60);
+		expect(cellsTinted('battle-aim')).toEqual([]);
+		expect(cellsTinted('battle-hit')).toEqual([]);
+		expect(cellsTinted('battle-affected')).toEqual([]);
+		handle.dispose();
+	});
+
+	test('turns the hero’s facing marker as a direction is chosen, before the turn ends', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+		const state = createInitialGameState();
+		const session = createBattleSession(createBattle(createSparSetup(state.items)).state);
+		state.mode = { kind: 'battle', session };
+		handle.render(state, 1 / 60);
+		const ring = scene.getObjectByName('battle-hero-ring')!;
+		expect(ring.rotation.y).toBeCloseTo(Math.PI / 2);
+
+		stepBattleSession(session, [{ type: 'guard' }], 1 / 60, true, state.items.quickSlots);
+		stepBattleSession(
+			session,
+			[{ type: 'clickCell', cell: { x: 1, z: 2 } }],
+			1 / 60,
+			true,
+			state.items.quickSlots
+		);
+		handle.render(state, 1 / 60);
+		expect(ring.rotation.y).toBeCloseTo(Math.PI);
+		expect(session.shown.fighters.hero.facing).toBe('E');
+		handle.dispose();
+	});
+
+	test('keeps the battle mist outside the playable cells and hides it in the village', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+		const state = createInitialGameState();
+		state.mode = {
+			kind: 'battle',
+			session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+		};
+		handle.render(state, 1 / 60);
+		const mist = scene.getObjectByName('battle-edge-mist') as THREE.Mesh;
+		const positions = mist.geometry.getAttribute('position');
+		for (let vertex = 0; vertex < positions.count; vertex++) {
+			expect(
+				Math.max(Math.abs(positions.getX(vertex)), Math.abs(positions.getZ(vertex)))
+			).toBeGreaterThanOrEqual(6);
+		}
+		let mistVisible = false;
+		scene.traverseVisible((object) => {
+			if (object === mist) mistVisible = true;
+		});
+		expect(mistVisible).toBe(true);
+		state.mode = { kind: 'explore' };
+		handle.render(state, 1 / 60);
+		mistVisible = false;
+		scene.traverseVisible((object) => {
+			if (object === mist) mistVisible = true;
+		});
+		expect(mistVisible).toBe(false);
 		handle.dispose();
 	});
 });

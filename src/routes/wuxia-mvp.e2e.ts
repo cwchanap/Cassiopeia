@@ -4,9 +4,12 @@ import {
 	projectWorldToScreen,
 	screenDirectionToWorld
 } from '$lib/game/render/camera';
+import { sectTrainingYardCellCentre } from '$lib/game/simulation/battle';
+import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { DASH_MARKERS, getVillager, PLAYER_SPAWN } from '$lib/game/simulation/villageContent';
 import type { Vec2 } from '$lib/game/simulation/types';
 import { driveDash } from '$lib/test-harness/dashDriver';
+import { holdKeys } from '$lib/test-harness/heldKeys';
 import { walkLeg } from '$lib/test-harness/walkLeg';
 
 const VIEWPORT = { width: 960, height: 640 };
@@ -923,6 +926,130 @@ function probePlaceBanner(page: Page): Promise<BannerProbe> {
 		};
 	});
 }
+
+test('plays the spar with the mouse through defeat, retry, and victory', async ({ page }) => {
+	test.setTimeout(240_000);
+	const items = createStarterItemProgress();
+	items.inventory.lesser_healing_pill = 5;
+	items.quickSlots[3] = 'lesser_qi_pill';
+	await page.addInitScript(
+		(progress) => {
+			localStorage.setItem('cassiopeia.gameProgress.v2', JSON.stringify(progress));
+		},
+		{ items, quest: { stepIndex: 4, stepProgress: 0 } }
+	);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.clock.install();
+	await page.goto('/');
+
+	const prompt = page.getByTestId('game-prompt');
+	await expect(page.getByTestId('objective-chip')).toContainText('win the spar');
+	await expect(page.locator('canvas.wuxia-canvas')).toHaveAttribute('data-assets', 'ready', {
+		timeout: 120_000
+	});
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 30_000);
+	await holdKeys(page.keyboard, ['s', 'd'], async () => {
+		await expect
+			.poll(
+				async () => {
+					await page.clock.fastForward(50);
+					return prompt.count();
+				},
+				{ timeout: 30_000, intervals: [0] }
+			)
+			.toBe(1);
+		await expect(prompt).toHaveText('Press E to speak with Senior Brother Lu');
+	});
+	await page.clock.resume();
+	await page.keyboard.press('e');
+	await expect(prompt).toContainText('Elder Shen sent you?');
+	await page.keyboard.press('e');
+	await expect(prompt).toContainText('Enough talk');
+	await page.keyboard.press('e');
+
+	const hud = page.getByTestId('battle-hud');
+	const round = page.getByTestId('battle-round');
+	const result = page.getByTestId('battle-result');
+	const confirm = hud.getByRole('button', { name: /^Confirm/ });
+	const waitForRound = async (number: number) => {
+		await expect(round).toHaveText(`Round ${number}`, { timeout: 30_000 });
+		await expect(page.getByTestId('battle-turn')).toHaveText('You');
+		await expect(hud).toHaveAttribute('data-phase', 'select');
+	};
+	const pointAt = async (cell: Vec2, y = 0) => {
+		const [x, z] = (await hud.getAttribute('data-hero-cell'))!.split(',').map(Number);
+		const canvas = await page.locator('canvas.wuxia-canvas').boundingBox();
+		if (!canvas) throw new Error('Battle canvas is missing');
+		const pose = computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: { x: 0, z: 0 },
+			battle: { centre: { x: 0, z: 0 }, active: sectTrainingYardCellCentre({ x, z }) }
+		});
+		const projected = projectWorldToScreen(
+			{ ...sectTrainingYardCellCentre(cell), y },
+			pose,
+			canvas
+		);
+		expect(projected.inView).toBe(true);
+		return { x: canvas.x + projected.x, y: canvas.y + projected.y };
+	};
+
+	// The deterministic defeat line leaves the hero facing east while Lu approaches.
+	for (let number = 1; number <= 6; number++) {
+		await waitForRound(number);
+		await hud.getByRole('button', { name: /^Gather/ }).click();
+		await expect(hud).toHaveAttribute('data-phase', 'facing');
+		await confirm.click();
+	}
+	await expect(result).toHaveAttribute('data-outcome', 'defeat', { timeout: 30_000 });
+	await page.getByTestId('battle-retry').click();
+	await waitForRound(1);
+	await expect(page.getByTestId('battle-hero-health')).toHaveText('110/110');
+	await expect(page.getByTestId('battle-rival-health')).toHaveText('100/100');
+
+	await page.getByTestId('battle-move').click();
+	await expect(hud).toHaveAttribute('data-selection-mode', 'move');
+	const frontCorner = await pointAt({ x: 7, z: 7 });
+	await page.mouse.move(frontCorner.x, frontCorner.y);
+	await expect(hud).toContainText('Cursor: 7, 7');
+	await expect(confirm).toBeDisabled();
+	const destination = await pointAt({ x: 4, z: 3 });
+	await page.mouse.move(destination.x, destination.y);
+	await expect(hud).toContainText('Cursor: 4, 3');
+	await page.mouse.click(destination.x, destination.y);
+	await expect(hud).toHaveAttribute('data-hero-cell', '4,3');
+
+	const attacks = [
+		{ name: /^Cloud Sweep/, aim: { x: 5, z: 3 }, facing: 'E' },
+		{ name: /^Cloud Sweep/, aim: { x: 4, z: 2 }, facing: 'N' },
+		{ name: /^Piercing Thrust/, aim: { x: 5, z: 3 }, facing: 'E' },
+		{ name: /^Sword Cut/, aim: { x: 4, z: 2 }, facing: 'N' },
+		{ name: /^Piercing Thrust/, aim: { x: 5, z: 3 }, facing: null }
+	];
+	for (const [index, attack] of attacks.entries()) {
+		await waitForRound(index + 1);
+		await hud.getByRole('button', { name: attack.name }).click();
+		await expect(hud).toHaveAttribute('data-selection-mode', 'aim');
+		const target = await pointAt(attack.aim, 1.1);
+		await page.mouse.move(target.x, target.y);
+		await expect(hud).toContainText(`Cursor: ${attack.aim.x}, ${attack.aim.z}`);
+		await page.mouse.click(target.x, target.y);
+		await expect(hud).toHaveAttribute('data-selection-mode', 'aim');
+		await confirm.click();
+		if (attack.facing) {
+			await expect(hud).toHaveAttribute('data-phase', 'facing');
+			const direction = await pointAt(attack.aim);
+			await page.mouse.click(direction.x, direction.y);
+			await expect(hud).toContainText(`Facing: ${attack.facing}`);
+			await confirm.click();
+		}
+	}
+	await expect(result).toHaveAttribute('data-outcome', 'victory', { timeout: 30_000 });
+	await expect(result).toContainText(VICTORY_REWARD.text);
+	await page.getByTestId('battle-return').click();
+	await expect(hud).toHaveCount(0);
+	await expect(page.getByTestId('objective-chip')).toContainText('free roam');
+});
 
 test('bag focus returns to the real pointer opener', async ({ page }) => {
 	test.setTimeout(120000);
