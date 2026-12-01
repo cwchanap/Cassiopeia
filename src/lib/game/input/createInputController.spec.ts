@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createInputController } from './createInputController';
 
 type Listener = (event: {
-	key: string;
+	key?: string;
 	repeat?: boolean;
 	target?: unknown;
 	preventDefault?: () => void;
@@ -72,6 +72,34 @@ describe('input reset', () => {
 		expect(input.getSnapshot().battleIntents).toEqual([
 			{ sequence: 1, intent: { type: 'useQuickSlot', slot: 1 } }
 		]);
+	});
+
+	it('stops held movement when focus moves to a HUD button without consuming Enter', () => {
+		class HudButton {
+			matches() {
+				return false;
+			}
+			closest(selector: string) {
+				return selector.includes('button') ? this : null;
+			}
+		}
+		vi.stubGlobal('HTMLElement', HudButton);
+		const button = new HudButton();
+		const input = createInputController(new FakeElement() as unknown as HTMLElement);
+		const keydown = listeners.get('keydown')!;
+
+		keydown({ key: 'w', preventDefault: () => {} });
+		expect(input.getSnapshot().moveZ).toBeCloseTo(-Math.SQRT1_2);
+		listeners.get('focusin')?.({ target: button });
+		expect(input.getSnapshot()).toMatchObject({ moveX: 0, moveZ: 0 });
+
+		const preventDefault = vi.fn();
+		keydown({ key: 'Enter', target: button, preventDefault });
+		expect(preventDefault).not.toHaveBeenCalled();
+		expect(input.getSnapshot().battleIntents).toEqual([]);
+		keydown({ key: 'w', repeat: true, preventDefault: () => {} });
+		expect(input.getSnapshot().moveZ).toBe(0);
+		input.dispose();
 	});
 
 	it('queues each spar shortcut exactly once even when the key repeats', () => {

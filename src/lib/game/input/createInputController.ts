@@ -31,8 +31,7 @@ const CURSOR_STEPS: Record<string, BattleIntent> = {
 };
 
 const TEXT_INPUT = 'input, textarea, select, [contenteditable="true"]';
-const INTERACTIVE =
-	'button, a[href], [role="button"], [role="link"], [role="dialog"], [role="menuitem"], [role="region"][tabindex]';
+const INTERACTIVE = `${TEXT_INPUT}, button, a[href], [role="button"], [role="link"], [role="dialog"], [role="menuitem"], [role="region"][tabindex]`;
 
 export function createInputController(
 	target: HTMLElement,
@@ -52,7 +51,7 @@ export function createInputController(
 		const key = event.key.toLowerCase();
 		const focused = event.target instanceof HTMLElement ? event.target : null;
 		const editing = focused?.matches(TEXT_INPUT) ?? false;
-		const interactive = editing || (focused !== null && focused.closest(INTERACTIVE) !== null);
+		const interactive = focused?.closest(INTERACTIVE) != null;
 
 		if (!interactive && (trackedKeys.has(key) || key === ' ' || key === 'enter')) {
 			event.preventDefault();
@@ -101,6 +100,12 @@ export function createInputController(
 
 	function onKeyup(event: KeyboardEvent): void {
 		heldKeys.delete(event.key.toLowerCase());
+	}
+
+	function onFocusin(event: FocusEvent): void {
+		if (event.target instanceof HTMLElement && event.target.closest(INTERACTIVE)) {
+			heldKeys.clear();
+		}
 	}
 
 	function onPointerdown(event: PointerEvent): void {
@@ -155,6 +160,7 @@ export function createInputController(
 
 	window.addEventListener('keydown', onKeydown);
 	window.addEventListener('keyup', onKeyup);
+	window.addEventListener('focusin', onFocusin);
 	target.addEventListener('pointerdown', onPointerdown);
 	target.addEventListener('pointermove', onPointermove);
 
@@ -164,6 +170,7 @@ export function createInputController(
 		dispose() {
 			window.removeEventListener('keydown', onKeydown);
 			window.removeEventListener('keyup', onKeyup);
+			window.removeEventListener('focusin', onFocusin);
 			target.removeEventListener('pointerdown', onPointerdown);
 			target.removeEventListener('pointermove', onPointermove);
 		}
