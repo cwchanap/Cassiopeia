@@ -13,6 +13,14 @@ describe('focused interactive controls', () => {
 			expect(event.defaultPrevented, key).toBe(false);
 		}
 		expect(input.getSnapshot().battleIntents).toEqual([]);
+		for (const key of ['m', 'j', '1', 'Escape', 'b']) {
+			button.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+		}
+		expect(input.getSnapshot()).toMatchObject({
+			battleIntents: [],
+			pause: true,
+			toggleInventory: true
+		});
 		input.dispose();
 		host.remove();
 		button.remove();

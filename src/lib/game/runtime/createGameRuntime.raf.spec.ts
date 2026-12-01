@@ -152,10 +152,16 @@ describe('game runtime frame ordering', () => {
 		frame(1000);
 		expect(runtimeMocks.stepGame.mock.calls[0][3]).toEqual([]);
 
+		const outside = projectWorldToScreen({ x: 7.5, y: 0, z: 0 }, pose, viewport);
+		expect(outside.inView).toBe(true);
+		pointer('click', 25 + outside.x, 40 + outside.y);
+		pointer('click', 24, 40 + screen.y);
+		pointer('hover', 25 + screen.x, 40 + screen.y);
 		pointer('click', 25 + screen.x, 40 + screen.y);
 		frame(2000);
 		expect(runtimeMocks.stepGame.mock.calls[1][3]).toEqual([
-			{ type: 'battleIntent', intent: { type: 'clickCell', cell: { x: 4, z: 3 } }, sequence: 1 }
+			{ type: 'battleIntent', intent: { type: 'hoverCell', cell: { x: 4, z: 3 } }, sequence: 1 },
+			{ type: 'battleIntent', intent: { type: 'clickCell', cell: { x: 4, z: 3 } }, sequence: 2 }
 		]);
 
 		width++;
