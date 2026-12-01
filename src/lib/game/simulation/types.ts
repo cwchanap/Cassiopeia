@@ -323,6 +323,7 @@ export type HudBattle = {
 	rival: HudBattleFighter;
 	selection: HudBattleSelection;
 	moves: HudBattleMove[];
+	moveCost: number | null;
 	forecast: HudBattleForecast | null;
 	quickSlots: HudBattleQuickSlot[];
 	moveEnabled: boolean;

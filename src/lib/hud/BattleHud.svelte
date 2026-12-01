@@ -63,13 +63,15 @@
 			<p>
 				Selection: {battle.selection.mode} · Facing: {battle.selection.facing} · Cursor: {battle
 					.selection.cursor.x}, {battle.selection.cursor.z}
+				{#if battle.moveCost !== null}
+					· <span>Move cost: {battle.moveCost}</span>
+				{:else if battle.forecast}
+					· <span
+						>Forecast: damage {battle.forecast.damage}, counter {battle.forecast.counter}, qi {battle
+							.forecast.qiCost}, outcome {battle.forecast.outcome}</span
+					>
+				{/if}
 			</p>
-			{#if battle.forecast}
-				<p>
-					Forecast: damage {battle.forecast.damage}, counter {battle.forecast.counter}, qi {battle
-						.forecast.qiCost}, outcome {battle.forecast.outcome}
-				</p>
-			{/if}
 			{#if battle.error}<p role="alert">{battle.error}</p>{/if}
 			<div class="buttons">
 				<button
@@ -190,7 +192,7 @@
 		overflow-y: auto;
 	}
 	p {
-		margin: 3px 0;
+		margin: 0 0 3px;
 	}
 	.buttons,
 	.result {
