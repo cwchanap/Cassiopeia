@@ -28,7 +28,8 @@ import type {
 	BattleSession,
 	BattleShown,
 	BattleShownFighter,
-	QuickSlotLoadout
+	QuickSlotLoadout,
+	Vec2
 } from './types';
 
 export const BATTLE_EVENT_DURATION = 0.14;
@@ -82,6 +83,20 @@ export function createBattleSession(battle: BattleState): BattleSession {
 		nextEffectId: 1,
 		aiError: null
 	};
+}
+
+export function battleShownPosition(session: BattleSession, actorId: string): Vec2 {
+	const event = session.pending[0];
+	if (event?.type !== 'moved' || event.actorId !== actorId || event.path.length < 2) {
+		return sectTrainingYardCellCentre(session.shown.fighters[actorId].cell);
+	}
+	const last = event.path.length - 1;
+	const progress = (session.eventElapsed / BATTLE_EVENT_DURATION) * last;
+	const leg = Math.min(Math.floor(progress), last - 1);
+	const from = sectTrainingYardCellCentre(event.path[leg]);
+	const to = sectTrainingYardCellCentre(event.path[leg + 1]);
+	const fraction = progress - leg;
+	return { x: from.x + (to.x - from.x) * fraction, z: from.z + (to.z - from.z) * fraction };
 }
 
 /** Pure selection reducer. Rejections never change the battle or emit an engine command. */
@@ -497,6 +512,7 @@ function applyBattleEvent(session: BattleSession, event: BattleEvent): void {
 			session.shown.activeId = event.actorId;
 			const fighter = session.shown.fighters[event.actorId];
 			if (fighter) {
+				fighter.qi = event.qiAfter;
 				fighter.guarding = false;
 				fighter.pose = 'idle';
 			}
@@ -520,7 +536,7 @@ function applyBattleEvent(session: BattleSession, event: BattleEvent): void {
 			const target = session.shown.fighters[event.targetId];
 			if (!target) return;
 			target.health = event.healthAfter;
-			target.pose = event.healthAfter === 0 ? 'defeated' : 'hit';
+			target.pose = 'hit';
 			session.effects.push({
 				id: session.nextEffectId,
 				position: sectTrainingYardCellCentre(target.cell),
@@ -569,7 +585,7 @@ function applyBattleEvent(session: BattleSession, event: BattleEvent): void {
 			const actor = session.shown.fighters[event.actorId];
 			if (actor) {
 				actor.facing = event.facingAfter;
-				actor.pose = 'idle';
+				actor.pose = actor.guarding ? 'guard' : 'idle';
 			}
 			return;
 		}
@@ -597,20 +613,8 @@ function afterDrain(session: BattleSession): void {
 }
 
 function reconcileShown(session: BattleSession): void {
-	const shown = shownFromBattle(session.battle);
 	// Keep battle-local damage numbers alive; only fighter/round/turn data reconciles.
-	session.shown = {
-		...shown,
-		fighters: Object.fromEntries(
-			Object.entries(shown.fighters).map(([id, fighter]) => [
-				id,
-				{
-					...fighter,
-					pose: fighter.health === 0 ? ('defeated' as const) : ('idle' as const)
-				}
-			])
-		)
-	};
+	session.shown = shownFromBattle(session.battle);
 }
 
 function shownFromBattle(battle: BattleState): BattleShown {
@@ -624,7 +628,7 @@ function shownFromBattle(battle: BattleState): BattleShown {
 			qi: fighter.qi,
 			maxQi: fighter.maxQi,
 			guarding: fighter.guarding,
-			pose: fighter.health === 0 ? 'defeated' : 'idle'
+			pose: fighter.health === 0 ? 'defeated' : fighter.guarding ? 'guard' : 'idle'
 		};
 	}
 	return {

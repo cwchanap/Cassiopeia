@@ -393,6 +393,20 @@ describe('stepBattleSession', () => {
 		expect(session.result).toBeNull();
 	});
 
+	it('holds the Guard pose through the opposing turn and clears it on turn start', () => {
+		const { session, quickSlots } = newSession();
+
+		step(session, [{ type: 'guard' }], quickSlots, false);
+		expect(session.shown.fighters.hero.pose).toBe('idle');
+		while (session.pending.length) step(session, [], quickSlots, false);
+		expect(session.shown.fighters.hero).toMatchObject({ guarding: true, pose: 'guard' });
+		step(session, [{ type: 'confirm' }], quickSlots);
+		expect(activeId(session)).toBe('lu');
+		expect(session.shown.fighters.hero).toMatchObject({ guarding: true, pose: 'guard' });
+		waitForHeroTurn(session, quickSlots);
+		expect(session.shown.fighters.hero).toMatchObject({ guarding: false, pose: 'idle' });
+	});
+
 	it('resolves a quick-slot pill through the shared battle bag and ages its effects', () => {
 		const { session, quickSlots } = newSession();
 		const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
@@ -546,8 +560,10 @@ describe('stepBattleSession', () => {
 		expect(session.shown.fighters.hero.health).toBe(1);
 		nextEvent();
 		expect(session.shown.fighters.hero.health).toBe(0);
+		expect(session.shown.fighters.hero.pose).toBe('hit');
 		expect(session.result).toBeNull();
 		nextEvent();
+		expect(session.shown.fighters.hero.pose).toBe('defeated');
 		nextEvent();
 		expect(session.result?.outcome).toBe('defeat');
 		expect(session.selection.mode).toBe('idle');
@@ -567,11 +583,23 @@ describe('stepBattleSession', () => {
 
 	it('issues exactly one AI command per idle boundary and replans after each drain', () => {
 		const { session, quickSlots } = newSession();
-		// Hero ends turn immediately after a legal Guard so Lu becomes active.
 		step(session, [{ type: 'guard' }], quickSlots);
 		step(session, [{ type: 'confirm' }], quickSlots);
-		waitForHeroTurn(session, quickSlots);
-		expect(activeId(session)).toBe('hero');
+		expect(activeId(session)).toBe('lu');
+
+		step(session, [], quickSlots, false);
+		const afterMove = session.battle;
+		expect(afterMove).toMatchObject({ hasMoved: true, hasActed: false });
+		expect(session.pending[0]?.type).toBe('moved');
+		while (session.pending.length) {
+			step(session, [], quickSlots, false);
+			expect(session.battle).toBe(afterMove);
+		}
+
+		step(session, [], quickSlots, false);
+		expect(session.battle).toMatchObject({ hasMoved: true, hasActed: true });
+		expect(session.pending.length).toBeGreaterThan(0);
+		expect(activeId(session)).toBe('lu');
 	});
 
 	it('reports a planner failure once and leaves the battle unchanged on later ticks', () => {

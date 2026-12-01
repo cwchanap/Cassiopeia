@@ -9,6 +9,7 @@ import {
 	sectTrainingYardCellCentre,
 	sectTrainingYardDimensions
 } from '$lib/game/simulation/battle';
+import { battleShownPosition } from '$lib/game/simulation/battleSession';
 import {
 	DASH_MARKERS,
 	getVillager,
@@ -205,6 +206,7 @@ export function createWuxiaScene(host: HTMLElement): WuxiaScene {
 		const viewport = resize();
 		const session = snapshot.mode.kind === 'battle' ? snapshot.mode.session : null;
 		const inBattle = session !== null;
+		let activePosition: Vec2 | null = null;
 
 		mentor.visible = !inBattle;
 		qin.visible = !inBattle;
@@ -214,23 +216,16 @@ export function createWuxiaScene(host: HTMLElement): WuxiaScene {
 		battleOverlay.group.visible = inBattle;
 
 		if (session) {
-			const shownHero = session.shown.fighters[session.battle.heroId];
-			const shownRival = session.battle.fighters
-				.filter((fighter) => fighter.side === 'enemy')
-				.map((fighter) => session.shown.fighters[fighter.id])[0];
-			applyFighter(
-				player,
-				battleWorldPosition(shownHero),
-				FACING_HEADINGS[shownHero.facing],
-				shownHero.pose
-			);
-			applyFighter(
-				rival,
-				battleWorldPosition(shownRival),
-				FACING_HEADINGS[shownRival.facing],
-				shownRival.pose
-			);
-			updateBattleOverlay(battleOverlay, session);
+			const heroId = session.battle.heroId;
+			const rivalId = session.battle.fighters.find((fighter) => fighter.side === 'enemy')!.id;
+			const shownHero = session.shown.fighters[heroId];
+			const shownRival = session.shown.fighters[rivalId];
+			const heroPosition = battleShownPosition(session, heroId);
+			const rivalPosition = battleShownPosition(session, rivalId);
+			activePosition = session.shown.activeId === rivalId ? rivalPosition : heroPosition;
+			applyFighter(player, heroPosition, FACING_HEADINGS[shownHero.facing], shownHero.pose);
+			applyFighter(rival, rivalPosition, FACING_HEADINGS[shownRival.facing], shownRival.pose);
+			updateBattleOverlay(battleOverlay, session, heroPosition, rivalPosition);
 			syncEffects([], effects, resources, scene);
 		} else {
 			applyFighter(
@@ -255,19 +250,10 @@ export function createWuxiaScene(host: HTMLElement): WuxiaScene {
 			markerIdleMaterial
 		);
 
-		const shownActive =
-			session && session.shown.activeId ? session.shown.fighters[session.shown.activeId] : null;
 		const desiredPose = computeWuxiaCameraPose({
 			mode: snapshot.mode.kind,
 			playerPosition: snapshot.player.position,
-			battle: session
-				? {
-						centre: BOARD_CENTRE,
-						active: battleWorldPosition(
-							shownActive ?? session.shown.fighters[session.battle.heroId]
-						)
-					}
-				: null
+			battle: activePosition ? { centre: BOARD_CENTRE, active: activePosition } : null
 		});
 		// Entering or leaving battle changes both the focus basis and the view height. Seed that
 		// first frame from the bounded desired pose instead of easing from the old village frame.
@@ -581,11 +567,12 @@ function createBattleEdgeMist(width: number, depth: number, resources: SceneReso
 	return mist;
 }
 
-function battleWorldPosition(fighter: BattleSession['shown']['fighters'][string]): Vec2 {
-	return sectTrainingYardCellCentre(fighter.cell);
-}
-
-function updateBattleOverlay(overlay: BattleOverlay, session: BattleSession): void {
+function updateBattleOverlay(
+	overlay: BattleOverlay,
+	session: BattleSession,
+	heroPosition: Vec2,
+	rivalPosition: Vec2
+): void {
 	const { battle, selection, shown } = session;
 	const canSelect =
 		shown.activeId === battle.heroId && session.pending.length === 0 && session.result === null;
@@ -633,12 +620,10 @@ function updateBattleOverlay(overlay: BattleOverlay, session: BattleSession): vo
 	const rivalId = battle.fighters.find((fighter) => fighter.side === 'enemy')?.id;
 	const rival = rivalId ? shown.fighters[rivalId] : hero;
 	const cursorCell = sectTrainingYardCellCentre(selection.cursor);
-	const heroCell = sectTrainingYardCellCentre(hero.cell);
-	const rivalCell = sectTrainingYardCellCentre(rival.cell);
 	overlay.cursor.position.set(cursorCell.x, 0.07, cursorCell.z);
 	overlay.cursor.visible = canSelect;
-	overlay.heroRing.position.set(heroCell.x, 0.055, heroCell.z);
-	overlay.rivalRing.position.set(rivalCell.x, 0.055, rivalCell.z);
+	overlay.heroRing.position.set(heroPosition.x, 0.055, heroPosition.z);
+	overlay.rivalRing.position.set(rivalPosition.x, 0.055, rivalPosition.z);
 	overlay.heroRing.rotation.y =
 		FACING_HEADINGS[canSelect && selection.mode === 'facing' ? selection.facing : hero.facing];
 	overlay.rivalRing.rotation.y = FACING_HEADINGS[rival.facing];
