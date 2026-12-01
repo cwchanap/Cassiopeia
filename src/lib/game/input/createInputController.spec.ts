@@ -73,4 +73,21 @@ describe('input reset', () => {
 			{ sequence: 1, intent: { type: 'useQuickSlot', slot: 1 } }
 		]);
 	});
+
+	it('forwards pointer positions and removes listeners on disposal', () => {
+		const host = new FakeElement();
+		const pointer = vi.fn();
+		const input = createInputController(host as unknown as HTMLElement, () => 1, pointer);
+		const move = host.addEventListener.mock.calls.find(([type]) => type === 'pointermove')![1];
+		const down = host.addEventListener.mock.calls.find(([type]) => type === 'pointerdown')![1];
+		move({ clientX: 30, clientY: 40 });
+		down({ clientX: 50, clientY: 60, button: 0 });
+		expect(pointer.mock.calls).toEqual([
+			['hover', 30, 40],
+			['click', 50, 60]
+		]);
+		input.dispose();
+		expect(host.removeEventListener).toHaveBeenCalledWith('pointermove', move);
+		expect(host.removeEventListener).toHaveBeenCalledWith('pointerdown', down);
+	});
 });

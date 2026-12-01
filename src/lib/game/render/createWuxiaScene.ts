@@ -69,6 +69,7 @@ const weiColor = 0x54617a;
 type BattleOverlay = {
 	group: THREE.Group;
 	tiles: THREE.Mesh[];
+	path: THREE.Line;
 	cursor: THREE.LineLoop;
 	heroRing: THREE.Mesh;
 	rivalRing: THREE.Mesh;
@@ -482,6 +483,23 @@ function createBattleOverlay(resources: SceneResources): BattleOverlay {
 	cursor.position.y = 0.04;
 	group.add(cursor);
 
+	const pathGeometry = geometry(new THREE.BufferGeometry(), resources);
+	pathGeometry.setAttribute(
+		'position',
+		new THREE.Float32BufferAttribute(
+			new Float32Array(YARD_DIMENSIONS.columns * YARD_DIMENSIONS.rows * 3),
+			3
+		)
+	);
+	const path = new THREE.Line(
+		pathGeometry,
+		material(new THREE.LineBasicMaterial({ color: 0xf2d18d }), resources)
+	);
+	path.name = 'battle-path';
+	path.visible = false;
+	path.frustumCulled = false;
+	group.add(path);
+
 	const ringGeometry = geometry(new THREE.TorusGeometry(cell * 0.3, 0.035, 8, 48), resources);
 	const heroRing = new THREE.Mesh(
 		ringGeometry,
@@ -498,7 +516,7 @@ function createBattleOverlay(resources: SceneResources): BattleOverlay {
 	rivalRing.position.y = 0.055;
 	group.add(rivalRing);
 
-	return { group, tiles, cursor, heroRing, rivalRing };
+	return { group, tiles, path, cursor, heroRing, rivalRing };
 }
 
 function battleWorldPosition(fighter: BattleSession['shown']['fighters'][string]): Vec2 {
@@ -506,13 +524,31 @@ function battleWorldPosition(fighter: BattleSession['shown']['fighters'][string]
 }
 
 function updateBattleOverlay(overlay: BattleOverlay, session: BattleSession): void {
-	const reachable = new Set(
-		getReachableCells(session.battle).map((entry) => `${entry.cell.x},${entry.cell.z}`)
-	);
+	const reachableCells = getReachableCells(session.battle);
+	const reachable = new Set(reachableCells.map((entry) => `${entry.cell.x},${entry.cell.z}`));
 	for (let index = 0; index < overlay.tiles.length; index += 1) {
 		const x = index % YARD_DIMENSIONS.columns;
 		const z = Math.floor(index / YARD_DIMENSIONS.columns);
 		overlay.tiles[index].visible = reachable.has(`${x},${z}`);
+	}
+
+	const route =
+		session.result === null && session.selection.mode === 'move'
+			? reachableCells.find(
+					(entry) =>
+						entry.cell.x === session.selection.cursor.x &&
+						entry.cell.z === session.selection.cursor.z
+				)?.path
+			: undefined;
+	overlay.path.visible = !!route && route.length > 1;
+	if (route) {
+		const positions = overlay.path.geometry.getAttribute('position') as THREE.BufferAttribute;
+		route.forEach((cell, index) => {
+			const centre = sectTrainingYardCellCentre(cell);
+			positions.setXYZ(index, centre.x, 0.065, centre.z);
+		});
+		positions.needsUpdate = true;
+		overlay.path.geometry.setDrawRange(0, route.length);
 	}
 
 	const hero = session.shown.fighters[session.battle.heroId];

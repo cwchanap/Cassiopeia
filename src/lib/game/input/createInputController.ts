@@ -36,7 +36,8 @@ const INTERACTIVE =
 
 export function createInputController(
 	target: HTMLElement,
-	nextSequence: () => number = createSequence()
+	nextSequence: () => number = createSequence(),
+	onPointer?: (kind: 'hover' | 'click', x: number, y: number) => void
 ): InputController {
 	const heldKeys = new Set<string>();
 	let dash = false;
@@ -102,8 +103,14 @@ export function createInputController(
 		heldKeys.delete(event.key.toLowerCase());
 	}
 
-	function onPointerdown(): void {
+	function onPointerdown(event: PointerEvent): void {
+		if (event.button !== 0) return;
 		target.focus();
+		onPointer?.('click', event.clientX, event.clientY);
+	}
+
+	function onPointermove(event: PointerEvent): void {
+		onPointer?.('hover', event.clientX, event.clientY);
 	}
 
 	function getSnapshot(): InputSnapshot {
@@ -149,6 +156,7 @@ export function createInputController(
 	window.addEventListener('keydown', onKeydown);
 	window.addEventListener('keyup', onKeyup);
 	target.addEventListener('pointerdown', onPointerdown);
+	target.addEventListener('pointermove', onPointermove);
 
 	return {
 		getSnapshot,
@@ -157,6 +165,7 @@ export function createInputController(
 			window.removeEventListener('keydown', onKeydown);
 			window.removeEventListener('keyup', onKeyup);
 			target.removeEventListener('pointerdown', onPointerdown);
+			target.removeEventListener('pointermove', onPointermove);
 		}
 	};
 }

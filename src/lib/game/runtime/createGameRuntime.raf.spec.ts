@@ -1,5 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameState, HudSnapshot } from '$lib/game/simulation/types';
+import { computeWuxiaCameraPose, projectWorldToScreen } from '$lib/game/render/camera';
+import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
+import {
+	createBattle,
+	createSparSetup,
+	sectTrainingYardCellCentre
+} from '$lib/game/simulation/battle';
+import { createBattleSession } from '$lib/game/simulation/battleSession';
+import { createStarterItemProgress } from '$lib/game/simulation/items';
 import type { GameProgress } from './save';
 
 const runtimeMocks = vi.hoisted(() => ({
@@ -8,11 +17,12 @@ const runtimeMocks = vi.hoisted(() => ({
 	getSnapshot: vi.fn(),
 	clear: vi.fn(),
 	disposeInput: vi.fn(),
-	render: vi.fn(() => null),
+	render: vi.fn<() => WuxiaProjectionFrame | null>(() => null),
 	disposeScene: vi.fn(),
 	saveGameProgress: vi.fn(),
 	loadGameProgress: vi.fn(),
-	raf: null as FrameRequestCallback | null
+	raf: null as FrameRequestCallback | null,
+	pointer: null as ((kind: 'hover' | 'click', x: number, y: number) => void) | null
 }));
 
 vi.mock('$lib/game/runtime/save', () => ({
@@ -30,11 +40,18 @@ vi.mock('$lib/game/simulation/state', async (importOriginal) => {
 });
 
 vi.mock('$lib/game/input/createInputController', () => ({
-	createInputController: () => ({
-		getSnapshot: runtimeMocks.getSnapshot,
-		clear: runtimeMocks.clear,
-		dispose: runtimeMocks.disposeInput
-	})
+	createInputController: (
+		_target: HTMLElement,
+		_sequence: () => number,
+		pointer: (kind: 'hover' | 'click', x: number, y: number) => void
+	) => {
+		runtimeMocks.pointer = pointer;
+		return {
+			getSnapshot: runtimeMocks.getSnapshot,
+			clear: runtimeMocks.clear,
+			dispose: runtimeMocks.disposeInput
+		};
+	}
 }));
 
 vi.mock('$lib/game/render/createWuxiaScene', () => ({
@@ -71,9 +88,9 @@ function freshProgress(): GameProgress {
 	};
 }
 
-function createRuntime(onHudUpdate = vi.fn()) {
+function createRuntime(onHudUpdate = vi.fn(), host = {} as HTMLElement) {
 	const runtime = createGameRuntime({
-		host: {} as HTMLElement,
+		host,
 		onHudUpdate,
 		onError: vi.fn()
 	});
@@ -102,9 +119,110 @@ describe('game runtime frame ordering', () => {
 		runtimeMocks.getSnapshot.mockReset();
 		runtimeMocks.getSnapshot.mockReturnValue(idleInput);
 		runtimeMocks.clear.mockReset();
-		runtimeMocks.render.mockClear();
+		runtimeMocks.render.mockReset();
+		runtimeMocks.render.mockReturnValue(null);
+		runtimeMocks.pointer = null;
 		runtimeMocks.saveGameProgress.mockReset();
 		runtimeMocks.loadGameProgress.mockReturnValue(freshProgress());
+	});
+
+	it('maps a pointer through the last matching rendered battle frame', () => {
+		const viewport = { width: 960, height: 640 };
+		const pose = computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: { x: 0, z: 0 },
+			battle: { centre: { x: 0, z: 0 }, active: { x: -5, z: -5 } }
+		});
+		let width = viewport.width;
+		const host = {
+			get clientWidth() {
+				return width;
+			},
+			clientHeight: viewport.height,
+			getBoundingClientRect: () => ({ left: 25, top: 40, width, height: viewport.height })
+		} as HTMLElement;
+		const runtime = createRuntime(vi.fn(), host);
+		const pointer = runtimeMocks.pointer!;
+		const screen = projectWorldToScreen({ x: 0.75, y: 0, z: -0.75 }, pose, viewport);
+		pointer('click', 25 + screen.x, 40 + screen.y);
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			state.mode = { kind: 'battle', session: {} as never };
+		});
+		runtimeMocks.render.mockReturnValue({ pose, viewport });
+		frame(1000);
+		expect(runtimeMocks.stepGame.mock.calls[0][3]).toEqual([]);
+
+		pointer('click', 25 + screen.x, 40 + screen.y);
+		frame(2000);
+		expect(runtimeMocks.stepGame.mock.calls[1][3]).toEqual([
+			{ type: 'battleIntent', intent: { type: 'clickCell', cell: { x: 4, z: 3 } }, sequence: 1 }
+		]);
+
+		width++;
+		pointer('click', 25 + screen.x, 40 + screen.y);
+		frame(3000);
+		expect(runtimeMocks.stepGame.mock.calls[2][3]).toEqual([]);
+		runtime.dispose();
+	});
+
+	it('picks cells when the host has a fractional CSS bounding width', () => {
+		const viewport = { width: 960, height: 640 };
+		const pose = computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: { x: 0, z: 0 },
+			battle: { centre: { x: 0, z: 0 }, active: { x: 0, z: 0 } }
+		});
+		const rect = { left: 0, top: 0, width: 959.6, height: 640 };
+		const host = {
+			clientWidth: viewport.width,
+			clientHeight: viewport.height,
+			getBoundingClientRect: () => rect
+		} as HTMLElement;
+		const runtime = createRuntime(vi.fn(), host);
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			state.mode = { kind: 'battle', session: {} as never };
+		});
+		runtimeMocks.render.mockReturnValue({ pose, viewport });
+		frame();
+		const screen = projectWorldToScreen({ x: 0.75, y: 0, z: -0.75 }, pose, viewport);
+		runtimeMocks.pointer!('click', (screen.x * rect.width) / viewport.width, screen.y);
+		frame(2000);
+		expect(runtimeMocks.stepGame.mock.calls[1][3]).toEqual([
+			{ type: 'battleIntent', intent: { type: 'clickCell', cell: { x: 4, z: 3 } }, sequence: 1 }
+		]);
+		runtime.dispose();
+	});
+
+	it('targets a fighter when clicking its visible body in aim mode', () => {
+		const viewport = { width: 960, height: 640 };
+		const pose = computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: { x: 0, z: 0 },
+			battle: { centre: { x: 0, z: 0 }, active: { x: 0, z: 0 } }
+		});
+		const host = {
+			clientWidth: viewport.width,
+			clientHeight: viewport.height,
+			getBoundingClientRect: () => ({ left: 0, top: 0, ...viewport })
+		} as HTMLElement;
+		const runtime = createRuntime(vi.fn(), host);
+		const session = createBattleSession(
+			createBattle(createSparSetup(createStarterItemProgress())).state
+		);
+		session.selection.mode = 'aim';
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			state.mode = { kind: 'battle', session };
+		});
+		runtimeMocks.render.mockReturnValue({ pose, viewport });
+		frame();
+		const position = sectTrainingYardCellCentre(session.shown.fighters.lu.cell);
+		const body = projectWorldToScreen({ ...position, y: 1.1 }, pose, viewport);
+		runtimeMocks.pointer!('click', body.x, body.y);
+		frame(2000);
+		expect(runtimeMocks.stepGame.mock.calls[1][3]).toEqual([
+			{ type: 'battleIntent', intent: { type: 'clickCell', cell: { x: 5, z: 3 } }, sequence: 1 }
+		]);
+		runtime.dispose();
 	});
 
 	it('queues HUD commands into the same RAF step with a shared arrival sequence', () => {

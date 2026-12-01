@@ -105,6 +105,51 @@ describe('createBattleSession', () => {
 });
 
 describe('selectBattle', () => {
+	it('previews a hovered destination and moves on a single click', () => {
+		const { session } = newSession();
+		const battle = session.battle;
+		const moving = selectBattle(session.selection, battle, { type: 'moveMode' });
+		const hover = selectBattle(moving.selection, battle, {
+			type: 'hoverCell',
+			cell: { x: 4, z: 3 }
+		});
+		expect(hover.selection.cursor).toEqual({ x: 4, z: 3 });
+		expect(hover.command).toBeNull();
+		const click = selectBattle(hover.selection, battle, {
+			type: 'clickCell',
+			cell: { x: 4, z: 3 }
+		});
+		expect(click.command).toEqual({ type: 'move', actorId: 'hero', cell: { x: 4, z: 3 } });
+	});
+
+	it('requires two clicks on the same attack aim and invalidates confirmation on a new hover', () => {
+		const { session } = newSession();
+		const battle = session.battle;
+		battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 4, z: 3 };
+		const aim = selectBattle(session.selection, battle, { type: 'selectMove', slot: 'finisher' });
+		const first = selectBattle(aim.selection, battle, {
+			type: 'clickCell',
+			cell: { x: 5, z: 3 }
+		});
+		expect(first.command).toBeNull();
+		expect(first.selection.confirmed).toBe(true);
+		const away = selectBattle(first.selection, battle, {
+			type: 'hoverCell',
+			cell: { x: 4, z: 4 }
+		});
+		expect(away.selection.confirmed).toBe(false);
+		const second = selectBattle(first.selection, battle, {
+			type: 'clickCell',
+			cell: { x: 5, z: 3 }
+		});
+		expect(second.command).toEqual({
+			type: 'useMove',
+			actorId: 'hero',
+			moveId: 'cloud_sweep',
+			aim: { x: 5, z: 3 }
+		});
+	});
+
 	it('returns a move command only for a reachable cursor cell without mutating its inputs', () => {
 		const { session } = newSession();
 		const battle = session.battle;

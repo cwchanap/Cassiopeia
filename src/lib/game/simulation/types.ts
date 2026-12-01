@@ -253,6 +253,7 @@ export type BattleIntentEvent = {
 export type BattleIntent =
 	| { type: 'moveMode' }
 	| { type: 'cursor'; dx: number; dz: number }
+	| { type: 'hoverCell' | 'clickCell'; cell: Cell }
 	| { type: 'confirm' }
 	| { type: 'selectMove'; slot: MoveSlot }
 	| { type: 'guard' }

@@ -190,6 +190,40 @@ export function projectWorldToScreen(
 	};
 }
 
+export function unprojectToGround(
+	point: { x: number; y: number },
+	pose: WuxiaCameraPose,
+	viewport: WuxiaViewport
+): Vec2 | null {
+	if (
+		viewport.width <= 0 ||
+		viewport.height <= 0 ||
+		!Number.isFinite(point.x) ||
+		!Number.isFinite(point.y) ||
+		point.x < 0 ||
+		point.x > viewport.width ||
+		point.y < 0 ||
+		point.y > viewport.height
+	) {
+		return null;
+	}
+
+	const frustum = orthoFrustum(pose, viewport);
+	const x = frustum.left + (point.x / viewport.width) * (frustum.right - frustum.left);
+	const y = frustum.top - (point.y / viewport.height) * (frustum.top - frustum.bottom);
+	const origin = {
+		x: pose.position.x + CAMERA_RIGHT.x * x + CAMERA_UP.x * y,
+		y: pose.position.y + CAMERA_RIGHT.y * x + CAMERA_UP.y * y,
+		z: pose.position.z + CAMERA_RIGHT.z * x + CAMERA_UP.z * y
+	};
+	const depth = origin.y / CAMERA_BACKWARD.y;
+	if (depth < frustum.near || depth > frustum.far) return null;
+	return {
+		x: origin.x - CAMERA_BACKWARD.x * depth,
+		z: origin.z - CAMERA_BACKWARD.z * depth
+	};
+}
+
 function subtract(a: WuxiaCameraPoint, b: WuxiaCameraPoint): WuxiaCameraPoint {
 	return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
 }
