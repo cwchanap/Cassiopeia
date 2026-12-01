@@ -4,6 +4,7 @@ import {
 	SECT_TRAINING_YARD_CELL_SIZE,
 	SECT_TRAINING_YARD_ORIGIN,
 	SECT_TRAINING_YARD_POST_CELLS,
+	getMoveTargets,
 	getReachableCells,
 	sectTrainingYardCellCentre,
 	sectTrainingYardDimensions
@@ -14,7 +15,7 @@ import {
 	SHRINE_BELL,
 	type VillagerContent
 } from '$lib/game/simulation/villageContent';
-import type { Facing } from '$lib/game/simulation/battle';
+import type { Cell, Facing } from '$lib/game/simulation/battle';
 import type {
 	BattlePose,
 	BattleSession,
@@ -62,17 +63,14 @@ const mentorColor = 0x6a796c;
 const qinColor = 0x7a5560;
 const zhuColor = 0x6e5f49;
 const weiColor = 0x54617a;
-/**
- * One in-map spar overlay: a fine stone grid, jade reachable tiles, fighter rings and the current
- * selection cursor. Task 4 extends the same group with paths, aims and mist.
- */
 type BattleOverlay = {
 	group: THREE.Group;
-	tiles: THREE.Mesh[];
+	tiles: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[];
+	tints: Record<'range' | 'aim' | 'affected' | 'hit', THREE.MeshBasicMaterial>;
 	path: THREE.Line;
 	cursor: THREE.LineLoop;
-	heroRing: THREE.Mesh;
-	rivalRing: THREE.Mesh;
+	heroRing: THREE.Group;
+	rivalRing: THREE.Group;
 };
 
 const YARD_DIMENSIONS = sectTrainingYardDimensions();
@@ -407,6 +405,7 @@ function createBattleOverlay(resources: SceneResources): BattleOverlay {
 	const cell = SECT_TRAINING_YARD_CELL_SIZE;
 	const width = YARD_DIMENSIONS.columns * cell;
 	const depth = YARD_DIMENSIONS.rows * cell;
+	group.add(createBattleEdgeMist(width, depth, resources));
 
 	const linePositions: number[] = [];
 	for (let column = 0; column <= YARD_DIMENSIONS.columns; column += 1) {
@@ -443,21 +442,25 @@ function createBattleOverlay(resources: SceneResources): BattleOverlay {
 	group.add(grid);
 
 	const tileGeometry = geometry(new THREE.PlaneGeometry(cell * 0.88, cell * 0.88), resources);
-	const tileMaterial = material(
-		new THREE.MeshBasicMaterial({
-			color: 0x73b79a,
-			transparent: true,
-			opacity: 0.6,
-			// The tint must write depth: a non-writing translucent tile never
-			// composites over the courtyard in the live frame.
-			depthWrite: true
-		}),
-		resources
-	);
-	const tiles: THREE.Mesh[] = [];
+	const tint = (name: string, color: number, opacity: number) => {
+		// The tint needs depth writes to composite over the courtyard.
+		const value = material(
+			new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: true }),
+			resources
+		);
+		value.name = `battle-${name}`;
+		return value;
+	};
+	const tints = {
+		range: tint('range', 0x73b79a, 0.6),
+		aim: tint('aim', 0xe6c371, 0.6),
+		affected: tint('affected', 0xdd9863, 0.55),
+		hit: tint('hit', 0xc34d3d, 0.75)
+	};
+	const tiles: BattleOverlay['tiles'] = [];
 	for (let z = 0; z < YARD_DIMENSIONS.rows; z += 1) {
 		for (let x = 0; x < YARD_DIMENSIONS.columns; x += 1) {
-			const tile = new THREE.Mesh(tileGeometry, tileMaterial);
+			const tile = new THREE.Mesh(tileGeometry, tints.range);
 			const centre = sectTrainingYardCellCentre({ x, z });
 			tile.rotation.x = -Math.PI / 2;
 			tile.position.set(centre.x, 0.033, centre.z);
@@ -500,23 +503,79 @@ function createBattleOverlay(resources: SceneResources): BattleOverlay {
 	path.frustumCulled = false;
 	group.add(path);
 
-	const ringGeometry = geometry(new THREE.TorusGeometry(cell * 0.3, 0.035, 8, 48), resources);
-	const heroRing = new THREE.Mesh(
-		ringGeometry,
-		material(new THREE.MeshBasicMaterial({ color: 0xf2d18d }), resources)
+	const ringGeometry = geometry(
+		new THREE.TorusGeometry(cell * 0.3, 0.035, 8, 48).rotateX(Math.PI / 2),
+		resources
 	);
-	heroRing.rotation.x = Math.PI / 2;
-	heroRing.position.y = 0.055;
-	group.add(heroRing);
-	const rivalRing = new THREE.Mesh(
-		ringGeometry,
-		material(new THREE.MeshBasicMaterial({ color: 0xc05b45 }), resources)
+	const marker = geometry(new THREE.BufferGeometry(), resources);
+	marker.setAttribute(
+		'position',
+		new THREE.Float32BufferAttribute(
+			[-cell * 0.11, 0, cell * 0.34, 0, 0, cell * 0.48, cell * 0.11, 0, cell * 0.34],
+			3
+		)
 	);
-	rivalRing.rotation.x = Math.PI / 2;
-	rivalRing.position.y = 0.055;
-	group.add(rivalRing);
+	const fighterRing = (name: string, color: number) => {
+		const ring = new THREE.Group();
+		ring.name = `battle-${name}-ring`;
+		const ringMaterial = material(new THREE.MeshBasicMaterial({ color }), resources);
+		ring.add(new THREE.Mesh(ringGeometry, ringMaterial), new THREE.Mesh(marker, ringMaterial));
+		group.add(ring);
+		return ring;
+	};
+	const heroRing = fighterRing('hero', 0xf2d18d);
+	const rivalRing = fighterRing('rival', 0xc05b45);
 
-	return { group, tiles, path, cursor, heroRing, rivalRing };
+	return { group, tiles, tints, path, cursor, heroRing, rivalRing };
+}
+
+function createBattleEdgeMist(width: number, depth: number, resources: SceneResources): THREE.Mesh {
+	const positions: number[] = [];
+	const colors: number[] = [];
+	const indices: number[] = [];
+	for (const [padding, alpha] of [
+		[0, 0],
+		[1.5, 0.38],
+		[3.8, 0]
+	]) {
+		const x = width / 2 + padding;
+		const z = depth / 2 + padding;
+		for (const [dx, dz] of [
+			[-x, -z],
+			[x, -z],
+			[x, z],
+			[-x, z]
+		]) {
+			positions.push(BOARD_CENTRE.x + dx, 0.15, BOARD_CENTRE.z + dz);
+			colors.push(1, 1, 1, alpha);
+		}
+	}
+	// Join three nested outlines; the centre of the board is open.
+	for (const inner of [0, 4]) {
+		for (let side = 0; side < 4; side++) {
+			const a = inner + side;
+			const b = inner + ((side + 1) % 4);
+			indices.push(a, b, a + 4, b, b + 4, a + 4);
+		}
+	}
+	const shape = geometry(new THREE.BufferGeometry(), resources);
+	shape.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+	shape.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+	shape.setIndex(indices);
+	const mist = new THREE.Mesh(
+		shape,
+		material(
+			new THREE.MeshBasicMaterial({
+				color: 0xdce8e0,
+				vertexColors: true,
+				transparent: true,
+				depthWrite: false
+			}),
+			resources
+		)
+	);
+	mist.name = 'battle-edge-mist';
+	return mist;
 }
 
 function battleWorldPosition(fighter: BattleSession['shown']['fighters'][string]): Vec2 {
@@ -524,20 +583,33 @@ function battleWorldPosition(fighter: BattleSession['shown']['fighters'][string]
 }
 
 function updateBattleOverlay(overlay: BattleOverlay, session: BattleSession): void {
-	const reachableCells = getReachableCells(session.battle);
-	const reachable = new Set(reachableCells.map((entry) => `${entry.cell.x},${entry.cell.z}`));
-	for (let index = 0; index < overlay.tiles.length; index += 1) {
-		const x = index % YARD_DIMENSIONS.columns;
-		const z = Math.floor(index / YARD_DIMENSIONS.columns);
-		overlay.tiles[index].visible = reachable.has(`${x},${z}`);
-	}
+	const { battle, selection, shown } = session;
+	const canSelect =
+		shown.activeId === battle.heroId && session.pending.length === 0 && session.result === null;
+	for (const tile of overlay.tiles) tile.visible = false;
+	const tintCell = (cell: Cell, tint: keyof BattleOverlay['tints']) => {
+		const tile = overlay.tiles[cell.z * YARD_DIMENSIONS.columns + cell.x];
+		tile.material = overlay.tints[tint];
+		tile.visible = true;
+	};
+	const reachableCells = canSelect && selection.mode !== 'aim' ? getReachableCells(battle) : [];
+	for (const entry of reachableCells) tintCell(entry.cell, 'range');
 
+	if (canSelect && selection.mode === 'aim' && selection.moveId) {
+		const targets = getMoveTargets(battle, selection.moveId);
+		const selected = targets.find(
+			({ aim }) => aim.x === selection.aim?.x && aim.z === selection.aim?.z
+		);
+		for (const target of targets) tintCell(target.aim, 'aim');
+		if (selected) {
+			for (const cell of selected.cells) tintCell(cell, 'affected');
+			for (const id of selected.targetIds) tintCell(shown.fighters[id].cell, 'hit');
+		}
+	}
 	const route =
-		session.result === null && session.selection.mode === 'move'
+		selection.mode === 'move'
 			? reachableCells.find(
-					(entry) =>
-						entry.cell.x === session.selection.cursor.x &&
-						entry.cell.z === session.selection.cursor.z
+					(entry) => entry.cell.x === selection.cursor.x && entry.cell.z === selection.cursor.z
 				)?.path
 			: undefined;
 	overlay.path.visible = !!route && route.length > 1;
@@ -551,16 +623,19 @@ function updateBattleOverlay(overlay: BattleOverlay, session: BattleSession): vo
 		overlay.path.geometry.setDrawRange(0, route.length);
 	}
 
-	const hero = session.shown.fighters[session.battle.heroId];
-	const rivalId = session.battle.fighters.find((fighter) => fighter.side === 'enemy')?.id;
-	const rival = rivalId ? session.shown.fighters[rivalId] : hero;
-	const cursorCell = sectTrainingYardCellCentre(session.selection.cursor);
+	const hero = shown.fighters[battle.heroId];
+	const rivalId = battle.fighters.find((fighter) => fighter.side === 'enemy')?.id;
+	const rival = rivalId ? shown.fighters[rivalId] : hero;
+	const cursorCell = sectTrainingYardCellCentre(selection.cursor);
 	const heroCell = sectTrainingYardCellCentre(hero.cell);
 	const rivalCell = sectTrainingYardCellCentre(rival.cell);
 	overlay.cursor.position.set(cursorCell.x, 0.04, cursorCell.z);
-	overlay.cursor.visible = session.result === null;
+	overlay.cursor.visible = canSelect;
 	overlay.heroRing.position.set(heroCell.x, 0.055, heroCell.z);
 	overlay.rivalRing.position.set(rivalCell.x, 0.055, rivalCell.z);
+	overlay.heroRing.rotation.y =
+		FACING_HEADINGS[canSelect && selection.mode === 'facing' ? selection.facing : hero.facing];
+	overlay.rivalRing.rotation.y = FACING_HEADINGS[rival.facing];
 	overlay.heroRing.visible = hero.health > 0;
 	overlay.rivalRing.visible = rival.health > 0;
 }
