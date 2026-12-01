@@ -18,7 +18,7 @@ jobs:
   playwright:
     # Playwright 1.60 does not support Ubuntu 26.04.
     runs-on: ubuntu-24.04
-    # Ceiling: the declared test budgets total about 31 min, plus a full build/preview start (up to
+    # Ceiling: the declared test budgets total about 33 min, plus a full build/preview start (up to
     # 3 min), browser install and artifact upload. Quiet-runner timings are unmeasured; retries
     # stay at zero so a failure is reported on its first attempt instead of being cut off.
     timeout-minutes: 40
