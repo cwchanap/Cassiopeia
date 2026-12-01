@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import * as battleApi from './battle';
 import {
 	createBattle,
 	createSparSetup,
@@ -148,6 +149,33 @@ describe('selectBattle', () => {
 			moveId: 'cloud_sweep',
 			aim: { x: 5, z: 3 }
 		});
+	});
+
+	it('uses a valid board click to choose facing without ending the turn', () => {
+		const { session, quickSlots } = newSession();
+		step(session, [{ type: 'guard' }], quickSlots);
+		expect(session.selection.mode).toBe('facing');
+		expect(battleSelectionCanConfirm(session.selection, session.battle)).toBe(true);
+
+		step(
+			session,
+			[
+				{ type: 'hoverCell', cell: { x: 0, z: 3 } },
+				{ type: 'clickCell', cell: { x: -1, z: 3 } },
+				{ type: 'clickCell', cell: { x: 1, z: 3.5 } }
+			],
+			quickSlots
+		);
+		expect(session.selection.facing).toBe('E');
+
+		step(session, [{ type: 'clickCell', cell: { x: 0, z: 3 } }], quickSlots);
+		expect(session.selection.facing).toBe('W');
+		expect(session.shown.fighters.hero.facing).toBe('E');
+		expect(activeId(session)).toBe('hero');
+
+		step(session, [{ type: 'confirm' }], quickSlots);
+		expect(session.shown.fighters.hero.facing).toBe('W');
+		expect(activeId(session)).toBe('lu');
 	});
 
 	it('returns a move command only for a reachable cursor cell without mutating its inputs', () => {
@@ -426,6 +454,104 @@ describe('stepBattleSession', () => {
 		const invalid = selectBattle(aimed.selection, session.battle, cursor(1, 1));
 		expect(invalid.selection.aim).toBeNull();
 		expect(battleSelectionCanConfirm(invalid.selection, session.battle)).toBe(false);
+		expect(selectBattle(invalid.selection, session.battle, { type: 'confirm' }).command).toBeNull();
+	});
+
+	it('rejects actions after acting and ignores player selections during Lu’s turn', () => {
+		const { session, quickSlots } = newSession();
+		expect(battleSelectionCanConfirm(session.selection, session.battle)).toBe(false);
+		step(session, [{ type: 'moveMode' }, cursor(1, 0), { type: 'confirm' }], quickSlots);
+		const moved = selectBattle(session.selection, session.battle, { type: 'moveMode' });
+		expect(moved.command).toBeNull();
+		expect(moved.rejection).toMatch(/already moved/);
+
+		step(session, [{ type: 'guard' }], quickSlots);
+		const blocked: BattleSelectionIntent[] = [
+			{ type: 'moveMode' },
+			{ type: 'selectMove', slot: 'basic' },
+			{ type: 'guard' },
+			{ type: 'gatherQi' },
+			{ type: 'usePill', pillId: 'lesser_healing_pill' }
+		];
+		for (const intent of blocked) {
+			const result = selectBattle(session.selection, session.battle, intent);
+			expect(result).toMatchObject({
+				command: null,
+				selection: session.selection,
+				rejection: expect.stringMatching(/already acted/)
+			});
+		}
+
+		const heroSelection = session.selection;
+		step(session, [{ type: 'confirm' }], quickSlots);
+		expect(activeId(session)).toBe('lu');
+		expect(battleSelectionCanConfirm(heroSelection, session.battle)).toBe(false);
+		expect(selectBattle(heroSelection, session.battle, { type: 'confirm' })).toEqual({
+			selection: heroSelection,
+			command: null,
+			rejection: null
+		});
+	});
+
+	it('rejects full qi and updates the shown bag when the last qi pill is consumed', () => {
+		const items = createStarterItemProgress();
+		items.inventory.lesser_qi_pill = 1;
+		items.quickSlots[3] = 'lesser_qi_pill';
+		const { session, quickSlots } = newSession(items);
+
+		expect(step(session, [{ type: 'useQuickSlot', slot: 3 }], quickSlots)).toEqual({
+			type: 'feedback',
+			message: 'Qi is full'
+		});
+		expect(session.battle.squadBag.lesser_qi_pill).toBe(1);
+		expect(session.battle.hasActed).toBe(false);
+		session.battle.fighters.find((fighter) => fighter.id === 'hero')!.qi = 30;
+
+		step(session, [{ type: 'useQuickSlot', slot: 2 }], quickSlots);
+		expect(session.shown.fighters.hero.qi).toBeGreaterThan(30);
+		expect(session.shown.bag.lesser_qi_pill).toBeUndefined();
+		expect(session.battle.squadBag.lesser_qi_pill).toBeUndefined();
+	});
+
+	it('plays a lethal counter in order and leaves no facing phase to confirm', () => {
+		const items = createStarterItemProgress();
+		const battle = createBattle(createSparSetup(items)).state;
+		const hero = battle.fighters.find((fighter) => fighter.id === 'hero')!;
+		hero.cell = { x: 4, z: 3 };
+		hero.health = 1;
+		battle.fighters.find((fighter) => fighter.id === 'lu')!.guarding = true;
+		const session = createBattleSession(battle);
+		const nextEvent = () => {
+			const remaining = session.pending.length;
+			for (let tick = 0; tick < 4 && session.pending.length === remaining; tick++) {
+				stepBattleSession(session, [], 0.05, false, items.quickSlots);
+			}
+			expect(session.pending).toHaveLength(remaining - 1);
+		};
+
+		step(
+			session,
+			[{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }],
+			items.quickSlots,
+			false
+		);
+		expect(session.battle.outcome).toBe('defeat');
+		expect(session.shown.outcome).toBe('ongoing');
+		nextEvent();
+		expect(session.shown.fighters.hero.pose).toBe('strike');
+		nextEvent();
+		expect(session.shown.fighters.lu.pose).toBe('hit');
+		nextEvent();
+		expect(session.shown.fighters.lu.pose).toBe('strike');
+		expect(session.shown.fighters.hero.health).toBe(1);
+		nextEvent();
+		expect(session.shown.fighters.hero.health).toBe(0);
+		expect(session.result).toBeNull();
+		nextEvent();
+		nextEvent();
+		expect(session.result?.outcome).toBe('defeat');
+		expect(session.selection.mode).toBe('idle');
+		expect(battleSelectionCanConfirm(session.selection, session.battle)).toBe(false);
 	});
 
 	it('surfaces an empty quick slot as feedback without changing the battle', () => {
@@ -446,6 +572,30 @@ describe('stepBattleSession', () => {
 		step(session, [{ type: 'confirm' }], quickSlots);
 		waitForHeroTurn(session, quickSlots);
 		expect(activeId(session)).toBe('hero');
+	});
+
+	it('reports a planner failure once and leaves the battle unchanged on later ticks', () => {
+		const { session, quickSlots } = newSession();
+		step(session, [{ type: 'guard' }], quickSlots);
+		step(session, [{ type: 'confirm' }], quickSlots);
+		expect(activeId(session)).toBe('lu');
+		const before = structuredClone(session.battle);
+
+		const planner = vi.spyOn(battleApi, 'planBattleTurn').mockImplementation(() => {
+			throw new Error('planner failure');
+		});
+		try {
+			expect(step(session, [], quickSlots)).toEqual({
+				type: 'feedback',
+				message: 'Lu could not act: planner failure'
+			});
+			expect(step(session, [], quickSlots)).toBeNull();
+			expect(planner).toHaveBeenCalledTimes(1);
+			expect(session.battle).toEqual(before);
+			expect(session.pending).toEqual([]);
+		} finally {
+			planner.mockRestore();
+		}
 	});
 });
 

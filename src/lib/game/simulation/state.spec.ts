@@ -550,6 +550,23 @@ describe('wuxia simulation state', () => {
 		expect(battleState(state).selection.mode).toBe('facing');
 	});
 
+	it('publishes rejected battle input as feedback and clears it after the feedback duration', () => {
+		const state = manualBattle();
+		const session = battleState(state);
+		const battle = session.battle;
+
+		stepGame(state, battleInput([{ type: 'confirm' }]), frame);
+
+		expect(toHudSnapshot(state).inventory).toMatchObject({
+			feedback: 'Choose a move, Guard or Gather',
+			feedbackIsRejection: true
+		});
+		expect(session.battle).toBe(battle);
+		expect(session.pending).toEqual([]);
+		advance(state, ITEM_FEEDBACK_DURATION + frame);
+		expect(toHudSnapshot(state).inventory.feedback).toBeNull();
+	});
+
 	it('never activates a pill from exploration quick-slot keys', () => {
 		const state = createInitialGameState();
 		state.player.health = 40;
@@ -1392,6 +1409,25 @@ describe('hud snapshot contract', () => {
 		});
 		expect(hud.battle!.forecast!.damage).toBeGreaterThan(0);
 		expect(hud.battle?.confirmEnabled).toBe(true);
+	});
+
+	it('forecasts a guarding opponent’s lethal counter without applying damage', () => {
+		const state = manualBattle();
+		const { battle } = battleState(state);
+		const hero = battle.fighters.find((fighter) => fighter.id === 'hero')!;
+		hero.health = 1;
+		hero.cell = { x: 4, z: 3 };
+		battle.fighters.find((fighter) => fighter.id === 'lu')!.guarding = true;
+
+		stepGame(state, battleInput([{ type: 'selectMove', slot: 'basic' }]), frame);
+
+		expect(toHudSnapshot(state).battle?.forecast).toMatchObject({
+			counter: 1,
+			actorHealthAfter: 0,
+			outcome: 'defeat'
+		});
+		expect(hero.health).toBe(1);
+		expect(battle.outcome).toBe('ongoing');
 	});
 });
 

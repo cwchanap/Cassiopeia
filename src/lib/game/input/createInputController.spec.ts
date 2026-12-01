@@ -74,6 +74,29 @@ describe('input reset', () => {
 		]);
 	});
 
+	it('queues each spar shortcut exactly once even when the key repeats', () => {
+		const input = createInputController(new FakeElement() as unknown as HTMLElement);
+		const keydown = listeners.get('keydown')!;
+		for (const key of ['m', 'Enter', 'j', 'k', 'l', 'g', 'q', 'e', 'r']) {
+			const preventDefault = () => {};
+			keydown({ key, preventDefault });
+			keydown({ key, repeat: true, preventDefault });
+		}
+		expect(input.getSnapshot().battleIntents).toEqual([
+			{ sequence: 1, intent: { type: 'moveMode' } },
+			{ sequence: 2, intent: { type: 'confirm' } },
+			{ sequence: 3, intent: { type: 'selectMove', slot: 'basic' } },
+			{ sequence: 4, intent: { type: 'selectMove', slot: 'technique' } },
+			{ sequence: 5, intent: { type: 'selectMove', slot: 'finisher' } },
+			{ sequence: 6, intent: { type: 'guard' } },
+			{ sequence: 7, intent: { type: 'gatherQi' } },
+			{ sequence: 8, intent: { type: 'faceMode' } },
+			{ sequence: 9, intent: { type: 'retry' } }
+		]);
+		expect(input.getSnapshot().battleIntents).toEqual([]);
+		input.dispose();
+	});
+
 	it('forwards pointer positions and removes listeners on disposal', () => {
 		const host = new FakeElement();
 		const pointer = vi.fn();
@@ -81,6 +104,7 @@ describe('input reset', () => {
 		const move = host.addEventListener.mock.calls.find(([type]) => type === 'pointermove')![1];
 		const down = host.addEventListener.mock.calls.find(([type]) => type === 'pointerdown')![1];
 		move({ clientX: 30, clientY: 40 });
+		down({ clientX: 50, clientY: 60, button: 2 });
 		down({ clientX: 50, clientY: 60, button: 0 });
 		expect(pointer.mock.calls).toEqual([
 			['hover', 30, 40],
