@@ -801,12 +801,10 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await page.keyboard.press('Enter');
 	await expect(battleResult).toBeHidden();
 	await expect(battleHud).toHaveCount(0);
-	await expect(page.getByTestId('objective-chip')).toContainText('free roam');
-
-	await page.getByTestId('bag-toggle').click();
-	await expect(page.getByTestId('bag-panel')).toBeVisible();
-	await expectBagItemCount(page, VICTORY_REWARD.testId, 1);
-	await page.getByTestId('bag-close').click();
+	await Promise.all([
+		expect(page.getByTestId('objective-chip')).toContainText('free roam'),
+		expect(prompt).toHaveText('Press E to speak with Senior Brother Lu')
+	]);
 
 	await page.reload();
 	await expect(page.getByTestId('game-shell')).toBeVisible();
@@ -824,8 +822,14 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expectBagItemCount(page, VICTORY_REWARD.testId, 1);
 	await page.getByTestId('bag-close').click();
 	markPhase('reward-reload');
+});
 
-	await page.evaluate(() => {
+test('restores the starter village from an invalid save and fits the HUD', async ({
+	page
+}, testInfo) => {
+	test.setTimeout(120_000);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.addInitScript(() => {
 		localStorage.setItem('cassiopeia.gameProgress.v2', '{');
 		localStorage.setItem(
 			'cassiopeia.itemProgress.v1',
@@ -839,7 +843,8 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 			})
 		);
 	});
-	await page.reload();
+	await page.goto('/');
+	await expectCassiopeia(page);
 	await expect(page.getByTestId('game-shell')).toBeVisible();
 	await expect(page.getByTestId('objective-chip')).toContainText(
 		'Pay respects to Elder Shen in the courtyard'
@@ -848,7 +853,6 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId('bag-panel')).toBeVisible();
 	await expectBagItemCount(page, 'bag-item-lesser_qi_pill', 2);
 	await page.getByTestId('bag-close').click();
-	markPhase('fallback');
 
 	await page.setViewportSize({ width: 1180, height: 720 });
 	await expect(page.getByTestId('objective-chip')).toBeInViewport();
@@ -882,7 +886,6 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 			}
 		}
 	}
-	markPhase('responsive');
 });
 
 type BannerProbe = {
