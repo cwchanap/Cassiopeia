@@ -4,7 +4,8 @@ import {
 	createBattle,
 	createSparSetup,
 	forecastMove,
-	getMoveTargets
+	getMoveTargets,
+	getReachableCells
 } from './battle';
 import {
 	battleSelectionCanConfirm,
@@ -304,7 +305,15 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 		session.aiError === null;
 	const canAct = heroCanAct && !battle.hasActed;
 	const canFace = heroCanAct && battle.hasActed;
+	const moveEnabled = canAct && !battle.hasMoved;
 	const selection = session.selection;
+	const moveCost =
+		moveEnabled && selection.mode === 'move'
+			? (getReachableCells(battle).find(
+					({ cell, cost }) =>
+						cost > 0 && cell.x === selection.cursor.x && cell.z === selection.cursor.z
+				)?.cost ?? null)
+			: null;
 
 	const selectionView = {
 		mode: selection.mode,
@@ -367,18 +376,19 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 		rival: shownFighter(shownRival),
 		selection: selectionView,
 		moves,
+		moveCost,
 		forecast: hudForecast(battle, session, canAct, selectionView),
 		quickSlots,
-		moveEnabled: canAct && !battle.hasMoved,
+		moveEnabled,
 		guardEnabled: canAct,
 		gatherEnabled: canAct,
 		faceEnabled: canFace,
 		confirmEnabled:
 			selection.mode === 'facing'
 				? canFace
-				: selection.mode === 'move' || selection.mode === 'aim'
-					? canAct && battleSelectionCanConfirm(session.selection, battle)
-					: false,
+				: selection.mode === 'move'
+					? moveCost !== null
+					: selection.mode === 'aim' && canAct && battleSelectionCanConfirm(selection, battle),
 		cancelEnabled:
 			session.pending.length === 0 &&
 			session.result === null &&

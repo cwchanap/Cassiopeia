@@ -41,6 +41,7 @@ function battle(): HudBattle {
 				reason: null
 			}
 		],
+		moveCost: null,
 		forecast: null,
 		quickSlots: [{ slot: 1, pillId: null, label: 'Empty', count: 0, usable: false }],
 		moveEnabled: true,
@@ -203,6 +204,8 @@ describe('BattleHud', () => {
 			tick();
 			expect(session.selection.mode).toBe('move');
 			await rendered.rerender({ battle: view() });
+			const moveCost = page.getByText(/Move cost:/);
+			await expect.element(moveCost).not.toBeInTheDocument();
 			await page.getByTestId('battle-pause').click();
 			expect(state.paused).toBe(true);
 			expect(document.activeElement).toBe(host);
@@ -214,11 +217,15 @@ describe('BattleHud', () => {
 			await userEvent.keyboard('{ArrowRight}');
 			tick();
 			expect(session.selection.cursor).toEqual({ x: 2, z: 3 });
+			await rendered.rerender({ battle: view() });
+			expect(moveCost.query()?.textContent).toBe('Move cost: 1');
 			await userEvent.keyboard('{Enter}');
 			tick();
 			expect(
 				session.battle.fighters.find((fighter) => fighter.id === session.battle.heroId)?.cell
 			).toEqual({ x: 2, z: 3 });
+			await rendered.rerender({ battle: view() });
+			await expect.element(moveCost).not.toBeInTheDocument();
 			expect(state.paused).toBe(false);
 			const button = document.querySelector<HTMLButtonElement>('[data-testid="battle-pause"]')!;
 			button.focus();
@@ -237,12 +244,12 @@ describe('BattleHud', () => {
 		}
 	});
 
-	it('keeps tall in-play controls below the front board vertex and status clear of vitals', async () => {
+	it('fits forecast actions at desktop sizes without covering the board and scrolls on narrow screens', async () => {
 		const viewport = { width: window.innerWidth, height: window.innerHeight };
 		await page.viewport(960, 640);
 		const host = document.createElement('div');
 		host.className = 'hud-layer battle-hud-measure';
-		host.style.cssText = 'position:fixed;inset:0;width:960px;height:640px';
+		host.style.cssText = 'position:fixed;inset:0;line-height:1.5';
 		const pageStyles = document.createElement('style');
 		pageStyles.textContent =
 			'.battle-hud-measure * { box-sizing: border-box } .battle-hud-measure button { font: inherit }';
@@ -252,7 +259,7 @@ describe('BattleHud', () => {
 		host.append(scene);
 		document.body.append(host);
 		const input = createInputController(scene);
-		await document.fonts.ready;
+		await document.fonts.load('16px "Cormorant Garamond"');
 		const state = createInitialGameState();
 		state.mode = {
 			kind: 'battle',
@@ -270,8 +277,6 @@ describe('BattleHud', () => {
 			targetIds: ['lu'],
 			outcome: 'ongoing'
 		};
-		hud.error =
-			'The selected destination is not reachable. Choose another destination before confirming.';
 		const status = render(Vitals, {
 			target: host,
 			props: { health: 110, maxHealth: 110, qi: 100, maxQi: 100 }
@@ -291,6 +296,32 @@ describe('BattleHud', () => {
 				mode: 'battle',
 				playerPosition: { x: 0, z: 0 },
 				battle: { centre: { x: 0, z: 0 }, active: { x: -5, z: -5 } }
+			});
+			expect(controls.textContent).toContain('Forecast: damage 28');
+			const buttons = controls.querySelectorAll('button');
+			expect(buttons).toHaveLength(12);
+			for (const [width, height] of [
+				[960, 640],
+				[1440, 900]
+			]) {
+				await page.viewport(width, height);
+				const panel = controls.getBoundingClientRect();
+				const tip = projectWorldToScreen({ x: 6, y: 0.035, z: 6 }, pose, { width, height });
+				expect(panel.top).toBeGreaterThan(tip.y + 4);
+				expect(controls.scrollHeight).toBe(controls.clientHeight);
+				for (const button of buttons) {
+					const rect = button.getBoundingClientRect();
+					expect(rect.top).toBeGreaterThanOrEqual(panel.top);
+					expect(rect.bottom).toBeLessThanOrEqual(panel.bottom);
+				}
+			}
+			await page.viewport(960, 640);
+			await hudView.rerender({
+				battle: {
+					...hud,
+					error:
+						'The selected destination is not reachable. Choose another destination before confirming.'
+				}
 			});
 			const tip = projectWorldToScreen({ x: 6, y: 0.035, z: 6 }, pose, { width: 960, height: 640 });
 			const tallTop = controls.getBoundingClientRect().top - bounds.top;
@@ -312,17 +343,23 @@ describe('BattleHud', () => {
 				});
 				expect(document.elementFromPoint(screen.x, screen.y)).toBe(scene);
 			}
+			await hudView.rerender({ battle: toHudSnapshot(state).battle! });
+			const idleTop = controls.getBoundingClientRect().top;
+			stepGame(state, input.getSnapshot(), 1 / 60, [
+				{ type: 'battleIntent', intent: { type: 'moveMode' }, sequence: 1 },
+				{ type: 'battleIntent', intent: { type: 'hoverCell', cell: { x: 0, z: 1 } }, sequence: 2 }
+			]);
+			await hudView.rerender({ battle: toHudSnapshot(state).battle! });
+			expect(page.getByText(/Move cost:/).query()?.textContent).toBe('Move cost: 4');
+			expect(controls.getBoundingClientRect().top).toBe(idleTop);
+			expect(idleTop - bounds.top).toBeGreaterThan(tip.y + 4);
+			await page.viewport(320, 640);
+			await hudView.rerender({ battle: hud });
 			expect(controls.scrollHeight).toBeGreaterThan(controls.clientHeight);
 			controls.focus();
 			await userEvent.keyboard('{PageDown}');
 			await expect.poll(() => controls.scrollTop).toBeGreaterThan(0);
 			expect(input.getSnapshot().battleIntents).toEqual([]);
-			for (const mode of ['idle', 'move'] as const) {
-				await hudView.rerender({
-					battle: { ...hud, selection: { ...hud.selection, mode }, forecast: null, error: null }
-				});
-				expect(controls.getBoundingClientRect().top - bounds.top).toBeGreaterThan(tip.y + 4);
-			}
 		} finally {
 			input.dispose();
 			await hudView.unmount();
