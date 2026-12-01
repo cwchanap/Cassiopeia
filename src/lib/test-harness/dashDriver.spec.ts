@@ -150,6 +150,27 @@ function start(
 const stage = { x: MARKER.x - HEADING.x * 1.6, z: MARKER.z - HEADING.z * 1.6 };
 
 describe('driveDash', () => {
+	it('consumes Space on a controlled frame while the heading key is held', async () => {
+		const game = makeGame(stage, { steps: [0.21] });
+		let spacePending = false;
+		const down = vi.fn(async (key: string) => {
+			if (key === 'Space') spacePending = true;
+			else await game.control.down(key);
+		});
+		const waitTick = async () => {
+			await game.waitTick();
+			if (!spacePending) return;
+			spacePending = false;
+			await game.control.down('Space');
+		};
+
+		await start(game, { control: { down, up: game.control.up }, waitTick });
+
+		expect(game.progress).toBe(1);
+		expect(game.spaceMovement).toEqual([['d']]);
+		expect(game.held.size).toBe(0);
+	});
+
 	it('launches on the actual single-key heading with the heading key held', async () => {
 		const game = makeGame(stage);
 		await expect(start(game)).resolves.toBeUndefined();
@@ -172,9 +193,7 @@ describe('driveDash', () => {
 			}
 			await game.control.up(key);
 		});
-		const waitTick = vi.fn(() =>
-			game.spaceMovement.length > 0 ? new Promise<void>(() => {}) : game.waitTick()
-		);
+		const waitTick = vi.fn(game.waitTick);
 		const promise = start(game, { control: { down: game.control.down, up }, waitTick });
 		const assertion = expect(promise).resolves.toBeUndefined();
 		await vi.advanceTimersByTimeAsync(TIMEOUT);
@@ -184,6 +203,7 @@ describe('driveDash', () => {
 		expect(game.spaceMovement[0]).toEqual(['d']);
 		expect(game.progress).toBe(1);
 		expect(game.held.size).toBe(0);
+		expect(waitTick).toHaveBeenCalledTimes(2);
 	});
 
 	it('leaves genuine no-progress to the caller and does not synthesize success', async () => {
