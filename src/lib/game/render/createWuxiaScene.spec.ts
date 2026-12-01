@@ -647,6 +647,35 @@ describe('scene lifecycle', () => {
 		handle.dispose();
 	});
 
+	test('moves the fighter and ring along each leg of the played path', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+		const state = createInitialGameState();
+		const session = createBattleSession(createBattle(createSparSetup(state.items)).state);
+		state.mode = { kind: 'battle', session };
+		handle.render(state, 0);
+		const hero = actorAt(scene, sectTrainingYardCellCentre({ x: 1, z: 3 }))!;
+		const ring = scene.getObjectByName('battle-hero-ring')!;
+
+		stepBattleSession(
+			session,
+			[{ type: 'moveMode' }, { type: 'clickCell', cell: { x: 3, z: 2 } }],
+			0.05,
+			false,
+			state.items.quickSlots
+		);
+		stepBattleSession(session, [], 0.02, false, state.items.quickSlots);
+		handle.render(state, 0.02);
+
+		// At half playback the hero is halfway along the second leg, after the turn north.
+		expect(session.shown.fighters.hero.cell).toEqual({ x: 1, z: 3 });
+		expect(hero.position.x).toBeCloseTo(-3);
+		expect(hero.position.z).toBeCloseTo(-2.25);
+		expect(ring.position.x).toBeCloseTo(hero.position.x);
+		expect(ring.position.z).toBeCloseTo(hero.position.z);
+		handle.dispose();
+	});
+
 	test('shows only legal aims, then the selected pattern and hit cell, and clears them during playback', () => {
 		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
 		const { handle, scene } = createScene();
