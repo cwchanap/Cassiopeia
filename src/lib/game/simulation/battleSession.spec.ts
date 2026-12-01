@@ -407,6 +407,34 @@ describe('stepBattleSession', () => {
 		expect(session.shown.fighters.hero).toMatchObject({ guarding: false, pose: 'idle' });
 	});
 
+	it('shows a nonlethal last hit for a playback beat before entering facing', () => {
+		const items = createStarterItemProgress();
+		const battle = createBattle(createSparSetup(items)).state;
+		battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 4, z: 3 };
+		const session = createBattleSession(battle);
+
+		step(
+			session,
+			[{ type: 'selectMove', slot: 'finisher' }, { type: 'confirm' }],
+			items.quickSlots,
+			false
+		);
+		for (let tick = 0; tick < 30 && session.shown.fighters.lu.health === 100; tick++) {
+			step(session, [], items.quickSlots, false);
+		}
+		expect(session.shown.fighters.lu).toMatchObject({ health: 72, pose: 'hit' });
+		expect(session.selection.mode).not.toBe('facing');
+
+		step(session, [{ type: 'confirm' }], items.quickSlots, false);
+		expect(session.shown.fighters.lu.pose).toBe('hit');
+		expect(activeId(session)).toBe('hero');
+		for (let tick = 0; tick < 30 && session.pending.length; tick++) {
+			step(session, [], items.quickSlots, false);
+		}
+		expect(session.shown.fighters.lu.pose).toBe('idle');
+		expect(session.selection.mode).toBe('facing');
+	});
+
 	it('resolves a quick-slot pill through the shared battle bag and ages its effects', () => {
 		const { session, quickSlots } = newSession();
 		const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;

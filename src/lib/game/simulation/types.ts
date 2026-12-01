@@ -234,7 +234,7 @@ export type BattleEffect = {
 export type BattleSession = {
 	battle: BattleState;
 	shown: BattleShown;
-	pending: BattleEvent[];
+	pending: (BattleEvent | { type: 'holdHit' })[];
 	eventElapsed: number;
 	selection: BattleSelection;
 	result: BattleResult | null;

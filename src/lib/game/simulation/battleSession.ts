@@ -497,14 +497,21 @@ function drainPlayback(session: BattleSession, dt: number, reducedMotion: boolea
 	session.eventElapsed += dt;
 	while (session.pending.length > 0 && session.eventElapsed >= duration) {
 		session.eventElapsed -= duration;
-		applyBattleEvent(session, session.pending.shift()!);
+		const event = session.pending.shift()!;
+		applyBattleEvent(session, event);
+		if (event.type === 'damaged' && event.healthAfter > 0 && session.pending.length === 0) {
+			// Give a final hit the same time on screen as a hit followed by another event.
+			session.pending.push({ type: 'holdHit' });
+		}
 	}
 	if (session.pending.length === 0) session.eventElapsed = 0;
 }
 
-function applyBattleEvent(session: BattleSession, event: BattleEvent): void {
+function applyBattleEvent(session: BattleSession, event: BattleSession['pending'][number]): void {
 	const heroId = session.battle.heroId;
 	switch (event.type) {
+		case 'holdHit':
+			return;
 		case 'roundStarted':
 			session.shown.round = event.round;
 			return;
