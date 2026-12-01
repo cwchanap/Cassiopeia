@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import {
 	computeWuxiaCameraPose,
 	projectWorldToScreen,
@@ -325,29 +325,31 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	};
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.goto('/');
-	await page.evaluate(() => localStorage.clear());
-	await page.reload();
 
-	await expect(page.getByTestId('game-shell')).toBeVisible();
-	await expectCassiopeia(page);
-	await expect(page.getByTestId('objective-chip')).toContainText('拜师 Pay Respects');
-	await expect(page.getByTestId('objective-chip')).toContainText(
-		'Pay respects to Elder Shen in the courtyard'
-	);
-	await expect(page.locator('canvas')).toBeVisible();
+	await Promise.all([
+		expect(page.getByTestId('game-shell')).toBeVisible(),
+		expectCassiopeia(page),
+		expect(page.getByTestId('objective-chip')).toContainText('拜师 Pay Respects'),
+		expect(page.getByTestId('objective-chip')).toContainText(
+			'Pay respects to Elder Shen in the courtyard'
+		),
+		expect(page.locator('canvas')).toBeVisible()
+	]);
 	// A slow GLB load on a loaded host can exceed the 5 s assertion default; wait out
 	// 'loading' with a real budget, then require 'ready' so 'fallback' still fails.
 	await expect(page.locator('canvas')).not.toHaveAttribute('data-assets', 'loading', {
 		timeout: 120000
 	});
 	await expect(page.locator('canvas')).toHaveAttribute('data-assets', 'ready');
-	await expect(page.getByTestId('status-cluster')).toContainText('110/110');
-	await expect(page.getByRole('meter', { name: 'Health', exact: true })).toHaveAttribute(
-		'value',
-		'110'
-	);
-	await expect(page.getByTestId('quick-slot-1')).toContainText('Heal Pill');
-	await expect(page.getByTestId('quick-slot-2')).toContainText('x2');
+	await Promise.all([
+		expect(page.getByTestId('status-cluster')).toContainText('110/110'),
+		expect(page.getByRole('meter', { name: 'Health', exact: true })).toHaveAttribute(
+			'value',
+			'110'
+		),
+		expect(page.getByTestId('quick-slot-1')).toContainText('Heal Pill'),
+		expect(page.getByTestId('quick-slot-2')).toContainText('x2')
+	]);
 
 	const spawnFocus = { x: 0, z: 0 };
 	const elderPoint = projectAt({ ...elder.position, y: 1.15 }, spawnFocus);
@@ -356,11 +358,13 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	expect(luPoint.inView).toBe(true);
 	await expectActorVisible(page, elderPoint, 'darkGreen');
 	await expectActorVisible(page, luPoint, 'maroon');
-	await expect(page.getByTestId('mini-map')).toBeVisible();
-	await expect(page.getByTestId('map-target')).toBeVisible();
-	await expect(page.getByTestId('world-anchors')).toBeVisible();
 	const qinName = page.getByTestId('world-anchor').filter({ hasText: 'Auntie Qin' });
-	await expect(qinName).toBeVisible();
+	await Promise.all([
+		expect(page.getByTestId('mini-map')).toBeVisible(),
+		expect(page.getByTestId('map-target')).toBeVisible(),
+		expect(page.getByTestId('world-anchors')).toBeVisible(),
+		expect(qinName).toBeVisible()
+	]);
 	await expect(async () => {
 		const measured = await page.evaluate(() => {
 			const name = document.querySelector('[data-villager-id="auntie_qin"]');
@@ -374,37 +378,14 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 		});
 		expect(measured.overlap).toBe(false);
 	}).toPass({ timeout: 60000 });
-	await expect(page.locator('.control-hint')).toBeVisible();
-	await expect(page.locator('.pause-hint')).toBeVisible();
+	await Promise.all([
+		expect(page.locator('.control-hint')).toBeVisible(),
+		expect(page.locator('.pause-hint')).toBeVisible()
+	]);
 	expect(await page.locator('[data-testid="game-prompt"]').count()).toBeLessThanOrEqual(1);
 	await attachHudShot(page, testInfo, 'hud-1-explore');
 
 	markPhase('boot');
-	// The bag restores focus to the real pointer opener.
-	await page.getByTestId('bag-toggle').click();
-	await expect(page.getByTestId('bag-panel')).toBeVisible();
-	await expect(page.getByTestId('bag-close')).toBeFocused();
-	await page.keyboard.press('Shift+Tab');
-	await expect(page.getByTestId('bag-panel').locator(':focus')).toHaveCount(1);
-	await expect(page.getByTestId('bag-item-training_sword')).toContainText('Equipped');
-	await page.getByTestId('bag-assign-lesser_qi_pill-slot-3').click();
-	await expect(page.getByTestId('item-feedback')).toHaveText('Assigned Lesser Qi Pill to slot 3');
-	await expect(page.getByTestId('bag-assign-lesser_qi_pill-slot-3')).toHaveAttribute(
-		'aria-pressed',
-		'true'
-	);
-	await page.getByTestId('bag-close').click();
-	await expect(page.getByTestId('bag-panel')).toBeHidden();
-	await expect(page.getByTestId('bag-toggle')).toBeFocused();
-	await expect(page.getByTestId('quick-slot-3')).toContainText('Qi Pill');
-
-	// The bag intentionally restores focus to its pointer opener. A focused button owns the
-	// keyboard (native activation, no movement), so click the scene as a player would to resume
-	// exploration instead of moving focus programmatically.
-	await page.locator('canvas.wuxia-canvas').click();
-	await expect(page.getByTestId('scene-host')).toBeFocused();
-	markPhase('bag-focus');
-
 	const prompt = page.getByTestId('game-prompt');
 	const renderedFrames = (count: number) =>
 		page.evaluate(
@@ -482,17 +463,19 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	}).toPass({ timeout: 15000 });
 
 	await page.keyboard.press('e');
-	await expect(prompt).toBeInViewport();
-	await expect(prompt).toContainText('Elder Shen:');
-	await expect(page.getByTestId('dialogue-scroll')).toBeVisible();
-	await expect(page.locator('.dialogue-scroll .speaker-title')).toHaveText('沈长老');
-	await expect(page.getByTestId('dialogue-quest-context')).toContainText('拜师 Pay Respects');
-	await expect(page.getByTestId('dialogue-quest-context')).toContainText('Step 1 of 5');
-	await expect(page.getByTestId('objective-chip')).toHaveCount(0);
-	await expect(page.getByTestId('mini-map')).toHaveCount(0);
-	await expect(page.getByTestId('status-cluster')).toHaveCount(0);
-	await expect(page.locator('.control-hint')).toBeHidden();
-	await expect(page.locator('.pause-hint')).toBeHidden();
+	await Promise.all([
+		expect(prompt).toBeInViewport(),
+		expect(prompt).toContainText('Elder Shen:'),
+		expect(page.getByTestId('dialogue-scroll')).toBeVisible(),
+		expect(page.locator('.dialogue-scroll .speaker-title')).toHaveText('沈长老'),
+		expect(page.getByTestId('dialogue-quest-context')).toContainText('拜师 Pay Respects'),
+		expect(page.getByTestId('dialogue-quest-context')).toContainText('Step 1 of 5'),
+		expect(page.getByTestId('objective-chip')).toHaveCount(0),
+		expect(page.getByTestId('mini-map')).toHaveCount(0),
+		expect(page.getByTestId('status-cluster')).toHaveCount(0),
+		expect(page.locator('.control-hint')).toBeHidden(),
+		expect(page.locator('.pause-hint')).toBeHidden()
+	]);
 	expect(await page.locator('[data-testid="game-prompt"]').count()).toBe(1);
 	await attachHudShot(page, testInfo, 'hud-2-dialogue');
 	await expect(page.getByTestId('bag-toggle')).toBeHidden();
@@ -515,7 +498,6 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId('game-shell')).toBeVisible();
 	await expect(objectiveChip).toContainText('Dash through the three gate markers in order');
 	await expect(objectiveChip).toContainText('0/3');
-	await expect(page.getByTestId('quick-slot-3')).toContainText('Qi Pill');
 	await expect(prompt).toHaveCount(0);
 
 	// After the reload the player is at the authored spawn, so the camera focus is the
@@ -669,11 +651,6 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await page.keyboard.press('b');
 	await expect(page.getByTestId('bag-panel')).toBeHidden();
 	expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('BODY');
-	await page.getByTestId('bag-toggle').click();
-	await expect(page.getByTestId('bag-panel')).toBeVisible();
-	await page.getByTestId('bag-close').click();
-	await expect(page.getByTestId('bag-panel')).toBeHidden();
-	await expect(page.getByTestId('bag-toggle')).toBeFocused();
 	await expect(objectiveChip).toContainText('Whispering Bamboo Shrine');
 	markPhase('qin-bag');
 
@@ -739,14 +716,16 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 
 	const battleHud = page.getByTestId('battle-hud');
 	const battleRound = page.getByTestId('battle-round');
-	await expect(battleHud).toBeVisible();
-	await expect(battleRound).toHaveText('Round 1');
-	await expect(page.getByTestId('battle-turn')).toHaveText('You');
-	await expect(page.getByTestId('battle-hero-health')).toHaveText('110/110');
-	await expect(page.getByTestId('battle-rival-health')).toHaveText('100/100');
-	await expect(page.getByTestId('battle-hero-qi')).toHaveText('100/100');
-	await expect(page.getByTestId('battle-rival-qi')).toHaveText('100/100');
-	await expect(page.getByTestId('objective-chip')).toHaveCount(0);
+	await Promise.all([
+		expect(battleHud).toBeVisible(),
+		expect(battleRound).toHaveText('Round 1'),
+		expect(page.getByTestId('battle-turn')).toHaveText('You'),
+		expect(page.getByTestId('battle-hero-health')).toHaveText('110/110'),
+		expect(page.getByTestId('battle-rival-health')).toHaveText('100/100'),
+		expect(page.getByTestId('battle-hero-qi')).toHaveText('100/100'),
+		expect(page.getByTestId('battle-rival-qi')).toHaveText('100/100'),
+		expect(page.getByTestId('objective-chip')).toHaveCount(0)
+	]);
 	markPhase('spar-start');
 	await expect(page.getByTestId('bag-toggle')).toHaveCount(0);
 	await attachHudShot(page, testInfo, 'hud-3-battle');
@@ -947,12 +926,15 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	await expect(page.locator('canvas.wuxia-canvas')).toHaveAttribute('data-assets', 'ready', {
 		timeout: 120_000
 	});
+	// The paused clock avoids rendering during the round trips between native mouse actions.
+	// Each explicit advancement still runs the real game loop and renderer.
 	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 30_000);
+	const advanceFrame = () => page.clock.fastForward(50);
 	await holdKeys(page.keyboard, ['s', 'd'], async () => {
 		await expect
 			.poll(
 				async () => {
-					await page.clock.fastForward(50);
+					await advanceFrame();
 					return prompt.count();
 				},
 				{ timeout: 30_000, intervals: [0] }
@@ -960,30 +942,52 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 			.toBe(1);
 		await expect(prompt).toHaveText('Press E to speak with Senior Brother Lu');
 	});
-	await page.clock.resume();
 	await page.keyboard.press('e');
+	await advanceFrame();
 	await expect(prompt).toContainText('Elder Shen sent you?');
 	await page.keyboard.press('e');
+	await advanceFrame();
 	await expect(prompt).toContainText('Enough talk');
 	await page.keyboard.press('e');
+	await advanceFrame();
 
 	const hud = page.getByTestId('battle-hud');
 	const round = page.getByTestId('battle-round');
 	const result = page.getByTestId('battle-result');
 	const confirm = hud.getByRole('button', { name: /^Confirm/ });
-	const waitForRound = async (number: number) => {
-		await expect(round).toHaveText(`Round ${number}`, { timeout: 30_000 });
-		await expect(page.getByTestId('battle-turn')).toHaveText('You');
-		await expect(hud).toHaveAttribute('data-phase', 'select');
+	const click = async (button: Locator) => {
+		await button.click();
+		await advanceFrame();
 	};
-	const pointAt = async (cell: Vec2, y = 0) => {
-		const [x, z] = (await hud.getAttribute('data-hero-cell'))!.split(',').map(Number);
-		const canvas = await page.locator('canvas.wuxia-canvas').boundingBox();
-		if (!canvas) throw new Error('Battle canvas is missing');
+	const waitWithFrames = <T>(read: () => Promise<T>) =>
+		expect.poll(
+			async () => {
+				await advanceFrame();
+				return read();
+			},
+			{ timeout: 30_000, intervals: [0] }
+		);
+	const waitForResult = (outcome: 'defeat' | 'victory') =>
+		waitWithFrames(() =>
+			result.evaluateAll((panels) => panels[0]?.getAttribute('data-outcome'))
+		).toBe(outcome);
+	const waitForRound = async (number: number) => {
+		if ((await round.textContent()) !== `Round ${number}`) {
+			await waitWithFrames(() => round.textContent()).toBe(`Round ${number}`);
+		}
+		await Promise.all([
+			expect(page.getByTestId('battle-turn')).toHaveText('You', { timeout: 30_000 }),
+			expect(hud).toHaveAttribute('data-phase', 'select', { timeout: 30_000 })
+		]);
+	};
+	const canvas = await page.locator('canvas.wuxia-canvas').boundingBox();
+	if (!canvas) throw new Error('Battle canvas is missing');
+	let heroCell = { x: 1, z: 3 };
+	const pointAt = (cell: Vec2, y = 0) => {
 		const pose = computeWuxiaCameraPose({
 			mode: 'battle',
 			playerPosition: { x: 0, z: 0 },
-			battle: { centre: { x: 0, z: 0 }, active: sectTrainingYardCellCentre({ x, z }) }
+			battle: { centre: { x: 0, z: 0 }, active: sectTrainingYardCellCentre(heroCell) }
 		});
 		const projected = projectWorldToScreen(
 			{ ...sectTrainingYardCellCentre(cell), y },
@@ -997,27 +1001,31 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	// The deterministic defeat line leaves the hero facing east while Lu approaches.
 	for (let number = 1; number <= 6; number++) {
 		await waitForRound(number);
-		await hud.getByRole('button', { name: /^Gather/ }).click();
+		await click(hud.getByRole('button', { name: /^Gather/ }));
 		await expect(hud).toHaveAttribute('data-phase', 'facing');
-		await confirm.click();
+		await click(confirm);
 	}
-	await expect(result).toHaveAttribute('data-outcome', 'defeat', { timeout: 30_000 });
-	await page.getByTestId('battle-retry').click();
+	await waitForResult('defeat');
+	await click(page.getByTestId('battle-retry'));
 	await waitForRound(1);
 	await expect(page.getByTestId('battle-hero-health')).toHaveText('110/110');
 	await expect(page.getByTestId('battle-rival-health')).toHaveText('100/100');
 
-	await page.getByTestId('battle-move').click();
+	await click(page.getByTestId('battle-move'));
 	await expect(hud).toHaveAttribute('data-selection-mode', 'move');
-	const frontCorner = await pointAt({ x: 7, z: 7 });
+	const frontCorner = pointAt({ x: 7, z: 7 });
 	await page.mouse.move(frontCorner.x, frontCorner.y);
+	await advanceFrame();
 	await expect(hud).toContainText('Cursor: 7, 7');
 	await expect(confirm).toBeDisabled();
-	const destination = await pointAt({ x: 4, z: 3 });
+	const destination = pointAt({ x: 4, z: 3 });
 	await page.mouse.move(destination.x, destination.y);
+	await advanceFrame();
 	await expect(hud).toContainText('Cursor: 4, 3');
 	await page.mouse.click(destination.x, destination.y);
+	await advanceFrame();
 	await expect(hud).toHaveAttribute('data-hero-cell', '4,3');
+	heroCell = { x: 4, z: 3 };
 
 	const attacks = [
 		{ name: /^Cloud Sweep/, aim: { x: 5, z: 3 }, facing: 'E' },
@@ -1028,25 +1036,27 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	];
 	for (const [index, attack] of attacks.entries()) {
 		await waitForRound(index + 1);
-		await hud.getByRole('button', { name: attack.name }).click();
+		await click(hud.getByRole('button', { name: attack.name }));
 		await expect(hud).toHaveAttribute('data-selection-mode', 'aim');
-		const target = await pointAt(attack.aim, 1.1);
-		await page.mouse.move(target.x, target.y);
-		await expect(hud).toContainText(`Cursor: ${attack.aim.x}, ${attack.aim.z}`);
+		const target = pointAt(attack.aim, 1.1);
 		await page.mouse.click(target.x, target.y);
+		await advanceFrame();
+		await expect(hud).toContainText(`Cursor: ${attack.aim.x}, ${attack.aim.z}`);
 		await expect(hud).toHaveAttribute('data-selection-mode', 'aim');
-		await confirm.click();
+		await page.mouse.click(target.x, target.y);
+		await advanceFrame();
 		if (attack.facing) {
 			await expect(hud).toHaveAttribute('data-phase', 'facing');
-			const direction = await pointAt(attack.aim);
+			const direction = pointAt(attack.aim);
 			await page.mouse.click(direction.x, direction.y);
+			await advanceFrame();
 			await expect(hud).toContainText(`Facing: ${attack.facing}`);
-			await confirm.click();
+			await click(confirm);
 		}
 	}
-	await expect(result).toHaveAttribute('data-outcome', 'victory', { timeout: 30_000 });
+	await waitForResult('victory');
 	await expect(result).toContainText(VICTORY_REWARD.text);
-	await page.getByTestId('battle-return').click();
+	await click(page.getByTestId('battle-return'));
 	await expect(hud).toHaveCount(0);
 	await expect(page.getByTestId('objective-chip')).toContainText('free roam');
 });
@@ -1069,8 +1079,6 @@ test('reduced-motion bag restores pointer focus after assigning a quick slot', a
 	test.setTimeout(120000);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.goto('/');
-	await page.evaluate(() => localStorage.clear());
-	await page.reload();
 	await expect(page.getByTestId('game-shell')).toBeVisible();
 	await expectCassiopeia(page);
 	await expect(page.locator('canvas')).toBeVisible();
@@ -1088,6 +1096,10 @@ test('reduced-motion bag restores pointer focus after assigning a quick slot', a
 	await page.getByTestId('bag-close').click();
 	await expect(page.getByTestId('bag-panel')).toBeHidden();
 	await expect(page.getByTestId('bag-toggle')).toBeFocused();
+	await expect(page.getByTestId('quick-slot-3')).toContainText('Qi Pill');
+	await page.locator('canvas.wuxia-canvas').click();
+	await expect(page.getByTestId('scene-host')).toBeFocused();
+	await page.reload();
 	await expect(page.getByTestId('quick-slot-3')).toContainText('Qi Pill');
 });
 
