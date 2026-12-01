@@ -7,6 +7,7 @@ export type DashDriverOptions = {
 	marker: Vec2;
 	/** Absolute performance.now-style deadline for the whole staged dash. */
 	deadline: number;
+	/** Advance the game while its browser clock is paused between input and position reads. */
 	waitTick: () => Promise<void>;
 	readPosition: () => Promise<Vec2>;
 	waitForReady: () => Promise<void>;
@@ -23,9 +24,7 @@ export class KeyboardMutationUncertainError extends Error {
 
 const HEADING_KEY = 'd';
 const HEADING = screenDirectionToWorld(1, 0);
-// 4440 measured ~0.42 m of walking from the last position sample to Space delivery plus ~0.21 m
-// on the consuming dash frame. At 0.9 m the marker is still 0.27 m ahead when the dash starts;
-// at the old 0.2 m it could be 0.64 m past, outside the 1 m radius with a 0.9 m side offset.
+// Start within dash reach with room for the walk step on the consuming frame.
 const LAUNCH_MIN_ALONG = 0.9;
 const LAUNCH_MAX_ALONG = 2.0;
 const LATERAL_LIMIT = 0.9;
@@ -92,11 +91,9 @@ function boundedControl(
 /**
  * Stage and launch one real dash under a single absolute deadline.
  *
- * The final approach uses one native movement key (d, northeast), so releasing it cannot leave a
- * transient single-key heading as the w+d chord can. The launch is then validated against the
- * actual dash segment: the marker must lie ahead within the dash reach and within the marker
- * radius of the single-key heading. The stationary Space has no direction held; the simulation
- * dashes along that established heading.
+ * Sample the controlled approach along one native movement key (d, northeast) so the marker
+ * lies within reach and within the marker radius of that heading. Consume Space on the next
+ * controlled frame while d is still held. The caller checks actual marker progress.
  *
  * Lateral steering stops on a signed centerline crossing or the launch tolerance, releases, and
  * replans. Every frame/read/press and every keydown/keyup is bounded. A keyboard operation that
@@ -150,8 +147,7 @@ export async function driveDash(options: DashDriverOptions): Promise<void> {
 
 	const pressSpace = async () => {
 		checkDeadline();
-		await keyboard.down('Space');
-		await keyboard.up('Space');
+		await holdKeys(keyboard, ['Space'], () => bounded(waitTick()));
 	};
 
 	checkDeadline();

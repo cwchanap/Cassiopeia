@@ -6,6 +6,7 @@ import {
 } from '$lib/game/render/camera';
 import { DASH_MARKERS, getVillager, PLAYER_SPAWN } from '$lib/game/simulation/villageContent';
 import type { Vec2 } from '$lib/game/simulation/types';
+import { DASH_COOLDOWN } from '$lib/game/simulation/world';
 import { driveDash } from '$lib/test-harness/dashDriver';
 import { walkLeg } from '$lib/test-harness/walkLeg';
 
@@ -507,6 +508,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId('bag-toggle')).toBeEnabled();
 	markPhase('elder-dialogue');
 
+	await page.clock.install();
 	await page.reload();
 	await expect(page.getByTestId('game-shell')).toBeVisible();
 	await expect(objectiveChip).toContainText('Dash through the three gate markers in order');
@@ -528,6 +530,12 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	const spawnDistance = Math.hypot(spawnMarker.x - PLAYER_SPAWN.x, spawnMarker.z - PLAYER_SPAWN.z);
 	const mapScale = Math.hypot(Number(spawnMatch[1]), Number(spawnMatch[2])) / spawnDistance;
 	expect(mapScale).toBeGreaterThan(0);
+
+	// Fast-forward runs one animation callback per jump. Match the game's 50 ms dt cap so
+	// native key delivery and minimap reads cannot let the hero take unobserved walking steps.
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 30_000);
+	const dashTickMs = 50;
+	const advanceDashFrame = () => page.clock.fastForward(dashTickMs);
 
 	// The active marker is the quest target; invert its live minimap offset to recover the player.
 	const readPlayerPosition = (marker: Vec2): Promise<Vec2> =>
@@ -577,13 +585,21 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 				control: keyboard,
 				marker,
 				deadline,
-				waitTick: () => renderedFrames(1),
+				waitTick: advanceDashFrame,
 				readPosition: () => readPlayerPosition(marker),
-				waitForReady: () => expect(qinggongReady).toHaveText('Ready', { timeout: 90000 }),
+				waitForReady: async () => {
+					if (before > 0) {
+						// Advance cooldown with no keys held, including one tick for rounding.
+						for (let time = 0; time <= DASH_COOLDOWN * 1000; time += dashTickMs) {
+							await advanceDashFrame();
+						}
+					}
+					await expect(qinggongReady).toHaveText('Ready');
+				},
 				description: label
 			});
 			expect(spacePresses - before).toBe(1);
-			// The driver only dispatches the native Space. The ordered HUD is the progress proof.
+			// The ordered HUD is the proof that the native Space crossed the marker.
 			await expect(objectiveChip).toContainText(expected);
 		} catch (error) {
 			// Any driver failure ends this page. Keep the original failure for the report.
@@ -604,6 +620,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await dashThroughNextMarker(/2\/3/, DASH_MARKERS[1], 'marker-2');
 	await dashThroughNextMarker(/Fetch medicine from Auntie Qin/, DASH_MARKERS[2], 'marker-3');
 	expect(spacePresses).toBe(3);
+	await page.clock.resume();
 	markPhase('dash-markers');
 
 	await page.reload();
