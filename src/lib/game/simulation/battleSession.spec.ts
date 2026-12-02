@@ -123,7 +123,7 @@ describe('selectBattle', () => {
 		expect(click.command).toEqual({ type: 'move', actorId: 'hero', cell: { x: 4, z: 3 } });
 	});
 
-	it('requires two clicks on the same attack aim and invalidates confirmation on a new hover', () => {
+	it('requires two clicks on the same attack aim and keeps that aim during hover', () => {
 		const { session } = newSession();
 		const battle = session.battle;
 		battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 4, z: 3 };
@@ -138,8 +138,12 @@ describe('selectBattle', () => {
 			type: 'hoverCell',
 			cell: { x: 4, z: 4 }
 		});
-		expect(away.selection.confirmed).toBe(false);
-		const second = selectBattle(first.selection, battle, {
+		expect(away.selection).toMatchObject({
+			cursor: { x: 4, z: 4 },
+			aim: { x: 5, z: 3 },
+			confirmed: true
+		});
+		const second = selectBattle(away.selection, battle, {
 			type: 'clickCell',
 			cell: { x: 5, z: 3 }
 		});
@@ -287,6 +291,13 @@ describe('selectBattle', () => {
 		battle.hasActed = true;
 		const faced = selectBattle(session.selection, battle, { type: 'faceMode' });
 		expect(faced.selection.mode).toBe('facing');
+		const chosen = selectBattle(faced.selection, battle, {
+			type: 'cursor',
+			dx: 0,
+			dz: -1
+		});
+		expect(chosen.selection.facing).toBe('N');
+		expect(selectBattle(chosen.selection, battle, { type: 'faceMode' }).selection.facing).toBe('N');
 		const ended = selectBattle(faced.selection, battle, { type: 'confirm' });
 		expect(ended.command).toEqual({ type: 'endTurn', actorId: 'hero', facing: 'E' });
 	});
@@ -649,6 +660,9 @@ describe('stepBattleSession', () => {
 			expect(planner).toHaveBeenCalledTimes(1);
 			expect(session.battle).toEqual(before);
 			expect(session.pending).toEqual([]);
+			expect(step(session, [{ type: 'retry' }], quickSlots)).toEqual({ type: 'retry' });
+			expect(step(session, [{ type: 'return' }], quickSlots)).toEqual({ type: 'return' });
+			expect(step(session, [{ type: 'confirm' }], quickSlots)).toEqual({ type: 'return' });
 		} finally {
 			planner.mockRestore();
 		}

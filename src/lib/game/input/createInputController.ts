@@ -51,7 +51,10 @@ export function createInputController(
 		const key = event.key.toLowerCase();
 		const focused = event.target instanceof HTMLElement ? event.target : null;
 		const editing = focused?.matches(TEXT_INPUT) ?? false;
-		const interactive = focused?.closest(INTERACTIVE) != null;
+		const regionOwnsFocus = focused?.matches('[role="region"][tabindex]') ?? false;
+		const regionScrollKey = regionOwnsFocus && (key.startsWith('arrow') || key === ' ');
+		const interactive =
+			focused?.closest(INTERACTIVE) != null && (!regionOwnsFocus || regionScrollKey);
 
 		if (!interactive && (trackedKeys.has(key) || key === ' ' || key === 'enter')) {
 			event.preventDefault();

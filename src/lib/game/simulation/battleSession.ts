@@ -71,7 +71,7 @@ type AppliedCommand =
 
 /** Initializes presentation from the already-created state; startup events are not replayed. */
 export function createBattleSession(battle: BattleState): BattleSession {
-	return {
+	const session: BattleSession = {
 		battle,
 		shown: shownFromBattle(battle),
 		pending: [],
@@ -81,7 +81,36 @@ export function createBattleSession(battle: BattleState): BattleSession {
 		finalized: false,
 		effects: [],
 		nextEffectId: 1,
-		aiError: null
+		aiError: null,
+		overlay: { active: false, reachable: [], targets: [] },
+		queuedIntents: []
+	};
+	refreshBattleOverlay(session);
+	return session;
+}
+
+/** True when the hero owner can receive board input at this presentation boundary. */
+export function battleHeroCanAct(session: BattleSession): boolean {
+	const hero = session.battle.fighters.find((fighter) => fighter.id === session.battle.heroId);
+	return (
+		hero !== undefined &&
+		session.shown.activeId === hero.id &&
+		hero.health > 0 &&
+		session.battle.outcome === 'ongoing' &&
+		session.pending.length === 0 &&
+		session.result === null &&
+		session.aiError === null
+	);
+}
+
+/** Derive renderer-ready board geometry in the simulation, outside the Three.js layer. */
+export function refreshBattleOverlay(session: BattleSession): void {
+	const active = battleHeroCanAct(session);
+	const moveId = active && session.selection.mode === 'aim' ? session.selection.moveId : null;
+	session.overlay = {
+		active,
+		reachable: active && session.selection.mode !== 'aim' ? getReachableCells(session.battle) : [],
+		targets: moveId ? getMoveTargets(session.battle, moveId) : []
 	};
 }
 
@@ -188,20 +217,37 @@ export function selectBattle(
 			if (selection.mode !== 'move' && selection.mode !== 'aim') {
 				return { selection, command: null, rejection: null };
 			}
-			const same = sameCell(selection.cursor, cell);
 			const aim = selection.mode === 'aim' ? legalAim(battle, selection.moveId, cell) : null;
+			if (intent.type === 'hoverCell') {
+				const keepAim = selection.mode === 'aim' && selection.confirmed;
+				return {
+					selection: {
+						...selection,
+						cursor: { ...cell },
+						aim: keepAim ? selection.aim : aim,
+						confirmed: keepAim
+					},
+					command: null,
+					rejection: null
+				};
+			}
+			const confirmsAim =
+				selection.mode === 'aim' &&
+				selection.confirmed &&
+				selection.aim !== null &&
+				aim !== null &&
+				sameCell(selection.aim, aim);
 			const next = {
 				...selection,
 				cursor: { ...cell },
 				aim,
-				confirmed: same && selection.confirmed
+				confirmed: aim !== null
 			};
-			if (intent.type === 'hoverCell') return { selection: next, command: null, rejection: null };
-			if (selection.mode === 'move' || (next.confirmed && aim)) {
+			if (selection.mode === 'move' || confirmsAim) {
 				return selectBattle(next, battle, { type: 'confirm' });
 			}
 			return {
-				selection: { ...next, confirmed: aim !== null },
+				selection: next,
 				command: null,
 				rejection: null
 			};
@@ -281,6 +327,7 @@ export function selectBattle(
 		}
 		case 'faceMode': {
 			if (!battle.hasActed) return rejected(selection, 'Act first');
+			if (selection.mode === 'facing') return { selection, command: null, rejection: null };
 			return {
 				selection: { ...selection, mode: 'facing', facing: hero.facing, confirmed: false },
 				command: null,
@@ -351,6 +398,18 @@ export function stepBattleSession(
 	reducedMotion: boolean,
 	quickSlots: QuickSlotLoadout
 ): BattleSessionSignal {
+	const signal = stepBattleSessionFrame(session, intents, deltaTime, reducedMotion, quickSlots);
+	refreshBattleOverlay(session);
+	return signal;
+}
+
+function stepBattleSessionFrame(
+	session: BattleSession,
+	intents: readonly BattleIntent[],
+	deltaTime: number,
+	reducedMotion: boolean,
+	quickSlots: QuickSlotLoadout
+): BattleSessionSignal {
 	const dt = Math.min(Math.max(deltaTime, 0), 0.05);
 	ageEffects(session, dt);
 
@@ -371,7 +430,13 @@ export function stepBattleSession(
 		return null;
 	}
 
-	if (session.aiError) return null;
+	if (session.aiError) {
+		for (const intent of intents) {
+			if (intent.type === 'return' || intent.type === 'confirm') return { type: 'return' };
+			if (intent.type === 'retry') return { type: 'retry' };
+		}
+		return null;
+	}
 
 	const turn = getTurnOrder(session.battle);
 	const activeFighterId = turn.activeId;

@@ -199,7 +199,7 @@ describe('game runtime frame ordering', () => {
 		runtime.dispose();
 	});
 
-	it('targets a fighter when clicking its visible body in aim mode', () => {
+	it('maps a fighter body click to the legal line aim that includes the fighter', () => {
 		const viewport = { width: 960, height: 640 };
 		const pose = computeWuxiaCameraPose({
 			mode: 'battle',
@@ -215,7 +215,16 @@ describe('game runtime frame ordering', () => {
 		const session = createBattleSession(
 			createBattle(createSparSetup(createStarterItemProgress())).state
 		);
-		session.selection.mode = 'aim';
+		const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
+		hero.cell = { x: 3, z: 3 };
+		session.shown.fighters.hero.cell = { ...hero.cell };
+		session.selection = {
+			...session.selection,
+			mode: 'aim',
+			cursor: { x: 4, z: 3 },
+			moveId: 'piercing_thrust',
+			aim: { x: 4, z: 3 }
+		};
 		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
 			state.mode = { kind: 'battle', session };
 		});
@@ -226,7 +235,42 @@ describe('game runtime frame ordering', () => {
 		runtimeMocks.pointer!('click', body.x, body.y);
 		frame(2000);
 		expect(runtimeMocks.stepGame.mock.calls[1][3]).toEqual([
-			{ type: 'battleIntent', intent: { type: 'clickCell', cell: { x: 5, z: 3 } }, sequence: 1 }
+			{ type: 'battleIntent', intent: { type: 'clickCell', cell: { x: 4, z: 3 } }, sequence: 1 }
+		]);
+		runtime.dispose();
+	});
+
+	it('does not snap a hero body click to the hero cell in aim mode', () => {
+		const viewport = { width: 960, height: 640 };
+		const pose = computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: { x: 0, z: 0 },
+			battle: { centre: { x: 0, z: 0 }, active: { x: 0, z: 0 } }
+		});
+		const host = {
+			clientWidth: viewport.width,
+			clientHeight: viewport.height,
+			getBoundingClientRect: () => ({ left: 0, top: 0, ...viewport })
+		} as HTMLElement;
+		const runtime = createRuntime(vi.fn(), host);
+		const session = createBattleSession(
+			createBattle(createSparSetup(createStarterItemProgress())).state
+		);
+		const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
+		hero.cell = { x: 3, z: 3 };
+		session.shown.fighters.hero.cell = { ...hero.cell };
+		session.selection = { ...session.selection, mode: 'aim', moveId: 'piercing_thrust' };
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			state.mode = { kind: 'battle', session };
+		});
+		runtimeMocks.render.mockReturnValue({ pose, viewport });
+		frame();
+		const position = sectTrainingYardCellCentre(session.shown.fighters.hero.cell);
+		const body = projectWorldToScreen({ ...position, y: 1.1 }, pose, viewport);
+		runtimeMocks.pointer!('click', body.x, body.y);
+		frame(2000);
+		expect(runtimeMocks.stepGame.mock.calls[1][3]).toEqual([
+			{ type: 'battleIntent', intent: { type: 'clickCell', cell: { x: 2, z: 2 } }, sequence: 1 }
 		]);
 		runtime.dispose();
 	});

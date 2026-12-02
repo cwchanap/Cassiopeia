@@ -65,8 +65,8 @@ export async function walkLeg({
 				const probeBudget = deadline - now();
 				if (probeBudget <= 0) throw timedOut();
 				const finished = await settleWithin(done(), probeBudget, timedOut);
-				if (now() >= deadline) throw timedOut();
 				if (finished) return;
+				if (now() >= deadline) throw timedOut();
 			}
 		});
 	} catch (error) {

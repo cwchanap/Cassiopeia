@@ -718,7 +718,7 @@ describe('wuxia simulation state', () => {
 		});
 	});
 
-	it('keeps explicit pause ahead of battle intents in the same frame', () => {
+	it('does not drop a battle intent when explicit pause arrives in the same frame', () => {
 		const state = manualBattle();
 		stepGame(state, { ...battleInput([{ type: 'moveMode' }]), reducedMotion: true }, 0, [
 			{ type: 'togglePause' }
@@ -726,6 +726,11 @@ describe('wuxia simulation state', () => {
 
 		expect(state.paused).toBe(true);
 		expect(battleState(state).selection.mode).toBe('idle');
+
+		stepGame(state, { ...idleInput, pause: true }, frame);
+		stepGame(state, idleInput, frame);
+		expect(state.paused).toBe(false);
+		expect(battleState(state).selection.mode).toBe('move');
 	});
 
 	it('pauses on Escape during playback instead of cancelling the stale selection', () => {
@@ -898,6 +903,19 @@ describe('wuxia simulation state', () => {
 		]);
 		expect(state.items.quickSlots[3]).toBe('lesser_healing_pill');
 		expect(toHudSnapshot(state).inventory.quickSlots[2].usable).toBe(false);
+	});
+
+	it('does not drop an equip command when Escape pauses in the same frame', () => {
+		const state = createInitialGameState();
+		state.items.inventory.tempered_practice_sword = 1;
+
+		stepGame(state, { ...idleInput, pause: true }, frame, [
+			{ type: 'equipItem', itemId: 'tempered_practice_sword' }
+		]);
+
+		expect(state.paused).toBe(true);
+		expect(state.items.equipment.weapon).toBe('tempered_practice_sword');
+		expect(state.itemFeedback).toBe('Equipped Tempered Practice Sword');
 	});
 
 	it('rejects loadout commands while paused', () => {
@@ -1410,6 +1428,13 @@ describe('hud snapshot contract', () => {
 		stepGame(state, { ...idleInput, interact: true }, frame);
 
 		expect(toHudSnapshot(state).dialogue?.villagerId).toBe('elder_shen');
+	});
+
+	it('keeps the HUD busy while Lu is active between commands', () => {
+		const state = manualBattle();
+		battleState(state).shown.activeId = 'lu';
+
+		expect(toHudSnapshot(state).battle?.phase).toBe('busy');
 	});
 
 	it('exposes battle stats, moves, selection and quick slots only in battle', () => {

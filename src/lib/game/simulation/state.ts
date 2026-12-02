@@ -8,6 +8,7 @@ import {
 	getReachableCells
 } from './battle';
 import {
+	battleHeroCanAct,
 	battleSelectionCanConfirm,
 	cancelBattleSelection,
 	createBattleSession,
@@ -109,7 +110,25 @@ export function stepGame(
 ): void {
 	const dt = Math.min(Math.max(deltaTime, 0), 0.05);
 	const explicitPause = commands.some((command) => command.type === 'togglePause');
+	const battleEvents = [
+		...input.battleIntents,
+		...commands.flatMap((command) =>
+			command.type === 'battleIntent'
+				? [{ sequence: command.sequence, intent: command.intent }]
+				: []
+		)
+	].sort((left, right) => left.sequence - right.sequence);
+	const queueBattleEvents = () => {
+		if (state.mode.kind === 'battle' && state.mode.session.pending.length === 0) {
+			state.mode.session.queuedIntents.push(...battleEvents);
+		}
+	};
+
+	// Loadout commands are independent of battle playback and must not be lost to a pause edge.
+	processInventoryCommands(state, commands);
+
 	if (explicitPause) {
+		queueBattleEvents();
 		state.paused = !state.paused;
 		updatePrompt(state);
 		return;
@@ -117,19 +136,25 @@ export function stepGame(
 
 	if (input.pause) {
 		if (state.paused) {
+			queueBattleEvents();
 			state.paused = false;
-		} else if (state.inventoryOpen) {
-			state.inventoryOpen = false;
-		} else if (state.mode.kind === 'battle' && cancelBattleSelection(state.mode.session)) {
-			// Escape only cancels an optional move/aim selection before it pauses.
-		} else {
-			state.paused = true;
+			updatePrompt(state);
+			return;
 		}
-		updatePrompt(state);
-		return;
+		if (state.inventoryOpen) {
+			state.inventoryOpen = false;
+			updatePrompt(state);
+			return;
+		}
+		if (!(state.mode.kind === 'battle' && cancelBattleSelection(state.mode.session))) {
+			queueBattleEvents();
+			state.paused = true;
+			updatePrompt(state);
+			return;
+		}
+		// Escape cancelled the selection instead of pausing, so the rest of the frame still runs.
 	}
 
-	processInventoryCommands(state, commands);
 	processInventoryInput(state, input);
 
 	if (state.paused) {
@@ -164,14 +189,9 @@ export function stepGame(
 		state.elapsed += dt;
 		// Keyboard and HUD edges share one monotonic arrival sequence; reduce in that order, not in
 		// channel order. Pause commands still run before this branch and keep their priority.
-		const intents = [
-			...input.battleIntents,
-			...commands.flatMap((command) =>
-				command.type === 'battleIntent'
-					? [{ sequence: command.sequence, intent: command.intent }]
-					: []
-			)
-		]
+		const queuedEvents = state.mode.session.queuedIntents;
+		state.mode.session.queuedIntents = [];
+		const intents = [...queuedEvents, ...battleEvents]
 			.sort((left, right) => left.sequence - right.sequence)
 			.map((event) => event.intent);
 
@@ -297,13 +317,7 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 	const shownRival = session.shown.fighters[rival.id];
 	const activeId = session.shown.activeId ?? '';
 	const activeIsHero = activeId === hero.id;
-	const heroCanAct =
-		activeIsHero &&
-		hero.health > 0 &&
-		battle.outcome === 'ongoing' &&
-		session.pending.length === 0 &&
-		session.result === null &&
-		session.aiError === null;
+	const heroCanAct = battleHeroCanAct(session);
 	const canAct = heroCanAct && !battle.hasActed;
 	const canFace = heroCanAct && battle.hasActed;
 	const moveEnabled = canAct && !battle.hasMoved;
@@ -368,7 +382,7 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 		activeIsHero,
 		phase: session.result
 			? 'result'
-			: session.pending.length > 0
+			: session.pending.length > 0 || !activeIsHero
 				? 'busy'
 				: selection.mode === 'facing'
 					? 'facing'

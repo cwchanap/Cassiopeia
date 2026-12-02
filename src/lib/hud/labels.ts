@@ -5,10 +5,8 @@ export const HUD_HANZI_LABELS = {
 	qi: '内力',
 	rankSeal: '初',
 	qinggong: '轻功',
-	spar: '切磋',
 	bag: '行囊',
 	dialogue: '对话',
-	enemy: '敌',
 	north: '北'
 } as const;
 

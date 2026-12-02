@@ -88,6 +88,17 @@ describe('BattleHud', () => {
 		expect(onIntent.mock.calls).toEqual([[{ type: 'retry' }], [{ type: 'return' }]]);
 	});
 
+	it('shows retry and return exits after a battle error', async () => {
+		const onIntent = vi.fn();
+		const state = battle();
+		state.error = 'Lu could not act: planner failure';
+		render(BattleHud, { props: { battle: state, isPaused: false, onIntent, onPause: () => {} } });
+		await expect.element(page.getByRole('alert')).toHaveTextContent('planner failure');
+		await page.getByTestId('battle-retry').click();
+		await page.getByTestId('battle-return').click();
+		expect(onIntent.mock.calls).toEqual([[{ type: 'retry' }], [{ type: 'return' }]]);
+	});
+
 	it.each(['victory', 'defeat'] as const)(
 		'shows the %s result and exit controls without scrolling at 320px',
 		async (outcome) => {
