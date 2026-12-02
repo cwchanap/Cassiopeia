@@ -83,8 +83,8 @@ function boundedControl(
 		}
 	};
 	return {
-		down: (key) => run(control.down, key),
-		up: (key) => run(control.up, key)
+		down: (key) => run((pressed) => control.down(pressed), key),
+		up: (key) => run((released) => control.up(released), key)
 	};
 }
 

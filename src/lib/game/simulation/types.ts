@@ -1,12 +1,14 @@
 import type {
 	BattleEvent,
+	BattleMoveTarget,
 	BattleOutcome,
 	BattlePillId,
 	BattleState,
 	Cell,
 	Facing,
 	MoveId,
-	MoveSlot
+	MoveSlot,
+	ReachableCell
 } from './battle/types';
 
 export type VillagerId =
@@ -230,6 +232,13 @@ export type BattleEffect = {
 	target: 'player' | 'rival';
 };
 
+/** Battle-board geometry derived by the simulation for the renderer. */
+export type BattleOverlayState = {
+	active: boolean;
+	reachable: ReachableCell[];
+	targets: BattleMoveTarget[];
+};
+
 /** One battle-mode owner: authoritative state, presentation, playback and selection. */
 export type BattleSession = {
 	battle: BattleState;
@@ -242,6 +251,9 @@ export type BattleSession = {
 	effects: BattleEffect[];
 	nextEffectId: number;
 	aiError: string | null;
+	overlay: BattleOverlayState;
+	/** Battle edges received with a pause edge; they re-enter arrival order after resume. */
+	queuedIntents: BattleIntentEvent[];
 };
 
 /** A raw battle edge with the monotonic arrival sequence shared by keyboard and HUD input. */

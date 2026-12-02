@@ -4,8 +4,6 @@ import {
 	SECT_TRAINING_YARD_CELL_SIZE,
 	SECT_TRAINING_YARD_ORIGIN,
 	SECT_TRAINING_YARD_POST_CELLS,
-	getMoveTargets,
-	getReachableCells,
 	sectTrainingYardCellCentre,
 	sectTrainingYardDimensions
 } from '$lib/game/simulation/battle';
@@ -586,19 +584,18 @@ function updateBattleOverlay(
 	rivalPosition: Vec2
 ): void {
 	const { battle, selection, shown } = session;
-	const canSelect =
-		shown.activeId === battle.heroId && session.pending.length === 0 && session.result === null;
+	const canSelect = session.overlay.active;
 	for (const tile of overlay.tiles) tile.visible = false;
 	const tintCell = (cell: Cell, tint: keyof BattleOverlay['tints']) => {
 		const tile = overlay.tiles[cell.z * YARD_DIMENSIONS.columns + cell.x];
 		tile.material = overlay.tints[tint];
 		tile.visible = true;
 	};
-	const reachableCells = canSelect && selection.mode !== 'aim' ? getReachableCells(battle) : [];
+	const reachableCells = session.overlay.reachable;
 	for (const entry of reachableCells) tintCell(entry.cell, 'range');
 
 	if (canSelect && selection.mode === 'aim' && selection.moveId) {
-		const targets = getMoveTargets(battle, selection.moveId);
+		const targets = session.overlay.targets;
 		const selected = targets.find(
 			({ aim }) => aim.x === selection.aim?.x && aim.z === selection.aim?.z
 		);

@@ -12,6 +12,7 @@ import {
 } from '$lib/game/simulation/battle';
 import {
 	createBattleSession,
+	refreshBattleOverlay,
 	selectBattle,
 	stepBattleSession
 } from '$lib/game/simulation/battleSession';
@@ -638,10 +639,12 @@ describe('scene lifecycle', () => {
 			expect(middle.z).toBeCloseTo((from.z + to.z) / 2);
 		}
 		session.result = { outcome: 'victory', rewardText: null };
+		refreshBattleOverlay(session);
 		handle.render(state, 1 / 60);
 		expect(path.visible).toBe(false);
 		session.result = null;
 		session.selection.mode = 'idle';
+		refreshBattleOverlay(session);
 		handle.render(state, 1 / 60);
 		expect(path.visible).toBe(false);
 		handle.dispose();
@@ -725,6 +728,7 @@ describe('scene lifecycle', () => {
 			slot: 'finisher'
 		});
 		session.selection = { ...selected.selection, aim: null };
+		refreshBattleOverlay(session);
 		const targets = getMoveTargets(battle, 'cloud_sweep');
 		const cellKey = (cell: { x: number; z: number }) => `${cell.x},${cell.z}`;
 		const cellsTinted = (materialName: string) => {
@@ -742,6 +746,7 @@ describe('scene lifecycle', () => {
 		expect(cellsTinted('battle-aim')).toEqual(['5,3']);
 
 		session.selection = selected.selection;
+		refreshBattleOverlay(session);
 		handle.render(state, 1 / 60);
 		expect(cellsTinted('battle-hit')).toEqual(['5,3']);
 		const affected = targets[0].cells

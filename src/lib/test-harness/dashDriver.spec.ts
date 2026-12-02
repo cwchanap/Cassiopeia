@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screenDirectionToWorld } from '$lib/game/render/camera';
 import type { Vec2 } from '$lib/game/simulation/types';
 import { driveDash, KeyboardMutationUncertainError } from './dashDriver';
+import type { KeyControl } from './heldKeys';
 
 const MARKER = { x: 0, z: -6.5 };
 const HEADING = screenDirectionToWorld(1, 0);
@@ -129,7 +130,7 @@ function start(
 		waitForReady = vi.fn(async () => {})
 	}: {
 		deadline?: number;
-		control?: Game['control'];
+		control?: KeyControl;
 		waitTick?: () => Promise<void>;
 		readPosition?: () => Promise<Vec2>;
 		waitForReady?: () => Promise<void>;
@@ -150,6 +151,22 @@ function start(
 const stage = { x: MARKER.x - HEADING.x * 1.6, z: MARKER.z - HEADING.z * 1.6 };
 
 describe('driveDash', () => {
+	it('preserves the keyboard receiver when bounding key operations', async () => {
+		const game = makeGame(stage);
+		class Receiver {
+			constructor(private readonly inner: KeyControl) {}
+			async down(key: string): Promise<void> {
+				await this.inner.down(key);
+			}
+			async up(key: string): Promise<void> {
+				await this.inner.up(key);
+			}
+		}
+
+		await expect(start(game, { control: new Receiver(game.control) })).resolves.toBeUndefined();
+		expect(game.progress).toBe(1);
+	});
+
 	it('consumes Space on a controlled frame while the heading key is held', async () => {
 		const game = makeGame(stage, { steps: [0.21] });
 		let spacePending = false;

@@ -7,7 +7,11 @@ import {
 } from '$lib/game/render/createWuxiaScene';
 import { loadGameProgress, saveGameProgress } from '$lib/game/runtime/save';
 import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simulation/state';
-import { sectTrainingYardCellAt, sectTrainingYardCellCentre } from '$lib/game/simulation/battle';
+import {
+	getMoveTargets,
+	sectTrainingYardCellAt,
+	sectTrainingYardCellCentre
+} from '$lib/game/simulation/battle';
 import type {
 	BattleIntent,
 	GameCommand,
@@ -145,16 +149,19 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		const ground = unprojectToGround(point, frame.pose, frame.viewport);
 		if (!ground) return;
 		let cell = sectTrainingYardCellAt(ground);
-		if (state.mode.session.selection?.mode === 'aim') {
+		const selection = state.mode.session.selection;
+		if (selection?.mode === 'aim' && selection.moveId) {
+			const session = state.mode.session;
+			const targets = getMoveTargets(session.battle, selection.moveId);
 			let closest = (0.65 * frame.viewport.height) / frame.pose.viewHeight;
-			for (const fighter of Object.values(state.mode.session.shown.fighters)) {
-				if (fighter.health <= 0) continue;
+			for (const [fighterId, fighter] of Object.entries(session.shown.fighters)) {
+				if (fighterId === session.battle.heroId || fighter.health <= 0) continue;
 				const position = sectTrainingYardCellCentre(fighter.cell);
 				const body = projectWorldToScreen({ ...position, y: 1.1 }, frame.pose, frame.viewport);
 				const distance = Math.hypot(point.x - body.x, point.y - body.y);
 				if (body.inView && distance < closest) {
 					closest = distance;
-					cell = fighter.cell;
+					cell = targets.find((target) => target.targetIds.includes(fighterId))?.aim ?? cell;
 				}
 			}
 		}

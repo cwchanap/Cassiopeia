@@ -438,7 +438,7 @@ def village():
     rng = random.Random(17)
     # Southwest grove sits at the courtyard board's west edge so a fighter centred on the (0,7)
     # cover cell does not stand inside the stalks.
-    for x, z in ((-6, -4), (-6.2, 4.9), (5.8, -4.8), (6.2, 4.3)):
+    for x, z in ((-6.4, -4), (-6.2, 4.9), (5.8, -4.8), (7, 4.9)):
         bamboo_grove(root, x, z, rng)
     for i in range(22):
         bounds = LAYOUT['bounds']

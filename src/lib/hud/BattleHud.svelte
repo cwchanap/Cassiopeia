@@ -72,7 +72,23 @@
 					>
 				{/if}
 			</p>
-			{#if battle.error}<p role="alert">{battle.error}</p>{/if}
+			{#if battle.error}
+				<p role="alert">{battle.error}</p>
+				<div class="result">
+					<button
+						type="button"
+						data-testid="battle-retry"
+						disabled={isPaused}
+						onclick={(event) => send(event, { type: 'retry' })}>Retry (R)</button
+					>
+					<button
+						type="button"
+						data-testid="battle-return"
+						disabled={isPaused}
+						onclick={(event) => send(event, { type: 'return' })}>Return (Enter)</button
+					>
+				</div>
+			{/if}
 			<div class="buttons">
 				<button
 					type="button"

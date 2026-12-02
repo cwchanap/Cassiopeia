@@ -26,21 +26,33 @@ describe('focused interactive controls', () => {
 		button.remove();
 	});
 
-	it('leaves arrow keys to a focusable scrolling region', () => {
+	it('leaves arrow keys to a focusable scrolling region but keeps battle hotkeys active', () => {
 		const host = document.createElement('div');
 		const region = document.createElement('div');
 		region.setAttribute('role', 'region');
 		region.tabIndex = 0;
 		document.body.append(host, region);
 		const input = createInputController(host);
-		const event = new KeyboardEvent('keydown', {
+		const arrow = new KeyboardEvent('keydown', {
 			key: 'ArrowDown',
 			bubbles: true,
 			cancelable: true
 		});
-		region.dispatchEvent(event);
-		expect(event.defaultPrevented).toBe(false);
+		region.dispatchEvent(arrow);
+		expect(arrow.defaultPrevented).toBe(false);
 		expect(input.getSnapshot().battleIntents).toEqual([]);
+
+		for (const key of ['m', 'j', 'Enter', 'w']) {
+			region.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+		}
+		const snapshot = input.getSnapshot();
+		expect(snapshot.battleIntents).toEqual([
+			{ sequence: 1, intent: { type: 'moveMode' } },
+			{ sequence: 2, intent: { type: 'selectMove', slot: 'basic' } },
+			{ sequence: 3, intent: { type: 'confirm' } },
+			{ sequence: 4, intent: { type: 'cursor', dx: 0, dz: -1 } }
+		]);
+		expect(snapshot.moveZ).not.toBe(0);
 		input.dispose();
 		host.remove();
 		region.remove();
