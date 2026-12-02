@@ -323,7 +323,7 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 	const moveEnabled = canAct && !battle.hasMoved;
 	const selection = session.selection;
 	const moveCost =
-		moveEnabled && selection.mode === 'move'
+		moveEnabled && (selection.mode === 'move' || selection.mode === 'idle')
 			? (getReachableCells(battle).find(
 					({ cell, cost }) =>
 						cost > 0 && cell.x === selection.cursor.x && cell.z === selection.cursor.z

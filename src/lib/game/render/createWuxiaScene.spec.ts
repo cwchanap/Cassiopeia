@@ -619,8 +619,11 @@ describe('scene lifecycle', () => {
 		const state = createInitialGameState();
 		const session = createBattleSession(createBattle(createSparSetup(state.items)).state);
 		state.mode = { kind: 'battle', session };
-		session.selection.mode = 'move';
-		session.selection.cursor = { x: 4, z: 3 };
+		session.selection = selectBattle(session.selection, session.battle, {
+			type: 'hoverCell',
+			cell: { x: 4, z: 3 }
+		}).selection;
+		expect(session.selection.mode).toBe('idle');
 		const expected = getReachableCells(session.battle).find(
 			(entry) => entry.cell.x === 4 && entry.cell.z === 3
 		)!.path;
@@ -643,7 +646,7 @@ describe('scene lifecycle', () => {
 		handle.render(state, 1 / 60);
 		expect(path.visible).toBe(false);
 		session.result = null;
-		session.selection.mode = 'idle';
+		session.selection = { ...session.selection, cursor: { x: 1, z: 3 } };
 		refreshBattleOverlay(session);
 		handle.render(state, 1 / 60);
 		expect(path.visible).toBe(false);

@@ -63,6 +63,9 @@ describe('BattleHud', () => {
 		await expect.element(page.getByTestId('battle-round')).toHaveTextContent('Round 2');
 		await expect.element(page.getByTestId('battle-hero-health')).toHaveTextContent('90/110');
 		await expect.element(page.getByTestId('battle-hud')).toHaveTextContent('Phase: select');
+		await expect
+			.element(page.getByTestId('battle-key-hint'))
+			.toHaveTextContent('W/↑N D/→E S/↓S A/←W');
 		await expect.element(page.getByTestId('battle-move-basic')).toHaveTextContent('J');
 		await expect.element(page.getByTestId('battle-guard')).toBeDisabled();
 		await expect.element(page.getByTestId('battle-quick-slot-1')).toBeDisabled();
@@ -74,6 +77,19 @@ describe('BattleHud', () => {
 			[{ type: 'selectMove', slot: 'basic' }]
 		]);
 		expect(onPause).toHaveBeenCalledOnce();
+	});
+
+	it('labels mouse and keyboard facing controls during the facing phase', async () => {
+		const state = battle();
+		state.phase = 'facing';
+		state.selection = { ...state.selection, mode: 'facing' };
+		render(BattleHud, {
+			props: { battle: state, isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+
+		await expect
+			.element(page.getByTestId('battle-key-hint'))
+			.toHaveTextContent('W/↑N D/→E S/↓S A/←W · Face: click yard or keys');
 	});
 
 	it('shows result and routes retry and return for defeat', async () => {

@@ -606,7 +606,7 @@ function updateBattleOverlay(
 		}
 	}
 	const route =
-		selection.mode === 'move'
+		selection.mode === 'move' || selection.mode === 'idle'
 			? reachableCells.find(
 					(entry) => entry.cell.x === selection.cursor.x && entry.cell.z === selection.cursor.z
 				)?.path
