@@ -5,6 +5,9 @@ type Listener = (event: {
 	key?: string;
 	repeat?: boolean;
 	target?: unknown;
+	ctrlKey?: boolean;
+	metaKey?: boolean;
+	altKey?: boolean;
 	preventDefault?: () => void;
 }) => void;
 
@@ -62,6 +65,26 @@ describe('input reset', () => {
 		expect(repeated.moveZ).toBe(0);
 		expect(repeated.dash).toBe(false);
 		expect(repeated.battleIntents).toEqual([]);
+	});
+
+	it('leaves Ctrl, Meta and Alt shortcuts to the browser and OS', () => {
+		const input = createInputController(new FakeElement() as unknown as HTMLElement);
+		const keydown = listeners.get('keydown')!;
+		const preventDefault = vi.fn();
+
+		keydown({ key: 'r', ctrlKey: true, target: null, preventDefault });
+		keydown({ key: 'l', metaKey: true, target: null, preventDefault });
+		keydown({ key: 'b', ctrlKey: true, target: null, preventDefault });
+		keydown({ key: 'ArrowLeft', altKey: true, target: null, preventDefault });
+
+		expect(preventDefault).not.toHaveBeenCalled();
+		expect(input.getSnapshot()).toMatchObject({
+			moveX: 0,
+			moveZ: 0,
+			toggleInventory: false,
+			battleIntents: []
+		});
+		input.dispose();
 	});
 
 	it('puts keyboard quick slots in the same sequenced battle stream', () => {

@@ -71,6 +71,11 @@
 							.forecast.qiCost}, outcome {battle.forecast.outcome}</span
 					>
 				{/if}
+				<span class="key-hint" data-testid="battle-key-hint"
+					>W/↑N D/→E S/↓S A/←W{battle.selection.mode === 'facing'
+						? ' · Face: click yard or keys'
+						: ''}</span
+				>
 			</p>
 			{#if battle.error}
 				<p role="alert">{battle.error}</p>
@@ -199,6 +204,7 @@
 		flex-wrap: wrap;
 	}
 	.controls {
+		padding: 8px;
 		bottom: 10px;
 		left: 50%;
 		transform: translateX(-50%);
@@ -209,6 +215,11 @@
 	}
 	p {
 		margin: 0 0 3px;
+	}
+	.key-hint {
+		font-size: 10px;
+		white-space: nowrap;
+		opacity: 0.82;
 	}
 	.buttons,
 	.result {

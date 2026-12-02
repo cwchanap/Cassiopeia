@@ -214,6 +214,22 @@ export function selectBattle(
 					rejection: null
 				};
 			}
+			if (selection.mode === 'idle') {
+				if (battle.hasMoved || battle.hasActed) {
+					return { selection, command: null, rejection: null };
+				}
+				const next = { ...selection, cursor: { ...cell }, confirmed: false };
+				if (intent.type === 'hoverCell') {
+					return { selection: next, command: null, rejection: null };
+				}
+				const destination = reachableDestination(battle, hero, cell);
+				if (!destination) return rejected(next, 'Select a reachable cell');
+				return {
+					selection: next,
+					command: { type: 'move', actorId: hero.id, cell: { ...destination.cell } },
+					rejection: null
+				};
+			}
 			if (selection.mode !== 'move' && selection.mode !== 'aim') {
 				return { selection, command: null, rejection: null };
 			}

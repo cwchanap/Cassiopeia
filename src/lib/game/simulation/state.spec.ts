@@ -1476,6 +1476,24 @@ describe('hud snapshot contract', () => {
 		expect(hud.battle?.result).toBeNull();
 	});
 
+	it('previews and commits a reachable board click from idle selection', () => {
+		const state = manualBattle();
+		const view = () => toHudSnapshot(state).battle!;
+
+		stepGame(state, battleInput([{ type: 'hoverCell', cell: { x: 0, z: 1 } }]), frame);
+		expect(battleState(state).selection).toMatchObject({
+			mode: 'idle',
+			cursor: { x: 0, z: 1 }
+		});
+		expect(view()).toMatchObject({ moveCost: 4, confirmEnabled: false });
+
+		stepGame(state, battleInput([{ type: 'clickCell', cell: { x: 0, z: 1 } }]), frame);
+		expect(
+			battleState(state).battle.fighters.find((fighter) => fighter.id === 'hero')?.cell
+		).toEqual({ x: 0, z: 1 });
+		expect(battleState(state).selection.mode).toBe('idle');
+	});
+
 	it('exposes the weighted move cost only for a reachable destination', () => {
 		const state = manualBattle();
 		const view = () => toHudSnapshot(state).battle!;

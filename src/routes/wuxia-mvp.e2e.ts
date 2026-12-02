@@ -1026,8 +1026,7 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	await expect(page.getByTestId('battle-hero-health')).toHaveText('110/110');
 	await expect(page.getByTestId('battle-rival-health')).toHaveText('100/100');
 
-	await click(page.getByTestId('battle-move'));
-	await expect(hud).toHaveAttribute('data-selection-mode', 'move');
+	await expect(hud).toHaveAttribute('data-selection-mode', 'idle');
 	const frontCorner = pointAt({ x: 7, z: 7 });
 	await page.mouse.move(frontCorner.x, frontCorner.y);
 	await advanceFrame();
@@ -1037,6 +1036,8 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	await page.mouse.move(destination.x, destination.y);
 	await advanceFrame();
 	await expect(hud).toContainText('Cursor: 4, 3');
+	await expect(hud).toContainText('Move cost: 3');
+	await expect(hud).toHaveAttribute('data-selection-mode', 'idle');
 	await page.mouse.click(destination.x, destination.y);
 	await advanceFrame();
 	await expect(hud).toHaveAttribute('data-hero-cell', '4,3');

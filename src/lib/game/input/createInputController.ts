@@ -48,6 +48,7 @@ export function createInputController(
 	target.tabIndex = 0;
 
 	function onKeydown(event: KeyboardEvent): void {
+		if (event.ctrlKey || event.metaKey || event.altKey) return;
 		const key = event.key.toLowerCase();
 		const focused = event.target instanceof HTMLElement ? event.target : null;
 		const editing = focused?.matches(TEXT_INPUT) ?? false;

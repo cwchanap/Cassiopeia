@@ -106,6 +106,38 @@ describe('createBattleSession', () => {
 });
 
 describe('selectBattle', () => {
+	it('previews a reachable hover in idle and moves on a direct click', () => {
+		const { session } = newSession();
+		const battle = session.battle;
+
+		const hover = selectBattle(session.selection, battle, {
+			type: 'hoverCell',
+			cell: { x: 4, z: 3 }
+		});
+		expect(hover.selection).toMatchObject({
+			mode: 'idle',
+			cursor: { x: 4, z: 3 },
+			aim: null,
+			confirmed: false
+		});
+		expect(hover.command).toBeNull();
+
+		const click = selectBattle(hover.selection, battle, {
+			type: 'clickCell',
+			cell: { x: 4, z: 3 }
+		});
+		expect(click.selection.mode).toBe('idle');
+		expect(click.command).toEqual({ type: 'move', actorId: 'hero', cell: { x: 4, z: 3 } });
+
+		const unreachable = selectBattle(session.selection, battle, {
+			type: 'clickCell',
+			cell: { x: 7, z: 7 }
+		});
+		expect(unreachable.selection).toMatchObject({ mode: 'idle', cursor: { x: 7, z: 7 } });
+		expect(unreachable.command).toBeNull();
+		expect(unreachable.rejection).toMatch(/reachable/i);
+	});
+
 	it('previews a hovered destination and moves on a single click', () => {
 		const { session } = newSession();
 		const battle = session.battle;
