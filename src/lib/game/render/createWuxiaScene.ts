@@ -223,8 +223,20 @@ export function createWuxiaScene(host: HTMLElement): WuxiaScene {
 			const heroPosition = battleShownPosition(session, heroId);
 			const rivalPosition = battleShownPosition(session, rivalId);
 			activePosition = session.shown.activeId === rivalId ? rivalPosition : heroPosition;
-			applyFighter(player, heroPosition, FACING_HEADINGS[shownHero.facing], shownHero.pose);
-			applyFighter(rival, rivalPosition, FACING_HEADINGS[shownRival.facing], shownRival.pose);
+			applyFighter(
+				player,
+				heroPosition,
+				FACING_HEADINGS[shownHero.facing],
+				shownHero.pose,
+				snapshot.elapsed
+			);
+			applyFighter(
+				rival,
+				rivalPosition,
+				FACING_HEADINGS[shownRival.facing],
+				shownRival.pose,
+				snapshot.elapsed
+			);
 			updateBattleOverlay(battleOverlay, session, heroPosition, rivalPosition);
 			syncEffects([], effects, resources, scene);
 		} else {

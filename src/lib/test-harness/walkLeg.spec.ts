@@ -32,6 +32,7 @@ function base(overrides: Partial<WalkLegOptions> = {}): WalkLegOptions {
 		now: () => 0,
 		waitFrames: async () => {},
 		done: async () => true,
+		close: vi.fn(async () => {}),
 		...overrides
 	};
 }
@@ -96,6 +97,109 @@ describe('walkLeg', () => {
 		await vi.advanceTimersByTimeAsync(1000);
 		await assertion;
 
+		expect(keys.up).toHaveBeenCalledTimes(2);
+	});
+
+	it('shares the walking deadline across key presses and closes after a stalled keydown', async () => {
+		let clock = 0;
+		const close = vi.fn(async () => {});
+		const keys = control({
+			down: vi.fn((key: string) => {
+				if (key === 's') {
+					clock = 800;
+					return Promise.resolve();
+				}
+				return new Promise<void>(() => {});
+			})
+		});
+		let rejection: unknown;
+		const pending = walkLeg(base({ control: keys, keys: ['s', 'd'], now: () => clock, close }));
+		void pending.catch((error) => {
+			rejection = error;
+		});
+
+		await vi.advanceTimersByTimeAsync(0);
+		await vi.advanceTimersByTimeAsync(199);
+		expect(rejection).toBeUndefined();
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(rejection).toBeInstanceOf(Error);
+		expect((rejection as Error).message).toBe('Timed out while walking: test leg');
+		expect(close).toHaveBeenCalledOnce();
+		expect(keys.up).toHaveBeenCalledTimes(2);
+		expect(keys.up).toHaveBeenNthCalledWith(1, 'd');
+		expect(keys.up).toHaveBeenNthCalledWith(2, 's');
+	});
+
+	it('uses a separate bounded allowance for a stalled key release and closes the page', async () => {
+		const close = vi.fn(async () => {});
+		const keys = control({
+			up: vi.fn((key: string) => (key === 'd' ? new Promise<void>(() => {}) : Promise.resolve()))
+		});
+		let rejection: unknown;
+		const pending = walkLeg(base({ control: keys, keys: ['s', 'd'], close }));
+		void pending.catch((error) => {
+			rejection = error;
+		});
+
+		await vi.advanceTimersByTimeAsync(0);
+		await vi.advanceTimersByTimeAsync(19_999);
+		expect(rejection).toBeUndefined();
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(rejection).toBeInstanceOf(Error);
+		expect((rejection as Error).message).toBe('Keyboard state uncertain while walking: test leg');
+		expect(close).toHaveBeenCalledOnce();
+		expect(keys.up).toHaveBeenCalledTimes(2);
+	});
+
+	it('shares one bounded cleanup allowance across slow successful key releases', async () => {
+		const close = vi.fn(async () => {});
+		const keys = control({
+			up: vi.fn(
+				() =>
+					new Promise<void>((resolve) => {
+						setTimeout(resolve, 7000);
+					})
+			)
+		});
+		const pending = walkLeg(
+			base({ control: keys, keys: ['s', 'd'], close, now: () => Date.now() })
+		);
+
+		const assertion = expect(pending).resolves.toBeUndefined();
+		await vi.advanceTimersByTimeAsync(14_000);
+		await assertion;
+
+		expect(close).not.toHaveBeenCalled();
+		expect(keys.up).toHaveBeenCalledTimes(2);
+	});
+
+	it('preserves the walking failure when bounded key release also fails', async () => {
+		const failure = new Error('probe failed');
+		const close = vi.fn(async () => {});
+		const keys = control({
+			up: vi.fn((key: string) => (key === 'd' ? new Promise<void>(() => {}) : Promise.resolve()))
+		});
+		let rejection: unknown;
+		const pending = walkLeg(
+			base({
+				control: keys,
+				keys: ['s', 'd'],
+				done: async () => {
+					throw failure;
+				},
+				close
+			})
+		);
+		void pending.catch((error) => {
+			rejection = error;
+		});
+
+		await vi.advanceTimersByTimeAsync(20_000);
+
+		expect(rejection).toBe(failure);
+		expect(close).toHaveBeenCalledOnce();
 		expect(keys.up).toHaveBeenCalledTimes(2);
 	});
 

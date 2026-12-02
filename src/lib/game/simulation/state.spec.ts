@@ -818,6 +818,19 @@ describe('wuxia simulation state', () => {
 		expect(battleState(state).selection.mode).toBe('move');
 	});
 
+	it('advances elapsed battle presentation time only while unpaused', () => {
+		const state = manualBattle();
+		const started = state.elapsed;
+
+		stepGame(state, idleInput, frame);
+		expect(state.elapsed).toBeGreaterThan(started);
+
+		stepGame(state, idleInput, 0, [{ type: 'togglePause' }]);
+		const pausedAt = state.elapsed;
+		advance(state, 1);
+		expect(state.elapsed).toBe(pausedAt);
+	});
+
 	it('expires item feedback after its duration without aging while paused or in the bag', () => {
 		const state = createInitialGameState();
 
