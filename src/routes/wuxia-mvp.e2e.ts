@@ -309,7 +309,12 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	// fraction of a game second per wall second, so keep wall-clock limits generous.
 	test.setTimeout(FIRST_DAY_TEST_TIMEOUT);
 	const testStarted = performance.now();
-	const outerDashDeadline = testStarted + FIRST_DAY_TEST_TIMEOUT - DASH_CLEANUP_RESERVE;
+	// shortcut: Playwright keeps the fixture-inclusive start in a private field; upgrade if TestInfo exposes it.
+	const playwrightStarted = (testInfo as TestInfo & { _startTime?: number })._startTime;
+	if (typeof playwrightStarted !== 'number') {
+		throw new Error('Playwright test start time is unavailable');
+	}
+	const outerDashDeadline = playwrightStarted + FIRST_DAY_TEST_TIMEOUT - DASH_CLEANUP_RESERVE;
 	let phaseStarted = testStarted;
 	const markPhase = (phase: string) => {
 		const now = performance.now();
@@ -578,7 +583,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 								await advanceDashFrame();
 								return qinggongReady.textContent();
 							},
-							{ timeout: 90_000, intervals: [0] }
+							{ timeout: 30_000, intervals: [0] }
 						)
 						.toBe('Ready'),
 				description: label
@@ -978,10 +983,10 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 		if ((await round.textContent()) !== `Round ${number}`) {
 			await waitWithFrames(() => round.textContent()).toBe(`Round ${number}`);
 		}
-		await Promise.all([
-			expect(page.getByTestId('battle-turn')).toHaveText('You', { timeout: 30_000 }),
-			expect(hud).toHaveAttribute('data-phase', 'select', { timeout: 30_000 })
-		]);
+		await waitWithFrames(async () => ({
+			turn: await page.getByTestId('battle-turn').textContent(),
+			phase: await hud.getAttribute('data-phase')
+		})).toEqual({ turn: 'You', phase: 'select' });
 	};
 	const canvas = await page.locator('canvas.wuxia-canvas').boundingBox();
 	if (!canvas) throw new Error('Battle canvas is missing');
@@ -999,6 +1004,13 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 		);
 		expect(projected.inView).toBe(true);
 		return { x: canvas.x + projected.x, y: canvas.y + projected.y };
+	};
+	const settleBattleCamera = async () => {
+		const home = pointAt(heroCell);
+		await waitWithFrames(async () => {
+			await page.mouse.move(home.x, home.y);
+			return (await hud.textContent())?.includes(`Cursor: ${heroCell.x}, ${heroCell.z}`);
+		}).toBe(true);
 	};
 
 	// The deterministic defeat line leaves the hero facing east while Lu approaches.
@@ -1041,6 +1053,7 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 		await waitForRound(index + 1);
 		await click(hud.getByRole('button', { name: attack.name }));
 		await expect(hud).toHaveAttribute('data-selection-mode', 'aim');
+		await settleBattleCamera();
 		const target = pointAt(attack.aim, 1.1);
 		await page.mouse.click(target.x, target.y);
 		await advanceFrame();
@@ -1170,7 +1183,8 @@ test('announces the Jadebank Market arrival banner via the z = 0 bridge route', 
 			// Readiness checks are deliberately every other frame unless the banner probe needs
 			// every frame. Both the frame wait and the probe are bounded inside walkLeg.
 			waitFrames: () => waitFrames(page, perFrame ? 1 : 2),
-			done
+			done,
+			close: () => page.close()
 		});
 
 	const arrival: { hanzi: string | null; name: string | null; opacity: number; shot: string } = {
@@ -1206,22 +1220,22 @@ test('announces the Jadebank Market arrival banner via the z = 0 bridge route', 
 		true
 	);
 
-	if (arrival.hanzi) {
-		// The banner is a 5 s wall-clock transient. On software WebGL a full-page screenshot can
-		// itself take longer than that, so its survival after the capture is not a product
-		// assertion; visibility/opacity/text above were captured before it.
-		await page.screenshot({ path: arrival.shot });
-	}
-
 	if (arrival.opacity < 0.8) {
 		throw new Error(
 			`Reached z >= 28 without an opaque Jadebank Market place banner (opacity ${arrival.opacity})`
 		);
 	}
-	await testInfo.attach('hud-4-arrival', { path: arrival.shot, contentType: 'image/png' });
 	expect(arrival.hanzi).toBe('玉岸集');
 	expect(arrival.name).toBe('Jadebank Market');
 	expect(arrival.opacity).toBeGreaterThanOrEqual(0.8);
+
+	if (arrival.hanzi) {
+		// The banner is a 5 s wall-clock transient. On software WebGL a full-page screenshot can
+		// itself take longer than that, so its survival after the capture is not a product
+		// assertion; visibility/opacity/text above were captured before it.
+		await page.screenshot({ path: arrival.shot });
+		await testInfo.attach('hud-4-arrival', { path: arrival.shot, contentType: 'image/png' });
+	}
 	await expect(page.getByTestId('mini-map')).toBeVisible();
 	await expect(page.getByTestId('map-rim-target')).toBeVisible();
 	const metres = (await page.getByTestId('map-rim-metres').textContent()) ?? '';

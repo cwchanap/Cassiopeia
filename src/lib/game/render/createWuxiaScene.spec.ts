@@ -676,6 +676,42 @@ describe('scene lifecycle', () => {
 		handle.dispose();
 	});
 
+	test('animates battle walking limbs from elapsed presentation time', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+		const state = createInitialGameState();
+		const session = createBattleSession(createBattle(createSparSetup(state.items)).state);
+		state.mode = { kind: 'battle', session };
+		handle.render(state, 0);
+		const hero = actorAt(scene, sectTrainingYardCellCentre({ x: 1, z: 3 }))!;
+		const leg = new THREE.Object3D();
+		hero.userData.Leg_L = leg;
+
+		stepBattleSession(
+			session,
+			[{ type: 'moveMode' }, { type: 'clickCell', cell: { x: 3, z: 2 } }],
+			0.05,
+			false,
+			state.items.quickSlots
+		);
+		state.elapsed += 0.05;
+		stepBattleSession(session, [], 0.02, false, state.items.quickSlots);
+		state.elapsed += 0.02;
+		handle.render(state, 0.02);
+
+		const first = leg.rotation.x;
+		expect(first).toBeCloseTo(Math.sin(state.elapsed * 13) * 0.42, 10);
+		expect(Math.abs(first)).toBeGreaterThan(0.1);
+
+		stepBattleSession(session, [], 0.02, false, state.items.quickSlots);
+		state.elapsed += 0.02;
+		handle.render(state, 0.02);
+
+		expect(leg.rotation.x).toBeCloseTo(Math.sin(state.elapsed * 13) * 0.42, 10);
+		expect(leg.rotation.x).not.toBeCloseTo(first);
+		handle.dispose();
+	});
+
 	test('shows only legal aims, then the selected pattern and hit cell, and clears them during playback', () => {
 		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
 		const { handle, scene } = createScene();

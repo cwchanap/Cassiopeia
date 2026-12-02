@@ -161,6 +161,7 @@ export function stepGame(
 	}
 
 	if (state.mode.kind === 'battle') {
+		state.elapsed += dt;
 		// Keyboard and HUD edges share one monotonic arrival sequence; reduce in that order, not in
 		// channel order. Pause commands still run before this branch and keep their priority.
 		const intents = [
