@@ -26,6 +26,33 @@ describe('focused interactive controls', () => {
 		button.remove();
 	});
 
+	it('keeps exploration movement and interaction out of an open dialog', () => {
+		const host = document.createElement('div');
+		const dialog = document.createElement('div');
+		dialog.setAttribute('role', 'dialog');
+		const close = document.createElement('button');
+		dialog.append(close);
+		document.body.append(host, dialog);
+		const input = createInputController(host);
+		close.focus();
+		try {
+			close.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', bubbles: true }));
+			expect(input.getSnapshot()).toMatchObject({ moveX: 0, moveZ: 0, battleIntents: [] });
+
+			close.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true }));
+			expect(input.getSnapshot()).toMatchObject({ interact: false, battleIntents: [] });
+
+			for (const key of ['Escape', 'b']) {
+				close.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+			}
+			expect(input.getSnapshot()).toMatchObject({ pause: true, toggleInventory: true });
+		} finally {
+			input.dispose();
+			host.remove();
+			dialog.remove();
+		}
+	});
+
 	it('leaves arrow keys to a focusable scrolling region but keeps battle hotkeys active', () => {
 		const host = document.createElement('div');
 		const region = document.createElement('div');
