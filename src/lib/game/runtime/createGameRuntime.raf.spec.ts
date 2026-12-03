@@ -22,7 +22,7 @@ const runtimeMocks = vi.hoisted(() => ({
 	saveGameProgress: vi.fn(),
 	loadGameProgress: vi.fn(),
 	raf: null as FrameRequestCallback | null,
-	pointer: null as ((kind: 'hover' | 'click', x: number, y: number) => void) | null
+	pointer: null as ((kind: 'hover' | 'click' | 'exit', x: number, y: number) => void) | null
 }));
 
 vi.mock('$lib/game/runtime/save', () => ({
@@ -43,7 +43,7 @@ vi.mock('$lib/game/input/createInputController', () => ({
 	createInputController: (
 		_target: HTMLElement,
 		_sequence: () => number,
-		pointer: (kind: 'hover' | 'click', x: number, y: number) => void
+		pointer: (kind: 'hover' | 'click' | 'exit', x: number, y: number) => void
 	) => {
 		runtimeMocks.pointer = pointer;
 		return {
@@ -132,7 +132,7 @@ describe('game runtime frame ordering', () => {
 		const pose = computeWuxiaCameraPose({
 			mode: 'battle',
 			playerPosition: { x: 0, z: 0 },
-			battle: { centre: { x: 0, z: 0 }, active: { x: -5, z: -5 } }
+			battle: { centre: { x: 0, z: 0 }, active: { x: -5, z: -5 }, width: 12, depth: 12 }
 		});
 		let width = viewport.width;
 		const host = {
@@ -172,12 +172,59 @@ describe('game runtime frame ordering', () => {
 		runtime.dispose();
 	});
 
+	it('emits pointerExit once when the pointer leaves the board or scene', () => {
+		const viewport = { width: 960, height: 640 };
+		const pose = computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: { x: 0, z: 0 },
+			battle: { centre: { x: 0, z: 0 }, active: { x: -5, z: -5 }, width: 12, depth: 12 }
+		});
+		const host = {
+			clientWidth: viewport.width,
+			clientHeight: viewport.height,
+			getBoundingClientRect: () => ({ left: 0, top: 0, ...viewport })
+		} as HTMLElement;
+		const runtime = createRuntime(vi.fn(), host);
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			state.mode = { kind: 'battle', session: {} as never };
+		});
+		runtimeMocks.render.mockReturnValue({ pose, viewport });
+		frame(1000);
+
+		const inside = projectWorldToScreen({ x: 0.75, y: 0, z: -0.75 }, pose, viewport);
+		const outside = projectWorldToScreen({ x: 7.5, y: 0, z: 0 }, pose, viewport);
+		expect(outside.inView).toBe(true);
+		runtimeMocks.pointer!('hover', inside.x, inside.y);
+		frame(2000);
+		expect(runtimeMocks.stepGame.mock.calls[1][3]).toEqual([
+			{ type: 'battleIntent', intent: { type: 'hoverCell', cell: { x: 4, z: 3 } }, sequence: 1 }
+		]);
+
+		runtimeMocks.pointer!('hover', outside.x, outside.y);
+		frame(3000);
+		expect(runtimeMocks.stepGame.mock.calls[2][3]).toEqual([
+			{ type: 'battleIntent', intent: { type: 'pointerExit' }, sequence: 2 }
+		]);
+		runtimeMocks.pointer!('hover', outside.x, outside.y);
+		frame(4000);
+		expect(runtimeMocks.stepGame.mock.calls[3][3]).toEqual([]);
+
+		runtimeMocks.pointer!('hover', inside.x, inside.y);
+		frame(5000);
+		runtimeMocks.pointer!('exit', outside.x, outside.y);
+		frame(6000);
+		expect(runtimeMocks.stepGame.mock.calls[5][3]).toEqual([
+			{ type: 'battleIntent', intent: { type: 'pointerExit' }, sequence: 4 }
+		]);
+		runtime.dispose();
+	});
+
 	it('picks cells when the host has a fractional CSS bounding width', () => {
 		const viewport = { width: 960, height: 640 };
 		const pose = computeWuxiaCameraPose({
 			mode: 'battle',
 			playerPosition: { x: 0, z: 0 },
-			battle: { centre: { x: 0, z: 0 }, active: { x: 0, z: 0 } }
+			battle: { centre: { x: 0, z: 0 }, active: { x: 0, z: 0 }, width: 12, depth: 12 }
 		});
 		const rect = { left: 0, top: 0, width: 959.6, height: 640 };
 		const host = {
@@ -205,7 +252,7 @@ describe('game runtime frame ordering', () => {
 		const pose = computeWuxiaCameraPose({
 			mode: 'battle',
 			playerPosition: { x: 0, z: 0 },
-			battle: { centre: { x: 0, z: 0 }, active: { x: 0, z: 0 } }
+			battle: { centre: { x: 0, z: 0 }, active: { x: 0, z: 0 }, width: 12, depth: 12 }
 		});
 		const host = {
 			clientWidth: viewport.width,
@@ -246,7 +293,7 @@ describe('game runtime frame ordering', () => {
 		const pose = computeWuxiaCameraPose({
 			mode: 'battle',
 			playerPosition: { x: 0, z: 0 },
-			battle: { centre: { x: 0, z: 0 }, active: { x: 0, z: 0 } }
+			battle: { centre: { x: 0, z: 0 }, active: { x: 0, z: 0 }, width: 12, depth: 12 }
 		});
 		const host = {
 			clientWidth: viewport.width,

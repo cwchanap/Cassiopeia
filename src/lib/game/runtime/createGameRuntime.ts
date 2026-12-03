@@ -51,6 +51,7 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 	let pendingCommands: GameCommand[] = [];
 	let battleSequence = 0;
 	let lastBattleFrame: { frame: WuxiaProjectionFrame; session: object } | null = null;
+	let pointerOnBoard = false;
 
 	function nextBattleSequence(): number {
 		battleSequence += 1;
@@ -92,6 +93,7 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 
 		const session = state.mode.kind === 'battle' ? state.mode.session : null;
 		if (state.mode.kind !== previousMode || session !== previousSession) {
+			pointerOnBoard = false;
 			// Enter, Retry, Return and other mode changes discard held movement and edges; otherwise
 			// a key held through the change would move the village on the next frame.
 			input.clear();
@@ -126,7 +128,7 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		}
 	}
 
-	function onPointer(kind: 'hover' | 'click', x: number, y: number): void {
+	function onPointer(kind: 'hover' | 'click' | 'exit', x: number, y: number): void {
 		if (
 			disposed ||
 			state.mode.kind !== 'battle' ||
@@ -135,6 +137,11 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		)
 			return;
 		const { frame } = lastBattleFrame;
+		if (kind === 'exit') {
+			if (pointerOnBoard) battleIntent({ type: 'pointerExit' });
+			pointerOnBoard = false;
+			return;
+		}
 		const rect = options.host.getBoundingClientRect();
 		if (
 			options.host.clientWidth !== frame.viewport.width ||
@@ -148,7 +155,11 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 			y: ((y - rect.top) * frame.viewport.height) / rect.height
 		};
 		const ground = unprojectToGround(point, frame.pose, frame.viewport);
-		if (!ground) return;
+		if (!ground) {
+			if (pointerOnBoard) battleIntent({ type: 'pointerExit' });
+			pointerOnBoard = false;
+			return;
+		}
 		let cell = sectTrainingYardCellAt(ground);
 		const selection = state.mode.session.selection;
 		if (selection?.mode === 'aim' && selection.moveId) {
@@ -166,9 +177,13 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 				}
 			}
 		}
-		if (cell) {
-			battleIntent({ type: kind === 'hover' ? 'hoverCell' : 'clickCell', cell });
+		if (!cell) {
+			if (pointerOnBoard) battleIntent({ type: 'pointerExit' });
+			pointerOnBoard = false;
+			return;
 		}
+		pointerOnBoard = true;
+		battleIntent({ type: kind === 'hover' ? 'hoverCell' : 'clickCell', cell });
 	}
 
 	function queueCommand(command: GameCommand): void {

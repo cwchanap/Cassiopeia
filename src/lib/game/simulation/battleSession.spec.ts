@@ -138,6 +138,44 @@ describe('selectBattle', () => {
 		expect(unreachable.rejection).toMatch(/reachable/i);
 	});
 
+	it('clears only the idle hover preview on pointer exit', () => {
+		const { session } = newSession();
+		const battle = session.battle;
+		const hero = battle.fighters.find((fighter) => fighter.id === 'hero')!;
+
+		const hover = selectBattle(session.selection, battle, {
+			type: 'hoverCell',
+			cell: { x: 4, z: 3 }
+		});
+		expect(hover.selection.cursor).toEqual({ x: 4, z: 3 });
+		const exited = selectBattle(hover.selection, battle, { type: 'pointerExit' });
+		expect(exited).toMatchObject({
+			selection: { mode: 'idle', cursor: hero.cell, aim: null, confirmed: false },
+			command: null,
+			rejection: null
+		});
+
+		const moveMode = selectBattle(session.selection, battle, { type: 'moveMode' });
+		const keyboard = selectBattle(moveMode.selection, battle, cursor(1, 0));
+		expect(selectBattle(keyboard.selection, battle, { type: 'pointerExit' }).selection).toEqual(
+			keyboard.selection
+		);
+
+		hero.cell = { x: 4, z: 3 };
+		const aimed = selectBattle(idleSelection(session), battle, {
+			type: 'selectMove',
+			slot: 'finisher'
+		});
+		const clickedAim = selectBattle(aimed.selection, battle, {
+			type: 'clickCell',
+			cell: { x: 5, z: 3 }
+		});
+		expect(clickedAim.selection.confirmed).toBe(true);
+		expect(selectBattle(clickedAim.selection, battle, { type: 'pointerExit' }).selection).toEqual(
+			clickedAim.selection
+		);
+	});
+
 	it('previews a hovered destination and moves on a single click', () => {
 		const { session } = newSession();
 		const battle = session.battle;
@@ -409,6 +447,31 @@ describe('stepBattleSession', () => {
 		drain(session, quickSlots);
 		expect(session.shown.fighters.hero.cell).toEqual({ x: 4, z: 3 });
 		expect(session.selection.mode).toBe('idle');
+	});
+
+	it('continues past a rejected idle click but stops after an accepted command', () => {
+		const { session, quickSlots } = newSession();
+
+		expect(step(session, [{ type: 'clickCell', cell: { x: 7, z: 7 } }], quickSlots)).toEqual({
+			type: 'feedback',
+			message: 'Select a reachable cell'
+		});
+		expect(session.battle.hasActed).toBe(false);
+
+		const sameFrame = newSession();
+		const signal = step(
+			sameFrame.session,
+			[{ type: 'clickCell', cell: { x: 7, z: 7 } }, { type: 'guard' }, { type: 'moveMode' }],
+			sameFrame.quickSlots,
+			false
+		);
+
+		expect(signal).toEqual({ type: 'feedback', message: 'Select a reachable cell' });
+		expect(sameFrame.session.battle.hasActed).toBe(true);
+		expect(
+			sameFrame.session.battle.fighters.find((fighter) => fighter.id === 'hero')!.guarding
+		).toBe(true);
+		expect(sameFrame.session.pending.some((event) => event.type === 'guarded')).toBe(true);
 	});
 
 	it('discards combat intents during playback and auto-enters a non-cancellable facing', () => {

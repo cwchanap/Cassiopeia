@@ -1002,7 +1002,12 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 		const pose = computeWuxiaCameraPose({
 			mode: 'battle',
 			playerPosition: { x: 0, z: 0 },
-			battle: { centre: { x: 0, z: 0 }, active: sectTrainingYardCellCentre(heroCell) }
+			battle: {
+				centre: { x: 0, z: 0 },
+				active: sectTrainingYardCellCentre(heroCell),
+				width: 12,
+				depth: 12
+			}
 		});
 		const projected = projectWorldToScreen(
 			{ ...sectTrainingYardCellCentre(cell), y },

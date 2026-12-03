@@ -194,15 +194,19 @@ describe('input reset', () => {
 		const input = createInputController(host as unknown as HTMLElement, () => 1, pointer);
 		const move = host.addEventListener.mock.calls.find(([type]) => type === 'pointermove')![1];
 		const down = host.addEventListener.mock.calls.find(([type]) => type === 'pointerdown')![1];
+		const leave = host.addEventListener.mock.calls.find(([type]) => type === 'pointerleave')![1];
 		move({ clientX: 30, clientY: 40 });
 		down({ clientX: 50, clientY: 60, button: 2 });
 		down({ clientX: 50, clientY: 60, button: 0 });
+		leave({ clientX: 70, clientY: 80 });
 		expect(pointer.mock.calls).toEqual([
 			['hover', 30, 40],
-			['click', 50, 60]
+			['click', 50, 60],
+			['exit', 70, 80]
 		]);
 		input.dispose();
 		expect(host.removeEventListener).toHaveBeenCalledWith('pointermove', move);
 		expect(host.removeEventListener).toHaveBeenCalledWith('pointerdown', down);
+		expect(host.removeEventListener).toHaveBeenCalledWith('pointerleave', leave);
 	});
 });

@@ -39,6 +39,7 @@ export type BattleSelectionIntent =
 	| { type: 'moveMode' }
 	| { type: 'cursor'; dx: number; dz: number }
 	| { type: 'hoverCell' | 'clickCell'; cell: Cell }
+	| { type: 'pointerExit' }
 	| { type: 'confirm' }
 	| { type: 'selectMove'; slot: MoveSlot }
 	| { type: 'guard' }
@@ -186,6 +187,14 @@ export function selectBattle(
 					: null;
 			return {
 				selection: { ...selection, cursor, aim, confirmed: false },
+				command: null,
+				rejection: null
+			};
+		}
+		case 'pointerExit': {
+			if (selection.mode !== 'idle') return { selection, command: null, rejection: null };
+			return {
+				selection: { ...selection, cursor: { ...hero.cell }, aim: null, confirmed: false },
 				command: null,
 				rejection: null
 			};
@@ -494,7 +503,7 @@ function stepBattleSessionFrame(
 		session.selection = selected.selection;
 		if (selected.rejection) {
 			feedback = selected.rejection;
-			break;
+			continue;
 		}
 		if (!selected.command) continue;
 
