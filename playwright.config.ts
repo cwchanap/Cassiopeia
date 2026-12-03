@@ -17,7 +17,7 @@ export default defineConfig({
 	// One browser at a time: this suite renders the whole Three.js scene through software WebGL,
 	// so parallel workers only starve each other's animation frames and layout effects.
 	workers: 1,
-	// The declared test budgets total about 33 min; a retry can exceed the 40-minute workflow
+	// The declared test budgets total about 35 min; a retry can exceed the 40-minute workflow
 	// ceiling. Fail fast and let the uploaded report capture the first attempt instead of claiming
 	// retries that would be killed by the job timeout.
 	retries: 0,
