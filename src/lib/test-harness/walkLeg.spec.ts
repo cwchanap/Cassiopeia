@@ -153,6 +153,27 @@ describe('walkLeg', () => {
 		expect(keys.up).toHaveBeenCalledTimes(2);
 	});
 
+	it('bounds a stalled page close and preserves the keyboard failure', async () => {
+		const close = vi.fn(() => new Promise<void>(() => {}));
+		const keys = control({
+			up: vi.fn((key: string) => (key === 'd' ? new Promise<void>(() => {}) : Promise.resolve()))
+		});
+		let rejection: unknown;
+		const pending = walkLeg(base({ control: keys, keys: ['s', 'd'], close }));
+		void pending.catch((error) => {
+			rejection = error;
+		});
+
+		await vi.advanceTimersByTimeAsync(0);
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(close).toHaveBeenCalledOnce();
+		expect(rejection).toBeUndefined();
+		await vi.advanceTimersByTimeAsync(20_000);
+
+		expect(rejection).toBeInstanceOf(Error);
+		expect((rejection as Error).message).toBe('Keyboard state uncertain while walking: test leg');
+	});
+
 	it('shares one bounded cleanup allowance across slow successful key releases', async () => {
 		const close = vi.fn(async () => {});
 		const keys = control({

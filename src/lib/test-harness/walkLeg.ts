@@ -13,12 +13,13 @@ export type WalkLegOptions = {
 };
 
 const KEY_RELEASE_ALLOWANCE_MS = 20_000;
+const CLOSE_ALLOWANCE_MS = 20_000;
 
 /**
  * Walk one leg while holding `keys`. Key presses, the frame wait and the readiness probe share the
- * remaining monotonic deadline; releases get a separate bounded cleanup allowance. A keyboard
- * operation abandoned by its race makes the page unsafe to reuse, so it is closed while the
- * original walking failure is preserved.
+ * remaining monotonic deadline; releases and the page close get separate bounded cleanup
+ * allowances. A keyboard operation abandoned by its race makes the page unsafe to reuse, so it is
+ * closed while the original walking failure is preserved.
  */
 export async function walkLeg({
 	control,
@@ -76,7 +77,7 @@ export async function walkLeg({
 
 	if (keyboardUncertain) {
 		try {
-			await close();
+			await settleWithin(close(), CLOSE_ALLOWANCE_MS, () => new Error('Page close timed out'));
 		} catch {
 			// The keyboard failure already carries the actionable report.
 		}

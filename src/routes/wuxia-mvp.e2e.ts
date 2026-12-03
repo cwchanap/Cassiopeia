@@ -309,12 +309,19 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	// fraction of a game second per wall second, so keep wall-clock limits generous.
 	test.setTimeout(FIRST_DAY_TEST_TIMEOUT);
 	const testStarted = performance.now();
-	// shortcut: Playwright keeps the fixture-inclusive start in a private field; upgrade if TestInfo exposes it.
-	const playwrightStarted = (testInfo as TestInfo & { _startTime?: number })._startTime;
-	if (typeof playwrightStarted !== 'number') {
-		throw new Error('Playwright test start time is unavailable');
+	// shortcut: Playwright tracks fixture-inclusive elapsed time in a private slot; upgrade if
+	// TestInfo exposes it. Reading elapsed on the worker clock keeps the deadline and its reserve
+	// on the same clock as the dash driver.
+	const fixtureSetupMs = (
+		testInfo as TestInfo & {
+			_timeoutManager?: { defaultSlot(): { elapsed: number } };
+		}
+	)._timeoutManager?.defaultSlot().elapsed;
+	if (typeof fixtureSetupMs !== 'number') {
+		throw new Error('Playwright fixture elapsed time is unavailable');
 	}
-	const outerDashDeadline = playwrightStarted + FIRST_DAY_TEST_TIMEOUT - DASH_CLEANUP_RESERVE;
+	const outerDashDeadline =
+		testStarted + FIRST_DAY_TEST_TIMEOUT - fixtureSetupMs - DASH_CLEANUP_RESERVE;
 	let phaseStarted = testStarted;
 	const markPhase = (phase: string) => {
 		const now = performance.now();
