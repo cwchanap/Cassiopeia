@@ -23,6 +23,7 @@ vi.mock('$lib/game/runtime/save', () => saveAdapter);
 vi.mock('$lib/game/input/createInputController', () => ({
 	createInputController: () => ({
 		getSnapshot: browserMocks.getSnapshot,
+		setBattleActive: vi.fn(),
 		clear: browserMocks.clear,
 		dispose: browserMocks.disposeInput
 	})

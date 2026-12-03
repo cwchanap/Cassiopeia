@@ -48,6 +48,7 @@ vi.mock('$lib/game/input/createInputController', () => ({
 		runtimeMocks.pointer = pointer;
 		return {
 			getSnapshot: runtimeMocks.getSnapshot,
+			setBattleActive: vi.fn(),
 			clear: runtimeMocks.clear,
 			dispose: runtimeMocks.disposeInput
 		};

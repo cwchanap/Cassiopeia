@@ -95,6 +95,7 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 			// Enter, Retry, Return and other mode changes discard held movement and edges; otherwise
 			// a key held through the change would move the village on the next frame.
 			input.clear();
+			input.setBattleActive(state.mode.kind === 'battle');
 		}
 
 		const frame = scene.render(state, deltaTime);
