@@ -379,7 +379,7 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 	return {
 		round: session.shown.round,
 		activeId,
-		activeName: activeIsHero ? 'You' : 'Senior Brother Lu',
+		activeName: activeId === '' ? 'Complete' : activeIsHero ? 'You' : 'Senior Brother Lu',
 		activeIsHero,
 		phase: session.result
 			? 'result'

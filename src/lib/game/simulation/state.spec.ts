@@ -567,7 +567,12 @@ describe('wuxia simulation state', () => {
 			stepGame(state, idleInput, frame);
 		}
 		expect(session.result?.outcome).toBe('victory');
-		expect(toHudSnapshot(state).battle).toMatchObject({ phase: 'result', moveCost: null });
+		expect(toHudSnapshot(state).battle).toMatchObject({
+			phase: 'result',
+			activeId: '',
+			activeName: 'Complete',
+			moveCost: null
+		});
 	});
 
 	it('uses quick-slot pills from the shared battle bag without touching village items', () => {

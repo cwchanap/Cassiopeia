@@ -58,6 +58,7 @@ export function createInputController(
 		const regionOwnsFocus = focused?.matches('[role="region"][tabindex]') ?? false;
 		const regionScrollKey = regionOwnsFocus && (key.startsWith('arrow') || key === ' ');
 		const interactive = focused?.closest(INTERACTIVE) != null;
+		const inDialog = focused?.closest('[role="dialog"]') != null;
 		const explorationKey = key === 'e' || ['w', 'a', 's', 'd'].includes(key);
 		// Battle keeps every gameplay key off focused HUD controls. Exploration only yields native
 		// activation, arrows and battle hotkeys, so closing the bag does not strand movement on its
@@ -68,6 +69,7 @@ export function createInputController(
 				? regionScrollKey
 				: interactive &&
 					(battleActive ||
+						inDialog ||
 						key === 'enter' ||
 						key === ' ' ||
 						key.startsWith('arrow') ||
