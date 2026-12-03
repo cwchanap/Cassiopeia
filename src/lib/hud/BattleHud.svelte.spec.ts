@@ -322,7 +322,7 @@ describe('BattleHud', () => {
 			const pose = computeWuxiaCameraPose({
 				mode: 'battle',
 				playerPosition: { x: 0, z: 0 },
-				battle: { centre: { x: 0, z: 0 }, active: { x: -5, z: -5 } }
+				battle: { centre: { x: 0, z: 0 }, active: { x: -5, z: -5 }, width: 12, depth: 12 }
 			});
 			expect(controls.textContent).toContain('Forecast: damage 28');
 			const buttons = controls.querySelectorAll('button');

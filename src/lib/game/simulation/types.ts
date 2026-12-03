@@ -266,6 +266,7 @@ export type BattleIntent =
 	| { type: 'moveMode' }
 	| { type: 'cursor'; dx: number; dz: number }
 	| { type: 'hoverCell' | 'clickCell'; cell: Cell }
+	| { type: 'pointerExit' }
 	| { type: 'confirm' }
 	| { type: 'selectMove'; slot: MoveSlot }
 	| { type: 'guard' }

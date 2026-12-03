@@ -26,11 +26,17 @@ function explorationPose(x = 0, z = 0): WuxiaCameraPose {
 	});
 }
 
-function battlePose(activeX: number, activeZ: number): WuxiaCameraPose {
+function battlePose(activeX: number, activeZ: number, viewport?: WuxiaViewport): WuxiaCameraPose {
 	return computeWuxiaCameraPose({
 		mode: 'battle',
 		playerPosition: { x: 0, z: 0 },
-		battle: { centre: { x: 0, z: 0 }, active: { x: activeX, z: activeZ } }
+		viewport,
+		battle: {
+			centre: { x: 0, z: 0 },
+			active: { x: activeX, z: activeZ },
+			width: 12,
+			depth: 12
+		}
 	});
 }
 
@@ -421,10 +427,11 @@ describe('projectWorldToScreen', () => {
 
 describe('unprojectToGround', () => {
 	test.each([
+		{ width: 390, height: 640 },
 		{ width: 960, height: 640 },
 		{ width: 1440, height: 900 }
 	])('recovers every board cell at bounded camera focus in $width x $height', (viewport) => {
-		for (const pose of [battlePose(-6, -6), battlePose(6, 6)]) {
+		for (const pose of [battlePose(-6, -6, viewport), battlePose(6, 6, viewport)]) {
 			for (let x = 0; x < 8; x++) {
 				for (let z = 0; z < 8; z++) {
 					const point = { x: -6 + (x + 0.5) * 1.5, y: 0, z: -6 + (z + 0.5) * 1.5 };

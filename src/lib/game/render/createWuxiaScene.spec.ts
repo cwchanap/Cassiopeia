@@ -23,7 +23,7 @@ import {
 	VILLAGERS
 } from '$lib/game/simulation/villageContent';
 import { IS_INK, PLAYER_RENDER_ORDER } from './inkSilhouette';
-import { battleCameraFocus } from './camera';
+import { battleCameraFocus, projectWorldToScreen } from './camera';
 import type { AssetTargets } from './wuxiaAssets';
 import {
 	cloneVillagerModel,
@@ -532,6 +532,40 @@ describe('scene lifecycle', () => {
 		handle.dispose();
 	});
 
+	test('fits every battle board cell inside a narrow portrait frame', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		host.clientWidth = 390;
+		host.clientHeight = 640;
+		const { handle } = createScene();
+		const state = createInitialGameState();
+		state.mode = {
+			kind: 'battle',
+			session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+		};
+
+		const frame = handle.render(state, 1 / 60);
+
+		expect(frame).not.toBeNull();
+		expect(frame!.pose.viewHeight).toBeGreaterThan(22);
+		for (let x = 0; x < 8; x += 1) {
+			for (let z = 0; z < 8; z += 1) {
+				const centre = sectTrainingYardCellCentre({ x, z });
+				const screen = projectWorldToScreen(
+					{ x: centre.x, y: 0, z: centre.z },
+					frame!.pose,
+					frame!.viewport
+				);
+				expect(screen.inView).toBe(true);
+				expect(screen.x).toBeGreaterThanOrEqual(0);
+				expect(screen.x).toBeLessThanOrEqual(frame!.viewport.width);
+			}
+		}
+
+		host.clientWidth = 960;
+		host.clientHeight = 640;
+		handle.dispose();
+	});
+
 	test('moves Lu onto the battle board and returns him to his authored post', () => {
 		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
 		const { handle, scene } = createScene();
@@ -715,6 +749,66 @@ describe('scene lifecycle', () => {
 
 		expect(leg.rotation.x).toBeCloseTo(Math.sin(state.elapsed * 13) * 0.42, 10);
 		expect(leg.rotation.x).not.toBeCloseTo(first);
+		handle.dispose();
+	});
+
+	test('preserves the walking pose while movement playback is paused', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+		const state = createInitialGameState();
+		const session = createBattleSession(createBattle(createSparSetup(state.items)).state);
+		state.mode = { kind: 'battle', session };
+		handle.render(state, 0);
+		const hero = actorAt(scene, sectTrainingYardCellCentre({ x: 1, z: 3 }))!;
+		const leg = new THREE.Object3D();
+		hero.userData.Leg_L = leg;
+
+		stepBattleSession(
+			session,
+			[{ type: 'moveMode' }, { type: 'clickCell', cell: { x: 3, z: 2 } }],
+			0.05,
+			false,
+			state.items.quickSlots
+		);
+		state.elapsed += 0.05;
+		stepBattleSession(session, [], 0.02, false, state.items.quickSlots);
+		state.elapsed += 0.02;
+		handle.render(state, 0.02);
+		const stride = leg.rotation.x;
+		expect(Math.abs(stride)).toBeGreaterThan(0.1);
+
+		state.paused = true;
+		handle.render(state, 0.02);
+
+		expect(leg.rotation.x).toBeCloseTo(stride, 10);
+		handle.dispose();
+	});
+
+	test('resets the walking pose when movement playback completes', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+		const state = createInitialGameState();
+		const session = createBattleSession(createBattle(createSparSetup(state.items)).state);
+		state.mode = { kind: 'battle', session };
+		handle.render(state, 0);
+		const hero = actorAt(scene, sectTrainingYardCellCentre({ x: 1, z: 3 }))!;
+		const leg = new THREE.Object3D();
+		hero.userData.Leg_L = leg;
+
+		stepBattleSession(
+			session,
+			[{ type: 'moveMode' }, { type: 'clickCell', cell: { x: 3, z: 2 } }],
+			0.05,
+			false,
+			state.items.quickSlots
+		);
+		while (session.pending.length > 0) {
+			stepBattleSession(session, [], 0.05, false, state.items.quickSlots);
+			state.elapsed += 0.05;
+		}
+		handle.render(state, 0.05);
+
+		expect(leg.rotation.x).toBe(0);
 		handle.dispose();
 	});
 

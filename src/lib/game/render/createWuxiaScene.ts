@@ -73,9 +73,11 @@ type BattleOverlay = {
 };
 
 const YARD_DIMENSIONS = sectTrainingYardDimensions();
+const BOARD_WIDTH = YARD_DIMENSIONS.columns * SECT_TRAINING_YARD_CELL_SIZE;
+const BOARD_DEPTH = YARD_DIMENSIONS.rows * SECT_TRAINING_YARD_CELL_SIZE;
 const BOARD_CENTRE: Vec2 = {
-	x: SECT_TRAINING_YARD_ORIGIN.x + (YARD_DIMENSIONS.columns * SECT_TRAINING_YARD_CELL_SIZE) / 2,
-	z: SECT_TRAINING_YARD_ORIGIN.z + (YARD_DIMENSIONS.rows * SECT_TRAINING_YARD_CELL_SIZE) / 2
+	x: SECT_TRAINING_YARD_ORIGIN.x + BOARD_WIDTH / 2,
+	z: SECT_TRAINING_YARD_ORIGIN.z + BOARD_DEPTH / 2
 };
 
 const FACING_HEADINGS: Record<Facing, number> = {
@@ -220,20 +222,24 @@ export function createWuxiaScene(host: HTMLElement): WuxiaScene {
 			const shownRival = session.shown.fighters[rivalId];
 			const heroPosition = battleShownPosition(session, heroId);
 			const rivalPosition = battleShownPosition(session, rivalId);
+			const movingActorId =
+				session.pending[0]?.type === 'moved' ? session.pending[0].actorId : null;
 			activePosition = session.shown.activeId === rivalId ? rivalPosition : heroPosition;
 			applyFighter(
 				player,
 				heroPosition,
 				FACING_HEADINGS[shownHero.facing],
 				shownHero.pose,
-				snapshot.elapsed
+				snapshot.elapsed,
+				movingActorId === heroId
 			);
 			applyFighter(
 				rival,
 				rivalPosition,
 				FACING_HEADINGS[shownRival.facing],
 				shownRival.pose,
-				snapshot.elapsed
+				snapshot.elapsed,
+				movingActorId === rivalId
 			);
 			updateBattleOverlay(battleOverlay, session, heroPosition, rivalPosition);
 			syncEffects([], effects, resources, scene);
@@ -263,7 +269,15 @@ export function createWuxiaScene(host: HTMLElement): WuxiaScene {
 		const desiredPose = computeWuxiaCameraPose({
 			mode: snapshot.mode.kind,
 			playerPosition: snapshot.player.position,
-			battle: activePosition ? { centre: BOARD_CENTRE, active: activePosition } : null
+			viewport,
+			battle: activePosition
+				? {
+						centre: BOARD_CENTRE,
+						active: activePosition,
+						width: BOARD_WIDTH,
+						depth: BOARD_DEPTH
+					}
+				: null
 		});
 		// Entering or leaving battle changes both the focus basis and the view height. Seed that
 		// first frame from the bounded desired pose instead of easing from the old village frame.
@@ -901,10 +915,12 @@ function applyFighter(
 	position: Vec2,
 	heading: number,
 	pose: BattlePose,
-	elapsed = 0
+	elapsed = 0,
+	moving?: boolean
 ): void {
 	const poseData = FIGHTER_POSES[pose];
-	const moved = Math.hypot(group.position.x - position.x, group.position.z - position.z) > 0.001;
+	const moved =
+		moving ?? Math.hypot(group.position.x - position.x, group.position.z - position.z) > 0.001;
 	const stride = moved ? Math.sin(elapsed * 13) * 0.42 : 0;
 	const swing = pose === 'strike' ? 0.9 : 0;
 	for (const [joint, angle] of [

@@ -3,10 +3,14 @@ import type { GameModeKind, Vec2 } from '$lib/game/simulation/types';
 export type WuxiaCameraPoseInput = {
 	mode: GameModeKind;
 	playerPosition: Vec2;
-	/** Board centre and active fighter for the battle's bounded focus follow. */
+	/** Viewport used to fit battle framing without changing the fixed orientation. */
+	viewport?: WuxiaViewport;
+	/** Board centre, dimensions and active fighter for the battle's bounded focus follow. */
 	battle?: {
 		centre: Vec2;
 		active: Vec2;
+		width: number;
+		depth: number;
 	} | null;
 };
 
@@ -85,8 +89,31 @@ export function computeWuxiaCameraPose(input: WuxiaCameraPoseInput): WuxiaCamera
 			y: CAMERA_TARGET_HEIGHT,
 			z: focus.z
 		},
-		viewHeight: input.mode === 'battle' ? BATTLE_VIEW_HEIGHT : EXPLORATION_VIEW_HEIGHT
+		viewHeight:
+			input.mode === 'battle' && input.battle
+				? battleViewHeight(input.battle.width, input.battle.depth, input.viewport)
+				: input.mode === 'battle'
+					? BATTLE_VIEW_HEIGHT
+					: EXPLORATION_VIEW_HEIGHT
 	};
+}
+
+/**
+ * Minimum battle height that keeps the whole board plus the bounded follow offset inside the
+ * fixed camera axes. Portrait viewports need more height because orthographic width scales with aspect.
+ */
+function battleViewHeight(
+	boardWidth: number,
+	boardDepth: number,
+	viewport?: WuxiaViewport
+): number {
+	if (!viewport) return BATTLE_VIEW_HEIGHT;
+	const aspect = viewport.width > 0 && viewport.height > 0 ? viewport.width / viewport.height : 1;
+	const groundDiagonal = (boardWidth + boardDepth) / Math.SQRT2;
+	const followDiameter = BATTLE_FOCUS_LIMIT * 2;
+	const horizontalHeight = (groundDiagonal + followDiameter) / aspect;
+	const verticalHeight = Math.sin(CAMERA_PITCH) * (groundDiagonal + followDiameter);
+	return Math.max(BATTLE_VIEW_HEIGHT, horizontalHeight, verticalHeight);
 }
 
 /** Keeps the battle camera near the board centre instead of chasing a fighter across the grid. */

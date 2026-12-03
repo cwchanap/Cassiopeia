@@ -38,7 +38,7 @@ const INTERACTIVE = `${TEXT_INPUT}, button, a[href], [role="button"], [role="lin
 export function createInputController(
 	target: HTMLElement,
 	nextSequence: () => number = createSequence(),
-	onPointer?: (kind: 'hover' | 'click', x: number, y: number) => void
+	onPointer?: (kind: 'hover' | 'click' | 'exit', x: number, y: number) => void
 ): InputController {
 	const heldKeys = new Set<string>();
 	let battleActive = false;
@@ -140,6 +140,10 @@ export function createInputController(
 		onPointer?.('hover', event.clientX, event.clientY);
 	}
 
+	function onPointerleave(event: PointerEvent): void {
+		onPointer?.('exit', event.clientX, event.clientY);
+	}
+
 	function getSnapshot(): InputSnapshot {
 		const move = screenDirectionToWorld(
 			Number(heldKeys.has('d') || heldKeys.has('arrowright')) -
@@ -185,6 +189,7 @@ export function createInputController(
 	window.addEventListener('focusin', onFocusin);
 	target.addEventListener('pointerdown', onPointerdown);
 	target.addEventListener('pointermove', onPointermove);
+	target.addEventListener('pointerleave', onPointerleave);
 
 	return {
 		getSnapshot,
@@ -198,6 +203,7 @@ export function createInputController(
 			window.removeEventListener('focusin', onFocusin);
 			target.removeEventListener('pointerdown', onPointerdown);
 			target.removeEventListener('pointermove', onPointermove);
+			target.removeEventListener('pointerleave', onPointerleave);
 		}
 	};
 }
