@@ -153,6 +153,17 @@ function manualBattle(): GameState {
 	return state;
 }
 
+function chooseBasicFacing(state: GameState): void {
+	const session = battleState(state);
+	const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
+	const rival = session.battle.fighters.find((fighter) => fighter.id === 'lu')!;
+	hero.cell = { x: 4, z: 3 };
+	rival.cell = { x: 5, z: 3 };
+
+	stepGame(state, battleInput([{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }]), frame);
+	expect(session.selection.mode).toBe('facing');
+}
+
 describe('wuxia simulation state', () => {
 	it('dashes along the last movement heading when stationary', () => {
 		const state = createInitialGameState();
@@ -731,6 +742,49 @@ describe('wuxia simulation state', () => {
 		stepGame(state, idleInput, frame);
 		expect(state.paused).toBe(false);
 		expect(battleState(state).selection.mode).toBe('move');
+	});
+
+	it('discards a paused hero confirm on the Escape resume frame', () => {
+		const state = manualBattle();
+		chooseBasicFacing(state);
+		const session = battleState(state);
+		stepGame(state, { ...idleInput, pause: true }, frame);
+		expect(state.paused).toBe(true);
+
+		const battleBefore = structuredClone(session.battle);
+		const selectionBefore = structuredClone(session.selection);
+		const turnBefore = getTurnOrder(session.battle);
+		stepGame(state, { ...battleInput([{ type: 'confirm' }]), pause: true }, frame);
+		expect(state.paused).toBe(false);
+		stepGame(state, idleInput, frame);
+
+		expect(session.battle).toEqual(battleBefore);
+		expect(session.selection).toEqual(selectionBefore);
+		expect(getTurnOrder(session.battle)).toEqual(turnBefore);
+		expect(session.queuedIntents).toEqual([]);
+	});
+
+	it('discards a paused HUD battle command on the explicit resume frame', () => {
+		const state = manualBattle();
+		chooseBasicFacing(state);
+		const session = battleState(state);
+		stepGame(state, idleInput, 0, [{ type: 'togglePause' }]);
+		expect(state.paused).toBe(true);
+
+		const battleBefore = structuredClone(session.battle);
+		const selectionBefore = structuredClone(session.selection);
+		const turnBefore = getTurnOrder(session.battle);
+		stepGame(state, idleInput, frame, [
+			{ type: 'battleIntent', intent: { type: 'confirm' }, sequence: 1 },
+			{ type: 'togglePause' }
+		]);
+		expect(state.paused).toBe(false);
+		stepGame(state, idleInput, frame);
+
+		expect(session.battle).toEqual(battleBefore);
+		expect(session.selection).toEqual(selectionBefore);
+		expect(getTurnOrder(session.battle)).toEqual(turnBefore);
+		expect(session.queuedIntents).toEqual([]);
 	});
 
 	it('pauses on Escape during playback instead of cancelling the stale selection', () => {
@@ -1708,5 +1762,29 @@ describe('partial-progress reload', () => {
 		const afterWin = reloadFrom(state);
 		expect(afterWin.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 		expect(afterWin.items.lastReward).toEqual(state.items.lastReward);
+	});
+
+	it('matches the reloaded vitals preview after equipping the victory robe', () => {
+		const state = atSpar();
+		enterSpar(state);
+		winSpar(state);
+		stepGame(state, battleInput([{ type: 'return' }]), frame);
+		expect(state.items.lastReward).toEqual({ itemId: 'reinforced_training_robe', count: 1 });
+
+		stepGame(state, idleInput, 0, [{ type: 'equipItem', itemId: 'reinforced_training_robe' }]);
+
+		expect(state.player).toMatchObject({
+			health: 120,
+			maxHealth: 120,
+			qi: 100,
+			maxQi: 100
+		});
+		const reloaded = reloadFrom(state);
+		expect(reloaded.player).toMatchObject({
+			health: state.player.health,
+			maxHealth: state.player.maxHealth,
+			qi: state.player.qi,
+			maxQi: state.player.maxQi
+		});
 	});
 });

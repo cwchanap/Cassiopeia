@@ -128,7 +128,9 @@ export function stepGame(
 	processInventoryCommands(state, commands);
 
 	if (explicitPause) {
-		queueBattleEvents();
+		if (!state.paused) {
+			queueBattleEvents();
+		}
 		state.paused = !state.paused;
 		updatePrompt(state);
 		return;
@@ -136,7 +138,6 @@ export function stepGame(
 
 	if (input.pause) {
 		if (state.paused) {
-			queueBattleEvents();
 			state.paused = false;
 			updatePrompt(state);
 			return;
@@ -670,8 +671,8 @@ function refreshPlayerStats(state: GameState): void {
 	const stats = derivePlayerItemStats(state.items);
 	state.player.maxHealth = PLAYER_BASE_HEALTH + stats.maxHealthBonus;
 	state.player.maxQi = PLAYER_BASE_QI + stats.maxQiBonus;
-	state.player.health = Math.min(state.player.health, state.player.maxHealth);
-	state.player.qi = Math.min(state.player.qi, state.player.maxQi);
+	state.player.health = state.player.maxHealth;
+	state.player.qi = state.player.maxQi;
 }
 
 function updatePrompt(state: GameState): void {
