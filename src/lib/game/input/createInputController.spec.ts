@@ -125,6 +125,46 @@ describe('input reset', () => {
 		input.dispose();
 	});
 
+	it('keeps movement and E live over a focused HUD button while Enter and Space stay native', () => {
+		class HudButton {
+			matches() {
+				return false;
+			}
+			closest(selector: string) {
+				return selector.includes('button') ? this : null;
+			}
+		}
+		vi.stubGlobal('HTMLElement', HudButton);
+		const button = new HudButton();
+		const input = createInputController(new FakeElement() as unknown as HTMLElement);
+		const keydown = listeners.get('keydown')!;
+
+		const movePrevent = vi.fn();
+		keydown({ key: 'w', target: button, preventDefault: movePrevent });
+		expect(movePrevent).toHaveBeenCalledOnce();
+		expect(input.getSnapshot().moveZ).toBeCloseTo(-Math.SQRT1_2);
+
+		keydown({ key: 'e', target: button, preventDefault: () => {} });
+		expect(input.getSnapshot().interact).toBe(true);
+
+		const enterPrevent = vi.fn();
+		keydown({ key: 'Enter', target: button, preventDefault: enterPrevent });
+		const spacePrevent = vi.fn();
+		keydown({ key: ' ', target: button, preventDefault: spacePrevent });
+		expect(enterPrevent).not.toHaveBeenCalled();
+		expect(spacePrevent).not.toHaveBeenCalled();
+		expect(input.getSnapshot()).toMatchObject({ dash: false, battleIntents: [] });
+
+		listeners.get('keyup')?.({ key: 'w' });
+		input.setBattleActive(true);
+		const battlePrevent = vi.fn();
+		keydown({ key: 'w', target: button, preventDefault: battlePrevent });
+		keydown({ key: 'e', target: button, preventDefault: battlePrevent });
+		expect(battlePrevent).not.toHaveBeenCalled();
+		expect(input.getSnapshot()).toMatchObject({ moveZ: 0, interact: false, battleIntents: [] });
+		input.dispose();
+	});
+
 	it('queues each spar shortcut exactly once even when the key repeats', () => {
 		const input = createInputController(new FakeElement() as unknown as HTMLElement);
 		const keydown = listeners.get('keydown')!;

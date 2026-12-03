@@ -3,6 +3,8 @@ import type { BattleIntent, BattleIntentEvent, InputSnapshot } from '$lib/game/s
 
 export type InputController = {
 	getSnapshot(): InputSnapshot;
+	/** In battle, focused HUD controls keep ownership of gameplay keys. */
+	setBattleActive(active: boolean): void;
 	/** Drops held keys and edge-triggered intents after a mode/session change. */
 	clear(): void;
 	dispose(): void;
@@ -39,6 +41,7 @@ export function createInputController(
 	onPointer?: (kind: 'hover' | 'click', x: number, y: number) => void
 ): InputController {
 	const heldKeys = new Set<string>();
+	let battleActive = false;
 	let dash = false;
 	let interact = false;
 	let pause = false;
@@ -54,10 +57,23 @@ export function createInputController(
 		const editing = focused?.matches(TEXT_INPUT) ?? false;
 		const regionOwnsFocus = focused?.matches('[role="region"][tabindex]') ?? false;
 		const regionScrollKey = regionOwnsFocus && (key.startsWith('arrow') || key === ' ');
-		const interactive =
-			focused?.closest(INTERACTIVE) != null && (!regionOwnsFocus || regionScrollKey);
+		const interactive = focused?.closest(INTERACTIVE) != null;
+		const explorationKey = key === 'e' || ['w', 'a', 's', 'd'].includes(key);
+		// Battle keeps every gameplay key off focused HUD controls. Exploration only yields native
+		// activation, arrows and battle hotkeys, so closing the bag does not strand movement on its
+		// restored Bag button.
+		const controlOwnsKey =
+			editing ||
+			(regionOwnsFocus
+				? regionScrollKey
+				: interactive &&
+					(battleActive ||
+						key === 'enter' ||
+						key === ' ' ||
+						key.startsWith('arrow') ||
+						!explorationKey));
 
-		if (!interactive && (trackedKeys.has(key) || key === ' ' || key === 'enter')) {
+		if (!controlOwnsKey && (trackedKeys.has(key) || key === ' ' || key === 'enter')) {
 			event.preventDefault();
 		}
 
@@ -65,7 +81,7 @@ export function createInputController(
 			return;
 		}
 
-		if (trackedKeys.has(key) && !interactive) {
+		if (trackedKeys.has(key) && !controlOwnsKey) {
 			heldKeys.add(key);
 			pushBattleIntent(CURSOR_STEPS[key]);
 		}
@@ -81,7 +97,7 @@ export function createInputController(
 		}
 
 		// Let native activation in a focused button/dialog work instead of duplicating it.
-		if (interactive) {
+		if (controlOwnsKey) {
 			return;
 		}
 
@@ -170,6 +186,9 @@ export function createInputController(
 
 	return {
 		getSnapshot,
+		setBattleActive(active) {
+			battleActive = active;
+		},
 		clear,
 		dispose() {
 			window.removeEventListener('keydown', onKeydown);
