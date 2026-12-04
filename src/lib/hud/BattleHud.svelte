@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { formatReward } from '$lib/game/simulation/items';
 	import type { BattleIntent, HudBattle, HudBattleStep } from '$lib/game/simulation/types';
+	import BattleActionBar from './BattleActionBar.svelte';
 	import BattleFighterPanel from './BattleFighterPanel.svelte';
 	import BattleTurnOrder from './BattleTurnOrder.svelte';
 
@@ -53,7 +54,50 @@
 	data-step={battle.step ?? ''}
 	data-paused={isPaused}
 >
-	{#if !battle.result}
+	{#if battle.result}
+		<div class="result-scrim">
+			<div
+				class="result paper-panel"
+				data-testid="battle-result"
+				data-outcome={battle.result.outcome}
+				role="dialog"
+				aria-modal="true"
+				aria-label={battle.result.outcome === 'victory' ? 'Spar victory' : 'Spar defeat'}
+			>
+				<span class="result-seal hanzi" aria-hidden="true"
+					>{battle.result.outcome === 'victory' ? '胜' : '切磋'}</span
+				>
+				<strong class="result-title"
+					>{battle.result.outcome === 'victory' ? 'Victory' : 'Defeat'}</strong
+				>
+				<span class="result-rounds">{battle.result.rounds} rounds</span>
+				{#if rewardText}
+					<span class="result-reward" data-testid="battle-result-reward">{rewardText}</span>
+				{/if}
+				{#if battle.result.questAdvanced}
+					<span class="result-quest" data-testid="battle-result-quest">Objective complete</span>
+				{/if}
+				{#if feedback}
+					<p class="result-feedback" data-testid="battle-result-feedback">{feedback}</p>
+				{/if}
+				<div class="result-actions">
+					<button
+						type="button"
+						data-testid="battle-retry"
+						disabled={isPaused}
+						onclick={(event) => send(event, { type: 'retry' })}
+						>{battle.result.outcome === 'victory' ? 'Spar again (R)' : 'Retry (R)'}</button
+					>
+					<button
+						type="button"
+						data-testid="battle-return"
+						disabled={isPaused}
+						onclick={(event) => send(event, { type: 'return' })}>Return (Enter)</button
+					>
+				</div>
+			</div>
+		</div>
+	{:else}
 		<BattleTurnOrder {battle} />
 		<aside class="objective paper-panel" data-testid="battle-objective">
 			<span class="eyebrow hanzi-small" aria-hidden="true">切磋 Spar</span>
@@ -86,149 +130,9 @@
 				Qi <span data-testid="battle-rival-qi">{rival.qi}/{rival.maxQi}</span></span
 			>
 			<span>Phase: {battle.phase}</span>
-			<button
-				type="button"
-				data-testid="battle-pause"
-				onclick={(event) => {
-					onPause();
-					if (event.detail > 0) onPointerActivate?.();
-				}}>{isPaused ? 'Resume' : 'Pause'}</button
-			>
 		</div>
+		<BattleActionBar {battle} {isPaused} {onIntent} {onPause} {onPointerActivate} />
 	{/if}
-
-	<!-- The clipped actions must be keyboard-scrollable. -->
-	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-	<div
-		class="controls"
-		role="region"
-		aria-label="Battle actions"
-		tabindex="0"
-		data-testid="battle-controls"
-	>
-		{#if !battle.result}
-			<p>
-				Selection: {battle.selection.mode} · Facing: {battle.selection.facing} · Cursor: {battle
-					.selection.cursor.x}, {battle.selection.cursor.z}
-				{#if battle.moveCost !== null}
-					· <span>Move cost: {battle.moveCost}</span>
-				{:else if battle.forecast}
-					· <span
-						>Forecast: damage {battle.forecast.hits.reduce((total, hit) => total + hit.applied, 0)},
-						counter {battle.forecast.counters.reduce((total, hit) => total + hit.applied, 0)}, qi {battle
-							.forecast.qiCost}, outcome {battle.forecast.outcome}</span
-					>
-				{/if}
-				<span class="key-hint" data-testid="battle-key-hint"
-					>W/↑N D/→E S/↓S A/←W{battle.selection.mode === 'facing'
-						? ' · Face: click yard or keys'
-						: ''}</span
-				>
-			</p>
-			{#if battle.error}
-				<p role="alert">{battle.error}</p>
-				<div class="result">
-					<button
-						type="button"
-						data-testid="battle-retry"
-						disabled={isPaused}
-						onclick={(event) => send(event, { type: 'retry' })}>Retry (R)</button
-					>
-					<button
-						type="button"
-						data-testid="battle-return"
-						disabled={isPaused}
-						onclick={(event) => send(event, { type: 'return' })}>Return (Enter)</button
-					>
-				</div>
-			{/if}
-			<div class="buttons">
-				<button
-					type="button"
-					data-testid="battle-move"
-					disabled={isPaused || !battle.moveEnabled}
-					onclick={(event) => send(event, { type: 'moveMode' })}>Move (M)</button
-				>
-				{#each battle.moves as move (move.slot)}
-					<button
-						type="button"
-						data-testid={`battle-move-${move.slot}`}
-						disabled={isPaused || !move.enabled}
-						title={move.reason ?? ''}
-						onclick={(event) => send(event, { type: 'selectMove', slot: move.slot })}
-						>{move.name} ({move.slot === 'basic' ? 'J' : move.slot === 'technique' ? 'K' : 'L'}, {move.qiCost}
-						qi)</button
-					>
-				{/each}
-				<button
-					type="button"
-					data-testid="battle-guard"
-					disabled={isPaused || !battle.guardEnabled}
-					onclick={(event) => send(event, { type: 'guard' })}>Guard (G)</button
-				>
-				<button
-					type="button"
-					data-testid="battle-gather"
-					disabled={isPaused || !battle.gatherEnabled}
-					onclick={(event) => send(event, { type: 'gatherQi' })}>Gather (Q)</button
-				>
-				<button
-					type="button"
-					data-testid="battle-face"
-					disabled={isPaused || !battle.faceEnabled}
-					onclick={(event) => send(event, { type: 'faceMode' })}>Face (E)</button
-				>
-				<button
-					type="button"
-					data-testid="battle-confirm"
-					disabled={isPaused || !battle.confirmEnabled}
-					onclick={(event) => send(event, { type: 'confirm' })}>Confirm (Enter)</button
-				>
-				<button
-					type="button"
-					data-testid="battle-cancel"
-					disabled={isPaused || !battle.cancelEnabled}
-					onclick={(event) => send(event, { type: 'cancel' })}>Cancel (Esc)</button
-				>
-				{#each battle.quickSlots as slot (slot.slot)}
-					<button
-						type="button"
-						data-testid={`battle-quick-slot-${slot.slot}`}
-						disabled={isPaused || !slot.usable}
-						onclick={(event) => send(event, { type: 'useQuickSlot', slot: slot.slot })}
-						>{slot.slot}: {slot.label} ×{slot.count}</button
-					>
-				{/each}
-			</div>
-		{:else}
-			<div
-				class="result"
-				data-testid="battle-result"
-				data-outcome={battle.result.outcome}
-				role="status"
-			>
-				<strong>{battle.result.outcome === 'victory' ? 'Victory' : 'Defeat'}</strong>
-				{#if rewardText}<span>{rewardText}</span>{/if}
-				{#if feedback}
-					<p class="result-feedback" data-testid="battle-result-feedback">{feedback}</p>
-				{/if}
-				{#if battle.result.outcome === 'defeat'}
-					<button
-						type="button"
-						data-testid="battle-retry"
-						disabled={isPaused}
-						onclick={(event) => send(event, { type: 'retry' })}>Retry (R)</button
-					>
-				{/if}
-				<button
-					type="button"
-					data-testid="battle-return"
-					disabled={isPaused}
-					onclick={(event) => send(event, { type: 'return' })}>Return (Enter)</button
-				>
-			</div>
-		{/if}
-	</div>
 </section>
 
 <style>
@@ -291,7 +195,7 @@
 		z-index: 2;
 		bottom: calc(var(--battle-panel-inset, 10px) + 44px);
 		left: var(--battle-feedback-centre, 50%);
-		width: max(var(--battle-feedback-width, 0px), 180px);
+		width: var(--battle-feedback-width, 0px);
 		max-width: calc(100% - 2 * var(--battle-panel-inset, 10px));
 		margin: 0;
 		transform: translateX(-50%);
@@ -301,91 +205,98 @@
 		text-align: center;
 		text-shadow: 0 1px 4px rgb(0 0 0 / 70%);
 	}
-	.status,
-	.controls {
-		position: absolute;
-		background: #1b1815ed;
-		padding: 8px 12px;
-		pointer-events: auto;
-	}
 	.temp-status {
+		position: absolute;
 		top: 96px;
 		left: max(var(--battle-panel-inset, 10px), env(safe-area-inset-left));
 		display: flex;
 		gap: 10px;
 		align-items: center;
+		padding: 8px 12px;
+		background: #1b1815ed;
+		color: var(--paper);
+		font-size: 11px;
+		pointer-events: none;
+	}
+	.result-scrim {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		background: rgb(27 24 21 / 62%);
+		pointer-events: auto;
+	}
+	.result {
+		display: grid;
+		justify-items: center;
+		gap: 6px;
+		width: min(560px, calc(100% - 24px));
+		max-height: calc(100% - 24px);
+		padding: 26px 32px;
+		overflow: auto;
+		text-align: center;
+	}
+	.result-seal {
+		color: var(--cinnabar);
+		font-size: 40px;
+		line-height: 1;
+	}
+	.result-title {
+		font: 600 34px/1.1 var(--font-latin);
+	}
+	.result-rounds,
+	.result-quest {
+		color: var(--ink-soft);
 		font-size: 11px;
 	}
-	.controls {
-		padding: 8px;
-		/* Temporary HUD parked in the actions band so the page-level feedback slot between the
-		   lower panels stays clear until the styled action bar replaces this panel. */
-		bottom: var(--battle-panel-inset, 10px);
-		right: var(--battle-panel-inset, 10px);
-		width: min(
-			var(--battle-actions-width, 720px),
-			calc(100% - 2 * var(--battle-panel-inset, 10px))
-		);
-		box-sizing: border-box;
-		max-height: 120px;
-		overflow-y: auto;
+	.result-reward {
+		padding: 6px 14px;
+		border: 1px solid color-mix(in srgb, var(--wood) 45%, transparent);
+		border-radius: 3px;
+		background: color-mix(in srgb, var(--gold) 20%, transparent);
+		font-size: 13px;
 	}
-	p {
-		margin: 0 0 3px;
+	.result-feedback {
+		max-width: 100%;
+		margin: 4px 0 0;
+		color: var(--cinnabar);
+		font-size: 12px;
+		line-height: 1.35;
 	}
-	.key-hint {
-		font-size: 10px;
-		white-space: nowrap;
-		opacity: 0.82;
-	}
-	.buttons,
-	.result {
+	.result-actions {
 		display: flex;
-		align-items: center;
 		flex-wrap: wrap;
-		gap: 4px;
+		justify-content: center;
+		gap: 8px;
+		margin-top: 6px;
 	}
 	button {
-		padding: 5px 8px;
-		color: #1b1815;
-		background: #ece2cc;
-		border: 1px solid #7b6755;
+		padding: 7px 12px;
+		border: 1px solid color-mix(in srgb, var(--wood) 55%, transparent);
+		border-radius: 3px;
+		background: color-mix(in srgb, var(--paper-deep) 40%, transparent);
+		color: var(--ink);
+		font: inherit;
+		font-size: 12px;
 		cursor: pointer;
 	}
 	button:disabled {
-		opacity: 0.5;
+		color: var(--ink-soft);
 		cursor: default;
 	}
 	button:focus-visible {
-		outline: 2px solid #efad6b;
-		outline-offset: 2px;
-	}
-	.controls:focus-visible {
-		outline: 2px solid #efad6b;
-		outline-offset: 2px;
-	}
-	.result {
-		margin-top: 5px;
-		gap: 10px;
-	}
-	.result-feedback {
-		width: 100%;
-		margin: 2px 0 0;
-		color: #f5ead5;
-		font-size: 12px;
-		line-height: 1.35;
+		outline: 2px solid var(--cinnabar);
+		outline-offset: 4px;
 	}
 	@media (max-width: 700px) {
 		.objective {
 			display: none;
 		}
-		.status {
-			top: 10px;
-			left: 10px;
+		.temp-status {
 			font-size: 12px;
 		}
-		.controls {
-			font-size: 12px;
+		.result {
+			padding: 18px;
 		}
 	}
 </style>

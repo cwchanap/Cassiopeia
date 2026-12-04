@@ -515,22 +515,23 @@ function battlePrompt(
 	error: string | null,
 	moveEnabled: boolean
 ): string {
-	if (error) return 'Lu could not act. Retry (R) or Return (Enter).';
+	// Concise lines fit the narrow feedback channel between the lower panels at 960 x 640.
+	if (error) return 'Lu could not act · R retry · Enter return';
 	if (phase === 'result') return 'The spar is over.';
-	if (phase === 'busy') return 'Resolving the turn.';
+	if (phase === 'busy') return 'Resolving the turn…';
 	if (selection.mode === 'facing') {
-		return 'Choose a facing with the arrows, then Enter ends your turn. Esc pauses.';
+		return 'Arrows face · Enter ends turn · Esc pauses';
 	}
 	if (selection.mode === 'aim') {
-		return 'Choose a highlighted target and press Enter to attack. Esc cancels.';
+		return 'Pick a target · Enter attack · Esc cancels';
 	}
 	if (selection.mode === 'move') {
-		return 'Choose a reachable cell and press Enter to move. Esc cancels.';
+		return 'Pick a reachable cell · Enter moves · Esc cancels';
 	}
-	if (battle.hasActed) return 'Press E to face, then Enter ends your turn. Esc pauses.';
+	if (battle.hasActed) return 'Face (E) then Enter ends turn · Esc pauses';
 	return moveEnabled
-		? 'Choose a move (J/K/L), Guard (G) or Gather (Q). Move (M) is optional. Esc pauses.'
-		: 'Choose a move (J/K/L), Guard (G) or Gather (Q). Esc pauses.';
+		? 'Move (M) · J/K/L act · Guard (G) · Gather (Q) · Esc'
+		: 'J/K/L act · Guard (G) · Gather (Q) · Esc pauses';
 }
 
 function reachableCost(reachable: readonly ReachableCell[], cell: Cell): number | null {

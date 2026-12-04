@@ -1,257 +1,167 @@
 import { page, userEvent } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import type { HudBattle, HudBattleFighter } from '$lib/game/simulation/types';
+import type { HudBattle } from '$lib/game/simulation/types';
 import { createInputController } from '$lib/game/input/createInputController';
-import { createBattle, createSparSetup, forecastMove } from '$lib/game/simulation/battle';
-import { createBattleSession, stepBattleSession } from '$lib/game/simulation/battleSession';
-import { createStarterItemProgress } from '$lib/game/simulation/items';
+import { createBattle, createSparSetup } from '$lib/game/simulation/battle';
+import { createBattleSession } from '$lib/game/simulation/battleSession';
 import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simulation/state';
 import { computeWuxiaCameraPose, projectWorldToScreen } from '$lib/game/render/camera';
 import { battleLayout, getBattleInsets } from './layout';
+import { createBattleHud, createHudHost } from './battleFixture';
 import BattleHud from './BattleHud.svelte';
 import './hud.css';
 
-const fighter: HudBattleFighter = {
-	id: 'hero',
-	side: 'squad',
-	name: 'Initiate',
-	shortName: 'You',
-	pose: 'idle',
-	cell: { x: 3, z: 3 },
-	position: { x: 0, z: 0 },
-	health: 90,
-	maxHealth: 110,
-	qi: 4,
-	maxQi: 10,
-	facing: 'N',
-	guarding: false,
-	power: 12,
-	agility: 20,
-	moveBudget: 4,
-	externalArtId: 'sect_sword_form',
-	externalArtName: 'Sect Sword Form',
-	internalArtId: 'sect_breathing',
-	internalArtName: 'Sect Breathing Method'
-};
+const VIEWPORTS = [
+	{ width: 960, height: 640 },
+	{ width: 1000, height: 720 },
+	{ width: 1100, height: 720 },
+	{ width: 1180, height: 720 },
+	{ width: 1440, height: 900 },
+	{ width: 1600, height: 900 }
+];
 
-function battle(): HudBattle {
-	return {
-		round: 2,
-		activeId: 'hero',
-		heroId: 'hero',
-		activeName: 'You',
-		activeIsHero: true,
-		phase: 'select',
-		fighters: {
-			hero: fighter,
-			lu: {
-				...fighter,
-				id: 'lu',
-				side: 'enemy',
-				name: 'Senior Brother Lu',
-				shortName: 'Lu',
-				health: 55,
-				facing: 'S'
-			}
-		},
-		order: ['hero', 'lu'],
-		actedIds: [],
-		nextRound: ['hero', 'lu'],
-		objective: 'Win the spar',
-		remainingFoes: 1,
-		step: 'act',
-		prompt: 'Choose a move (J/K/L), Guard (G) or Gather (Q).',
-		selection: { mode: 'idle', cursor: { x: 3, z: 3 }, moveId: null, aim: null, facing: 'N' },
-		moves: [
-			{
-				slot: 'basic',
-				moveId: 'sword_cut',
-				name: 'Sword Cut',
-				qiCost: 0,
-				targeting: { shape: 'single', range: 1 },
-				enabled: true,
-				reason: null
-			}
-		],
-		moveCost: null,
-		cellTag: {
-			cell: { x: 3, z: 3 },
-			world: { x: 0, z: 0 },
-			terrain: 'ground',
-			cost: null,
-			budget: 4
-		},
-		forecast: null,
-		quickSlots: [{ slot: 1, pillId: null, label: 'Empty', count: 0, usable: false }],
-		moveEnabled: true,
-		guardEnabled: false,
-		gatherEnabled: true,
-		faceEnabled: true,
-		confirmEnabled: false,
-		cancelEnabled: false,
-		result: null,
-		error: null
-	};
+function overlap(a: DOMRect, b: DOMRect): boolean {
+	return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
-function forecastHit(applied: number, defeated = false) {
-	return {
-		sourceId: 'hero',
-		targetId: 'lu',
-		moveId: 'sword_cut' as const,
-		calculated: applied + 4,
-		applied,
-		facingPercent: 110,
-		coverPercent: 100,
-		guardPercent: 100,
-		passivePercent: 100,
-		attackPercent: 100,
-		healthBefore: 55,
-		healthAfter: Math.max(0, 55 - applied),
-		defeated
-	};
+function resultBattle(outcome: 'victory' | 'defeat'): HudBattle {
+	const battle = createBattleHud();
+	battle.phase = 'result';
+	battle.step = null;
+	battle.result =
+		outcome === 'victory'
+			? {
+					outcome,
+					reward: { itemId: 'reinforced_training_robe', count: 1 },
+					questAdvanced: true,
+					rounds: 5
+				}
+			: { outcome, reward: null, questAdvanced: false, rounds: 3 };
+	return battle;
 }
 
 describe('BattleHud', () => {
-	it('shows battle status and forwards enabled controls while disabling unavailable actions', async () => {
+	it('shows the round, active resources, prompt and forwards one intent per activation', async () => {
 		const onIntent = vi.fn();
 		const onPause = vi.fn();
-		render(BattleHud, { props: { battle: battle(), isPaused: false, onIntent, onPause } });
-		await expect.element(page.getByTestId('battle-round')).toHaveTextContent('Round 2');
-		await expect.element(page.getByTestId('battle-active-health')).toHaveTextContent('90/110');
-		await expect.element(page.getByTestId('battle-hud')).toHaveTextContent('Phase: select');
-		await expect
-			.element(page.getByTestId('battle-key-hint'))
-			.toHaveTextContent('W/↑N D/→E S/↓S A/←W');
+		render(BattleHud, {
+			props: { battle: createBattleHud(), isPaused: false, onIntent, onPause }
+		});
+		await expect.element(page.getByTestId('battle-round')).toHaveTextContent('Round 1');
+		await expect.element(page.getByTestId('battle-turn')).toHaveTextContent('You');
+		await expect.element(page.getByTestId('battle-active-health')).toHaveTextContent('110/110');
+		await expect.element(page.getByTestId('battle-active-qi')).toHaveTextContent('100/100');
+		await expect.element(page.getByTestId('battle-objective')).toHaveTextContent('Win the spar');
+		await expect.element(page.getByTestId('battle-objective')).toHaveTextContent('1 foe remaining');
+		await expect.element(page.getByTestId('battle-prompt')).toHaveTextContent('Move (M)');
+		await expect.element(page.getByTestId('battle-steps')).toHaveAttribute('data-step', 'act');
 		await expect.element(page.getByTestId('battle-move-basic')).toHaveTextContent('J');
-		await expect.element(page.getByTestId('battle-guard')).toBeDisabled();
+		await expect.element(page.getByTestId('battle-guard')).not.toBeDisabled();
 		await expect.element(page.getByTestId('battle-quick-slot-1')).toBeDisabled();
+
 		await page.getByTestId('battle-move').click();
-		await page.getByTestId('battle-move-basic').click();
+		await page.getByTestId('battle-guard').click();
 		await page.getByTestId('battle-pause').click();
-		expect(onIntent.mock.calls).toEqual([
-			[{ type: 'moveMode' }],
-			[{ type: 'selectMove', slot: 'basic' }]
-		]);
+		expect(onIntent.mock.calls).toEqual([[{ type: 'moveMode' }], [{ type: 'guard' }]]);
 		expect(onPause).toHaveBeenCalledOnce();
 	});
 
-	it('labels mouse and keyboard facing controls during the facing phase', async () => {
-		const state = battle();
-		state.phase = 'facing';
-		state.selection = { ...state.selection, mode: 'facing' };
-		render(BattleHud, {
-			props: { battle: state, isPaused: false, onIntent: () => {}, onPause: () => {} }
-		});
+	it('lights the facing step and keeps confirm/back available during facing', async () => {
+		const onIntent = vi.fn();
+		const battle = createBattleHud();
+		battle.phase = 'facing';
+		battle.step = 'face';
+		battle.selection = { ...battle.selection, mode: 'facing' };
+		battle.prompt = 'Arrows face · Enter ends turn · Esc pauses';
+		battle.faceEnabled = true;
+		battle.confirmEnabled = true;
+		battle.cancelEnabled = true;
+		render(BattleHud, { props: { battle, isPaused: false, onIntent, onPause: () => {} } });
 
 		await expect
-			.element(page.getByTestId('battle-key-hint'))
-			.toHaveTextContent('W/↑N D/→E S/↓S A/←W · Face: click yard or keys');
-	});
-
-	it('shows result and routes retry and return for defeat', async () => {
-		const onIntent = vi.fn();
-		const state = battle();
-		state.phase = 'result';
-		state.result = { outcome: 'defeat', reward: null, questAdvanced: false, rounds: 3 };
-		render(BattleHud, { props: { battle: state, isPaused: false, onIntent, onPause: () => {} } });
-		await expect.element(page.getByTestId('battle-result')).toHaveTextContent('Defeat');
-		await page.getByTestId('battle-retry').click();
-		await page.getByTestId('battle-return').click();
-		expect(onIntent.mock.calls).toEqual([[{ type: 'retry' }], [{ type: 'return' }]]);
-	});
-
-	it('shows retry and return exits after a battle error', async () => {
-		const onIntent = vi.fn();
-		const state = battle();
-		state.error = 'Lu could not act: planner failure';
-		render(BattleHud, { props: { battle: state, isPaused: false, onIntent, onPause: () => {} } });
-		await expect.element(page.getByRole('alert')).toHaveTextContent('planner failure');
-		await page.getByTestId('battle-retry').click();
-		await page.getByTestId('battle-return').click();
-		expect(onIntent.mock.calls).toEqual([[{ type: 'retry' }], [{ type: 'return' }]]);
+			.element(page.getByTestId('battle-prompt'))
+			.toHaveTextContent('Arrows face · Enter ends turn · Esc pauses');
+		const faceStep = page.getByTestId('battle-steps').element().querySelectorAll('li')[2];
+		expect(faceStep.getAttribute('aria-current')).toBe('step');
+		expect(faceStep.classList.contains('active')).toBe(true);
+		await page.getByTestId('battle-confirm').click();
+		await page.getByTestId('battle-cancel').click();
+		expect(onIntent.mock.calls).toEqual([[{ type: 'confirm' }], [{ type: 'cancel' }]]);
 	});
 
 	it.each(['victory', 'defeat'] as const)(
-		'shows the %s result and exit controls without scrolling at 320px',
+		'renders the %s result with real rounds, reward and focusable actions at 320px',
 		async (outcome) => {
+			const battle = resultBattle(outcome);
+			const onIntent = vi.fn();
+			const onPointerActivate = vi.fn();
 			const viewport = { width: window.innerWidth, height: window.innerHeight };
 			await page.viewport(320, 640);
-			const host = document.createElement('div');
-			host.className = 'hud-layer';
-			host.style.cssText = 'position:fixed;inset:0;width:320px;height:640px';
-			document.body.append(host);
-			await document.fonts.ready;
-			const state = createInitialGameState();
-			state.mode = {
-				kind: 'battle',
-				session: createBattleSession(createBattle(createSparSetup(state.items)).state)
-			};
-			const hud = toHudSnapshot(state).battle!;
-			const onIntent = vi.fn();
-			const rendered = render(BattleHud, {
+			const host = createHudHost(320, 640);
+			const view = render(BattleHud, {
 				target: host,
-				props: { battle: hud, isPaused: false, onIntent, onPause: () => {} }
+				props: {
+					battle,
+					isPaused: false,
+					onIntent,
+					onPause: () => {},
+					onPointerActivate
+				}
 			});
 			try {
-				const controls = host.querySelector<HTMLElement>('.controls')!;
-				controls.scrollTop = controls.scrollHeight;
-				expect(controls.scrollTop).toBeGreaterThan(0);
-				await rendered.rerender({
-					battle: {
-						...hud,
-						phase: 'result',
-						result: {
-							outcome,
-							reward:
-								outcome === 'victory' ? { itemId: 'reinforced_training_robe', count: 1 } : null,
-							questAdvanced: outcome === 'victory',
-							rounds: 5
-						}
-					}
-				});
+				expect(host.querySelector('[data-testid="battle-controls"]')).toBeNull();
 				const result = host.querySelector<HTMLElement>('[data-testid="battle-result"]')!;
+				expect(result.dataset.outcome).toBe(outcome);
+				expect(result.textContent).toContain(outcome === 'victory' ? 'Victory' : 'Defeat');
+				expect(result.textContent).toContain(`${outcome === 'victory' ? 5 : 3} rounds`);
+				if (outcome === 'victory') {
+					expect(result.textContent).toContain('Reinforced Training Robe x1');
+					expect(result.textContent).toContain('Objective complete');
+				} else {
+					expect(result.textContent).not.toContain('Reinforced Training Robe');
+					expect(result.textContent).not.toContain('Objective complete');
+				}
+				expect(result.scrollHeight).toBeLessThanOrEqual(result.clientHeight + 1);
+				const resultBox = result.getBoundingClientRect();
+				expect(resultBox.left).toBeGreaterThanOrEqual(0);
+				expect(resultBox.right).toBeLessThanOrEqual(320);
+				for (const child of result.children) {
+					const box = child.getBoundingClientRect();
+					expect(box.left).toBeGreaterThanOrEqual(resultBox.left - 0.5);
+					expect(box.right).toBeLessThanOrEqual(resultBox.right + 0.5);
+				}
+
 				const returnButton = host.querySelector<HTMLButtonElement>(
 					'[data-testid="battle-return"]'
 				)!;
-				const retry = host.querySelector<HTMLButtonElement>('[data-testid="battle-retry"]');
-				const panel = controls.getBoundingClientRect();
-				expect(controls.scrollTop).toBe(0);
-				expect(result.textContent).toContain(outcome === 'victory' ? 'Victory' : 'Defeat');
-				if (outcome === 'victory')
-					expect(result.textContent).toContain('Reinforced Training Robe x1');
-				for (const element of [result, ...Array.from(result.children)]) {
-					const rect = element.getBoundingClientRect();
-					expect(rect.top).toBeGreaterThanOrEqual(panel.top);
-					expect(rect.bottom).toBeLessThanOrEqual(panel.bottom);
-					expect(rect.left).toBeGreaterThanOrEqual(panel.left);
-					expect(rect.right).toBeLessThanOrEqual(panel.right);
-				}
-				expect(host.querySelector('[data-testid="battle-move"]')).toBeNull();
-				expect(Boolean(retry)).toBe(outcome === 'defeat');
+				const retry = host.querySelector<HTMLButtonElement>('[data-testid="battle-retry"]')!;
+				expect(retry.textContent).toContain(outcome === 'victory' ? 'Spar again' : 'Retry');
 				returnButton.focus();
 				await userEvent.keyboard('{Enter}');
 				expect(onIntent).toHaveBeenCalledWith({ type: 'return' });
-				if (retry) {
-					await page.getByTestId('battle-retry').click();
-					expect(onIntent).toHaveBeenCalledWith({ type: 'retry' });
-				}
+				retry.click();
+				expect(onIntent).toHaveBeenCalledWith({ type: 'retry' });
+				expect(onIntent).toHaveBeenCalledTimes(2);
+
+				await view.rerender({
+					battle: { ...battle, result: { ...battle.result!, reward: null, questAdvanced: false } }
+				});
+				expect(result.textContent).not.toContain('Reinforced Training Robe');
+				expect(result.textContent).not.toContain('Objective complete');
 			} finally {
-				await rendered.unmount();
+				await view.unmount();
 				host.remove();
 				await page.viewport(viewport.width, viewport.height);
 			}
 		}
 	);
 
-	it('renders result rejection feedback in the result flow', async () => {
-		const state = battle();
-		state.phase = 'result';
-		state.result = { outcome: 'defeat', reward: null, questAdvanced: false, rounds: 3 };
+	it('renders result rejection feedback inside the scroll without covering its buttons', async () => {
+		const battle = resultBattle('victory');
 		render(BattleHud, {
 			props: {
-				battle: state,
+				battle,
 				isPaused: false,
 				feedback: 'Cannot change your loadout during the spar',
 				onIntent: () => {},
@@ -259,18 +169,36 @@ describe('BattleHud', () => {
 			}
 		});
 
-		const result = page.getByTestId('battle-result');
-		const feedback = page.getByTestId('battle-result-feedback');
-		await expect.element(feedback).toHaveTextContent('Cannot change your loadout during the spar');
-		expect(feedback.element().parentElement).toBe(result.element());
+		const result = page.getByTestId('battle-result').element();
+		const feedback = page.getByTestId('battle-result-feedback').element();
+		await expect
+			.element(page.getByTestId('battle-result-feedback'))
+			.toHaveTextContent('Cannot change your loadout during the spar');
+		expect(feedback.parentElement).toBe(result);
 		expect(document.querySelector('[data-testid="item-feedback"]')).toBeNull();
+		const feedbackBox = feedback.getBoundingClientRect();
+		for (const id of ['battle-retry', 'battle-return']) {
+			const box = result.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
+			expect(overlap(feedbackBox, box)).toBe(false);
+		}
 	});
 
-	it('returns focus after pointer activation, but not keyboard activation', async () => {
+	it('keeps the AI-error retry and return exits after a battle error', async () => {
+		const onIntent = vi.fn();
+		const battle = createBattleHud();
+		battle.error = 'Lu could not act: planner failure';
+		render(BattleHud, { props: { battle, isPaused: false, onIntent, onPause: () => {} } });
+		await expect.element(page.getByRole('alert')).toHaveTextContent('planner failure');
+		await page.getByTestId('battle-retry').click();
+		await page.getByTestId('battle-return').click();
+		expect(onIntent.mock.calls).toEqual([[{ type: 'retry' }], [{ type: 'return' }]]);
+	});
+
+	it('returns scene focus after pointer activation, but not keyboard activation', async () => {
 		const onPointerActivate = vi.fn();
 		render(BattleHud, {
 			props: {
-				battle: battle(),
+				battle: createBattleHud(),
 				isPaused: false,
 				onIntent: () => {},
 				onPause: () => {},
@@ -280,265 +208,184 @@ describe('BattleHud', () => {
 		const button = page.getByTestId('battle-move');
 		await button.click();
 		expect(onPointerActivate).toHaveBeenCalledOnce();
-		(document.querySelector('[data-testid="battle-move"]') as HTMLButtonElement).focus();
+		(button.element() as HTMLButtonElement).focus();
 		await userEvent.keyboard('{Enter}');
 		expect(onPointerActivate).toHaveBeenCalledOnce();
-		expect(document.activeElement).toBe(document.querySelector('[data-testid="battle-move"]'));
+		expect(document.activeElement).toBe(button.element());
 	});
 
-	it('pointer pause and resume restore scene input, while keyboard pause retains native focus', async () => {
-		const host = document.createElement('div');
-		document.body.append(host);
-		const input = createInputController(host);
-		const state = createInitialGameState();
-		state.mode = {
+	it('keeps the deterministic keyboard path and pause focus restoration', async () => {
+		const viewport = { width: window.innerWidth, height: window.innerHeight };
+		await page.viewport(1180, 720);
+		const host = createHudHost(1180, 720);
+		const scene = document.createElement('div');
+		scene.tabIndex = 0;
+		scene.style.cssText = 'position:absolute;inset:0';
+		host.append(scene);
+		const input = createInputController(scene);
+		const sparState = createInitialGameState();
+		sparState.mode = {
 			kind: 'battle',
-			session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+			session: createBattleSession(createBattle(createSparSetup(sparState.items)).state)
 		};
-		const session = state.mode.session;
-		const tick = () => stepGame(state, { ...input.getSnapshot(), reducedMotion: true }, 1 / 60);
-		const view = () => toHudSnapshot(state).battle!;
+		const session = sparState.mode.session;
+		const tick = () => stepGame(sparState, { ...input.getSnapshot(), reducedMotion: true }, 1 / 60);
+		const view = () => toHudSnapshot(sparState).battle!;
+		const pauseSpy = vi.fn(() =>
+			stepGame(sparState, input.getSnapshot(), 1 / 60, [{ type: 'togglePause' }])
+		);
 		const rendered = render(BattleHud, {
+			target: host,
 			props: {
 				battle: view(),
 				isPaused: false,
 				onIntent: () => {},
-				onPause: () => stepGame(state, input.getSnapshot(), 1 / 60, [{ type: 'togglePause' }]),
-				onPointerActivate: () => host.focus()
+				onPause: pauseSpy,
+				onPointerActivate: () => scene.focus()
 			}
 		});
 		try {
-			host.focus();
+			scene.focus();
 			await userEvent.keyboard('m');
 			tick();
 			expect(session.selection.mode).toBe('move');
 			await rendered.rerender({ battle: view() });
-			const moveCost = page.getByText(/Move cost:/);
-			await expect.element(moveCost).not.toBeInTheDocument();
+			const root = () => document.querySelector<HTMLElement>('[data-testid="battle-hud"]')!;
+			expect(root().dataset.selectionMode).toBe('move');
+			expect(root().dataset.moveCost).toBe('');
+
 			await page.getByTestId('battle-pause').click();
-			expect(state.paused).toBe(true);
-			expect(document.activeElement).toBe(host);
+			expect(pauseSpy).toHaveBeenCalledOnce();
+			expect(sparState.paused).toBe(true);
+			expect(document.activeElement).toBe(scene);
 			await rendered.rerender({ battle: view(), isPaused: true });
 			await page.getByTestId('battle-pause').click();
-			expect(state.paused).toBe(false);
-			expect(document.activeElement).toBe(host);
+			expect(sparState.paused).toBe(false);
+			expect(document.activeElement).toBe(scene);
 			await rendered.rerender({ battle: view(), isPaused: false });
+
 			await userEvent.keyboard('{ArrowRight}');
 			tick();
 			expect(session.selection.cursor).toEqual({ x: 2, z: 3 });
 			await rendered.rerender({ battle: view() });
-			expect(moveCost.query()?.textContent).toBe('Move cost: 1');
+			expect(root().dataset.cursor).toBe('2,3');
+			expect(root().dataset.moveCost).toBe('1');
+
 			await userEvent.keyboard('{Enter}');
 			tick();
 			expect(
 				session.battle.fighters.find((fighter) => fighter.id === session.battle.heroId)?.cell
 			).toEqual({ x: 2, z: 3 });
 			await rendered.rerender({ battle: view() });
-			await expect.element(moveCost).not.toBeInTheDocument();
-			expect(state.paused).toBe(false);
+			expect(root().dataset.moveCost).toBe('');
+
 			const button = document.querySelector<HTMLButtonElement>('[data-testid="battle-pause"]')!;
 			button.focus();
 			await userEvent.keyboard('{Enter}');
-			expect(state.paused).toBe(true);
+			expect(sparState.paused).toBe(true);
 			expect(document.activeElement).toBe(button);
 			expect(input.getSnapshot().battleIntents).toEqual([]);
 			await rendered.rerender({ battle: view(), isPaused: true });
 			await userEvent.keyboard(' ');
-			expect(state.paused).toBe(false);
+			expect(sparState.paused).toBe(false);
 			expect(document.activeElement).toBe(button);
 			expect(input.getSnapshot().battleIntents).toEqual([]);
 		} finally {
 			input.dispose();
-			host.remove();
-		}
-	});
-
-	it('shows an accepted real 1v1 forecast and hides it for an invalid or busy aim', async () => {
-		const state = createInitialGameState(createStarterItemProgress());
-		state.mode = {
-			kind: 'battle',
-			session: createBattleSession(createBattle(createSparSetup(state.items)).state)
-		};
-		const session = state.mode.session;
-		session.battle.fighters.find((entry) => entry.id === 'hero')!.cell = { x: 4, z: 3 };
-		const step = (intents: Parameters<typeof stepBattleSession>[1], reducedMotion = true) =>
-			stepBattleSession(session, intents, 1 / 60, reducedMotion, state.items.quickSlots);
-
-		step([{ type: 'selectMove', slot: 'finisher' }]);
-		const engine = forecastMove(session.battle, session.battle.heroId, 'cloud_sweep', {
-			x: 5,
-			z: 3
-		});
-		if (!engine.accepted) throw new Error('expected an accepted engine forecast');
-		const hud = toHudSnapshot(state).battle!;
-		expect(hud.forecast).toMatchObject({
-			moveId: 'cloud_sweep',
-			hits: engine.forecast.hits,
-			counters: engine.forecast.counters
-		});
-		const damage = hud.forecast!.hits.reduce((total, hit) => total + hit.applied, 0);
-		const counter = hud.forecast!.counters.reduce((total, hit) => total + hit.applied, 0);
-		const controlsText = () => page.getByTestId('battle-controls').element().textContent ?? '';
-
-		const rendered = render(BattleHud, {
-			props: { battle: hud, isPaused: false, onIntent: () => {}, onPause: () => {} }
-		});
-		try {
-			expect(controlsText()).toContain(`Forecast: damage ${damage}`);
-			expect(controlsText()).toContain(`counter ${counter}`);
-
-			step([{ type: 'cursor', dx: 1, dz: 1 }]);
-			await rendered.rerender({ battle: toHudSnapshot(state).battle! });
-			expect(controlsText()).not.toContain('Forecast:');
-
-			step([{ type: 'selectMove', slot: 'finisher' }]);
-			step([{ type: 'confirm' }], false);
-			expect(session.pending.length).toBeGreaterThan(0);
-			await rendered.rerender({ battle: toHudSnapshot(state).battle! });
-			expect(controlsText()).not.toContain('Forecast:');
-		} finally {
 			await rendered.unmount();
+			host.remove();
+			await page.viewport(viewport.width, viewport.height);
 		}
 	});
 
-	it('fits forecast actions at desktop sizes without covering the board and scrolls on narrow screens', async () => {
+	it.each(VIEWPORTS)(
+		'keeps every panel inside its $width x $height layout band',
+		async ({ width, height }) => {
+			const viewport = { width: window.innerWidth, height: window.innerHeight };
+			await page.viewport(width, height);
+			const host = createHudHost(width, height);
+			const view = render(BattleHud, {
+				target: host,
+				props: { battle: createBattleHud(), isPaused: false, onIntent: () => {}, onPause: () => {} }
+			});
+			try {
+				const layout = battleLayout({ width, height });
+				const turn = host
+					.querySelector<HTMLElement>('[data-testid="battle-turn-order"]')!
+					.getBoundingClientRect();
+				const objective = host
+					.querySelector<HTMLElement>('[data-testid="battle-objective"]')!
+					.getBoundingClientRect();
+				const fighter = host
+					.querySelector<HTMLElement>('[data-testid="battle-fighter-panel"]')!
+					.getBoundingClientRect();
+				const steps = host
+					.querySelector<HTMLElement>('[data-testid="battle-steps"]')!
+					.getBoundingClientRect();
+				const prompt = host
+					.querySelector<HTMLElement>('[data-testid="battle-prompt"]')!
+					.getBoundingClientRect();
+				const actions = host
+					.querySelector<HTMLElement>('[data-testid="battle-controls"]')!
+					.getBoundingClientRect();
+
+				expect(turn.top).toBeGreaterThanOrEqual(0);
+				expect(turn.bottom).toBeLessThanOrEqual(layout.insets.top);
+				expect(overlap(turn, objective)).toBe(false);
+				expect(Math.round(objective.top)).toBe(layout.panels.inset);
+				expect(Math.round(objective.right)).toBe(width - layout.panels.inset);
+				expect(Math.round(fighter.left)).toBe(layout.panels.inset);
+				expect(Math.round(fighter.bottom)).toBe(height - layout.panels.inset);
+				expect(Math.round(fighter.width)).toBe(layout.panels.fighter.width);
+				expect(Math.round(fighter.height)).toBe(layout.panels.fighter.height);
+				expect(Math.round(height - steps.bottom)).toBe(layout.panels.tracker.bottom);
+				expect(Math.round(steps.height)).toBe(layout.panels.tracker.height);
+				expect(steps.bottom).toBeLessThanOrEqual(fighter.top);
+				expect(steps.bottom).toBeLessThanOrEqual(actions.top);
+				expect(Math.round(actions.right)).toBe(width - layout.panels.inset);
+				expect(Math.round(actions.bottom)).toBe(height - layout.panels.inset);
+				expect(Math.round(actions.width)).toBe(layout.panels.actions.width);
+				expect(Math.round(actions.height)).toBe(layout.panels.actions.height);
+				expect(fighter.right + 11.9).toBeLessThanOrEqual(actions.left);
+				expect(prompt.left).toBeGreaterThanOrEqual(fighter.right + 11.9);
+				expect(prompt.right).toBeLessThanOrEqual(actions.left - 11.9);
+				expect(prompt.bottom).toBeLessThanOrEqual(height);
+				expect(prompt.right).toBeLessThanOrEqual(width);
+				expect(overlap(prompt, steps)).toBe(false);
+				expect(overlap(prompt, fighter)).toBe(false);
+				expect(overlap(prompt, actions)).toBe(false);
+			} finally {
+				await view.unmount();
+				host.remove();
+				await page.viewport(viewport.width, viewport.height);
+			}
+		}
+	);
+
+	it('leaves actual reachable cell hit targets outside the HUD panels at 960 x 640', async () => {
 		const viewport = { width: window.innerWidth, height: window.innerHeight };
 		await page.viewport(960, 640);
-		const host = document.createElement('div');
-		host.className = 'hud-layer battle-hud-measure';
-		host.style.cssText = 'position:fixed;inset:0;line-height:1.5';
-		const pageStyles = document.createElement('style');
-		pageStyles.textContent =
-			'.battle-hud-measure * { box-sizing: border-box } .battle-hud-measure button { font: inherit }';
-		host.append(pageStyles);
+		const host = createHudHost(960, 640);
 		const scene = document.createElement('div');
 		scene.style.cssText = 'position:absolute;inset:0';
-		host.append(scene);
-		document.body.append(host);
-		const input = createInputController(scene);
-		await document.fonts.load('16px "Cormorant Garamond"');
-		const state = createInitialGameState();
-		state.mode = {
-			kind: 'battle',
-			session: createBattleSession(createBattle(createSparSetup(state.items)).state)
-		};
-		const hud = toHudSnapshot(state).battle!;
-		hud.selection.mode = 'aim';
-		hud.forecast = {
-			moveId: 'sword_cut',
-			actorId: 'hero',
-			aim: { x: 5, z: 3 },
-			qiCost: 45,
-			qiBefore: 100,
-			qiAfter: 55,
-			hits: [forecastHit(28)],
-			counters: [forecastHit(9)],
-			actorHealthAfter: 101,
-			actorDefeated: false,
-			outcome: 'ongoing',
-			activeFighterId: 'hero',
-			round: 2,
-			cells: [{ x: 5, z: 3 }],
-			targetIds: ['lu']
-		};
-		const applyBattleLayout = (width: number, height: number) => {
-			for (const [name, value] of Object.entries(battleLayout({ width, height }).cssVars)) {
-				host.style.setProperty(name, value);
-			}
-		};
-		applyBattleLayout(960, 640);
-		const hudView = render(BattleHud, {
+		host.prepend(scene);
+		const view = render(BattleHud, {
 			target: host,
-			props: { battle: hud, isPaused: false, onIntent: () => {}, onPause: () => {} }
+			props: { battle: createBattleHud(), isPaused: false, onIntent: () => {}, onPause: () => {} }
 		});
 		try {
-			const bounds = host.getBoundingClientRect();
-			const controls = host.querySelector<HTMLElement>('.controls')!;
-			const battlePose = (width: number, height: number) =>
-				computeWuxiaCameraPose({
-					mode: 'battle',
-					playerPosition: { x: 0, z: 0 },
-					viewport: { width, height },
-					battle: {
-						centre: { x: 0, z: 0 },
-						active: { x: -5, z: -5 },
-						width: 12,
-						depth: 12,
-						insets: getBattleInsets({ width, height })
-					}
-				});
-			expect(controls.textContent).toContain('Forecast: damage 28');
-			const buttons = controls.querySelectorAll('button');
-			expect(buttons).toHaveLength(12);
-			for (const [width, height] of [
-				[960, 640],
-				[1000, 720],
-				[1180, 720],
-				[1440, 900]
-			]) {
-				await page.viewport(width, height);
-				applyBattleLayout(width, height);
-				const layout = battleLayout({ width, height });
-				const panel = controls.getBoundingClientRect();
-				const tip = projectWorldToScreen({ x: 6, y: 0.035, z: 6 }, battlePose(width, height), {
-					width,
-					height
-				});
-				const feedbackRight = layout.panels.feedback.centre + layout.panels.feedback.width / 2;
-				expect(panel.top).toBeGreaterThan(tip.y + 4);
-				expect(panel.left, `feedback clearance at ${width}`).toBeGreaterThanOrEqual(
-					feedbackRight + 11.9
-				);
-				expect(Math.round(panel.right)).toBe(width - layout.panels.inset);
-				expect(Math.round(panel.width)).toBe(layout.panels.actions.width);
-				const lastButton = buttons[buttons.length - 1];
-				controls.scrollTop = controls.scrollHeight;
-				const lastRect = lastButton.getBoundingClientRect();
-				expect(lastRect.top).toBeGreaterThanOrEqual(panel.top - 1);
-				expect(lastRect.bottom).toBeLessThanOrEqual(panel.bottom + 1);
-				controls.scrollTop = 0;
-			}
-			await page.viewport(960, 640);
-			applyBattleLayout(960, 640);
-			await hudView.rerender({
+			const pose = computeWuxiaCameraPose({
+				mode: 'battle',
+				playerPosition: { x: 0, z: 0 },
+				viewport: { width: 960, height: 640 },
 				battle: {
-					...hud,
-					error:
-						'The selected destination is not reachable. Choose another destination before confirming.'
+					centre: { x: 0, z: 0 },
+					active: { x: -5, z: -5 },
+					width: 12,
+					depth: 12,
+					insets: getBattleInsets({ width: 960, height: 640 })
 				}
 			});
-			const tip = projectWorldToScreen({ x: 6, y: 0.035, z: 6 }, battlePose(960, 640), {
-				width: 960,
-				height: 640
-			});
-			const tallTop = controls.getBoundingClientRect().top - bounds.top;
-			expect(tallTop).toBe(506);
-			expect(tallTop).toBeGreaterThan(tip.y + 4);
-			const upper = battleLayout({ width: 960, height: 640 });
-			const turn = host
-				.querySelector<HTMLElement>('[data-testid="battle-turn-order"]')!
-				.getBoundingClientRect();
-			const objective = host
-				.querySelector<HTMLElement>('[data-testid="battle-objective"]')!
-				.getBoundingClientRect();
-			const fighterPanel = host
-				.querySelector<HTMLElement>('[data-testid="battle-fighter-panel"]')!
-				.getBoundingClientRect();
-			const steps = host
-				.querySelector<HTMLElement>('[data-testid="battle-steps"]')!
-				.getBoundingClientRect();
-			const prompt = host
-				.querySelector<HTMLElement>('[data-testid="battle-prompt"]')!
-				.getBoundingClientRect();
-			expect(turn.top).toBeGreaterThanOrEqual(0);
-			expect(turn.bottom).toBeLessThanOrEqual(upper.insets.top);
-			expect(Math.round(objective.top)).toBe(upper.panels.inset);
-			expect(Math.round(objective.right)).toBe(960 - upper.panels.inset);
-			expect(Math.round(fighterPanel.left)).toBe(upper.panels.inset);
-			expect(Math.round(fighterPanel.bottom)).toBe(640 - upper.panels.inset);
-			expect(Math.round(640 - steps.bottom)).toBe(upper.panels.tracker.bottom);
-			expect(prompt.left).toBeGreaterThanOrEqual(fighterPanel.right + 11.9);
-			expect(prompt.right).toBeLessThanOrEqual(controls.getBoundingClientRect().left - 11.9);
 			for (const point of [
 				{ x: 4.5, z: 4.5 },
 				{ x: 4.5, z: 6 },
@@ -546,33 +393,14 @@ describe('BattleHud', () => {
 				{ x: 6, z: 6 },
 				{ x: 5.75, z: 5.75 }
 			]) {
-				const screen = projectWorldToScreen({ ...point, y: 0.035 }, battlePose(960, 640), {
+				const screen = projectWorldToScreen({ ...point, y: 0.035 }, pose, {
 					width: 960,
 					height: 640
 				});
 				expect(document.elementFromPoint(screen.x, screen.y)).toBe(scene);
 			}
-			await hudView.rerender({ battle: toHudSnapshot(state).battle! });
-			const idleTop = controls.getBoundingClientRect().top;
-			stepGame(state, input.getSnapshot(), 1 / 60, [
-				{ type: 'battleIntent', intent: { type: 'moveMode' }, sequence: 1 },
-				{ type: 'battleIntent', intent: { type: 'hoverCell', cell: { x: 0, z: 1 } }, sequence: 2 }
-			]);
-			await hudView.rerender({ battle: toHudSnapshot(state).battle! });
-			expect(page.getByText(/Move cost:/).query()?.textContent).toBe('Move cost: 4');
-			expect(controls.getBoundingClientRect().top).toBe(idleTop);
-			expect(idleTop - bounds.top).toBeGreaterThan(tip.y + 4);
-			await page.viewport(320, 640);
-			applyBattleLayout(320, 640);
-			await hudView.rerender({ battle: hud });
-			expect(controls.scrollHeight).toBeGreaterThan(controls.clientHeight);
-			controls.focus();
-			await userEvent.keyboard('{PageDown}');
-			await expect.poll(() => controls.scrollTop).toBeGreaterThan(0);
-			expect(input.getSnapshot().battleIntents).toEqual([]);
 		} finally {
-			input.dispose();
-			await hudView.unmount();
+			await view.unmount();
 			host.remove();
 			await page.viewport(viewport.width, viewport.height);
 		}

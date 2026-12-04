@@ -1,0 +1,443 @@
+<script lang="ts">
+	import type { BattleIntent, HudBattle, HudBattleMove } from '$lib/game/simulation/types';
+	import { BATTLE_HANZI_LABELS, ITEM_ART_INDEX, atlasBackgroundPosition } from './labels';
+
+	let {
+		battle,
+		isPaused,
+		onIntent,
+		onPause,
+		onPointerActivate
+	}: {
+		battle: HudBattle;
+		isPaused: boolean;
+		onIntent: (intent: BattleIntent) => void;
+		onPause: () => void;
+		onPointerActivate?: () => void;
+	} = $props();
+
+	const fighter = $derived(battle.fighters[battle.activeId] ?? battle.fighters[battle.heroId]);
+
+	function send(event: MouseEvent, intent: BattleIntent): void {
+		onIntent(intent);
+		if (event.detail > 0) onPointerActivate?.();
+	}
+
+	function slotKey(move: HudBattleMove): string {
+		return move.slot === 'basic' ? 'J' : move.slot === 'technique' ? 'K' : 'L';
+	}
+
+	function targetingHint(move: HudBattleMove): string {
+		const targeting = move.targeting;
+		if (targeting.shape === 'single') return `Range ${targeting.range}`;
+		if (targeting.shape === 'line') return `Line ${targeting.length}`;
+		return 'Arc';
+	}
+
+	function moveLabel(move: HudBattleMove): string {
+		return `${move.name}, ${slotKey(move)}, ${targetingHint(move)}, ${move.qiCost} qi${
+			move.reason ? `, ${move.reason}` : ''
+		}`;
+	}
+</script>
+
+<!-- The clipped controls must be keyboard-scrollable below supported sizes. -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div
+	class="action-bar"
+	role="region"
+	aria-label="Battle actions"
+	tabindex="0"
+	data-testid="battle-controls"
+>
+	{#if battle.error}
+		<div class="error" role="alert" data-testid="battle-error">
+			<p>{battle.error}</p>
+			<div class="error-actions">
+				<button
+					type="button"
+					data-testid="battle-retry"
+					disabled={isPaused}
+					onclick={(event) => send(event, { type: 'retry' })}>Retry (R)</button
+				>
+				<button
+					type="button"
+					data-testid="battle-return"
+					disabled={isPaused}
+					onclick={(event) => send(event, { type: 'return' })}>Return (Enter)</button
+				>
+			</div>
+		</div>
+	{:else}
+		<div class="top-row">
+			<p class="arts-label">
+				<span class="hanzi" aria-hidden="true">{BATTLE_HANZI_LABELS.arts}</span>
+				<span>{fighter.externalArtName}</span>
+			</p>
+			<div class="moves" role="group" aria-label="Art moves">
+				{#each battle.moves as move (move.slot)}
+					{@const selected = battle.selection.moveId === move.moveId}
+					<button
+						type="button"
+						class={['move', { selected }]}
+						data-testid={`battle-move-${move.slot}`}
+						data-selected={selected}
+						data-reason={move.reason ?? ''}
+						disabled={isPaused || !move.enabled}
+						title={moveLabel(move)}
+						aria-label={moveLabel(move)}
+						aria-pressed={selected}
+						onclick={(event) => send(event, { type: 'selectMove', slot: move.slot })}
+					>
+						<span class="move-circle medallion" aria-hidden="true">
+							<span class="move-key">{slotKey(move)}</span>
+							<span class="move-qi">{move.qiCost} qi</span>
+						</span>
+						<span class="move-name">{move.name}</span>
+						<span class="move-target">{targetingHint(move)}</span>
+					</button>
+				{/each}
+			</div>
+
+			<div class="item-group" role="group" aria-label="Item">
+				<span class="group-label">Item</span>
+				{#each battle.quickSlots as slot (slot.slot)}
+					<button
+						type="button"
+						class={{ empty: !slot.pillId }}
+						data-testid={`battle-quick-slot-${slot.slot}`}
+						data-item={slot.pillId ?? ''}
+						disabled={isPaused || !slot.usable}
+						title={`${slot.label} ×${slot.count}, slot ${slot.slot}`}
+						aria-label={`${slot.label}, ${slot.count} remaining, slot ${slot.slot}`}
+						onclick={(event) => send(event, { type: 'useQuickSlot', slot: slot.slot })}
+					>
+						<span class="quick-art medallion" aria-hidden="true">
+							{#if slot.pillId !== null}
+								<span
+									class="item-art"
+									style:background-position={atlasBackgroundPosition(ITEM_ART_INDEX[slot.pillId])}
+								></span>
+							{:else}
+								<span class="empty-mark">◇</span>
+							{/if}
+							<kbd>{slot.slot}</kbd>
+						</span>
+						<span class="quick-count">×{slot.count}</span>
+					</button>
+				{/each}
+			</div>
+		</div>
+
+		<div class="action-row">
+			<button
+				type="button"
+				data-testid="battle-move"
+				aria-label="Move (M)"
+				disabled={isPaused || !battle.moveEnabled}
+				onclick={(event) => send(event, { type: 'moveMode' })}><kbd>M</kbd><span>Move</span></button
+			>
+			<button
+				type="button"
+				data-testid="battle-guard"
+				aria-label="Guard (G)"
+				disabled={isPaused || !battle.guardEnabled}
+				onclick={(event) => send(event, { type: 'guard' })}><kbd>G</kbd><span>Guard</span></button
+			>
+			<button
+				type="button"
+				data-testid="battle-gather"
+				aria-label="Gather (Q)"
+				disabled={isPaused || !battle.gatherEnabled}
+				onclick={(event) => send(event, { type: 'gatherQi' })}
+				><kbd>Q</kbd><span>Gather</span></button
+			>
+			<button
+				type="button"
+				data-testid="battle-face"
+				aria-label="Face / End (E)"
+				disabled={isPaused || !battle.faceEnabled}
+				onclick={(event) => send(event, { type: 'faceMode' })}
+				><kbd>E</kbd><span>Face / End</span></button
+			>
+			<button
+				type="button"
+				data-testid="battle-confirm"
+				aria-label="Confirm (Enter)"
+				disabled={isPaused || !battle.confirmEnabled}
+				onclick={(event) => send(event, { type: 'confirm' })}
+				><kbd>Enter</kbd><span>Confirm</span></button
+			>
+			<button
+				type="button"
+				data-testid="battle-cancel"
+				aria-label="Back (Esc)"
+				disabled={isPaused || !battle.cancelEnabled}
+				onclick={(event) => send(event, { type: 'cancel' })}><kbd>Esc</kbd><span>Back</span></button
+			>
+			<button
+				type="button"
+				class="pause"
+				data-testid="battle-pause"
+				aria-label={isPaused ? 'Resume' : 'Pause'}
+				onclick={(event) => {
+					onPause();
+					if (event.detail > 0) onPointerActivate?.();
+				}}><kbd>Esc</kbd><span>{isPaused ? 'Resume' : 'Pause'}</span></button
+			>
+		</div>
+	{/if}
+</div>
+
+<style>
+	.action-bar {
+		position: absolute;
+		z-index: 2;
+		bottom: max(var(--battle-panel-inset, 10px), env(safe-area-inset-bottom));
+		right: max(var(--battle-panel-inset, 10px), env(safe-area-inset-right));
+		display: grid;
+		grid-template-rows: 1fr auto;
+		gap: 3px;
+		width: min(
+			var(--battle-actions-width, 690px),
+			calc(100% - 2 * var(--battle-panel-inset, 10px))
+		);
+		height: var(--battle-actions-height, 132px);
+		padding: 4px 8px;
+		border: 1px solid rgb(236 226 204 / 38%);
+		border-radius: 14px 40px 12px 34px / 34px 12px 40px 14px;
+		background: linear-gradient(
+			118deg,
+			rgb(27 24 21 / 94%),
+			rgb(38 32 25 / 90%) 55%,
+			rgb(27 24 21 / 93%)
+		);
+		box-shadow:
+			0 6px 20px rgb(0 0 0 / 50%),
+			inset 0 0 18px rgb(0 0 0 / 35%);
+		color: var(--paper);
+		box-sizing: border-box;
+		overflow: hidden;
+		pointer-events: auto;
+	}
+	.top-row {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 0;
+	}
+	.arts-label {
+		display: grid;
+		gap: 1px;
+		flex: 0 1 88px;
+		min-width: 0;
+		margin: 0;
+		color: color-mix(in srgb, var(--paper) 65%, transparent);
+		font-size: 9px;
+		line-height: 1.15;
+	}
+	.arts-label .hanzi {
+		color: var(--gold);
+		font-size: 15px;
+		line-height: 1;
+	}
+	.arts-label span:last-child {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.moves {
+		display: flex;
+		gap: 4px;
+		flex: 0 1 auto;
+	}
+	button {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 3px;
+		min-width: 0;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+	}
+	button:disabled {
+		opacity: 0.42;
+		cursor: default;
+	}
+	kbd {
+		display: inline-block;
+		min-width: 16px;
+		padding: 1px 3px;
+		border: 1px solid rgb(236 226 204 / 45%);
+		border-radius: 2px;
+		background: rgb(27 24 21 / 75%);
+		color: var(--paper);
+		font: 9px/1.2 var(--font-latin);
+		text-align: center;
+	}
+	.move {
+		display: grid;
+		justify-items: center;
+		gap: 1px;
+		flex: 0 0 auto;
+		border-radius: 50%;
+	}
+	.move-circle {
+		display: grid;
+		place-items: center;
+		width: calc(var(--battle-actions-height, 132px) * 0.44);
+		height: calc(var(--battle-actions-height, 132px) * 0.44);
+		color: var(--paper);
+	}
+	.move.selected .move-circle {
+		box-shadow:
+			0 0 0 3px var(--gold),
+			0 0 14px color-mix(in srgb, var(--gold) 55%, transparent);
+	}
+	.move-key {
+		color: var(--gold);
+		font: 600 15px/1 var(--font-latin);
+	}
+	.move-qi {
+		color: color-mix(in srgb, var(--paper) 65%, transparent);
+		font-size: 8px;
+		line-height: 1;
+	}
+	.move-name {
+		max-width: 64px;
+		color: var(--paper);
+		font-size: 9px;
+		line-height: 1.1;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.move-target {
+		color: color-mix(in srgb, var(--paper) 55%, transparent);
+		font-size: 8px;
+		line-height: 1.1;
+		white-space: nowrap;
+	}
+	.item-group {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		margin-left: auto;
+		padding-left: 8px;
+		border-left: 1px solid rgb(236 226 204 / 22%);
+	}
+	.group-label {
+		color: var(--cinnabar-bright);
+		font-size: 8px;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+	}
+	.item-group button {
+		position: relative;
+		display: grid;
+		justify-items: center;
+		flex: 0 0 auto;
+	}
+	.quick-art {
+		display: block;
+		width: calc(var(--battle-actions-height, 132px) * 0.29);
+		height: calc(var(--battle-actions-height, 132px) * 0.29);
+		overflow: visible;
+	}
+	.item-art {
+		display: block;
+		width: 100%;
+		height: 100%;
+		border-radius: 50%;
+		background-image: url('/images/wuxia/hud-atlas.png');
+		background-size: 400% 200%;
+		background-repeat: no-repeat;
+		filter: invert(1) hue-rotate(180deg) saturate(0.9) brightness(0.9) contrast(1.08);
+	}
+	.empty-mark {
+		display: grid;
+		place-items: center;
+		color: color-mix(in srgb, var(--paper) 45%, transparent);
+		font-size: 18px;
+		line-height: 1;
+	}
+	.quick-art kbd {
+		position: absolute;
+		top: -4px;
+		left: -4px;
+	}
+	.quick-count {
+		position: absolute;
+		right: -3px;
+		bottom: -3px;
+		min-width: 16px;
+		padding: 1px 3px;
+		border-radius: 999px;
+		background: var(--cinnabar);
+		color: var(--paper);
+		font-size: 8px;
+		line-height: 1.2;
+		text-align: center;
+	}
+	.item-group .empty .quick-count {
+		visibility: hidden;
+	}
+	.action-row {
+		display: flex;
+		align-items: stretch;
+		justify-content: space-between;
+		gap: 3px;
+		min-height: 0;
+	}
+	.action-row button {
+		flex: 1 1 0;
+		min-height: 22px;
+		padding: 2px 4px;
+		border: 1px solid rgb(236 226 204 / 22%);
+		border-radius: 3px;
+		background: rgb(236 226 204 / 7%);
+	}
+	.action-row button:not(:disabled):hover {
+		border-color: var(--gold);
+		background: color-mix(in srgb, var(--gold) 16%, transparent);
+	}
+	.action-row button:focus-visible,
+	.move:focus-visible,
+	.item-group button:focus-visible {
+		outline: 2px solid var(--gold);
+		outline-offset: 2px;
+	}
+	.action-row span {
+		font-size: 9px;
+		white-space: nowrap;
+	}
+	.action-row .pause {
+		flex: 0 0 auto;
+	}
+	.error {
+		display: grid;
+		gap: 6px;
+		align-content: center;
+		height: 100%;
+	}
+	.error p {
+		margin: 0;
+		color: #f5ead5;
+		font-size: 11px;
+		line-height: 1.35;
+	}
+	.error-actions {
+		display: flex;
+		gap: 6px;
+	}
+	.error-actions button {
+		padding: 4px 8px;
+		border: 1px solid rgb(236 226 204 / 35%);
+		border-radius: 3px;
+		background: rgb(236 226 204 / 10%);
+	}
+</style>
