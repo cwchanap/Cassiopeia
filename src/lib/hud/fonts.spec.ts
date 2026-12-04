@@ -50,6 +50,13 @@ describe('wuxia hanzi font subset', () => {
 		}
 	});
 
+	it('covers the mockup battle glyphs missing from the HPA-792 subset', () => {
+		for (const ch of '胜守蓄') {
+			expect(manifest, `manifest missing ${ch}`).toContain(ch);
+			expect(coverage.has(ch), `subset font missing ${ch}`).toBe(true);
+		}
+	});
+
 	it('covers every fixed HUD hanzi label', () => {
 		const needed = [...Object.values(HUD_HANZI_LABELS), ...Object.values(VILLAGER_TITLES)].flatMap(
 			cjkChars

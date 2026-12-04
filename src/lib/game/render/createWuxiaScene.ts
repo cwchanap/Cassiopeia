@@ -27,6 +27,7 @@ import {
 	computeWuxiaCameraPose,
 	followCameraPose,
 	orthoFrustum,
+	type BattleCameraInsets,
 	type WuxiaCameraPose,
 	type WuxiaViewport
 } from './camera';
@@ -49,6 +50,11 @@ export type WuxiaProjectionFrame = {
 export type WuxiaScene = {
 	render(snapshot: GameState, deltaTime: number): WuxiaProjectionFrame | null;
 	dispose(): void;
+};
+
+export type WuxiaSceneOptions = {
+	/** HUD-owned clear-field insets; the renderer supplies its actual viewport. */
+	getBattleInsets?: (viewport: WuxiaViewport) => BattleCameraInsets;
 };
 
 type SceneResources = {
@@ -89,7 +95,7 @@ const FACING_HEADINGS: Record<Facing, number> = {
 
 const SUN_OFFSET = { x: -9, y: 18, z: 6 };
 
-export function createWuxiaScene(host: HTMLElement): WuxiaScene {
+export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions = {}): WuxiaScene {
 	const resources: SceneResources = { geometries: [], materials: [] };
 	const renderer = new THREE.WebGLRenderer({
 		antialias: true,
@@ -113,6 +119,7 @@ export function createWuxiaScene(host: HTMLElement): WuxiaScene {
 	const cameraTarget = new THREE.Vector3();
 	let cameraPose: WuxiaCameraPose | null = null;
 	let renderedMode: GameState['mode']['kind'] | null = null;
+	let renderedViewport: WuxiaViewport | null = null;
 
 	const sunlight = addLighting(scene);
 	const player = createDisciple(playerColor, resources);
@@ -275,19 +282,26 @@ export function createWuxiaScene(host: HTMLElement): WuxiaScene {
 						centre: BOARD_CENTRE,
 						active: activePosition,
 						width: BOARD_WIDTH,
-						depth: BOARD_DEPTH
+						depth: BOARD_DEPTH,
+						insets: options.getBattleInsets?.(viewport)
 					}
 				: null
 		});
-		// Entering or leaving battle changes both the focus basis and the view height. Seed that
-		// first frame from the bounded desired pose instead of easing from the old village frame.
+		// Entering or leaving battle changes both the focus basis and the view height. Resizing the
+		// battle frame can change the clear rect, so seed both instead of easing through an unsafe
+		// rectangle; ordinary battle follow and exploration resizing stay smoothed.
 		const mode = snapshot.mode.kind;
 		const battleTransition =
 			(mode === 'battle') !== (renderedMode === 'battle') && renderedMode !== null;
-		cameraPose = battleTransition
-			? desiredPose
-			: followCameraPose(cameraPose, desiredPose, cameraFollowFactor(deltaTime));
+		const viewportChanged =
+			renderedViewport !== null &&
+			(renderedViewport.width !== viewport.width || renderedViewport.height !== viewport.height);
+		cameraPose =
+			battleTransition || (mode === 'battle' && viewportChanged)
+				? desiredPose
+				: followCameraPose(cameraPose, desiredPose, cameraFollowFactor(deltaTime));
 		renderedMode = mode;
+		renderedViewport = viewport;
 		camera.position.set(cameraPose.position.x, cameraPose.position.y, cameraPose.position.z);
 		cameraTarget.set(cameraPose.target.x, cameraPose.target.y, cameraPose.target.z);
 		camera.lookAt(cameraTarget);

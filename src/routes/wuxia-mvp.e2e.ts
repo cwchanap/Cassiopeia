@@ -2,8 +2,10 @@ import { expect, test, type Locator, type Page, type TestInfo } from '@playwrigh
 import {
 	computeWuxiaCameraPose,
 	projectWorldToScreen,
-	screenDirectionToWorld
+	screenDirectionToWorld,
+	type WuxiaViewport
 } from '$lib/game/render/camera';
+import { getBattleInsets } from '$lib/hud/layout';
 import { sectTrainingYardCellCentre } from '$lib/game/simulation/battle';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { DASH_MARKERS, getVillager, PLAYER_SPAWN } from '$lib/game/simulation/villageContent';
@@ -999,20 +1001,23 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	if (!canvas) throw new Error('Battle canvas is missing');
 	let heroCell = { x: 1, z: 3 };
 	const pointAt = (cell: Vec2, y = 0) => {
+		const viewport: WuxiaViewport = { width: canvas.width, height: canvas.height };
 		const pose = computeWuxiaCameraPose({
 			mode: 'battle',
 			playerPosition: { x: 0, z: 0 },
+			viewport,
 			battle: {
 				centre: { x: 0, z: 0 },
 				active: sectTrainingYardCellCentre(heroCell),
 				width: 12,
-				depth: 12
+				depth: 12,
+				insets: getBattleInsets(viewport)
 			}
 		});
 		const projected = projectWorldToScreen(
 			{ ...sectTrainingYardCellCentre(cell), y },
 			pose,
-			canvas
+			viewport
 		);
 		expect(projected.inView).toBe(true);
 		return { x: canvas.x + projected.x, y: canvas.y + projected.y };

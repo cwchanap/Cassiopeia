@@ -3,7 +3,7 @@
 	import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
 	import type { HudSnapshot, ItemId, QuickSlotNumber } from '$lib/game/simulation/types';
 	import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
-	import { hudLayout } from '$lib/hud/layout';
+	import { battleLayout, getBattleInsets, hudLayout } from '$lib/hud/layout';
 	import Vitals from '$lib/hud/Vitals.svelte';
 	import TechniqueBar from '$lib/hud/TechniqueBar.svelte';
 	import BattleHud from '$lib/hud/BattleHud.svelte';
@@ -37,8 +37,17 @@
 			mode: hud.mode,
 			isPaused: hud.isPaused,
 			bagOpen: hud.inventory.isOpen,
-			feedbackIsRejection: hud.inventory.feedbackIsRejection
+			feedbackIsRejection: hud.inventory.feedbackIsRejection,
+			battleResultOpen: Boolean(hud.battle?.result)
 		})
+	);
+
+	const battleStyles = $derived(
+		frame
+			? Object.entries(battleLayout(frame.viewport).cssVars)
+					.map(([name, value]) => `${name}: ${value}`)
+					.join('; ')
+			: ''
 	);
 
 	const modeLabel = $derived(
@@ -55,6 +64,7 @@
 		sceneHost = node;
 		runtime = createGameRuntime({
 			host: node,
+			getBattleInsets,
 			onHudUpdate(snapshot, nextFrame) {
 				// Capture focus before the HUD becomes inert when the bag opens.
 				if (snapshot.inventory.isOpen && !hud.inventory.isOpen) {
@@ -210,7 +220,11 @@
 		aria-label="Mountain sect courtyard"
 	></div>
 
-	<div class={['hud-layer', { 'inventory-open': hud.inventory.isOpen }]}>
+	<div
+		class={['hud-layer', { 'inventory-open': hud.inventory.isOpen }]}
+		style={battleStyles}
+		data-mode={hud.mode}
+	>
 		{#if layout.map}
 			<MiniMap playerPosition={hud.playerPosition} target={hud.questTarget} />
 		{/if}
@@ -531,6 +545,11 @@
 		font-size: 13px;
 		text-align: center;
 		box-shadow: 0 3px 18px #0003;
+	}
+	.hud-layer[data-mode='battle'] .item-feedback {
+		left: var(--battle-feedback-centre, 50%);
+		bottom: var(--battle-feedback-bottom, 26px);
+		max-width: var(--battle-feedback-width, calc(100% - 36px));
 	}
 	.inventory-open .item-feedback {
 		top: auto;
