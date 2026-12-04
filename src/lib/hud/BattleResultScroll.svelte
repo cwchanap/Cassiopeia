@@ -42,9 +42,10 @@
 		aria-live="assertive"
 		aria-label={result.outcome === 'victory' ? 'Spar victory' : 'Spar defeat'}
 	>
-		<span class="result-seal hanzi" aria-hidden="true"
-			>{result.outcome === 'victory' ? BATTLE_HANZI_LABELS.victory : BATTLE_HANZI_LABELS.spar}</span
-		>
+		{#if result.outcome === 'victory'}
+			<!-- 败 is not in the shipped subset; defeat uses the English title, not a wrong glyph. -->
+			<span class="result-seal hanzi" aria-hidden="true">{BATTLE_HANZI_LABELS.victory}</span>
+		{/if}
 		<strong class="result-title">{result.outcome === 'victory' ? 'Victory' : 'Defeat'}</strong>
 		<span class="result-rounds">{result.rounds} rounds</span>
 
