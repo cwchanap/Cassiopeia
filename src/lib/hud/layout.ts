@@ -129,7 +129,9 @@ const NARROW: BattleBreakpoint = {
 };
 
 function battleBreakpoint(width: number): BattleBreakpoint {
-	return width >= 1400 ? WIDE : width >= 1000 ? COMPACT : NARROW;
+	// Compact panels leave too little room for the feedback slot below 1100 px, so that range
+	// keeps the narrow table instead of squeezing the toast into the action band.
+	return width >= 1400 ? WIDE : width >= 1100 ? COMPACT : NARROW;
 }
 
 function battleInsets(size: BattleBreakpoint): BattleCameraInsets {
@@ -153,7 +155,9 @@ export function battleLayout(viewport: WuxiaViewport): BattleLayout {
 		bottom: Math.max(0, viewport.height - insets.bottom)
 	};
 	const panelGap = viewport.width - 2 * size.inset - size.fighterWidth - size.actionsWidth;
-	const feedbackWidth = Math.max(160, panelGap - 24);
+	// Keep 12 px between the toast and both lower panels at every supported width. The slot is
+	// allowed to narrow rather than overlap the action panel.
+	const feedbackWidth = Math.max(0, panelGap - 24);
 	const feedbackCentre = Math.min(
 		Math.max(size.inset + size.fighterWidth + panelGap / 2, feedbackWidth / 2),
 		viewport.width - feedbackWidth / 2

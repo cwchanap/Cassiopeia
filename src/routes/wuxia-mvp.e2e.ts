@@ -1006,6 +1006,33 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 		canvas = next;
 		return canvas;
 	};
+	const resizeBattleViewport = async (width: number, height: number) => {
+		await page.setViewportSize({ width, height });
+		await expect
+			.poll(
+				async () => {
+					await advanceFrame();
+					return page.locator('canvas.wuxia-canvas').evaluate(
+						(element, size) => {
+							const canvasElement = element as HTMLCanvasElement;
+							const ratio = Math.min(window.devicePixelRatio, 2);
+							return (
+								canvasElement.clientWidth === size.width &&
+								canvasElement.clientHeight === size.height &&
+								canvasElement.width === Math.floor(size.width * ratio) &&
+								canvasElement.height === Math.floor(size.height * ratio)
+							);
+						},
+						{ width, height }
+					);
+				},
+				{ timeout: 30_000, intervals: [0] }
+			)
+			.toBe(true);
+		await refreshCanvasBounds();
+		expect(canvas.width).toBe(width);
+		expect(canvas.height).toBe(height);
+	};
 	const overlaps = (
 		a: { x: number; y: number; width: number; height: number },
 		b: { x: number; y: number; width: number; height: number }
@@ -1070,30 +1097,24 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	expect(feedbackBox.x).toBeGreaterThanOrEqual(0);
 	expect(feedbackBox.y + feedbackBox.height).toBeLessThanOrEqual(VIEWPORT.height);
 
-	// Resize while the spar is open, wait for the renderer's new backing size, then pick a cell
+	// The 1000 x 720 compact boundary must keep the actual toast clear of the action panel too.
+	await resizeBattleViewport(1000, 720);
+	await page.keyboard.press('i');
+	await advanceFrame();
+	await expect(feedback).toBeVisible();
+	const compactFeedbackBox = await feedback.boundingBox();
+	const compactControlsBox = await page.getByTestId('battle-controls').boundingBox();
+	if (!compactFeedbackBox || !compactControlsBox)
+		throw new Error('Compact battle feedback or controls are missing');
+	expect(overlaps(compactFeedbackBox, compactControlsBox)).toBe(false);
+	expect(compactFeedbackBox.x + compactFeedbackBox.width).toBeLessThanOrEqual(
+		compactControlsBox.x - 11.5
+	);
+	expect(compactFeedbackBox.y + compactFeedbackBox.height).toBeLessThanOrEqual(720);
+
+	// Resize to the compact reference, wait for the renderer's new backing size, then pick a cell
 	// using fresh canvas bounds and no stale pointer mapping.
-	await page.setViewportSize({ width: 1180, height: 720 });
-	await expect
-		.poll(
-			async () => {
-				await advanceFrame();
-				return page.locator('canvas.wuxia-canvas').evaluate((element) => {
-					const canvasElement = element as HTMLCanvasElement;
-					const ratio = Math.min(window.devicePixelRatio, 2);
-					return (
-						canvasElement.clientWidth === 1180 &&
-						canvasElement.clientHeight === 720 &&
-						canvasElement.width === Math.floor(1180 * ratio) &&
-						canvasElement.height === Math.floor(720 * ratio)
-					);
-				});
-			},
-			{ timeout: 30_000, intervals: [0] }
-		)
-		.toBe(true);
-	await refreshCanvasBounds();
-	expect(canvas.width).toBe(1180);
-	expect(canvas.height).toBe(720);
+	await resizeBattleViewport(1180, 720);
 
 	const frontCorner = pointAt({ x: 7, z: 7 });
 	await page.mouse.move(frontCorner.x, frontCorner.y);

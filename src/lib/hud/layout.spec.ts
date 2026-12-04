@@ -211,6 +211,19 @@ describe('battleLayout', () => {
 		}
 	);
 
+	it('keeps the feedback slot clear of both lower panels at every supported width', () => {
+		for (const width of [960, 1000, 1099, 1100, 1180, 1399, 1400, 1600]) {
+			const { panels } = battleLayout({ width, height: 720 });
+			const feedbackLeft = panels.feedback.centre - panels.feedback.width / 2;
+			const feedbackRight = panels.feedback.centre + panels.feedback.width / 2;
+			const fighterRight = panels.inset + panels.fighter.width;
+			const actionsLeft = width - panels.inset - panels.actions.width;
+
+			expect(feedbackLeft - fighterRight, `fighter gap at ${width}`).toBeGreaterThanOrEqual(11.9);
+			expect(actionsLeft - feedbackRight, `actions gap at ${width}`).toBeGreaterThanOrEqual(11.9);
+		}
+	});
+
 	it('keeps the feedback slot inside the viewport below supported sizes', () => {
 		const tiny = battleLayout({ width: 320, height: 640 }).panels.feedback;
 
