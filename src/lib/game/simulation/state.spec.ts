@@ -428,6 +428,12 @@ describe('wuxia simulation state', () => {
 		expect(session.result?.questAdvanced).toBe(true);
 		expect(session.result?.rounds).toBe(5);
 		expect(toHudSnapshot(state).battle?.remainingFoes).toBe(0);
+		// The result scroll suppresses the board panels, so final HP lives at the snapshot boundary.
+		expect(toHudSnapshot(state).battle?.fighters.hero).toMatchObject({
+			health: 24,
+			maxHealth: 110
+		});
+		expect(toHudSnapshot(state).battle?.fighters.lu).toMatchObject({ health: 0, maxHealth: 100 });
 		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 		expect(state.itemFeedback).toMatch(/^Won: /);
 		expect(state.items.inventory.lesser_healing_pill).toBe(

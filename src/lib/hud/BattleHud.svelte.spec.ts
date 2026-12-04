@@ -10,7 +10,6 @@ import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simul
 import { computeWuxiaCameraPose, projectWorldToScreen } from '$lib/game/render/camera';
 import { battleLayout, getBattleInsets } from './layout';
 import BattleHud from './BattleHud.svelte';
-import Vitals from './Vitals.svelte';
 import './hud.css';
 
 const fighter: HudBattleFighter = {
@@ -120,7 +119,7 @@ describe('BattleHud', () => {
 		const onPause = vi.fn();
 		render(BattleHud, { props: { battle: battle(), isPaused: false, onIntent, onPause } });
 		await expect.element(page.getByTestId('battle-round')).toHaveTextContent('Round 2');
-		await expect.element(page.getByTestId('battle-hero-health')).toHaveTextContent('90/110');
+		await expect.element(page.getByTestId('battle-active-health')).toHaveTextContent('90/110');
 		await expect.element(page.getByTestId('battle-hud')).toHaveTextContent('Phase: select');
 		await expect
 			.element(page.getByTestId('battle-key-hint'))
@@ -448,10 +447,6 @@ describe('BattleHud', () => {
 			}
 		};
 		applyBattleLayout(960, 640);
-		const status = render(Vitals, {
-			target: host,
-			props: { health: 110, maxHealth: 110, qi: 100, maxQi: 100 }
-		});
 		const hudView = render(BattleHud, {
 			target: host,
 			props: { battle: hud, isPaused: false, onIntent: () => {}, onPause: () => {} }
@@ -459,10 +454,6 @@ describe('BattleHud', () => {
 		try {
 			const bounds = host.getBoundingClientRect();
 			const controls = host.querySelector<HTMLElement>('.controls')!;
-			const statusBox = host.querySelector<HTMLElement>('.status')!.getBoundingClientRect();
-			const vitalsBox = host
-				.querySelector<HTMLElement>('[data-testid="status-cluster"]')!
-				.getBoundingClientRect();
 			const battlePose = (width: number, height: number) =>
 				computeWuxiaCameraPose({
 					mode: 'battle',
@@ -523,9 +514,31 @@ describe('BattleHud', () => {
 			const tallTop = controls.getBoundingClientRect().top - bounds.top;
 			expect(tallTop).toBe(506);
 			expect(tallTop).toBeGreaterThan(tip.y + 4);
-			expect(statusBox.left - bounds.left).toBe(338);
-			expect(vitalsBox.right - bounds.left).toBe(322);
-			expect(statusBox.left).toBeGreaterThan(vitalsBox.right);
+			const upper = battleLayout({ width: 960, height: 640 });
+			const turn = host
+				.querySelector<HTMLElement>('[data-testid="battle-turn-order"]')!
+				.getBoundingClientRect();
+			const objective = host
+				.querySelector<HTMLElement>('[data-testid="battle-objective"]')!
+				.getBoundingClientRect();
+			const fighterPanel = host
+				.querySelector<HTMLElement>('[data-testid="battle-fighter-panel"]')!
+				.getBoundingClientRect();
+			const steps = host
+				.querySelector<HTMLElement>('[data-testid="battle-steps"]')!
+				.getBoundingClientRect();
+			const prompt = host
+				.querySelector<HTMLElement>('[data-testid="battle-prompt"]')!
+				.getBoundingClientRect();
+			expect(turn.top).toBeGreaterThanOrEqual(0);
+			expect(turn.bottom).toBeLessThanOrEqual(upper.insets.top);
+			expect(Math.round(objective.top)).toBe(upper.panels.inset);
+			expect(Math.round(objective.right)).toBe(960 - upper.panels.inset);
+			expect(Math.round(fighterPanel.left)).toBe(upper.panels.inset);
+			expect(Math.round(fighterPanel.bottom)).toBe(640 - upper.panels.inset);
+			expect(Math.round(640 - steps.bottom)).toBe(upper.panels.tracker.bottom);
+			expect(prompt.left).toBeGreaterThanOrEqual(fighterPanel.right + 11.9);
+			expect(prompt.right).toBeLessThanOrEqual(controls.getBoundingClientRect().left - 11.9);
 			for (const point of [
 				{ x: 4.5, z: 4.5 },
 				{ x: 4.5, z: 6 },
@@ -560,7 +573,6 @@ describe('BattleHud', () => {
 		} finally {
 			input.dispose();
 			await hudView.unmount();
-			await status.unmount();
 			host.remove();
 			await page.viewport(viewport.width, viewport.height);
 		}
