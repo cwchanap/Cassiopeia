@@ -54,6 +54,10 @@ describe('BattleHud', () => {
 		await expect.element(page.getByTestId('battle-active-qi')).toHaveTextContent('100/100');
 		await expect.element(page.getByTestId('battle-objective')).toHaveTextContent('Win the spar');
 		await expect.element(page.getByTestId('battle-objective')).toHaveTextContent('1 foe remaining');
+		expect(
+			getComputedStyle(page.getByTestId('battle-objective').element().querySelector('strong')!)
+				.color
+		).toBe('rgb(27, 24, 21)');
 		await expect.element(page.getByTestId('battle-prompt')).toHaveTextContent('Move (M)');
 		await expect.element(page.getByTestId('battle-steps')).toHaveAttribute('data-step', 'act');
 		await expect.element(page.getByTestId('battle-move-basic')).toHaveTextContent('J');

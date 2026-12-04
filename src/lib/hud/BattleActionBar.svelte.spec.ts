@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { battleLayout } from './layout';
 import { createBattleHud, createBattleHudWithForecast, createHudHost } from './battleFixture';
+import { MOVE_ART_INDEX, atlasBackgroundPosition } from './labels';
 import BattleActionBar from './BattleActionBar.svelte';
 import './hud.css';
 
@@ -49,6 +50,28 @@ describe('BattleActionBar', () => {
 				expect(host.querySelector(`[data-testid="battle-move-${slot}"]`)?.textContent).toContain(
 					qi
 				);
+			}
+			expect(MOVE_ART_INDEX).toMatchObject({
+				sword_cut: 2,
+				piercing_thrust: 1,
+				cloud_sweep: 3
+			});
+			for (const [slot, moveId] of [
+				['basic', 'sword_cut'],
+				['technique', 'piercing_thrust'],
+				['finisher', 'cloud_sweep']
+			] as const) {
+				const art = host.querySelector<HTMLElement>(
+					`[data-testid="battle-move-${slot}"] .move-art`
+				);
+				expect(art).not.toBeNull();
+				expect(art!.closest('.move-circle')?.getAttribute('aria-hidden')).toBe('true');
+				expect(parseFloat(art!.style.backgroundPosition)).toBeCloseTo(
+					parseFloat(atlasBackgroundPosition(MOVE_ART_INDEX[moveId]!)),
+					3
+				);
+				expect(art!.style.backgroundPosition.endsWith('0%')).toBe(true);
+				expect(getComputedStyle(art!).backgroundImage).toContain('hud-atlas.png');
 			}
 			const basic = host.querySelector<HTMLButtonElement>('[data-testid="battle-move-basic"]')!;
 			expect(basic.disabled).toBe(true);

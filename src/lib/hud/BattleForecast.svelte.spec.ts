@@ -28,6 +28,9 @@ describe('BattleForecast', () => {
 			expect(card.textContent).toContain('Cloud Sweep');
 			expect(card.textContent).toContain(`${forecast.qiBefore} → ${forecast.qiAfter}`);
 			expect(card.textContent).toContain(`−${forecast.qiCost} qi`);
+			for (const selector of ['header strong', '.qi > span:nth-of-type(2)', '.row-head strong']) {
+				expect(getComputedStyle(card.querySelector(selector)!).color).toBe('rgb(27, 24, 21)');
+			}
 
 			const hits = card.querySelectorAll<HTMLElement>('[data-testid="battle-forecast-hit"]');
 			expect(hits).toHaveLength(forecast.hits.length);

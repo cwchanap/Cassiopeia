@@ -102,6 +102,8 @@
 		gap: 2px;
 		width: min(264px, calc(100% - 2 * var(--battle-panel-inset, 10px)));
 		padding: 10px 14px;
+		/* Paper surface: the battle root's cream is for ink panels only. */
+		color: var(--ink, #1b1815);
 	}
 	.objective .eyebrow {
 		color: var(--cinnabar);

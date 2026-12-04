@@ -1,3 +1,4 @@
+import type { MoveId } from '$lib/game/simulation/battle/types';
 import type { ItemId, VillagerId } from '$lib/game/simulation/types';
 
 export const HUD_HANZI_LABELS = {
@@ -71,4 +72,15 @@ export const ITEM_ART_INDEX: Record<ItemId, number> = {
 	tempered_practice_sword: 2,
 	reinforced_training_robe: 7,
 	jade_breathing_charm: 3
+};
+
+/**
+ * hud-atlas.png cells for the sword arts used by the spar: 2 straight jian (Sword Cut),
+ * 1 motion trail (Piercing Thrust), 3 qi/cloud burst (Cloud Sweep). Unmapped future moves
+ * fall back to no icon rather than wrong art.
+ */
+export const MOVE_ART_INDEX: Partial<Record<MoveId, number>> = {
+	sword_cut: 2,
+	piercing_thrust: 1,
+	cloud_sweep: 3
 };

@@ -30,6 +30,10 @@ function headScreen(battle: HudBattle, frame: WuxiaProjectionFrame, id: string) 
 	return projectWorldToScreen({ ...fighter.position, y: 1.95 }, frame.pose, frame.viewport);
 }
 
+function overlaps(a: DOMRect, b: DOMRect): boolean {
+	return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
 describe('BattleWorldAnchors', () => {
 	it('shows both HP meters, squad qi, the active marker, flank seal and cell terrain', async () => {
 		const battle = createBattleHudWithForecast();
@@ -68,7 +72,12 @@ describe('BattleWorldAnchors', () => {
 				const box = card.getBoundingClientRect();
 				const screen = headScreen(battle, frame, id);
 				expect(screen.inView).toBe(true);
-				expect(Math.abs(box.left + box.width / 2 - screen.x)).toBeLessThan(1);
+				const anchored = card.classList.contains('anchor-left')
+					? screen.x + 12 - box.width / 2
+					: card.classList.contains('anchor-right')
+						? screen.x - 12 + box.width / 2
+						: screen.x;
+				expect(Math.abs(box.left + box.width / 2 - anchored)).toBeLessThan(1);
 				expect(Math.abs(box.bottom - screen.y)).toBeLessThan(1);
 				expect(getComputedStyle(card).pointerEvents).toBe('none');
 			}
@@ -207,6 +216,39 @@ describe('BattleWorldAnchors', () => {
 			}
 		}
 	);
+
+	it('keeps adjacent aim plates disjoint at 1180 x 720 so the hero qi stays visible', async () => {
+		const battle = createBattleHudWithForecast();
+		const frame = frameFor(battle, 1180, 720);
+		const host = createHudHost(1180, 720);
+		const view = render(BattleWorldAnchors, { target: host, props: { battle, frame } });
+		try {
+			const heroCard = host.querySelector<HTMLElement>('[data-testid="battle-plate-card-hero"]')!;
+			const luCard = host.querySelector<HTMLElement>('[data-testid="battle-plate-card-lu"]')!;
+			const heroQi = host.querySelector<HTMLElement>('[data-testid="battle-plate-qi-hero"]')!;
+			const cards = [heroCard, luCard].sort(
+				(left, right) => left.getBoundingClientRect().left - right.getBoundingClientRect().left
+			);
+			for (const card of cards) {
+				expect(card.classList.contains('compact')).toBe(true);
+				expect(card.getBoundingClientRect().width).toBeLessThanOrEqual(132);
+			}
+			expect(cards[0].classList.contains('anchor-left')).toBe(true);
+			expect(cards[1].classList.contains('anchor-right')).toBe(true);
+			expect(overlaps(heroCard.getBoundingClientRect(), luCard.getBoundingClientRect())).toBe(
+				false
+			);
+			const otherCard = cards[0] === heroCard ? luCard : heroCard;
+			expect(overlaps(heroQi.getBoundingClientRect(), otherCard.getBoundingClientRect())).toBe(
+				false
+			);
+			expect(heroQi.getBoundingClientRect().width).toBeGreaterThan(0);
+			expect(heroQi.getBoundingClientRect().height).toBeGreaterThan(0);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
 
 	it.each([
 		[960, 640],

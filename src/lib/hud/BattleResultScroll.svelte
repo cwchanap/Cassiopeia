@@ -186,6 +186,8 @@
 		max-height: 100%;
 		padding: clamp(16px, 3vw, 32px) clamp(16px, 3.4vw, 36px);
 		overflow: auto;
+		/* Paper surface: the battle root's cream is for ink panels only. */
+		color: var(--ink, #1b1815);
 		text-align: center;
 	}
 	.result-seal {

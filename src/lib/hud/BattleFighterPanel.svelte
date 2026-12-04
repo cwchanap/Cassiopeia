@@ -113,6 +113,8 @@
 		height: var(--battle-fighter-height, 150px);
 		padding: 12px;
 		overflow: hidden;
+		/* Paper surface: the battle root's cream is for ink panels only. */
+		color: var(--ink, #1b1815);
 	}
 	.portrait-frame {
 		position: relative;
