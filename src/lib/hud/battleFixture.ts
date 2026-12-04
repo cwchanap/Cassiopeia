@@ -1,5 +1,5 @@
 import { createBattle, createSparSetup } from '$lib/game/simulation/battle';
-import { createBattleSession } from '$lib/game/simulation/battleSession';
+import { createBattleSession, stepBattleSession } from '$lib/game/simulation/battleSession';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
 import type { HudBattle } from '$lib/game/simulation/types';
@@ -12,6 +12,28 @@ export function createBattleHud(): HudBattle {
 		kind: 'battle',
 		session: createBattleSession(createBattle(createSparSetup(state.items)).state)
 	};
+	return toHudSnapshot(state).battle!;
+}
+
+/** The real 1v1 spar aimed at Lu with an engine-accepted forecast and a guarding counter. */
+export function createBattleHudWithForecast(): HudBattle {
+	const state = createInitialGameState(createStarterItemProgress());
+	state.mode = {
+		kind: 'battle',
+		session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+	};
+	const session = state.mode.session;
+	const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
+	hero.cell = { x: 4, z: 3 };
+	hero.health = 40;
+	session.battle.fighters.find((fighter) => fighter.id === 'lu')!.guarding = true;
+	stepBattleSession(
+		session,
+		[{ type: 'selectMove', slot: 'finisher' }],
+		1 / 60,
+		true,
+		state.items.quickSlots
+	);
 	return toHudSnapshot(state).battle!;
 }
 

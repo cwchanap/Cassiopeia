@@ -8,7 +8,7 @@ import { createBattleSession } from '$lib/game/simulation/battleSession';
 import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simulation/state';
 import { computeWuxiaCameraPose, projectWorldToScreen } from '$lib/game/render/camera';
 import { battleLayout, getBattleInsets } from './layout';
-import { createBattleHud, createHudHost } from './battleFixture';
+import { createBattleHud, createBattleHudWithForecast, createHudHost } from './battleFixture';
 import BattleHud from './BattleHud.svelte';
 import './hud.css';
 
@@ -88,6 +88,19 @@ describe('BattleHud', () => {
 		await page.getByTestId('battle-confirm').click();
 		await page.getByTestId('battle-cancel').click();
 		expect(onIntent.mock.calls).toEqual([[{ type: 'confirm' }], [{ type: 'cancel' }]]);
+	});
+
+	it('keeps an accepted forecast visible while paused but disables confirm and back', async () => {
+		const battle = createBattleHudWithForecast();
+		const view = render(BattleHud, {
+			props: { battle, isPaused: true, onIntent: () => {}, onPause: () => {} }
+		});
+		await expect.element(page.getByTestId('battle-forecast')).toBeInTheDocument();
+		await expect.element(page.getByTestId('battle-confirm')).toBeDisabled();
+		await expect.element(page.getByTestId('battle-cancel')).toBeDisabled();
+		await view.rerender({ battle, isPaused: false });
+		await expect.element(page.getByTestId('battle-confirm')).not.toBeDisabled();
+		await expect.element(page.getByTestId('battle-cancel')).not.toBeDisabled();
 	});
 
 	it.each(['victory', 'defeat'] as const)(
