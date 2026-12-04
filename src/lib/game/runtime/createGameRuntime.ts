@@ -1,5 +1,10 @@
 import { createInputController, type InputController } from '$lib/game/input/createInputController';
-import { projectWorldToScreen, unprojectToGround } from '$lib/game/render/camera';
+import {
+	projectWorldToScreen,
+	unprojectToGround,
+	type BattleCameraInsets,
+	type WuxiaViewport
+} from '$lib/game/render/camera';
 import {
 	createWuxiaScene,
 	type WuxiaProjectionFrame,
@@ -36,6 +41,8 @@ export type RuntimeOptions = {
 	host: HTMLElement;
 	onHudUpdate: (snapshot: HudSnapshot, frame?: WuxiaProjectionFrame) => void;
 	onError: (message: string) => void;
+	/** HUD-owned battle clear-field insets, resolved against the renderer's actual viewport. */
+	getBattleInsets?: (viewport: WuxiaViewport) => BattleCameraInsets;
 };
 
 export function createGameRuntime(options: RuntimeOptions): GameRuntime {
@@ -118,7 +125,7 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 
 		try {
 			input = createInputController(options.host, nextBattleSequence, onPointer);
-			scene = createWuxiaScene(options.host);
+			scene = createWuxiaScene(options.host, { getBattleInsets: options.getBattleInsets });
 			publish();
 			frameId = window.requestAnimationFrame(loop);
 		} catch (error) {

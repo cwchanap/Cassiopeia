@@ -1502,6 +1502,9 @@ describe('hud snapshot contract', () => {
 		expect(explore.mode).toBe('explore');
 
 		const state = manualBattle();
+		// Village resources are not overridden by battle presentation; the HUD reads the fighter list.
+		state.player.health = 77;
+		state.player.qi = 41;
 		const hud = toHudSnapshot(state);
 		expect(hud.mode).toBe('battle');
 		expect(hud.battle).toMatchObject({
@@ -1513,8 +1516,9 @@ describe('hud snapshot contract', () => {
 			hero: { cell: { x: 1, z: 3 }, health: 110, maxHealth: 110, qi: 100, maxQi: 100, facing: 'E' },
 			rival: { cell: { x: 5, z: 3 }, health: 100, maxHealth: 100, qi: 100, maxQi: 100, facing: 'W' }
 		});
-		expect(hud.playerHealth).toBe(110);
-		expect(hud.playerQi).toBe(100);
+		expect(hud.playerHealth).toBe(77);
+		expect(hud.playerQi).toBe(41);
+		expect(hud.battle?.hero).toMatchObject({ health: 110, qi: 100 });
 		expect(hud.battle?.moves.map((move) => move.slot)).toEqual(['basic', 'technique', 'finisher']);
 		expect(hud.battle?.moves.map((move) => move.name)).toEqual([
 			'Sword Cut',

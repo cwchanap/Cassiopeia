@@ -234,10 +234,6 @@ export function stepGame(
 export function toHudSnapshot(state: GameState): HudSnapshot {
 	const step = activeQuestStep(state.quest);
 	const battle = state.mode.kind === 'battle' ? hudBattle(state, state.mode.session) : null;
-	const playerHealth = battle ? battle.hero.health : Math.round(state.player.health);
-	const playerMaxHealth = battle ? battle.hero.maxHealth : Math.round(state.player.maxHealth);
-	const playerQi = battle ? battle.hero.qi : Math.round(state.player.qi);
-	const playerMaxQi = battle ? battle.hero.maxQi : Math.round(state.player.maxQi);
 	return {
 		mode: state.mode.kind,
 		quest: step
@@ -266,10 +262,10 @@ export function toHudSnapshot(state: GameState): HudSnapshot {
 		questTarget: hudQuestTarget(state),
 		playerPosition: { ...state.player.position },
 		region: regionAt(state.player.position),
-		playerHealth,
-		playerMaxHealth,
-		playerQi,
-		playerMaxQi,
+		playerHealth: Math.round(state.player.health),
+		playerMaxHealth: Math.round(state.player.maxHealth),
+		playerQi: Math.round(state.player.qi),
+		playerMaxQi: Math.round(state.player.maxQi),
 		dashCooldown: state.player.dashCooldown,
 		dashCooldownMax: DASH_COOLDOWN,
 		battle,
