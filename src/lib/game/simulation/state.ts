@@ -11,7 +11,6 @@ import {
 } from './battle';
 import {
 	battleHeroCanAct,
-	battleSelectionCanConfirm,
 	battleShownPosition,
 	cancelBattleSelection,
 	createBattleSession,
@@ -48,7 +47,7 @@ import {
 	PLAYER_SPEED,
 	regionAt
 } from './world';
-import type { BattleFighter, Cell, ReachableCell } from './battle';
+import type { BattleFighter, BattleMoveTarget, Cell, ReachableCell } from './battle';
 import type {
 	BattleSession,
 	GameCommand,
@@ -381,11 +380,25 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 		facing: selection.facing
 	};
 
+	// The overlay already resolved the selected move's aims and the cursor's reachable cells.
+	const selectedMoveId = selection.mode === 'aim' ? selection.moveId : null;
+	const selectedTargets = selectedMoveId ? session.overlay.targets : [];
+	const selectedTarget = selection.aim
+		? selectedTargets.find(
+				(entry) => entry.aim.x === selection.aim!.x && entry.aim.z === selection.aim!.z
+			)
+		: undefined;
+
 	const moves: HudBattleMove[] = BATTLE_MOVE_SLOTS.map((slot) => {
 		const moveId = EXTERNAL_ARTS[hero.externalArtId].moves[slot];
 		const move = MOVES[moveId];
 		const affordable = hero.qi >= move.qiCost;
-		const targets = canAct && affordable ? getMoveTargets(battle, moveId) : [];
+		const targets =
+			canAct && affordable
+				? moveId === selectedMoveId
+					? selectedTargets
+					: getMoveTargets(battle, moveId)
+				: [];
 		const enabled = canAct && affordable && targets.length > 0;
 		const reason = !canAct
 			? null
@@ -440,12 +453,12 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 		objective: BATTLE_OBJECTIVE,
 		remainingFoes,
 		step,
-		prompt: battlePrompt(phase, selection, battle, session.aiError),
+		prompt: battlePrompt(phase, selection, battle, session.aiError, moveEnabled),
 		selection: selectionView,
 		moves,
 		moveCost,
 		cellTag,
-		forecast: hudForecast(battle, session, canAct, selectionView),
+		forecast: hudForecast(battle, canAct, selectionView, selectedTarget),
 		quickSlots,
 		moveEnabled,
 		guardEnabled: canAct,
@@ -456,7 +469,7 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 				? canFace
 				: selection.mode === 'move'
 					? moveCost !== null
-					: selection.mode === 'aim' && canAct && battleSelectionCanConfirm(selection, battle),
+					: selection.mode === 'aim' && canAct && selectedTarget !== undefined,
 		cancelEnabled:
 			session.pending.length === 0 &&
 			session.result === null &&
@@ -499,7 +512,8 @@ function battlePrompt(
 	phase: HudBattlePhase,
 	selection: HudBattle['selection'],
 	battle: BattleSession['battle'],
-	error: string | null
+	error: string | null,
+	moveEnabled: boolean
 ): string {
 	if (error) return 'Lu could not act. Retry (R) or Return (Enter).';
 	if (phase === 'result') return 'The spar is over.';
@@ -514,7 +528,9 @@ function battlePrompt(
 		return 'Choose a reachable cell and press Enter to move. Esc cancels.';
 	}
 	if (battle.hasActed) return 'Press E to face, then Enter ends your turn. Esc pauses.';
-	return 'Choose a move (J/K/L), Guard (G) or Gather (Q). Move (M) is optional. Esc pauses.';
+	return moveEnabled
+		? 'Choose a move (J/K/L), Guard (G) or Gather (Q). Move (M) is optional. Esc pauses.'
+		: 'Choose a move (J/K/L), Guard (G) or Gather (Q). Esc pauses.';
 }
 
 function reachableCost(reachable: readonly ReachableCell[], cell: Cell): number | null {
@@ -524,15 +540,11 @@ function reachableCost(reachable: readonly ReachableCell[], cell: Cell): number 
 
 function hudForecast(
 	battle: BattleSession['battle'],
-	session: BattleSession,
 	canAct: boolean,
-	selection: HudBattle['selection']
+	selection: HudBattle['selection'],
+	target: BattleMoveTarget | undefined
 ): HudBattleForecast | null {
 	if (!canAct || selection.mode !== 'aim' || !selection.moveId || !selection.aim) return null;
-	// The selection overlay already resolved this move's accepted aim; only forecast it.
-	const target = session.overlay.targets.find(
-		(entry) => entry.aim.x === selection.aim!.x && entry.aim.z === selection.aim!.z
-	);
 	if (!target) return null;
 	const result = forecastMove(battle, battle.heroId, selection.moveId, selection.aim);
 	if (!result.accepted) return null;
