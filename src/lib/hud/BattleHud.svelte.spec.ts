@@ -365,6 +365,8 @@ describe('BattleHud', () => {
 			expect(buttons).toHaveLength(12);
 			for (const [width, height] of [
 				[960, 640],
+				[1000, 720],
+				[1180, 720],
 				[1440, 900]
 			]) {
 				await page.viewport(width, height);
@@ -375,9 +377,11 @@ describe('BattleHud', () => {
 					width,
 					height
 				});
-				const feedbackLeft = layout.panels.feedback.centre - layout.panels.feedback.width / 2;
+				const feedbackRight = layout.panels.feedback.centre + layout.panels.feedback.width / 2;
 				expect(panel.top).toBeGreaterThan(tip.y + 4);
-				expect(Math.round(panel.left)).toBeGreaterThan(feedbackLeft);
+				expect(panel.left, `feedback clearance at ${width}`).toBeGreaterThanOrEqual(
+					feedbackRight + 11.9
+				);
 				expect(Math.round(panel.right)).toBe(width - layout.panels.inset);
 				expect(Math.round(panel.width)).toBe(layout.panels.actions.width);
 				const lastButton = buttons[buttons.length - 1];
