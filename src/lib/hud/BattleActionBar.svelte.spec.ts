@@ -72,6 +72,12 @@ describe('BattleActionBar', () => {
 				);
 				expect(art!.style.backgroundPosition.endsWith('0%')).toBe(true);
 				expect(getComputedStyle(art!).backgroundImage).toContain('hud-atlas.png');
+				const key = getComputedStyle(art!.parentElement!.querySelector('.move-key')!);
+				const qi = getComputedStyle(art!.parentElement!.querySelector('.move-qi')!);
+				expect(key.backgroundColor).toBe('rgb(27, 24, 21)');
+				expect(key.color).toBe('rgb(233, 196, 106)');
+				expect(qi.backgroundColor).toBe('rgb(27, 24, 21)');
+				expect(qi.color).toBe('rgb(236, 226, 204)');
 			}
 			const basic = host.querySelector<HTMLButtonElement>('[data-testid="battle-move-basic"]')!;
 			expect(basic.disabled).toBe(true);

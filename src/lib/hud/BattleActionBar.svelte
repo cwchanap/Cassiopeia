@@ -331,25 +331,25 @@
 			0 0 0 3px var(--gold),
 			0 0 14px color-mix(in srgb, var(--gold) 55%, transparent);
 	}
-	.move-key {
-		position: absolute;
-		top: 2px;
-		left: 5px;
-		z-index: 1;
-		color: var(--gold);
-		font: 600 14px/1 var(--font-latin);
-		text-shadow: 0 1px 3px #000;
-	}
+	.move-key,
 	.move-qi {
 		position: absolute;
-		bottom: 3px;
 		left: 50%;
 		z-index: 1;
-		color: color-mix(in srgb, var(--paper) 75%, transparent);
-		font-size: 8px;
-		line-height: 1;
-		text-shadow: 0 1px 3px #000;
+		padding: 1px 4px;
+		border-radius: 3px;
+		background: var(--ink);
 		transform: translateX(-50%);
+	}
+	.move-key {
+		top: 3px;
+		color: var(--gold);
+		font: 600 14px/1 var(--font-latin);
+	}
+	.move-qi {
+		bottom: 3px;
+		font-size: 9px;
+		line-height: 1;
 		white-space: nowrap;
 	}
 	.move-name {
