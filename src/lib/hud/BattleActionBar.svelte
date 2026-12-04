@@ -224,7 +224,7 @@
 			inset 0 0 18px rgb(0 0 0 / 35%);
 		color: var(--paper);
 		box-sizing: border-box;
-		overflow: hidden;
+		overflow: auto;
 		pointer-events: auto;
 	}
 	.top-row {

@@ -236,6 +236,27 @@ describe('BattleActionBar', () => {
 		}
 	});
 
+	it('keeps a keyboard-scrollable overflow fallback below supported sizes', async () => {
+		const viewport = { width: window.innerWidth, height: window.innerHeight };
+		await page.viewport(320, 640);
+		const host = createHudHost(320, 640);
+		const view = render(BattleActionBar, {
+			target: host,
+			props: { battle: createBattleHud(), isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+		try {
+			const bar = host.querySelector<HTMLElement>('[data-testid="battle-controls"]')!;
+			expect(bar.tabIndex).toBe(0);
+			expect(getComputedStyle(bar).overflow).toBe('auto');
+			expect(bar.scrollWidth).toBeGreaterThan(bar.clientWidth);
+			expect(bar.querySelectorAll('button').length).toBeGreaterThan(0);
+		} finally {
+			await view.unmount();
+			host.remove();
+			await page.viewport(viewport.width, viewport.height);
+		}
+	});
+
 	it.each([
 		[960, 640],
 		[1180, 720],
