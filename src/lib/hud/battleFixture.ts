@@ -26,7 +26,10 @@ export function createBattleHudWithForecast(): HudBattle {
 	const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
 	hero.cell = { x: 4, z: 3 };
 	hero.health = 40;
-	session.battle.fighters.find((fighter) => fighter.id === 'lu')!.guarding = true;
+	const lu = session.battle.fighters.find((fighter) => fighter.id === 'lu')!;
+	lu.guarding = true;
+	// Facing north turns the westward strike into a real engine-reported side hit.
+	lu.facing = 'N';
 	stepBattleSession(
 		session,
 		[{ type: 'selectMove', slot: 'finisher' }],

@@ -100,7 +100,9 @@
 			</div>
 
 			<div class="item-group" role="group" aria-label="Item">
-				<span class="group-label">Item</span>
+				<span class="group-label"
+					><span class="hanzi" aria-hidden="true">{BATTLE_HANZI_LABELS.medicine}</span> Item</span
+				>
 				{#each battle.quickSlots as slot (slot.slot)}
 					<button
 						type="button"
@@ -142,7 +144,10 @@
 				data-testid="battle-guard"
 				aria-label="Guard (G)"
 				disabled={isPaused || !battle.guardEnabled}
-				onclick={(event) => send(event, { type: 'guard' })}><kbd>G</kbd><span>Guard</span></button
+				onclick={(event) => send(event, { type: 'guard' })}
+				><kbd>G</kbd><span
+					><span class="hanzi" aria-hidden="true">{BATTLE_HANZI_LABELS.guard}</span> Guard</span
+				></button
 			>
 			<button
 				type="button"
@@ -150,7 +155,9 @@
 				aria-label="Gather (Q)"
 				disabled={isPaused || !battle.gatherEnabled}
 				onclick={(event) => send(event, { type: 'gatherQi' })}
-				><kbd>Q</kbd><span>Gather</span></button
+				><kbd>Q</kbd><span
+					><span class="hanzi" aria-hidden="true">{BATTLE_HANZI_LABELS.gather}</span> Gather</span
+				></button
 			>
 			<button
 				type="button"
@@ -335,6 +342,12 @@
 		font-size: 8px;
 		letter-spacing: 0.12em;
 		text-transform: uppercase;
+	}
+	.group-label .hanzi,
+	.action-row .hanzi {
+		margin-right: 1px;
+		color: var(--gold);
+		font-size: 11px;
 	}
 	.item-group button {
 		position: relative;

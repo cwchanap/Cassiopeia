@@ -124,6 +124,8 @@ describe('BattleHud', () => {
 			});
 			try {
 				expect(host.querySelector('[data-testid="battle-controls"]')).toBeNull();
+				expect(host.querySelector('[data-testid="battle-world-anchors"]')).toBeNull();
+				expect(host.querySelector('[data-testid="battle-steps"]')).toBeNull();
 				const result = host.querySelector<HTMLElement>('[data-testid="battle-result"]')!;
 				expect(result.dataset.outcome).toBe(outcome);
 				expect(result.textContent).toContain(outcome === 'victory' ? 'Victory' : 'Defeat');
@@ -189,6 +191,9 @@ describe('BattleHud', () => {
 			.toHaveTextContent('Cannot change your loadout during the spar');
 		expect(feedback.parentElement).toBe(result);
 		expect(document.querySelector('[data-testid="item-feedback"]')).toBeNull();
+		// The result replaces the board chrome, so rejection feedback cannot overlap the tracker.
+		expect(document.querySelector('[data-testid="battle-steps"]')).toBeNull();
+		expect(document.querySelector('[data-testid="battle-world-anchors"]')).toBeNull();
 		const feedbackBox = feedback.getBoundingClientRect();
 		for (const id of ['battle-retry', 'battle-return']) {
 			const box = result.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();

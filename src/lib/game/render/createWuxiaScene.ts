@@ -496,7 +496,7 @@ function createBattleOverlay(resources: SceneResources): BattleOverlay {
 	}
 
 	const gold = material(
-		new THREE.MeshBasicMaterial({ color: 0xeebb53, toneMapped: false }),
+		new THREE.MeshBasicMaterial({ color: 0xe9c46a, toneMapped: false }),
 		resources
 	);
 	const cursorGeometry = geometry(
@@ -513,8 +513,9 @@ function createBattleOverlay(resources: SceneResources): BattleOverlay {
 	group.add(cursor);
 
 	const pathWidth = 0.13;
+	// One short dash per leg reads as a dotted gold route while keeping the engine's path order.
 	const pathGeometry = geometry(
-		new THREE.PlaneGeometry(pathWidth, cell + pathWidth).rotateX(-Math.PI / 2),
+		new THREE.PlaneGeometry(pathWidth, cell * 0.38).rotateX(-Math.PI / 2),
 		resources
 	);
 	const path = new THREE.InstancedMesh(
@@ -550,7 +551,7 @@ function createBattleOverlay(resources: SceneResources): BattleOverlay {
 		group.add(ring);
 		return ring;
 	};
-	const heroRing = fighterRing('hero', 0xeebb53);
+	const heroRing = fighterRing('hero', 0xe9c46a);
 	const rivalRing = fighterRing('rival', 0xb94a38);
 
 	return { group, tiles, tints, path, cursor, heroRing, rivalRing };

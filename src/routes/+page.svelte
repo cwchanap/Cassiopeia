@@ -258,6 +258,7 @@
 		{#if layout.battle && hud.battle}
 			<BattleHud
 				battle={hud.battle}
+				{frame}
 				isPaused={hud.isPaused}
 				feedback={resultFeedback}
 				onIntent={(intent) => runtime?.battleIntent(intent)}
