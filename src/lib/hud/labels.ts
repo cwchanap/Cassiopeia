@@ -1,4 +1,4 @@
-import type { VillagerId } from '$lib/game/simulation/types';
+import type { ItemId, VillagerId } from '$lib/game/simulation/types';
 
 export const HUD_HANZI_LABELS = {
 	health: '气血',
@@ -27,4 +27,40 @@ export const VILLAGER_PORTRAIT_INDEX: Record<VillagerId, number> = {
 	auntie_qin: 3,
 	old_zhu: 4,
 	peddler_wei: 5
+};
+
+/** ink-portraits.png cells: one atlas for portraits, distinct from hud-atlas.png below. */
+export const BATTLE_PORTRAIT_INDEX: Record<string, number> = {
+	hero: 0,
+	lu: VILLAGER_PORTRAIT_INDEX.senior_brother_lu
+};
+
+/** Supported hanzi for battle chrome; every value is in the shipped font subset. */
+export const BATTLE_HANZI_LABELS = {
+	spar: '切磋',
+	victory: '胜',
+	guard: '守',
+	gather: '蓄',
+	health: '气血',
+	qi: '内力',
+	arts: '剑招',
+	enemy: '敌',
+	medicine: '药'
+} as const;
+
+/** Single-glyph portrait fallback per fighter; the medallion takes the side's color. */
+export const BATTLE_FIGHTER_FALLBACK_HANZI: Record<string, string> = {
+	hero: '初',
+	lu: '陆'
+};
+
+/** hud-atlas.png cells for item icons, shared by the village bag and battle quick slots. */
+export const ITEM_ART_INDEX: Record<ItemId, number> = {
+	lesser_healing_pill: 4,
+	lesser_qi_pill: 5,
+	training_sword: 2,
+	linen_training_robe: 7,
+	tempered_practice_sword: 2,
+	reinforced_training_robe: 7,
+	jade_breathing_charm: 3
 };

@@ -1043,7 +1043,7 @@ function mutableFighter(state: BattleState, source: BattleState, fighterId: stri
 	return copy;
 }
 
-/** Movement points from agility and the internal art; exported only inside the battle module. */
+/** Movement points from agility and the internal art; public so the HUD can tag a cell's budget. */
 export function movementBudget(fighter: BattleFighter): number {
 	return 2 + Math.floor(fighter.agility / 10) + INTERNAL_ARTS[fighter.internalArtId].moveBonus;
 }

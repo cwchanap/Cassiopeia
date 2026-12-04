@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatReward } from '$lib/game/simulation/items';
 	import type { BattleIntent, HudBattle } from '$lib/game/simulation/types';
 
 	let {
@@ -18,6 +19,12 @@
 		onPointerActivate?: () => void;
 	} = $props();
 
+	const hero = $derived(battle.fighters[battle.heroId]);
+	const rival = $derived(
+		Object.values(battle.fighters).find((fighter) => fighter.id !== battle.heroId) ?? hero
+	);
+	const rewardText = $derived(battle.result ? formatReward(battle.result.reward) : null);
+
 	function send(event: MouseEvent, intent: BattleIntent): void {
 		onIntent(intent);
 		if (event.detail > 0) onPointerActivate?.();
@@ -32,23 +39,19 @@
 	data-active={battle.activeId}
 	data-selection-mode={battle.selection.mode}
 	data-aim={battle.selection.aim ? `${battle.selection.aim.x},${battle.selection.aim.z}` : ''}
-	data-hero-cell={`${battle.hero.cell.x},${battle.hero.cell.z}`}
+	data-hero-cell={`${hero.cell.x},${hero.cell.z}`}
 >
 	<div class="status">
 		<strong data-testid="battle-round">Round {battle.round}</strong>
 		<span>Turn: <strong data-testid="battle-turn">{battle.activeName}</strong></span>
 		<span>Phase: {battle.phase}</span>
 		<span
-			>You: HP <span data-testid="battle-hero-health"
-				>{battle.hero.health}/{battle.hero.maxHealth}</span
-			>
-			Qi <span data-testid="battle-hero-qi">{battle.hero.qi}/{battle.hero.maxQi}</span></span
+			>You: HP <span data-testid="battle-hero-health">{hero.health}/{hero.maxHealth}</span>
+			Qi <span data-testid="battle-hero-qi">{hero.qi}/{hero.maxQi}</span></span
 		>
 		<span
-			>Lu: HP <span data-testid="battle-rival-health"
-				>{battle.rival.health}/{battle.rival.maxHealth}</span
-			>
-			Qi <span data-testid="battle-rival-qi">{battle.rival.qi}/{battle.rival.maxQi}</span></span
+			>Lu: HP <span data-testid="battle-rival-health">{rival.health}/{rival.maxHealth}</span>
+			Qi <span data-testid="battle-rival-qi">{rival.qi}/{rival.maxQi}</span></span
 		>
 		<button
 			type="button"
@@ -76,7 +79,8 @@
 					· <span>Move cost: {battle.moveCost}</span>
 				{:else if battle.forecast}
 					· <span
-						>Forecast: damage {battle.forecast.damage}, counter {battle.forecast.counter}, qi {battle
+						>Forecast: damage {battle.forecast.hits.reduce((total, hit) => total + hit.applied, 0)},
+						counter {battle.forecast.counters.reduce((total, hit) => total + hit.applied, 0)}, qi {battle
 							.forecast.qiCost}, outcome {battle.forecast.outcome}</span
 					>
 				{/if}
@@ -169,7 +173,7 @@
 				role="status"
 			>
 				<strong>{battle.result.outcome === 'victory' ? 'Victory' : 'Defeat'}</strong>
-				{#if battle.result.rewardText}<span>{battle.result.rewardText}</span>{/if}
+				{#if rewardText}<span>{rewardText}</span>{/if}
 				{#if feedback}
 					<p class="result-feedback" data-testid="battle-result-feedback">{feedback}</p>
 				{/if}

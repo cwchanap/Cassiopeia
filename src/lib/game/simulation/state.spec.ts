@@ -9,7 +9,7 @@ import {
 	SHRINE_BELL,
 	VILLAGERS
 } from './villageContent';
-import { createBattle, createSparSetup, getTurnOrder } from './battle';
+import { createBattle, createSparSetup, forecastMove, getTurnOrder } from './battle';
 import { createBattleSession } from './battleSession';
 import { loadGameProgress, saveGameProgress } from '$lib/game/runtime/save';
 import type { BattleIntent, GameState, InputSnapshot, Vec2 } from './types';
@@ -424,7 +424,10 @@ describe('wuxia simulation state', () => {
 		expect(session.shown.fighters.hero.health).toBe(24);
 		expect(session.shown.fighters.lu.health).toBe(0);
 		expect(session.result?.outcome).toBe('victory');
-		expect(session.result?.rewardText).toMatch(/x\d+$/);
+		expect(session.result?.reward).toEqual({ itemId: 'reinforced_training_robe', count: 1 });
+		expect(session.result?.questAdvanced).toBe(true);
+		expect(session.result?.rounds).toBe(5);
+		expect(toHudSnapshot(state).battle?.remainingFoes).toBe(0);
 		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 		expect(state.itemFeedback).toMatch(/^Won: /);
 		expect(state.items.inventory.lesser_healing_pill).toBe(
@@ -450,7 +453,7 @@ describe('wuxia simulation state', () => {
 		advance(state, ITEM_FEEDBACK_DURATION + frame);
 		expect(toHudSnapshot(state).damageNumbers).toEqual([]);
 		expect(state.itemFeedback).toBeNull();
-		expect(session.result?.rewardText).toBe('Reinforced Training Robe x1');
+		expect(session.result?.reward).toEqual(rewardItem);
 
 		stepGame(state, battleInput([{ type: 'return' }]), frame);
 		expect(state.mode).toEqual({ kind: 'explore' });
@@ -465,6 +468,48 @@ describe('wuxia simulation state', () => {
 		finishDialogue(state, lu.ambientLines.length);
 		expect(state.mode).toEqual({ kind: 'explore' });
 		expect(state.items.lastReward).toEqual(rewardItem);
+	});
+
+	it('grants once across two wins, reconciles replay pills and starts one fresh replay', () => {
+		const state = atSpar();
+		enterSpar(state);
+		winSpar(state);
+
+		const firstSession = battleState(state);
+		const firstReward = structuredClone(state.items.lastReward);
+		const inventoryAfterFirstWin = structuredClone(state.items.inventory);
+		expect(firstSession.result).toMatchObject({
+			outcome: 'victory',
+			questAdvanced: true,
+			rounds: 5
+		});
+		expect(firstSession.result?.reward).toEqual(firstReward);
+
+		// Two retry edges in one frame start exactly one fresh session on the winning scroll.
+		stepGame(state, battleInput([{ type: 'retry' }, { type: 'retry' }]), frame);
+		const replay = battleState(state);
+		expect(replay).not.toBe(firstSession);
+		expect(replay.result).toBeNull();
+		expect(replay.pending).toEqual([]);
+		expect(getTurnOrder(replay.battle)).toMatchObject({ round: 1, activeId: 'hero' });
+		expect(replay.shown.fighters.hero).toMatchObject({ health: 110, qi: 100 });
+
+		// A replay that spends a pill reconciles the village count but pays no second reward.
+		replay.battle.squadBag.lesser_healing_pill = 1;
+		state.items.inventory.lesser_healing_pill = 3;
+		winSpar(state);
+
+		const replaySession = battleState(state);
+		expect(replaySession.result).toMatchObject({
+			outcome: 'victory',
+			reward: null,
+			questAdvanced: false,
+			rounds: 5
+		});
+		expect(state.items.inventory.lesser_healing_pill).toBe(1);
+		expect(state.items.inventory.lesser_qi_pill).toBe(inventoryAfterFirstWin.lesser_qi_pill);
+		expect(state.items.lastReward).toEqual(firstReward);
+		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 	});
 
 	it('reconciles spent battle pills and depleted slots exactly on victory', () => {
@@ -515,6 +560,11 @@ describe('wuxia simulation state', () => {
 				}
 			}
 			expect(battleState(state).result?.outcome).toBe('defeat');
+			expect(battleState(state).result).toMatchObject({
+				reward: null,
+				questAdvanced: false
+			});
+			expect(battleState(state).result?.rounds).toBeGreaterThan(0);
 			expect(battleState(state).battle.squadBag.lesser_healing_pill).toBe(2);
 			expect(state.items).toEqual(itemsBefore);
 			expect(state.quest).toEqual(questBefore);
@@ -571,7 +621,8 @@ describe('wuxia simulation state', () => {
 			phase: 'result',
 			activeId: '',
 			activeName: 'Complete',
-			moveCost: null
+			moveCost: null,
+			result: { reward: null, questAdvanced: false, rounds: 1 }
 		});
 	});
 
@@ -811,6 +862,10 @@ describe('wuxia simulation state', () => {
 
 		expect(state.paused).toBe(true);
 		expect(session.selection.mode).toBe('move');
+		const shownAtPause = structuredClone(session.shown);
+		advance(state, 1);
+		expect(session.shown).toEqual(shownAtPause);
+		expect(session.pending.length).toBeGreaterThan(0);
 	});
 
 	it('disables Confirm without a legal destination or aim and Cancel during playback', () => {
@@ -819,6 +874,7 @@ describe('wuxia simulation state', () => {
 		let hud = toHudSnapshot(state).battle!;
 		expect(hud.confirmEnabled).toBe(false);
 		expect(hud.cancelEnabled).toBe(true);
+		expect(hud.forecast).toBeNull();
 
 		const session = battleState(state);
 		session.battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 4, z: 3 };
@@ -831,6 +887,7 @@ describe('wuxia simulation state', () => {
 		hud = toHudSnapshot(state).battle!;
 		expect(hud.selection.aim).toBeNull();
 		expect(hud.confirmEnabled).toBe(false);
+		expect(hud.forecast).toBeNull();
 
 		stepGame(
 			state,
@@ -842,6 +899,7 @@ describe('wuxia simulation state', () => {
 		);
 		expect(battleState(state).pending.length).toBeGreaterThan(0);
 		expect(toHudSnapshot(state).battle!.cancelEnabled).toBe(false);
+		expect(toHudSnapshot(state).battle!.forecast).toBeNull();
 	});
 
 	it('does not cancel facing when Escape pauses', () => {
@@ -1510,20 +1568,66 @@ describe('hud snapshot contract', () => {
 		expect(hud.battle).toMatchObject({
 			round: 1,
 			activeId: 'hero',
+			heroId: 'hero',
 			activeName: 'You',
 			activeIsHero: true,
 			phase: 'select',
-			hero: { cell: { x: 1, z: 3 }, health: 110, maxHealth: 110, qi: 100, maxQi: 100, facing: 'E' },
-			rival: { cell: { x: 5, z: 3 }, health: 100, maxHealth: 100, qi: 100, maxQi: 100, facing: 'W' }
+			order: ['hero', 'lu'],
+			actedIds: [],
+			nextRound: ['hero', 'lu'],
+			objective: 'Win the spar',
+			remainingFoes: 1,
+			step: 'act',
+			fighters: {
+				hero: {
+					id: 'hero',
+					side: 'squad',
+					name: 'Initiate',
+					shortName: 'You',
+					cell: { x: 1, z: 3 },
+					health: 110,
+					maxHealth: 110,
+					qi: 100,
+					maxQi: 100,
+					facing: 'E',
+					power: 12,
+					agility: 20,
+					moveBudget: 4,
+					externalArtId: 'sect_sword_form',
+					externalArtName: 'Sect Sword Form',
+					internalArtId: 'sect_breathing',
+					internalArtName: 'Sect Breathing Method'
+				},
+				lu: {
+					id: 'lu',
+					side: 'enemy',
+					name: 'Senior Brother Lu',
+					shortName: 'Lu',
+					cell: { x: 5, z: 3 },
+					health: 100,
+					maxHealth: 100,
+					qi: 100,
+					maxQi: 100,
+					facing: 'W',
+					power: 9,
+					agility: 10,
+					moveBudget: 3
+				}
+			}
 		});
 		expect(hud.playerHealth).toBe(77);
 		expect(hud.playerQi).toBe(41);
-		expect(hud.battle?.hero).toMatchObject({ health: 110, qi: 100 });
+		expect(hud.battle?.fighters.hero).toMatchObject({ health: 110, qi: 100 });
 		expect(hud.battle?.moves.map((move) => move.slot)).toEqual(['basic', 'technique', 'finisher']);
 		expect(hud.battle?.moves.map((move) => move.name)).toEqual([
 			'Sword Cut',
 			'Piercing Thrust',
 			'Cloud Sweep'
+		]);
+		expect(hud.battle?.moves.map((move) => move.targeting)).toEqual([
+			{ shape: 'single', range: 1 },
+			{ shape: 'line', length: 2 },
+			{ shape: 'arc' }
 		]);
 		expect(
 			hud.battle?.quickSlots.map((slot) => [slot.slot, slot.pillId, slot.count, slot.usable])
@@ -1565,12 +1669,26 @@ describe('hud snapshot contract', () => {
 		expect(view().moveCost).toBeNull();
 		select({ type: 'moveMode' });
 		expect(view().moveCost).toBeNull(); // Hero's starting cell.
+		expect(view().cellTag).toMatchObject({
+			cell: { x: 1, z: 3 },
+			terrain: 'ground',
+			cost: null,
+			budget: 4
+		});
 		select(cursor(1, 0));
 		expect(view()).toMatchObject({ moveCost: 1, confirmEnabled: true });
+		expect(view().cellTag).toMatchObject({
+			cell: { x: 2, z: 3 },
+			terrain: 'ground',
+			cost: 1,
+			budget: 4
+		});
 		select({ type: 'hoverCell', cell: { x: 0, z: 1 } });
 		expect(view()).toMatchObject({ moveCost: 4, confirmEnabled: true }); // Bamboo costs 2 to enter.
+		expect(view().cellTag).toMatchObject({ terrain: 'bamboo', cost: 4 });
 		select({ type: 'hoverCell', cell: { x: 5, z: 3 } });
 		expect(view()).toMatchObject({ moveCost: null, confirmEnabled: false }); // Occupied by Lu.
+		expect(view().cellTag.cost).toBeNull();
 		select({ type: 'hoverCell', cell: { x: 0, z: 1 } }, { type: 'cancel' });
 		expect(view().moveCost).toBeNull();
 	});
@@ -1600,13 +1718,57 @@ describe('hud snapshot contract', () => {
 		});
 		expect(hud.battle?.forecast).toMatchObject({
 			moveId: 'cloud_sweep',
+			actorId: 'hero',
 			aim: { x: 5, z: 3 },
 			qiCost: 45,
+			qiBefore: 100,
 			targetIds: ['lu'],
-			outcome: 'ongoing'
+			outcome: 'ongoing',
+			activeFighterId: 'hero',
+			round: 1
 		});
-		expect(hud.battle!.forecast!.damage).toBeGreaterThan(0);
+		expect(hud.battle!.forecast!.hits.length).toBeGreaterThan(0);
+		expect(hud.battle!.forecast!.hits[0]).toMatchObject({
+			sourceId: 'hero',
+			targetId: 'lu',
+			moveId: 'cloud_sweep',
+			applied: expect.any(Number),
+			calculated: expect.any(Number)
+		});
+		expect(hud.battle!.forecast!.cells.length).toBeGreaterThan(0);
 		expect(hud.battle?.confirmEnabled).toBe(true);
+	});
+
+	it('passes accepted forecast hits and counters through exactly as the engine reports them', () => {
+		const state = manualBattle();
+		const { battle } = battleState(state);
+		const hero = battle.fighters.find((fighter) => fighter.id === 'hero')!;
+		hero.cell = { x: 4, z: 3 };
+		hero.health = 40;
+		battle.fighters.find((fighter) => fighter.id === 'lu')!.guarding = true;
+
+		stepGame(state, battleInput([{ type: 'selectMove', slot: 'finisher' }]), frame);
+
+		const hud = toHudSnapshot(state).battle!;
+		const aim = hud.selection.aim!;
+		const engine = forecastMove(battle, battle.heroId, hud.selection.moveId!, aim);
+		expect(engine.accepted).toBe(true);
+		if (!engine.accepted) return;
+		expect(hud.forecast).toMatchObject({
+			moveId: engine.forecast.moveId,
+			actorId: engine.forecast.actorId,
+			aim: engine.forecast.aim,
+			qiCost: engine.forecast.qiCost,
+			qiBefore: engine.forecast.qiBefore,
+			qiAfter: engine.forecast.qiAfter,
+			hits: engine.forecast.hits,
+			counters: engine.forecast.counters,
+			actorHealthAfter: engine.forecast.actorHealthAfter,
+			actorDefeated: engine.forecast.actorDefeated,
+			outcome: engine.forecast.outcome,
+			activeFighterId: engine.forecast.activeFighterId,
+			round: engine.forecast.round
+		});
 	});
 
 	it('forecasts a guarding opponent’s lethal counter without applying damage', () => {
@@ -1619,11 +1781,19 @@ describe('hud snapshot contract', () => {
 
 		stepGame(state, battleInput([{ type: 'selectMove', slot: 'basic' }]), frame);
 
-		expect(toHudSnapshot(state).battle?.forecast).toMatchObject({
-			counter: 1,
-			actorHealthAfter: 0,
-			outcome: 'defeat'
-		});
+		const forecast = toHudSnapshot(state).battle!.forecast!;
+		expect(forecast.counters).toEqual([
+			expect.objectContaining({
+				targetId: 'hero',
+				applied: 1,
+				defeated: true,
+				healthBefore: 1,
+				healthAfter: 0
+			})
+		]);
+		expect(forecast.actorHealthAfter).toBe(0);
+		expect(forecast.actorDefeated).toBe(true);
+		expect(forecast.outcome).toBe('defeat');
 		expect(hero.health).toBe(1);
 		expect(battle.outcome).toBe('ongoing');
 	});

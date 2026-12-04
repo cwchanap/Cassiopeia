@@ -15,5 +15,6 @@ export {
 	forecastMove,
 	getMoveTargets,
 	getReachableCells,
-	getTurnOrder
+	getTurnOrder,
+	movementBudget
 } from './rules';

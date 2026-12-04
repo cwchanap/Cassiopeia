@@ -1,10 +1,11 @@
 import { page, userEvent } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import type { HudBattle } from '$lib/game/simulation/types';
+import type { HudBattle, HudBattleFighter } from '$lib/game/simulation/types';
 import { createInputController } from '$lib/game/input/createInputController';
-import { createBattle, createSparSetup } from '$lib/game/simulation/battle';
-import { createBattleSession } from '$lib/game/simulation/battleSession';
+import { createBattle, createSparSetup, forecastMove } from '$lib/game/simulation/battle';
+import { createBattleSession, stepBattleSession } from '$lib/game/simulation/battleSession';
+import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simulation/state';
 import { computeWuxiaCameraPose, projectWorldToScreen } from '$lib/game/render/camera';
 import { battleLayout, getBattleInsets } from './layout';
@@ -12,25 +13,56 @@ import BattleHud from './BattleHud.svelte';
 import Vitals from './Vitals.svelte';
 import './hud.css';
 
-const fighter = {
+const fighter: HudBattleFighter = {
+	id: 'hero',
+	side: 'squad',
+	name: 'Initiate',
+	shortName: 'You',
+	pose: 'idle',
 	cell: { x: 3, z: 3 },
+	position: { x: 0, z: 0 },
 	health: 90,
 	maxHealth: 110,
 	qi: 4,
 	maxQi: 10,
-	facing: 'N' as const,
-	guarding: false
+	facing: 'N',
+	guarding: false,
+	power: 12,
+	agility: 20,
+	moveBudget: 4,
+	externalArtId: 'sect_sword_form',
+	externalArtName: 'Sect Sword Form',
+	internalArtId: 'sect_breathing',
+	internalArtName: 'Sect Breathing Method'
 };
 
 function battle(): HudBattle {
 	return {
 		round: 2,
 		activeId: 'hero',
+		heroId: 'hero',
 		activeName: 'You',
 		activeIsHero: true,
 		phase: 'select',
-		hero: fighter,
-		rival: { ...fighter, health: 55 },
+		fighters: {
+			hero: fighter,
+			lu: {
+				...fighter,
+				id: 'lu',
+				side: 'enemy',
+				name: 'Senior Brother Lu',
+				shortName: 'Lu',
+				health: 55,
+				facing: 'S'
+			}
+		},
+		order: ['hero', 'lu'],
+		actedIds: [],
+		nextRound: ['hero', 'lu'],
+		objective: 'Win the spar',
+		remainingFoes: 1,
+		step: 'act',
+		prompt: 'Choose a move (J/K/L), Guard (G) or Gather (Q).',
 		selection: { mode: 'idle', cursor: { x: 3, z: 3 }, moveId: null, aim: null, facing: 'N' },
 		moves: [
 			{
@@ -38,11 +70,19 @@ function battle(): HudBattle {
 				moveId: 'sword_cut',
 				name: 'Sword Cut',
 				qiCost: 0,
+				targeting: { shape: 'single', range: 1 },
 				enabled: true,
 				reason: null
 			}
 		],
 		moveCost: null,
+		cellTag: {
+			cell: { x: 3, z: 3 },
+			world: { x: 0, z: 0 },
+			terrain: 'ground',
+			cost: null,
+			budget: 4
+		},
 		forecast: null,
 		quickSlots: [{ slot: 1, pillId: null, label: 'Empty', count: 0, usable: false }],
 		moveEnabled: true,
@@ -53,6 +93,24 @@ function battle(): HudBattle {
 		cancelEnabled: false,
 		result: null,
 		error: null
+	};
+}
+
+function forecastHit(applied: number, defeated = false) {
+	return {
+		sourceId: 'hero',
+		targetId: 'lu',
+		moveId: 'sword_cut' as const,
+		calculated: applied + 4,
+		applied,
+		facingPercent: 110,
+		coverPercent: 100,
+		guardPercent: 100,
+		passivePercent: 100,
+		attackPercent: 100,
+		healthBefore: 55,
+		healthAfter: Math.max(0, 55 - applied),
+		defeated
 	};
 }
 
@@ -97,7 +155,7 @@ describe('BattleHud', () => {
 		const onIntent = vi.fn();
 		const state = battle();
 		state.phase = 'result';
-		state.result = { outcome: 'defeat', rewardText: null };
+		state.result = { outcome: 'defeat', reward: null, questAdvanced: false, rounds: 3 };
 		render(BattleHud, { props: { battle: state, isPaused: false, onIntent, onPause: () => {} } });
 		await expect.element(page.getByTestId('battle-result')).toHaveTextContent('Defeat');
 		await page.getByTestId('battle-retry').click();
@@ -147,7 +205,10 @@ describe('BattleHud', () => {
 						phase: 'result',
 						result: {
 							outcome,
-							rewardText: outcome === 'victory' ? 'Reinforced Training Robe x1' : null
+							reward:
+								outcome === 'victory' ? { itemId: 'reinforced_training_robe', count: 1 } : null,
+							questAdvanced: outcome === 'victory',
+							rounds: 5
 						}
 					}
 				});
@@ -188,7 +249,7 @@ describe('BattleHud', () => {
 	it('renders result rejection feedback in the result flow', async () => {
 		const state = battle();
 		state.phase = 'result';
-		state.result = { outcome: 'defeat', rewardText: null };
+		state.result = { outcome: 'defeat', reward: null, questAdvanced: false, rounds: 3 };
 		render(BattleHud, {
 			props: {
 				battle: state,
@@ -293,6 +354,54 @@ describe('BattleHud', () => {
 		}
 	});
 
+	it('shows an accepted real 1v1 forecast and hides it for an invalid or busy aim', async () => {
+		const state = createInitialGameState(createStarterItemProgress());
+		state.mode = {
+			kind: 'battle',
+			session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+		};
+		const session = state.mode.session;
+		session.battle.fighters.find((entry) => entry.id === 'hero')!.cell = { x: 4, z: 3 };
+		const step = (intents: Parameters<typeof stepBattleSession>[1], reducedMotion = true) =>
+			stepBattleSession(session, intents, 1 / 60, reducedMotion, state.items.quickSlots);
+
+		step([{ type: 'selectMove', slot: 'finisher' }]);
+		const engine = forecastMove(session.battle, session.battle.heroId, 'cloud_sweep', {
+			x: 5,
+			z: 3
+		});
+		if (!engine.accepted) throw new Error('expected an accepted engine forecast');
+		const hud = toHudSnapshot(state).battle!;
+		expect(hud.forecast).toMatchObject({
+			moveId: 'cloud_sweep',
+			hits: engine.forecast.hits,
+			counters: engine.forecast.counters
+		});
+		const damage = hud.forecast!.hits.reduce((total, hit) => total + hit.applied, 0);
+		const counter = hud.forecast!.counters.reduce((total, hit) => total + hit.applied, 0);
+		const controlsText = () => page.getByTestId('battle-controls').element().textContent ?? '';
+
+		const rendered = render(BattleHud, {
+			props: { battle: hud, isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+		try {
+			expect(controlsText()).toContain(`Forecast: damage ${damage}`);
+			expect(controlsText()).toContain(`counter ${counter}`);
+
+			step([{ type: 'cursor', dx: 1, dz: 1 }]);
+			await rendered.rerender({ battle: toHudSnapshot(state).battle! });
+			expect(controlsText()).not.toContain('Forecast:');
+
+			step([{ type: 'selectMove', slot: 'finisher' }]);
+			step([{ type: 'confirm' }], false);
+			expect(session.pending.length).toBeGreaterThan(0);
+			await rendered.rerender({ battle: toHudSnapshot(state).battle! });
+			expect(controlsText()).not.toContain('Forecast:');
+		} finally {
+			await rendered.unmount();
+		}
+	});
+
 	it('fits forecast actions at desktop sizes without covering the board and scrolls on narrow screens', async () => {
 		const viewport = { width: window.innerWidth, height: window.innerHeight };
 		await page.viewport(960, 640);
@@ -318,13 +427,20 @@ describe('BattleHud', () => {
 		hud.selection.mode = 'aim';
 		hud.forecast = {
 			moveId: 'sword_cut',
+			actorId: 'hero',
 			aim: { x: 5, z: 3 },
-			damage: 28,
-			counter: 9,
 			qiCost: 45,
+			qiBefore: 100,
+			qiAfter: 55,
+			hits: [forecastHit(28)],
+			counters: [forecastHit(9)],
 			actorHealthAfter: 101,
-			targetIds: ['lu'],
-			outcome: 'ongoing'
+			actorDefeated: false,
+			outcome: 'ongoing',
+			activeFighterId: 'hero',
+			round: 2,
+			cells: [{ x: 5, z: 3 }],
+			targetIds: ['lu']
 		};
 		const applyBattleLayout = (width: number, height: number) => {
 			for (const [name, value] of Object.entries(battleLayout({ width, height }).cssVars)) {
