@@ -97,7 +97,7 @@ describe('BattleResultScroll', () => {
 		}
 	});
 
-	it('restores scene focus on mount and emits one intent per activation', async () => {
+	it('focuses and traps the modal, routes R/Enter without duplicating native activation', async () => {
 		const viewport = { width: window.innerWidth, height: window.innerHeight };
 		await page.viewport(1180, 720);
 		const host = createHudHost(1180, 720);
@@ -116,20 +116,84 @@ describe('BattleResultScroll', () => {
 				onPointerActivate
 			}
 		});
+		let unmounted = false;
 		try {
-			await expect.poll(() => document.activeElement).toBe(scene);
-			const retry = page.getByTestId('battle-retry');
-			await retry.click();
-			expect(onIntent.mock.calls).toEqual([[{ type: 'retry' }]]);
-			const returnButton = page.getByTestId('battle-return');
-			(returnButton.element() as HTMLButtonElement).focus();
+			const result = page.getByTestId('battle-result').element() as HTMLElement;
+			const retry = page.getByTestId('battle-retry').element() as HTMLButtonElement;
+			const returnButton = page.getByTestId('battle-return').element() as HTMLButtonElement;
+			await expect.poll(() => document.activeElement).toBe(result);
+			expect(onPointerActivate).not.toHaveBeenCalled();
+
+			// Focus cannot escape to the dimmed scene while the modal is open.
+			scene.focus();
+			await expect.poll(() => document.activeElement).toBe(retry);
+			result.focus();
+
+			await userEvent.keyboard('{Tab}');
+			expect(document.activeElement).toBe(retry);
+			await userEvent.keyboard('{Tab}');
+			expect(document.activeElement).toBe(returnButton);
+			await userEvent.keyboard('{Tab}');
+			expect(document.activeElement).toBe(retry);
+			await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+			expect(document.activeElement).toBe(returnButton);
+
+			// A blurred modal still reclaims Tab instead of leaking to the scene.
+			(document.activeElement as HTMLElement).blur();
+			await userEvent.keyboard('{Tab}');
+			expect(result.contains(document.activeElement)).toBe(true);
+			result.focus();
 			await userEvent.keyboard('{Enter}');
-			expect(onIntent.mock.calls).toEqual([[{ type: 'retry' }], [{ type: 'return' }]]);
-			expect(document.activeElement).toBe(returnButton.element());
+			expect(onIntent.mock.calls).toEqual([[{ type: 'return' }]]);
+			onIntent.mockClear();
+			await userEvent.keyboard('r');
+			expect(onIntent.mock.calls).toEqual([[{ type: 'retry' }]]);
+			onIntent.mockClear();
+
+			retry.focus();
+			await userEvent.keyboard('{Enter}');
+			expect(onIntent.mock.calls).toEqual([[{ type: 'retry' }]]);
+			onIntent.mockClear();
+			returnButton.focus();
+			await userEvent.keyboard('{Enter}');
+			expect(onIntent.mock.calls).toEqual([[{ type: 'return' }]]);
+			expect(onPointerActivate).not.toHaveBeenCalled();
+
+			await view.unmount();
+			unmounted = true;
+			await expect.poll(() => document.activeElement).toBe(scene);
+			expect(onPointerActivate).toHaveBeenCalledOnce();
+		} finally {
+			if (!unmounted) await view.unmount();
+			host.remove();
+			await page.viewport(viewport.width, viewport.height);
+		}
+	});
+
+	it('traps focus and suppresses R/Enter while paused', async () => {
+		const host = createHudHost(1180, 720);
+		const onIntent = vi.fn();
+		const view = render(BattleResultScroll, {
+			target: host,
+			props: { battle: resultBattle('victory'), isPaused: true, onIntent }
+		});
+		try {
+			const result = host.querySelector<HTMLElement>('[data-testid="battle-result"]')!;
+			await expect.poll(() => document.activeElement).toBe(result);
+			await userEvent.keyboard('{Tab}');
+			expect(document.activeElement).toBe(result);
+			await userEvent.keyboard('{Enter}');
+			await userEvent.keyboard('r');
+			expect(onIntent).not.toHaveBeenCalled();
+			expect(host.querySelector<HTMLButtonElement>('[data-testid="battle-retry"]')?.disabled).toBe(
+				true
+			);
+			expect(host.querySelector<HTMLButtonElement>('[data-testid="battle-return"]')?.disabled).toBe(
+				true
+			);
 		} finally {
 			await view.unmount();
 			host.remove();
-			await page.viewport(viewport.width, viewport.height);
 		}
 	});
 

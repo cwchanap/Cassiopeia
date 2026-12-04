@@ -60,7 +60,8 @@ describe('BattleWorldAnchors', () => {
 			const cellTag = host.querySelector<HTMLElement>('[data-testid="battle-cell-tag"]')!;
 			expect(cellTag.dataset.cell).toBe(`${battle.cellTag.cell.x},${battle.cellTag.cell.z}`);
 			expect(cellTag.dataset.terrain).toBe(battle.cellTag.terrain);
-			expect(cellTag.dataset.cost).toBe('');
+			// The accepted aim has no movement cost; the tag must not call it blocked.
+			expect(cellTag.getAttribute('data-cost')).toBeNull();
 
 			for (const id of ['hero', 'lu']) {
 				const card = host.querySelector<HTMLElement>(`[data-testid="battle-plate-card-${id}"]`)!;
@@ -71,6 +72,54 @@ describe('BattleWorldAnchors', () => {
 				expect(Math.abs(box.bottom - screen.y)).toBeLessThan(1);
 				expect(getComputedStyle(card).pointerEvents).toBe('none');
 			}
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('shows terrain only while aiming and movement costs only in movement previews', async () => {
+		const aimed = createBattleHudWithForecast();
+		expect(aimed.selection.mode).toBe('aim');
+		expect(aimed.cellTag.cost).toBeNull();
+		const aimedFrame = frameFor(aimed, 1180, 720);
+		const host = createHudHost(1180, 720);
+		const view = render(BattleWorldAnchors, {
+			target: host,
+			props: { battle: aimed, frame: aimedFrame }
+		});
+		try {
+			let tag = host.querySelector<HTMLElement>('[data-testid="battle-cell-tag"]')!;
+			expect(tag.textContent).toContain('Ground');
+			expect(tag.textContent).not.toContain('Blocked');
+			expect(tag.textContent).not.toContain('Start');
+			expect(tag.getAttribute('data-cost')).toBeNull();
+
+			const idle = createBattleHud();
+			expect(idle.selection.mode).toBe('idle');
+			await view.rerender({ battle: idle, frame: frameFor(idle, 1180, 720) });
+			tag = host.querySelector<HTMLElement>('[data-testid="battle-cell-tag"]')!;
+			expect(tag.textContent).toContain('Start');
+			expect(tag.getAttribute('data-cost')).toBe('');
+
+			const blocked = {
+				...idle,
+				selection: { ...idle.selection, mode: 'move' as const, cursor: { x: 5, z: 3 } },
+				cellTag: { ...idle.cellTag, cell: { x: 5, z: 3 }, cost: null }
+			};
+			await view.rerender({ battle: blocked, frame: frameFor(idle, 1180, 720) });
+			tag = host.querySelector<HTMLElement>('[data-testid="battle-cell-tag"]')!;
+			expect(tag.textContent).toContain('Blocked');
+			expect(tag.getAttribute('data-cost')).toBe('');
+
+			const priced = {
+				...blocked,
+				cellTag: { ...blocked.cellTag, cost: 3 }
+			};
+			await view.rerender({ battle: priced, frame: frameFor(idle, 1180, 720) });
+			tag = host.querySelector<HTMLElement>('[data-testid="battle-cell-tag"]')!;
+			expect(tag.textContent).toContain('3/4');
+			expect(tag.getAttribute('data-cost')).toBe('3');
 		} finally {
 			await view.unmount();
 			host.remove();

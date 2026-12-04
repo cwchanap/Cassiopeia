@@ -2,7 +2,7 @@ import { page, userEvent } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { battleLayout } from './layout';
-import { createBattleHud, createHudHost } from './battleFixture';
+import { createBattleHud, createBattleHudWithForecast, createHudHost } from './battleFixture';
 import BattleActionBar from './BattleActionBar.svelte';
 import './hud.css';
 
@@ -88,6 +88,37 @@ describe('BattleActionBar', () => {
 			expect(host.querySelector<HTMLButtonElement>('[data-testid="battle-cancel"]')?.disabled).toBe(
 				true
 			);
+			// With no cancellable selection, Esc pauses, so only Pause advertises it.
+			expect(host.querySelector('[data-testid="battle-pause"] kbd')?.textContent).toBe('Esc');
+			expect(host.querySelector('[data-testid="battle-cancel"] kbd')).toBeNull();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('advertises Esc on Back while aiming and moves it to Resume while paused', async () => {
+		const battle = createBattleHudWithForecast();
+		const host = createHudHost(1180, 720);
+		const view = render(BattleActionBar, {
+			target: host,
+			props: { battle, isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+		try {
+			const back = host.querySelector<HTMLButtonElement>('[data-testid="battle-cancel"]')!;
+			const pause = host.querySelector<HTMLButtonElement>('[data-testid="battle-pause"]')!;
+			expect(battle.selection.mode).toBe('aim');
+			expect(back.disabled).toBe(false);
+			expect(back.getAttribute('aria-label')).toBe('Back (Esc)');
+			expect(back.querySelector('kbd')?.textContent).toBe('Esc');
+			expect(pause.querySelector('kbd')).toBeNull();
+			expect(pause.getAttribute('aria-label')).toBe('Pause');
+
+			await view.rerender({ battle, isPaused: true });
+			expect(back.disabled).toBe(true);
+			expect(back.querySelector('kbd')).toBeNull();
+			expect(pause.getAttribute('aria-label')).toBe('Resume (Esc)');
+			expect(pause.querySelector('kbd')?.textContent).toBe('Esc');
 		} finally {
 			await view.unmount();
 			host.remove();
