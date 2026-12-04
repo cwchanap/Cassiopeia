@@ -204,13 +204,13 @@
 		right: max(var(--battle-panel-inset, 10px), env(safe-area-inset-right));
 		display: grid;
 		grid-template-rows: 1fr auto;
-		gap: 3px;
+		gap: 2px;
 		width: min(
 			var(--battle-actions-width, 690px),
 			calc(100% - 2 * var(--battle-panel-inset, 10px))
 		);
 		height: var(--battle-actions-height, 132px);
-		padding: 4px 8px;
+		padding: 3px 8px;
 		border: 1px solid rgb(236 226 204 / 38%);
 		border-radius: 14px 40px 12px 34px / 34px 12px 40px 14px;
 		background: linear-gradient(
@@ -296,8 +296,8 @@
 	.move-circle {
 		display: grid;
 		place-items: center;
-		width: calc(var(--battle-actions-height, 132px) * 0.44);
-		height: calc(var(--battle-actions-height, 132px) * 0.44);
+		width: calc(var(--battle-actions-height, 132px) * 0.45);
+		height: calc(var(--battle-actions-height, 132px) * 0.45);
 		color: var(--paper);
 	}
 	.move.selected .move-circle {

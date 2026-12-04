@@ -157,9 +157,4 @@
 		text-align: center;
 		text-shadow: 0 1px 4px rgb(0 0 0 / 70%);
 	}
-	@media (max-width: 700px) {
-		.objective {
-			display: none;
-		}
-	}
 </style>

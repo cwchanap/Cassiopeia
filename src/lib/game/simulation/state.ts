@@ -518,7 +518,7 @@ function battlePrompt(
 	// Concise lines fit the narrow feedback channel between the lower panels at 960 x 640.
 	if (error) return 'Lu could not act · R retry · Enter return';
 	if (phase === 'result') return 'The spar is over.';
-	if (phase === 'busy') return 'Resolving the turn…';
+	if (phase === 'busy') return 'Resolving the turn… Esc pauses';
 	if (selection.mode === 'facing') {
 		return 'Arrows face · Enter ends turn · Esc pauses';
 	}
