@@ -1116,6 +1116,32 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 		{ width: 1180, height: 720 }
 	];
 
+	// A native pointer move is consumed by the next game frame. Advance after moving so every
+	// cursor/aim check reads the new pointer instead of the previous viewport's state.
+	const movePointerAndSettle = async (point: { x: number; y: number }) => {
+		await page.mouse.move(point.x, point.y);
+		await advanceFrame();
+	};
+
+	// The pointer's actual canvas hit target must be the canvas, not an interactive panel, and
+	// must stay inside the clear field at the reference size.
+	const expectCanvasHit = async (
+		point: { x: number; y: number },
+		size: ScreenshotSize,
+		label: string
+	) => {
+		const expected = battleLayout(size);
+		expect(point.x).toBeGreaterThanOrEqual(expected.clear.left - 2);
+		expect(point.x).toBeLessThanOrEqual(expected.clear.right + 2);
+		expect(point.y).toBeGreaterThanOrEqual(expected.clear.top - 2);
+		expect(point.y).toBeLessThanOrEqual(expected.clear.bottom + 2);
+		const hit = await page.evaluate(
+			({ x, y }) => document.elementFromPoint(x, y)?.tagName ?? null,
+			point
+		);
+		expect(hit, `${label} at ${size.width}x${size.height}`).toBe('CANVAS');
+	};
+
 	// Semantic spot-check against the shared layout contract: panels stay in their bands around
 	// the clear field, controls fit, and near-edge cell centres still hit the canvas.
 	const expectBoardLayout = async (
@@ -1142,6 +1168,9 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 		expect(turnOrder.y + turnOrder.height).toBeLessThanOrEqual(expected.insets.top + tolerance);
 		expect(fighter.y).toBeGreaterThanOrEqual(expected.clear.bottom - tolerance);
 		expect(actions.y).toBeGreaterThanOrEqual(expected.clear.bottom - tolerance);
+		// The tracker must stay in the band between the clear field and the lower panels, not
+		// drift up over the board.
+		expect(tracker.y).toBeGreaterThanOrEqual(expected.clear.bottom - tolerance);
 		expect(tracker.y + tracker.height).toBeLessThanOrEqual(
 			Math.min(fighter.y, actions.y) + tolerance
 		);
@@ -1201,16 +1230,7 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 			{ x: 7, z: 7 },
 			{ x: 4, z: 3 }
 		]) {
-			const point = pointAt(cell);
-			expect(point.x).toBeGreaterThanOrEqual(expected.clear.left - 2);
-			expect(point.x).toBeLessThanOrEqual(expected.clear.right + 2);
-			expect(point.y).toBeGreaterThanOrEqual(expected.clear.top - 2);
-			expect(point.y).toBeLessThanOrEqual(expected.clear.bottom + 2);
-			const hit = await page.evaluate(
-				({ x, y }) => document.elementFromPoint(x, y)?.tagName ?? null,
-				point
-			);
-			expect(hit, `cell ${cell.x},${cell.z} at ${size.width}x${size.height}`).toBe('CANVAS');
+			await expectCanvasHit(pointAt(cell), size, `cell ${cell.x},${cell.z}`);
 		}
 	};
 
@@ -1344,18 +1364,7 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	await expect(confirm).toBeDisabled();
 
 	const MOVE_DESTINATION = { x: 4, z: 3 };
-	const hoverMoveDestination = async () => {
-		const point = pointAt(MOVE_DESTINATION);
-		await waitWithFrames(async () => {
-			await page.mouse.move(point.x, point.y);
-			return {
-				cursor: await hud.getAttribute('data-cursor'),
-				cost: await hud.getAttribute('data-move-cost'),
-				mode: await hud.getAttribute('data-selection-mode')
-			};
-		}).toEqual({ cursor: '4,3', cost: '3', mode: 'idle' });
-	};
-	const expectMoveHover = async (size: ScreenshotSize) => {
+	const expectMoveHoverState = async () => {
 		await expect(hud).toHaveAttribute('data-cursor', '4,3');
 		await expect(hud).toHaveAttribute('data-move-cost', '3');
 		await expect(hud).toHaveAttribute('data-selection-mode', 'idle');
@@ -1364,9 +1373,16 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 		await expect(cellTag).toHaveAttribute('data-cell', '4,3');
 		await expect(cellTag).toHaveAttribute('data-cost', '3');
 		await expect(confirm).toBeDisabled();
-		await expectBoardLayout(size);
 	};
-	await captureBattleState('battle-hud-1-move', hoverMoveDestination, expectMoveHover);
+	const restoreMoveHover = () => movePointerAndSettle(pointAt(MOVE_DESTINATION));
+	// Establish the intended hover before the first capture resize; each capture size then moves
+	// to its recomputed point and advances one frame before the state is verified again.
+	await restoreMoveHover();
+	await expectMoveHoverState();
+	await captureBattleState('battle-hud-1-move', restoreMoveHover, async (size) => {
+		await expectMoveHoverState();
+		await expectBoardLayout(size);
+	});
 	// Commit only after the capture restored the original viewport and the same valid hover.
 	const destination = pointAt(MOVE_DESTINATION);
 	await page.mouse.click(destination.x, destination.y);
@@ -1393,26 +1409,12 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 		await expect(hud).toHaveAttribute('data-cursor', aimCursor);
 		await expect(hud).toHaveAttribute('data-selection-mode', 'aim');
 		if (index === 0) {
-			const aimSelection = {
-				cursor: aimCursor,
-				aim: await hud.getAttribute('data-aim'),
-				mode: 'aim'
-			};
-			const aimValue = aimSelection.aim;
+			const aimValue = await hud.getAttribute('data-aim');
 			if (!aimValue) throw new Error('A legal aim did not publish a forecast aim');
-			const restoreAim = async () => {
-				const point = pointAt(attack.aim, 1.1);
-				await waitWithFrames(async () => {
-					await page.mouse.move(point.x, point.y);
-					return {
-						cursor: await hud.getAttribute('data-cursor'),
-						aim: await hud.getAttribute('data-aim'),
-						mode: await hud.getAttribute('data-selection-mode')
-					};
-				}).toEqual(aimSelection);
-			};
+			const aimPoint = () => pointAt(attack.aim, 1.1);
+			const restoreAim = () => movePointerAndSettle(aimPoint());
 			const expectAim = async (size: ScreenshotSize) => {
-				await expect(hud).toHaveAttribute('data-cursor', aimSelection.cursor);
+				await expect(hud).toHaveAttribute('data-cursor', aimCursor);
 				await expect(hud).toHaveAttribute('data-aim', aimValue);
 				await expect(hud).toHaveAttribute('data-selection-mode', 'aim');
 				const forecast = page.getByTestId('battle-forecast');
@@ -1424,6 +1426,8 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 					'lu'
 				);
 				await expect(confirm).toBeEnabled();
+				// The actual recomputed Lu aim point is the pointer target for the aim click.
+				await expectCanvasHit(aimPoint(), size, 'aim point');
 				await expectBoardLayout(size, { forecast: true });
 			};
 			await captureBattleState('battle-hud-2-target', restoreAim, expectAim);
