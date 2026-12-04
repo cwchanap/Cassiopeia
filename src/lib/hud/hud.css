@@ -23,6 +23,7 @@
 	--cinnabar-bright: color-mix(in srgb, var(--cinnabar) 30%, var(--paper));
 	--health: #c4402f;
 	--qi: #4fa58f;
+	--gold: #e9c46a;
 	--wood: #3a2a1c;
 	--font-latin: 'Cormorant Garamond', Georgia, serif;
 	--font-hanzi: 'Ma Shan Zheng', 'Songti SC', STSong, SimSun, serif;

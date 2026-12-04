@@ -29,13 +29,21 @@ export const VILLAGER_PORTRAIT_INDEX: Record<VillagerId, number> = {
 	peddler_wei: 5
 };
 
+/** Both atlases are 4 x 2 cells; CSS background-position percentages for one cell. */
+export function atlasBackgroundPosition(index: number): string {
+	return `${((index % 4) * 100) / 3}% ${index < 4 ? 0 : 100}%`;
+}
+
 /** ink-portraits.png cells: one atlas for portraits, distinct from hud-atlas.png below. */
 export const BATTLE_PORTRAIT_INDEX: Record<string, number> = {
 	hero: 0,
 	lu: VILLAGER_PORTRAIT_INDEX.senior_brother_lu
 };
 
-/** Supported hanzi for battle chrome; every value is in the shipped font subset. */
+/**
+ * Supported hanzi for battle chrome; every value is in the shipped font subset. Mockup glyphs
+ * outside this list (e.g. 侧/背 for flank seals) are a documented parity gap and use English.
+ */
 export const BATTLE_HANZI_LABELS = {
 	spar: '切磋',
 	victory: '胜',

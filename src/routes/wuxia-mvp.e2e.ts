@@ -734,10 +734,9 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 		expect(battleHud).toBeVisible(),
 		expect(battleRound).toHaveText('Round 1'),
 		expect(page.getByTestId('battle-turn')).toHaveText('You'),
-		expect(page.getByTestId('battle-hero-health')).toHaveText('110/110'),
+		expect(page.getByTestId('battle-active-health')).toHaveText('110/110'),
 		expect(page.getByTestId('battle-rival-health')).toHaveText('100/100'),
-		expect(page.getByTestId('battle-hero-qi')).toHaveText('100/100'),
-		expect(page.getByTestId('battle-rival-qi')).toHaveText('100/100'),
+		expect(page.getByTestId('battle-active-qi')).toHaveText('100/100'),
 		expect(page.getByTestId('objective-chip')).toHaveCount(0)
 	]);
 	markPhase('spar-start');
@@ -807,8 +806,8 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(battleResult).toHaveAttribute('data-outcome', 'victory');
 	await expect(battleResult).toContainText('Victory');
 	await expect(battleResult).toContainText(VICTORY_REWARD.text);
-	await expect(page.getByTestId('battle-rival-health')).toHaveText('0/100');
-	await expect(page.getByTestId('battle-hero-health')).toHaveText('24/110');
+	// Final HP is asserted at the snapshot boundary in state.spec.ts; the result suppresses the
+	// board panels instead of leaving hidden health placeholders behind the scroll.
 	await attachHudShot(page, testInfo, 'hud-3b-victory');
 	markPhase('spar-victory');
 
@@ -1064,7 +1063,7 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 		const home = pointAt(heroCell);
 		await waitWithFrames(async () => {
 			await page.mouse.move(home.x, home.y);
-			return (await hud.textContent())?.includes(`Cursor: ${heroCell.x}, ${heroCell.z}`);
+			return (await hud.getAttribute('data-cursor')) === `${heroCell.x},${heroCell.z}`;
 		}).toBe(true);
 	};
 
@@ -1078,7 +1077,7 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	await waitForResult('defeat');
 	await click(page.getByTestId('battle-retry'));
 	await waitForRound(1);
-	await expect(page.getByTestId('battle-hero-health')).toHaveText('110/110');
+	await expect(page.getByTestId('battle-active-health')).toHaveText('110/110');
 	await expect(page.getByTestId('battle-rival-health')).toHaveText('100/100');
 
 	await expect(hud).toHaveAttribute('data-selection-mode', 'idle');
@@ -1127,13 +1126,13 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	const frontCorner = pointAt({ x: 7, z: 7 });
 	await page.mouse.move(frontCorner.x, frontCorner.y);
 	await advanceFrame();
-	await expect(hud).toContainText('Cursor: 7, 7');
+	await expect(hud).toHaveAttribute('data-cursor', '7,7');
 	await expect(confirm).toBeDisabled();
 	const destination = pointAt({ x: 4, z: 3 });
 	await page.mouse.move(destination.x, destination.y);
 	await advanceFrame();
-	await expect(hud).toContainText('Cursor: 4, 3');
-	await expect(hud).toContainText('Move cost: 3');
+	await expect(hud).toHaveAttribute('data-cursor', '4,3');
+	await expect(hud).toHaveAttribute('data-move-cost', '3');
 	await expect(hud).toHaveAttribute('data-selection-mode', 'idle');
 	await page.mouse.click(destination.x, destination.y);
 	await advanceFrame();
@@ -1155,7 +1154,7 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 		const target = pointAt(attack.aim, 1.1);
 		await page.mouse.click(target.x, target.y);
 		await advanceFrame();
-		await expect(hud).toContainText(`Cursor: ${attack.aim.x}, ${attack.aim.z}`);
+		await expect(hud).toHaveAttribute('data-cursor', `${attack.aim.x},${attack.aim.z}`);
 		await expect(hud).toHaveAttribute('data-selection-mode', 'aim');
 		await page.mouse.click(target.x, target.y);
 		await advanceFrame();
@@ -1164,7 +1163,7 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 			const direction = pointAt(attack.aim);
 			await page.mouse.click(direction.x, direction.y);
 			await advanceFrame();
-			await expect(hud).toContainText(`Facing: ${attack.facing}`);
+			await expect(hud).toHaveAttribute('data-facing', attack.facing);
 			await click(confirm);
 		}
 	}
