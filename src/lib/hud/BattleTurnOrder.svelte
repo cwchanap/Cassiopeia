@@ -34,14 +34,16 @@
 				>
 			{/if}
 		</span>
-		<span class="unit-name">{fighter?.shortName ?? id}</span>
+		<span
+			class="unit-name"
+			data-testid={!small && id === battle.activeId ? 'battle-turn' : undefined}
+			>{id === battle.activeId ? battle.activeName : (fighter?.shortName ?? id)}</span
+		>
 	</li>
 {/snippet}
 
 <section class="turn-order ink-panel" data-testid="battle-turn-order" aria-label="Turn order">
 	<span class="round" data-testid="battle-round">Round {battle.round}</span>
-	<span class="turn-label">Turn <strong data-testid="battle-turn">{battle.activeName}</strong></span
-	>
 	<ol class="initiative" aria-label="This round">
 		{#each battle.order as id (id)}
 			{@render token(id)}
@@ -75,19 +77,6 @@
 		color: var(--gold);
 		font: 600 15px/1 var(--font-latin);
 		white-space: nowrap;
-	}
-	.turn-label {
-		padding-left: 10px;
-		border-left: 1px solid rgb(236 226 204 / 25%);
-		color: color-mix(in srgb, var(--paper) 70%, transparent);
-		font-size: 10px;
-		letter-spacing: 0.06em;
-		white-space: nowrap;
-	}
-	.turn-label strong {
-		color: var(--paper);
-		font-size: 12px;
-		font-weight: 600;
 	}
 	.initiative {
 		display: flex;
