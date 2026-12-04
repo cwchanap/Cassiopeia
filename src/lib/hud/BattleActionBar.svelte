@@ -230,13 +230,14 @@
 	.top-row {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 6px;
+		min-width: 0;
 		min-height: 0;
 	}
 	.arts-label {
 		display: grid;
 		gap: 1px;
-		flex: 0 1 88px;
+		flex: 0 1 72px;
 		min-width: 0;
 		margin: 0;
 		color: color-mix(in srgb, var(--paper) 65%, transparent);
@@ -256,7 +257,7 @@
 	.moves {
 		display: flex;
 		gap: 4px;
-		flex: 0 1 auto;
+		flex: 0 0 auto;
 	}
 	button {
 		display: flex;
@@ -332,7 +333,7 @@
 	.item-group {
 		display: flex;
 		align-items: center;
-		gap: 4px;
+		gap: 3px;
 		margin-left: auto;
 		padding-left: 8px;
 		border-left: 1px solid rgb(236 226 204 / 22%);
@@ -357,8 +358,8 @@
 	}
 	.quick-art {
 		display: block;
-		width: calc(var(--battle-actions-height, 132px) * 0.29);
-		height: calc(var(--battle-actions-height, 132px) * 0.29);
+		width: calc(var(--battle-actions-height, 132px) * 0.28);
+		height: calc(var(--battle-actions-height, 132px) * 0.28);
 		overflow: visible;
 	}
 	.item-art {
@@ -381,11 +382,11 @@
 	.quick-art kbd {
 		position: absolute;
 		top: -4px;
-		left: -4px;
+		left: 0;
 	}
 	.quick-count {
 		position: absolute;
-		right: -3px;
+		right: 0;
 		bottom: -3px;
 		min-width: 16px;
 		padding: 1px 3px;
@@ -404,10 +405,12 @@
 		align-items: stretch;
 		justify-content: space-between;
 		gap: 3px;
+		min-width: 0;
 		min-height: 0;
 	}
 	.action-row button {
 		flex: 1 1 0;
+		min-width: 0;
 		min-height: 22px;
 		padding: 2px 4px;
 		border: 1px solid rgb(236 226 204 / 22%);
@@ -425,8 +428,11 @@
 		outline-offset: 2px;
 	}
 	.action-row span {
+		min-width: 0;
+		overflow: hidden;
 		font-size: 9px;
 		white-space: nowrap;
+		text-overflow: ellipsis;
 	}
 	.action-row .pause {
 		flex: 0 0 auto;

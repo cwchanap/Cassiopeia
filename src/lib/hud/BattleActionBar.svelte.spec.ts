@@ -276,6 +276,7 @@ describe('BattleActionBar', () => {
 			expect(Math.round(rect.width)).toBe(layout.panels.actions.width);
 			expect(Math.round(rect.height)).toBe(layout.panels.actions.height);
 			expect(bar.scrollHeight).toBeLessThanOrEqual(bar.clientHeight + 1);
+			expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth + 1);
 			for (const button of bar.querySelectorAll<HTMLElement>('button')) {
 				const box = button.getBoundingClientRect();
 				expect(box.left).toBeGreaterThanOrEqual(rect.left - 0.5);
