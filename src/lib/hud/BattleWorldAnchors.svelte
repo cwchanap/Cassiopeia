@@ -56,8 +56,9 @@
 		return seals;
 	});
 	const heroCell = $derived(battle.fighters[battle.heroId]?.cell);
+	// Movement playback clears the cost and disables movement while the old selection remains.
 	const movementPreview = $derived(
-		battle.selection.mode === 'move' || battle.selection.mode === 'idle'
+		battle.moveEnabled && (battle.selection.mode === 'move' || battle.selection.mode === 'idle')
 	);
 
 	function costLabel(tag: HudBattleCellTag): string {

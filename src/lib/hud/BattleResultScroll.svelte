@@ -33,6 +33,11 @@
 		}
 
 		function onKeydown(event: KeyboardEvent): void {
+			// Esc pauses the page and disables the focused button; move focus to the dialog first.
+			if (event.key === 'Escape') {
+				if (!event.ctrlKey && !event.metaKey && !event.altKey) node.focus();
+				return;
+			}
 			if (event.key === 'Tab') {
 				const elements = focusables();
 				if (elements.length === 0) {
@@ -53,6 +58,10 @@
 				}
 				return;
 			}
+
+			// A held key from the final attack, or a browser/OS shortcut, must not dismiss the
+			// result; a fresh unmodified press is required.
+			if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
 
 			// Native buttons own Enter/Space; only the dialog itself routes the shortcuts.
 			const retry = node.querySelector<HTMLButtonElement>('[data-testid="battle-retry"]');

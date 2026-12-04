@@ -120,6 +120,14 @@ describe('BattleWorldAnchors', () => {
 			tag = host.querySelector<HTMLElement>('[data-testid="battle-cell-tag"]')!;
 			expect(tag.textContent).toContain('3/4');
 			expect(tag.getAttribute('data-cost')).toBe('3');
+
+			// Movement playback disables movement and clears cost while the old mode remains.
+			const playback = { ...blocked, moveEnabled: false };
+			await view.rerender({ battle: playback, frame: frameFor(idle, 1180, 720) });
+			tag = host.querySelector<HTMLElement>('[data-testid="battle-cell-tag"]')!;
+			expect(tag.textContent).not.toContain('Blocked');
+			expect(tag.textContent).not.toContain('Start');
+			expect(tag.getAttribute('data-cost')).toBeNull();
 		} finally {
 			await view.unmount();
 			host.remove();

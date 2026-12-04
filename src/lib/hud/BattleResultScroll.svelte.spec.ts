@@ -159,6 +159,29 @@ describe('BattleResultScroll', () => {
 			expect(onIntent.mock.calls).toEqual([[{ type: 'return' }]]);
 			expect(onPointerActivate).not.toHaveBeenCalled();
 
+			const dispatchKey = (key: string, init: KeyboardEventInit = {}) => {
+				result.dispatchEvent(
+					new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+				);
+			};
+			onIntent.mockClear();
+			result.focus();
+			// A held Enter and modified R/Enter must not dismiss the result.
+			dispatchKey('Enter', { repeat: true });
+			dispatchKey('Enter', { ctrlKey: true });
+			dispatchKey('r', { repeat: true });
+			dispatchKey('r', { ctrlKey: true });
+			dispatchKey('R', { metaKey: true });
+			dispatchKey('r', { altKey: true });
+			expect(onIntent).not.toHaveBeenCalled();
+			dispatchKey('Enter');
+			expect(onIntent.mock.calls).toEqual([[{ type: 'return' }]]);
+			onIntent.mockClear();
+			dispatchKey('r');
+			expect(onIntent.mock.calls).toEqual([[{ type: 'retry' }]]);
+			expect(onPointerActivate).not.toHaveBeenCalled();
+			onIntent.mockClear();
+
 			await view.unmount();
 			unmounted = true;
 			await expect.poll(() => document.activeElement).toBe(scene);
@@ -191,6 +214,35 @@ describe('BattleResultScroll', () => {
 			expect(host.querySelector<HTMLButtonElement>('[data-testid="battle-return"]')?.disabled).toBe(
 				true
 			);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('keeps focus in the dialog when a focused result button is disabled on pause', async () => {
+		const battle = resultBattle('victory');
+		const host = createHudHost(1180, 720);
+		const view = render(BattleResultScroll, {
+			target: host,
+			props: { battle, isPaused: false, onIntent: () => {} }
+		});
+		try {
+			const result = host.querySelector<HTMLElement>('[data-testid="battle-result"]')!;
+			const retry = host.querySelector<HTMLButtonElement>('[data-testid="battle-retry"]')!;
+			await expect.poll(() => document.activeElement).toBe(result);
+			retry.focus();
+			expect(document.activeElement).toBe(retry);
+
+			// Esc moves focus off the soon-to-be-disabled button before the page pauses.
+			await userEvent.keyboard('{Escape}');
+			expect(document.activeElement).toBe(result);
+			await view.rerender({ isPaused: true });
+			await expect.poll(() => document.activeElement).toBe(result);
+			expect(retry.disabled).toBe(true);
+
+			await view.rerender({ isPaused: false });
+			expect(document.activeElement).toBe(result);
 		} finally {
 			await view.unmount();
 			host.remove();
