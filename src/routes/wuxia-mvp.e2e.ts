@@ -5,7 +5,7 @@ import {
 	screenDirectionToWorld,
 	type WuxiaViewport
 } from '$lib/game/render/camera';
-import { getBattleInsets } from '$lib/hud/layout';
+import { battleLayout, getBattleInsets } from '$lib/hud/layout';
 import { sectTrainingYardCellCentre } from '$lib/game/simulation/battle';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { DASH_MARKERS, getVillager, PLAYER_SPAWN } from '$lib/game/simulation/villageContent';
@@ -571,6 +571,21 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 		up: (key: string) => page.keyboard.up(key)
 	};
 
+	// Dash readiness is rendered-frame progress, not wall time: each fast-forward advances the
+	// 50 ms-capped simulation exactly once, so the 1.2 s cooldown needs 24 frames however long a
+	// frame takes. The 72-frame budget is three cooldowns (mirrors DASH_COOLDOWN in
+	// simulation/world.ts, whose JSON import does not load in this Playwright context), while the
+	// dash and first-day deadlines still bound the wait inside the existing budget.
+	const READY_FRAME_BUDGET = 72;
+	const waitForQinggongReady = async () => {
+		for (let frame = 0; frame < READY_FRAME_BUDGET; frame++) {
+			await advanceDashFrame();
+			if ((await qinggongReady.textContent()) === 'Ready') return;
+		}
+		// Keep the exact readiness assertion and its actual-value diagnostic.
+		expect(await qinggongReady.textContent()).toBe('Ready');
+	};
+
 	const dashThroughNextMarker = async (expected: RegExp, marker: Vec2, label: string) => {
 		const started = performance.now();
 		const before = spacePresses;
@@ -585,16 +600,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 				deadline,
 				waitTick: advanceDashFrame,
 				readPosition: () => readPlayerPosition(marker),
-				waitForReady: () =>
-					expect
-						.poll(
-							async () => {
-								await advanceDashFrame();
-								return qinggongReady.textContent();
-							},
-							{ timeout: 30_000, intervals: [0] }
-						)
-						.toBe('Ready'),
+				waitForReady: waitForQinggongReady,
 				description: label
 			});
 			expect(spacePresses - before).toBe(1);
@@ -633,13 +639,23 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 
 	await renderedFrames(8);
 	// Probe from the anchor's actual last published head projection, not a smoothed camera pose.
-	await expectAnchorActorVisible(
-		page,
-		'auntie_qin',
-		screenHeightDelta(QIN_ANCHOR_HEIGHT, QIN_PROBE_HEIGHT),
-		'nearBlack',
-		{ r: 20, dx: 46 }
-	);
+	// The mist overlay can transiently darken the actor-relative control disc on one slow frame;
+	// retry the identical thresholds across rendered frames rather than weakening them.
+	for (let attempt = 1; attempt <= 4; attempt++) {
+		try {
+			await expectAnchorActorVisible(
+				page,
+				'auntie_qin',
+				screenHeightDelta(QIN_ANCHOR_HEIGHT, QIN_PROBE_HEIGHT),
+				'nearBlack',
+				{ r: 20, dx: 46 }
+			);
+			break;
+		} catch (error) {
+			if (attempt === 4) throw error;
+			await renderedFrames(2);
+		}
+	}
 	markPhase('qin-probe');
 
 	await page.keyboard.press('e');
@@ -772,6 +788,16 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(battleHud).toHaveAttribute('data-hero-cell', '4,3', { timeout: 30000 });
 	await page.keyboard.press('l');
 	await selectAim();
+	// A legal aim exposes the rules-engine forecast card; HUD pass-through only, no damage matrix.
+	const battleForecast = page.getByTestId('battle-forecast');
+	await expect(battleForecast).toBeVisible();
+	await expect(battleForecast).toContainText('Cloud Sweep');
+	await expect(battleForecast.getByTestId('battle-forecast-hit')).toHaveCount(1);
+	await expect(battleForecast.getByTestId('battle-forecast-hit')).toHaveAttribute(
+		'data-target-id',
+		'lu'
+	);
+	await expect(page.getByTestId('battle-confirm')).toBeEnabled();
 	await page.keyboard.press('Enter');
 	await expect(battleHud).toHaveAttribute('data-phase', 'facing', { timeout: 30000 });
 	await endTurn([], 2);
@@ -923,8 +949,12 @@ function probePlaceBanner(page: Page): Promise<BannerProbe> {
 	});
 }
 
-test('plays the spar with the mouse through defeat, retry, and victory', async ({ page }) => {
-	test.setTimeout(240_000);
+test('plays the spar with the mouse through defeat, retry, and victory', async ({
+	page
+}, testInfo) => {
+	// The four reference states are captured at 1600 × 900 and 1180 × 720; each resize and
+	// screenshot still renders real software WebGL frames, so keep room for the eight captures.
+	test.setTimeout(600_000);
 	const items = createStarterItemProgress();
 	items.inventory.lesser_healing_pill = 5;
 	items.quickSlots[3] = 'lesser_qi_pill';
@@ -1029,6 +1059,18 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 				{ timeout: 30_000, intervals: [0] }
 			)
 			.toBe(true);
+		// The route derives the panel variables from the same rendered frame, so wait for the
+		// shared layout value rather than assuming the Svelte update landed with the canvas.
+		await expect
+			.poll(() =>
+				page.evaluate(() => {
+					const hudLayer = document.querySelector<HTMLElement>('.hud-layer');
+					return hudLayer
+						? getComputedStyle(hudLayer).getPropertyValue('--battle-forecast-lane').trim()
+						: '';
+				})
+			)
+			.toBe(battleLayout({ width, height }).cssVars['--battle-forecast-lane']);
 		await refreshCanvasBounds();
 		expect(canvas.width).toBe(width);
 		expect(canvas.height).toBe(height);
@@ -1068,6 +1110,155 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 		}).toBe(true);
 	};
 
+	type ScreenshotSize = { width: number; height: number };
+	const SCREENSHOT_SIZES: ScreenshotSize[] = [
+		{ width: 1600, height: 900 },
+		{ width: 1180, height: 720 }
+	];
+
+	// Semantic spot-check against the shared layout contract: panels stay in their bands around
+	// the clear field, controls fit, and near-edge cell centres still hit the canvas.
+	const expectBoardLayout = async (
+		size: ScreenshotSize,
+		{ forecast = false }: { forecast?: boolean } = {}
+	) => {
+		const expected = battleLayout(size);
+		const tolerance = 1.5;
+		const panel = async (testId: string) => {
+			const box = await page.getByTestId(testId).boundingBox();
+			if (!box) throw new Error(`${testId} is missing at ${size.width}x${size.height}`);
+			return box;
+		};
+		const [fighter, actions, objective, tracker, turnOrder] = await Promise.all([
+			panel('battle-fighter-panel'),
+			panel('battle-controls'),
+			panel('battle-objective'),
+			panel('battle-steps'),
+			panel('battle-turn-order')
+		]);
+		// Top and bottom bands, tracker and the right forecast lane all stay outside the clear
+		// field; the lower panels sit on the shared inset.
+		expect(objective.y + objective.height).toBeLessThanOrEqual(expected.insets.top + tolerance);
+		expect(turnOrder.y + turnOrder.height).toBeLessThanOrEqual(expected.insets.top + tolerance);
+		expect(fighter.y).toBeGreaterThanOrEqual(expected.clear.bottom - tolerance);
+		expect(actions.y).toBeGreaterThanOrEqual(expected.clear.bottom - tolerance);
+		expect(tracker.y + tracker.height).toBeLessThanOrEqual(
+			Math.min(fighter.y, actions.y) + tolerance
+		);
+		expect(fighter.x).toBeGreaterThanOrEqual(expected.panels.inset - tolerance);
+		expect(fighter.width).toBeLessThanOrEqual(expected.panels.fighter.width + tolerance);
+		expect(actions.x + actions.width).toBeLessThanOrEqual(
+			size.width - expected.panels.inset + tolerance
+		);
+		expect(actions.width).toBeLessThanOrEqual(expected.panels.actions.width + tolerance);
+		expect(fighter.y + fighter.height).toBeLessThanOrEqual(
+			size.height - expected.panels.inset + tolerance
+		);
+		expect(actions.y + actions.height).toBeLessThanOrEqual(
+			size.height - expected.panels.inset + tolerance
+		);
+
+		if (forecast) {
+			const card = await panel('battle-forecast');
+			expect(card.x).toBeGreaterThanOrEqual(expected.clear.right - tolerance);
+			expect(card.x + card.width).toBeLessThanOrEqual(
+				size.width - expected.panels.inset + tolerance
+			);
+			expect(card.y).toBeGreaterThanOrEqual(expected.insets.top - tolerance);
+			expect(card.y + card.height).toBeLessThanOrEqual(actions.y + tolerance);
+			expect(actions.y - (card.y + card.height)).toBeLessThanOrEqual(12);
+		} else {
+			await expect(page.getByTestId('battle-forecast')).toHaveCount(0);
+		}
+
+		// Supported sizes keep the page and the action bar free of horizontal overflow.
+		const overflow = await page.evaluate(() => {
+			const controls = document.querySelector<HTMLElement>('[data-testid="battle-controls"]');
+			return {
+				page: document.documentElement.scrollWidth - window.innerWidth,
+				actions: controls ? controls.scrollWidth - controls.clientWidth : 0
+			};
+		});
+		expect(overflow.page).toBeLessThanOrEqual(0);
+		expect(overflow.actions).toBeLessThanOrEqual(0);
+
+		// Every action control fits inside the action band at compact sizes.
+		for (const button of await page.getByTestId('battle-controls').locator('button').all()) {
+			const box = await button.boundingBox();
+			if (!box) throw new Error('Battle control has no box');
+			expect(box.x).toBeGreaterThanOrEqual(actions.x - tolerance);
+			expect(box.y).toBeGreaterThanOrEqual(actions.y - tolerance);
+			expect(box.x + box.width).toBeLessThanOrEqual(actions.x + actions.width + tolerance);
+			expect(box.y + box.height).toBeLessThanOrEqual(actions.y + actions.height + tolerance);
+		}
+
+		// Near-edge cell centres are still inside the clear field and their browser hit target is
+		// the canvas, so no interactive panel obscures an actionable cell.
+		for (const cell of [
+			{ x: 0, z: 0 },
+			{ x: 7, z: 0 },
+			{ x: 0, z: 7 },
+			{ x: 7, z: 7 },
+			{ x: 4, z: 3 }
+		]) {
+			const point = pointAt(cell);
+			expect(point.x).toBeGreaterThanOrEqual(expected.clear.left - 2);
+			expect(point.x).toBeLessThanOrEqual(expected.clear.right + 2);
+			expect(point.y).toBeGreaterThanOrEqual(expected.clear.top - 2);
+			expect(point.y).toBeLessThanOrEqual(expected.clear.bottom + 2);
+			const hit = await page.evaluate(
+				({ x, y }) => document.elementFromPoint(x, y)?.tagName ?? null,
+				point
+			);
+			expect(hit, `cell ${cell.x},${cell.z} at ${size.width}x${size.height}`).toBe('CANVAS');
+		}
+	};
+
+	const expectResultLayout = async (size: ScreenshotSize) => {
+		const scroll = await result.boundingBox();
+		if (!scroll) throw new Error('Result scroll is missing');
+		expect(scroll.x).toBeGreaterThanOrEqual(0);
+		expect(scroll.y).toBeGreaterThanOrEqual(0);
+		expect(scroll.x + scroll.width).toBeLessThanOrEqual(size.width);
+		expect(scroll.y + scroll.height).toBeLessThanOrEqual(size.height);
+		for (const testId of ['battle-retry', 'battle-return']) {
+			const button = page.getByTestId(testId);
+			await expect(button).toBeInViewport();
+			const box = await button.boundingBox();
+			if (!box) throw new Error(`${testId} has no box`);
+			expect(box.x).toBeGreaterThanOrEqual(scroll.x - 1);
+			expect(box.y).toBeGreaterThanOrEqual(scroll.y - 1);
+			expect(box.x + box.width).toBeLessThanOrEqual(scroll.x + scroll.width + 1);
+			expect(box.y + box.height).toBeLessThanOrEqual(scroll.y + scroll.height + 1);
+		}
+	};
+
+	// The single screenshot helper for this journey: settle the renderer/HUD at each reference
+	// size, restore the same hover/aim with recomputed coordinates, prove the state is unchanged,
+	// then restore the journey's viewport before any further click or command.
+	const captureBattleState = async (
+		prefix: string,
+		restorePointer: () => Promise<void>,
+		assertUnchanged: (size: ScreenshotSize) => Promise<void>
+	) => {
+		const original = page.viewportSize();
+		if (!original) throw new Error('Battle viewport is unavailable');
+		for (const size of SCREENSHOT_SIZES) {
+			await resizeBattleViewport(size.width, size.height);
+			await page.evaluate(async () => {
+				await document.fonts.ready;
+			});
+			await advanceFrame();
+			await restorePointer();
+			await assertUnchanged(size);
+			await attachHudShot(page, testInfo, `${prefix}-${size.width}x${size.height}`);
+		}
+		await resizeBattleViewport(original.width, original.height);
+		await advanceFrame();
+		await restorePointer();
+		await assertUnchanged(original);
+	};
+
 	// The deterministic defeat line leaves the hero facing east while Lu approaches.
 	for (let number = 1; number <= 6; number++) {
 		await waitForRound(number);
@@ -1076,13 +1267,27 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 		await click(confirm);
 	}
 	await waitForResult('defeat');
+	await captureBattleState(
+		'battle-hud-defeat',
+		async () => {},
+		async (size) => {
+			await expect(result).toHaveAttribute('data-outcome', 'defeat');
+			await expect(result).toContainText('Defeat');
+			await expect(page.getByTestId('battle-result-reward')).toHaveCount(0);
+			await expect(page.getByTestId('battle-retry')).toBeEnabled();
+			await expectResultLayout(size);
+		}
+	);
 	await click(page.getByTestId('battle-retry'));
 	await waitForRound(1);
 	await expect(page.getByTestId('battle-active-health')).toHaveText('110/110');
+	await expect(page.getByTestId('battle-active-qi')).toHaveText('100/100');
 	await expect(page.getByTestId('battle-plate-lu')).toHaveJSProperty('value', 100);
 	await expect(page.getByTestId('battle-plate-lu')).toHaveJSProperty('max', 100);
 
 	await expect(hud).toHaveAttribute('data-selection-mode', 'idle');
+	// 960 × 640 remains fully playable: the narrow bands and near-edge cells are unobscured.
+	await expectBoardLayout(VIEWPORT);
 
 	// The page-level rejection toast sits in the gap between the lower panels; the temporary
 	// action panel must not cover it at the smallest supported viewport.
@@ -1121,6 +1326,13 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	await expectCompactToastClear(1000);
 	await expectCompactToastClear(1100);
 
+	// The paused clock expires the 3 s rejection toast only through rendered frames; clear it so
+	// the reference captures show the intended board state rather than a stale bag rejection.
+	for (let frame = 0; frame < 72 && (await feedback.count()) > 0; frame++) {
+		await advanceFrame();
+	}
+	await expect(feedback).toHaveCount(0);
+
 	// Resize to the compact reference, wait for the renderer's new backing size, then pick a cell
 	// using fresh canvas bounds and no stale pointer mapping.
 	await resizeBattleViewport(1180, 720);
@@ -1130,23 +1342,44 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	await advanceFrame();
 	await expect(hud).toHaveAttribute('data-cursor', '7,7');
 	await expect(confirm).toBeDisabled();
-	const destination = pointAt({ x: 4, z: 3 });
-	await page.mouse.move(destination.x, destination.y);
-	await advanceFrame();
-	await expect(hud).toHaveAttribute('data-cursor', '4,3');
-	await expect(hud).toHaveAttribute('data-move-cost', '3');
-	await expect(hud).toHaveAttribute('data-selection-mode', 'idle');
+
+	const MOVE_DESTINATION = { x: 4, z: 3 };
+	const hoverMoveDestination = async () => {
+		const point = pointAt(MOVE_DESTINATION);
+		await waitWithFrames(async () => {
+			await page.mouse.move(point.x, point.y);
+			return {
+				cursor: await hud.getAttribute('data-cursor'),
+				cost: await hud.getAttribute('data-move-cost'),
+				mode: await hud.getAttribute('data-selection-mode')
+			};
+		}).toEqual({ cursor: '4,3', cost: '3', mode: 'idle' });
+	};
+	const expectMoveHover = async (size: ScreenshotSize) => {
+		await expect(hud).toHaveAttribute('data-cursor', '4,3');
+		await expect(hud).toHaveAttribute('data-move-cost', '3');
+		await expect(hud).toHaveAttribute('data-selection-mode', 'idle');
+		const cellTag = page.getByTestId('battle-cell-tag');
+		await expect(cellTag).toBeVisible();
+		await expect(cellTag).toHaveAttribute('data-cell', '4,3');
+		await expect(cellTag).toHaveAttribute('data-cost', '3');
+		await expect(confirm).toBeDisabled();
+		await expectBoardLayout(size);
+	};
+	await captureBattleState('battle-hud-1-move', hoverMoveDestination, expectMoveHover);
+	// Commit only after the capture restored the original viewport and the same valid hover.
+	const destination = pointAt(MOVE_DESTINATION);
 	await page.mouse.click(destination.x, destination.y);
 	await advanceFrame();
 	await expect(hud).toHaveAttribute('data-hero-cell', '4,3');
 	heroCell = { x: 4, z: 3 };
 
 	const attacks = [
-		{ name: /^Cloud Sweep/, aim: { x: 5, z: 3 }, facing: 'E' },
-		{ name: /^Cloud Sweep/, aim: { x: 4, z: 2 }, facing: 'N' },
-		{ name: /^Piercing Thrust/, aim: { x: 5, z: 3 }, facing: 'E' },
-		{ name: /^Sword Cut/, aim: { x: 4, z: 2 }, facing: 'N' },
-		{ name: /^Piercing Thrust/, aim: { x: 5, z: 3 }, facing: null }
+		{ label: 'Cloud Sweep', name: /^Cloud Sweep/, aim: { x: 5, z: 3 }, facing: 'E' },
+		{ label: 'Cloud Sweep', name: /^Cloud Sweep/, aim: { x: 4, z: 2 }, facing: 'N' },
+		{ label: 'Piercing Thrust', name: /^Piercing Thrust/, aim: { x: 5, z: 3 }, facing: 'E' },
+		{ label: 'Sword Cut', name: /^Sword Cut/, aim: { x: 4, z: 2 }, facing: 'N' },
+		{ label: 'Piercing Thrust', name: /^Piercing Thrust/, aim: { x: 5, z: 3 }, facing: null }
 	];
 	for (const [index, attack] of attacks.entries()) {
 		await waitForRound(index + 1);
@@ -1156,9 +1389,47 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 		const target = pointAt(attack.aim, 1.1);
 		await page.mouse.click(target.x, target.y);
 		await advanceFrame();
-		await expect(hud).toHaveAttribute('data-cursor', `${attack.aim.x},${attack.aim.z}`);
+		const aimCursor = `${attack.aim.x},${attack.aim.z}`;
+		await expect(hud).toHaveAttribute('data-cursor', aimCursor);
 		await expect(hud).toHaveAttribute('data-selection-mode', 'aim');
-		await page.mouse.click(target.x, target.y);
+		if (index === 0) {
+			const aimSelection = {
+				cursor: aimCursor,
+				aim: await hud.getAttribute('data-aim'),
+				mode: 'aim'
+			};
+			const aimValue = aimSelection.aim;
+			if (!aimValue) throw new Error('A legal aim did not publish a forecast aim');
+			const restoreAim = async () => {
+				const point = pointAt(attack.aim, 1.1);
+				await waitWithFrames(async () => {
+					await page.mouse.move(point.x, point.y);
+					return {
+						cursor: await hud.getAttribute('data-cursor'),
+						aim: await hud.getAttribute('data-aim'),
+						mode: await hud.getAttribute('data-selection-mode')
+					};
+				}).toEqual(aimSelection);
+			};
+			const expectAim = async (size: ScreenshotSize) => {
+				await expect(hud).toHaveAttribute('data-cursor', aimSelection.cursor);
+				await expect(hud).toHaveAttribute('data-aim', aimValue);
+				await expect(hud).toHaveAttribute('data-selection-mode', 'aim');
+				const forecast = page.getByTestId('battle-forecast');
+				await expect(forecast).toBeVisible();
+				await expect(forecast).toContainText(attack.label);
+				await expect(forecast.getByTestId('battle-forecast-hit')).toHaveCount(1);
+				await expect(forecast.getByTestId('battle-forecast-hit')).toHaveAttribute(
+					'data-target-id',
+					'lu'
+				);
+				await expect(confirm).toBeEnabled();
+				await expectBoardLayout(size, { forecast: true });
+			};
+			await captureBattleState('battle-hud-2-target', restoreAim, expectAim);
+		}
+		const confirmTarget = pointAt(attack.aim, 1.1);
+		await page.mouse.click(confirmTarget.x, confirmTarget.y);
 		await advanceFrame();
 		if (attack.facing) {
 			await expect(hud).toHaveAttribute('data-phase', 'facing');
@@ -1171,6 +1442,16 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	}
 	await waitForResult('victory');
 	await expect(result).toContainText(VICTORY_REWARD.text);
+	await captureBattleState(
+		'battle-hud-4-victory',
+		async () => {},
+		async (size) => {
+			await expect(result).toHaveAttribute('data-outcome', 'victory');
+			await expect(result).toContainText(VICTORY_REWARD.text);
+			await expect(page.getByTestId('battle-retry')).toBeEnabled();
+			await expectResultLayout(size);
+		}
+	);
 	await page.keyboard.press('i');
 	await advanceFrame();
 	const resultFeedback = page.getByTestId('battle-result-feedback');
@@ -1185,9 +1466,18 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	expect(resultFeedbackBox.y + resultFeedbackBox.height).toBeLessThanOrEqual(
 		resultBox.y + resultBox.height + 1
 	);
-	await click(page.getByTestId('battle-return'));
-	await expect(hud).toHaveCount(0);
-	await expect(page.getByTestId('objective-chip')).toContainText('free roam');
+
+	// Spar again starts a fresh session without replaying Return/reload; the keyboard journey
+	// already covers the quest-complete return and persisted reward.
+	await click(page.getByTestId('battle-retry'));
+	await waitForRound(1);
+	await expect(result).toHaveCount(0);
+	await expect(page.getByTestId('battle-active-health')).toHaveText('110/110');
+	await expect(page.getByTestId('battle-active-qi')).toHaveText('100/100');
+	await expect(page.getByTestId('battle-plate-lu')).toHaveJSProperty('value', 100);
+	await expect(page.getByTestId('battle-plate-lu')).toHaveJSProperty('max', 100);
+	await expect(hud).toHaveAttribute('data-hero-cell', '1,3');
+	await expect(hud).toHaveAttribute('data-selection-mode', 'idle');
 });
 
 test('bag focus returns to the real pointer opener', async ({ page }) => {
