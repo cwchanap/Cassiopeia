@@ -1097,20 +1097,28 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	expect(feedbackBox.x).toBeGreaterThanOrEqual(0);
 	expect(feedbackBox.y + feedbackBox.height).toBeLessThanOrEqual(VIEWPORT.height);
 
-	// The 1000 x 720 compact boundary must keep the actual toast clear of the action panel too.
-	await resizeBattleViewport(1000, 720);
-	await page.keyboard.press('i');
-	await advanceFrame();
-	await expect(feedback).toBeVisible();
-	const compactFeedbackBox = await feedback.boundingBox();
-	const compactControlsBox = await page.getByTestId('battle-controls').boundingBox();
-	if (!compactFeedbackBox || !compactControlsBox)
-		throw new Error('Compact battle feedback or controls are missing');
-	expect(overlaps(compactFeedbackBox, compactControlsBox)).toBe(false);
-	expect(compactFeedbackBox.x + compactFeedbackBox.width).toBeLessThanOrEqual(
-		compactControlsBox.x - 11.5
-	);
-	expect(compactFeedbackBox.y + compactFeedbackBox.height).toBeLessThanOrEqual(720);
+	// Both compact boundaries must keep the actual toast clear of the action panel: 1000 px is
+	// below the compact tier and 1100 px is its first rendered width.
+	const expectCompactToastClear = async (width: number) => {
+		await resizeBattleViewport(width, 720);
+		await page.keyboard.press('i');
+		await advanceFrame();
+		await expect(feedback).toBeVisible();
+		const toastBox = await feedback.boundingBox();
+		const controls = await page.getByTestId('battle-controls').boundingBox();
+		if (!toastBox || !controls) {
+			throw new Error(`Battle feedback or controls are missing at ${width}`);
+		}
+		expect(overlaps(toastBox, controls), `toast overlaps controls at ${width}`).toBe(false);
+		expect(toastBox.x + toastBox.width, `toast/action gap at ${width}`).toBeLessThanOrEqual(
+			controls.x - 11.5
+		);
+		expect(toastBox.x, `toast left edge at ${width}`).toBeGreaterThanOrEqual(0);
+		expect(toastBox.x + toastBox.width, `toast right edge at ${width}`).toBeLessThanOrEqual(width);
+		expect(toastBox.y + toastBox.height, `toast bottom at ${width}`).toBeLessThanOrEqual(720);
+	};
+	await expectCompactToastClear(1000);
+	await expectCompactToastClear(1100);
 
 	// Resize to the compact reference, wait for the renderer's new backing size, then pick a cell
 	// using fresh canvas bounds and no stale pointer mapping.
