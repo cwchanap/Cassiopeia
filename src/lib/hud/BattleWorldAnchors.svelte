@@ -1,0 +1,306 @@
+<script lang="ts">
+	import {
+		projectWorldToScreen,
+		type WuxiaCameraPoint,
+		type WuxiaScreenPoint
+	} from '$lib/game/render/camera';
+	import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
+	import type { HudBattle, HudBattleCellTag, HudBattleFighter } from '$lib/game/simulation/types';
+	import { BATTLE_HANZI_LABELS } from './labels';
+
+	let { battle, frame }: { battle: HudBattle; frame: WuxiaProjectionFrame | null } = $props();
+
+	function project(point: { x: number; z: number }, height: number): WuxiaScreenPoint | null {
+		if (!frame) return null;
+		const world: WuxiaCameraPoint = { x: point.x, y: height, z: point.z };
+		const screen = projectWorldToScreen(world, frame.pose, frame.viewport);
+		if (
+			!screen.inView ||
+			screen.x < 0 ||
+			screen.y < 0 ||
+			screen.x > frame.viewport.width ||
+			screen.y > frame.viewport.height
+		) {
+			return null;
+		}
+		return screen;
+	}
+
+	const plates = $derived(
+		battle.result
+			? []
+			: Object.values(battle.fighters)
+					.map((fighter) => ({
+						fighter,
+						screen: project(fighter.position, 1.95)
+					}))
+					.filter(
+						(entry): entry is { fighter: HudBattleFighter; screen: WuxiaScreenPoint } =>
+							entry.screen !== null
+					)
+	);
+	const cellTag = $derived<{ tag: HudBattleCellTag; screen: WuxiaScreenPoint } | null>(
+		!battle.result && battle.cellTag
+			? (() => {
+					const screen = project(battle.cellTag.world, 0.035);
+					return screen ? { tag: battle.cellTag, screen } : null;
+				})()
+			: null
+	);
+	const flanks = $derived.by(() => {
+		const seals: Record<string, string> = {};
+		for (const hit of battle.forecast?.hits ?? []) {
+			if (hit.facingPercent >= 150) seals[hit.targetId] = 'Rear';
+			else if (hit.facingPercent >= 125) seals[hit.targetId] = 'Side';
+		}
+		return seals;
+	});
+	const heroCell = $derived(battle.fighters[battle.heroId]?.cell);
+
+	function costLabel(tag: HudBattleCellTag): string {
+		if (tag.cost !== null) return `${tag.cost}/${tag.budget}`;
+		return heroCell && tag.cell.x === heroCell.x && tag.cell.z === heroCell.z ? 'Start' : 'Blocked';
+	}
+
+	function terrainLabel(tag: HudBattleCellTag): string {
+		return tag.terrain.charAt(0).toUpperCase() + tag.terrain.slice(1);
+	}
+</script>
+
+{#if frame && !battle.result}
+	<div class="world-anchors" data-testid="battle-world-anchors">
+		{#each plates as { fighter, screen } (fighter.id)}
+			{@const flank = flanks[fighter.id]}
+			<div
+				class={['plate ink-panel', { active: fighter.id === battle.activeId }]}
+				data-testid={`battle-plate-card-${fighter.id}`}
+				data-fighter-id={fighter.id}
+				data-side={fighter.side}
+				style:left={`${screen.x}px`}
+				style:top={`${screen.y}px`}
+			>
+				{#if fighter.id === battle.activeId}
+					<span class="active-marker" data-testid="battle-active-marker" aria-hidden="true">◆</span>
+				{/if}
+				{#if flank}
+					<span
+						class="flank-seal"
+						data-testid={`battle-flank-${fighter.id}`}
+						aria-label={`${flank} strike`}>{flank}</span
+					>
+				{/if}
+				<div class="plate-head">
+					<strong>{fighter.name}</strong>
+					<span class="plate-meta"
+						>{fighter.facing}{fighter.guarding ? ` · ${BATTLE_HANZI_LABELS.guard}` : ''}
+						{#if fighter.side === 'squad'}
+							· <span class="hanzi-small" aria-hidden="true">{BATTLE_HANZI_LABELS.qi}</span>
+						{/if}
+					</span>
+				</div>
+				<div class="health-row">
+					<span class="bar brush-bar">
+						<meter
+							data-testid={`battle-plate-${fighter.id}`}
+							aria-label={`${fighter.name} health`}
+							min="0"
+							max={fighter.maxHealth}
+							value={fighter.health}
+						></meter>
+					</span>
+					<strong class="hp-value">{fighter.health}/{fighter.maxHealth}</strong>
+				</div>
+				{#if fighter.side === 'squad'}
+					<div class="qi-row" data-testid={`battle-plate-qi-${fighter.id}`}>
+						<span class="bar brush-bar">
+							<span
+								class="qi-fill"
+								style:width={`${fighter.maxQi > 0 ? (fighter.qi / fighter.maxQi) * 100 : 0}%`}
+							></span>
+						</span>
+						<span class="qi-value">{fighter.qi}/{fighter.maxQi}</span>
+					</div>
+				{/if}
+			</div>
+		{/each}
+
+		{#if cellTag}
+			<div
+				class="cell-tag"
+				data-testid="battle-cell-tag"
+				data-cell={`${cellTag.tag.cell.x},${cellTag.tag.cell.z}`}
+				data-terrain={cellTag.tag.terrain}
+				data-cost={cellTag.tag.cost ?? ''}
+				style:left={`${cellTag.screen.x}px`}
+				style:top={`${cellTag.screen.y}px`}
+				aria-hidden="true"
+			>
+				<strong>{terrainLabel(cellTag.tag)}</strong>
+				<span>{costLabel(cellTag.tag)}</span>
+			</div>
+		{/if}
+	</div>
+{/if}
+
+<style>
+	.world-anchors {
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
+		pointer-events: none;
+	}
+	.plate {
+		position: absolute;
+		display: grid;
+		gap: 2px;
+		min-width: 108px;
+		max-width: 168px;
+		padding: 3px 6px 4px;
+		border: 0;
+		border-radius: 4px;
+		transform: translate(-50%, -100%);
+		font-size: 9px;
+		line-height: 1.2;
+		box-shadow: 0 2px 7px rgb(0 0 0 / 45%);
+	}
+	.plate.active {
+		box-shadow:
+			0 0 0 1px var(--gold),
+			0 2px 10px rgb(0 0 0 / 55%);
+	}
+	.plate-head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 5px;
+	}
+	.plate-head strong {
+		font: 600 10px/1.15 var(--font-latin);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.plate-meta {
+		color: color-mix(in srgb, var(--paper) 62%, transparent);
+		font-size: 8px;
+		white-space: nowrap;
+	}
+	.plate-meta .hanzi-small {
+		color: var(--qi);
+	}
+	.health-row,
+	.qi-row {
+		display: grid;
+		grid-template-columns: minmax(40px, 1fr) auto;
+		align-items: center;
+		gap: 4px;
+	}
+	.bar {
+		display: block;
+		height: 6px;
+		padding: 1px;
+		overflow: hidden;
+	}
+	.qi-row .bar {
+		height: 4px;
+	}
+	meter {
+		appearance: none;
+		display: block;
+		width: 100%;
+		height: 100%;
+		border: 0;
+		border-radius: inherit;
+		background: transparent;
+	}
+	meter::-webkit-meter-inner-element {
+		display: block;
+		height: 100%;
+	}
+	meter::-webkit-meter-bar {
+		height: 100%;
+		border: 0;
+		border-radius: inherit;
+		background: transparent;
+	}
+	meter::-webkit-meter-optimum-value {
+		border-radius: inherit;
+		background: linear-gradient(
+			90deg,
+			color-mix(in srgb, var(--health) 70%, var(--ink)),
+			var(--health)
+		);
+	}
+	meter::-moz-meter-bar {
+		border-radius: inherit;
+		background: linear-gradient(
+			90deg,
+			color-mix(in srgb, var(--health) 70%, var(--ink)),
+			var(--health)
+		);
+	}
+	.qi-fill {
+		display: block;
+		height: 100%;
+		border-radius: inherit;
+		background: linear-gradient(90deg, color-mix(in srgb, var(--qi) 70%, var(--ink)), var(--qi));
+	}
+	.hp-value,
+	.qi-value {
+		font-size: 8px;
+		font-weight: 400;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.qi-row {
+		color: color-mix(in srgb, var(--paper) 78%, transparent);
+	}
+	.qi-value {
+		font-size: 8px;
+	}
+	.active-marker {
+		position: absolute;
+		top: -13px;
+		left: 50%;
+		color: var(--gold);
+		font-size: 13px;
+		line-height: 1;
+		text-shadow: 0 0 6px rgb(0 0 0 / 70%);
+		transform: translateX(-50%);
+	}
+	.flank-seal {
+		position: absolute;
+		top: -4px;
+		right: -18px;
+		padding: 1px 4px;
+		border: 1px solid var(--cinnabar-bright);
+		border-radius: 2px;
+		background: var(--cinnabar);
+		color: var(--paper);
+		font-size: 8px;
+		line-height: 1.2;
+		text-transform: uppercase;
+		transform: rotate(-4deg);
+	}
+	.cell-tag {
+		position: absolute;
+		display: flex;
+		align-items: baseline;
+		gap: 4px;
+		padding: 2px 6px;
+		border: 1px solid rgb(236 226 204 / 35%);
+		border-radius: 2px;
+		background: rgb(27 24 21 / 82%);
+		color: var(--paper);
+		font-size: 9px;
+		transform: translate(-50%, calc(-100% - 5px));
+		white-space: nowrap;
+	}
+	.cell-tag strong {
+		font-weight: 600;
+	}
+	.cell-tag span {
+		color: var(--gold);
+		font-variant-numeric: tabular-nums;
+	}
+</style>

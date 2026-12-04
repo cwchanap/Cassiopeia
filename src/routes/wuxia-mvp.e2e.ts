@@ -735,7 +735,8 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 		expect(battleRound).toHaveText('Round 1'),
 		expect(page.getByTestId('battle-turn')).toHaveText('You'),
 		expect(page.getByTestId('battle-active-health')).toHaveText('110/110'),
-		expect(page.getByTestId('battle-rival-health')).toHaveText('100/100'),
+		expect(page.getByTestId('battle-plate-lu')).toHaveJSProperty('value', 100),
+		expect(page.getByTestId('battle-plate-lu')).toHaveJSProperty('max', 100),
 		expect(page.getByTestId('battle-active-qi')).toHaveText('100/100'),
 		expect(page.getByTestId('objective-chip')).toHaveCount(0)
 	]);
@@ -1078,7 +1079,8 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	await click(page.getByTestId('battle-retry'));
 	await waitForRound(1);
 	await expect(page.getByTestId('battle-active-health')).toHaveText('110/110');
-	await expect(page.getByTestId('battle-rival-health')).toHaveText('100/100');
+	await expect(page.getByTestId('battle-plate-lu')).toHaveJSProperty('value', 100);
+	await expect(page.getByTestId('battle-plate-lu')).toHaveJSProperty('max', 100);
 
 	await expect(hud).toHaveAttribute('data-selection-mode', 'idle');
 

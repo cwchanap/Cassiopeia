@@ -720,6 +720,10 @@ describe('scene lifecycle', () => {
 		const path = scene.getObjectByName('battle-path') as THREE.InstancedMesh;
 		expect(path.visible).toBe(true);
 		expect(path.count).toBe(expected.length - 1);
+		// The route keeps one instance per leg but draws a short dash, not a continuous ribbon.
+		const dash = (path.geometry as THREE.PlaneGeometry).parameters.height;
+		expect(dash).toBeGreaterThan(0);
+		expect(dash).toBeLessThan(1);
 		const matrix = new THREE.Matrix4();
 		for (let index = 0; index < path.count; index++) {
 			const from = sectTrainingYardCellCentre(expected[index]);

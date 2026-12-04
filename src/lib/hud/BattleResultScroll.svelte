@@ -1,0 +1,192 @@
+<script lang="ts">
+	import { formatReward } from '$lib/game/simulation/items';
+	import type { BattleIntent, HudBattle } from '$lib/game/simulation/types';
+	import type { Attachment } from 'svelte/attachments';
+	import { BATTLE_HANZI_LABELS, ITEM_ART_INDEX, atlasBackgroundPosition } from './labels';
+
+	let {
+		battle,
+		isPaused,
+		feedback = null,
+		onIntent,
+		onPointerActivate
+	}: {
+		battle: HudBattle;
+		isPaused: boolean;
+		feedback?: string | null;
+		onIntent: (intent: BattleIntent) => void;
+		onPointerActivate?: () => void;
+	} = $props();
+
+	const result = $derived(battle.result!);
+	const rewardText = $derived(formatReward(result.reward));
+
+	// The scroll removes the focused battle control; restore scene focus so R/Enter stay live.
+	const restoreSceneFocus: Attachment<HTMLElement> = () => {
+		queueMicrotask(() => onPointerActivate?.());
+	};
+
+	function send(event: MouseEvent, intent: BattleIntent): void {
+		onIntent(intent);
+		if (event.detail > 0) onPointerActivate?.();
+	}
+</script>
+
+<div class="result-scrim" data-testid="battle-result-overlay" {@attach restoreSceneFocus}>
+	<div
+		class="result paper-panel"
+		data-testid="battle-result"
+		data-outcome={result.outcome}
+		role="dialog"
+		aria-modal="true"
+		aria-live="assertive"
+		aria-label={result.outcome === 'victory' ? 'Spar victory' : 'Spar defeat'}
+	>
+		<span class="result-seal hanzi" aria-hidden="true"
+			>{result.outcome === 'victory' ? BATTLE_HANZI_LABELS.victory : BATTLE_HANZI_LABELS.spar}</span
+		>
+		<strong class="result-title">{result.outcome === 'victory' ? 'Victory' : 'Defeat'}</strong>
+		<span class="result-rounds">{result.rounds} rounds</span>
+
+		{#if result.reward}
+			<div class="result-reward" data-testid="battle-result-reward">
+				<span class="reward-art" aria-hidden="true"
+					><span
+						class="item-art"
+						style:background-position={atlasBackgroundPosition(
+							ITEM_ART_INDEX[result.reward.itemId]
+						)}
+					></span></span
+				>
+				<span>{rewardText}</span>
+			</div>
+		{/if}
+		{#if result.questAdvanced}
+			<span class="result-quest" data-testid="battle-result-quest">Objective complete</span>
+		{/if}
+		{#if feedback}
+			<p class="result-feedback" data-testid="battle-result-feedback">{feedback}</p>
+		{/if}
+
+		<div class="result-actions">
+			<button
+				type="button"
+				data-testid="battle-retry"
+				disabled={isPaused}
+				onclick={(event) => send(event, { type: 'retry' })}
+				>{result.outcome === 'victory' ? 'Spar again (R)' : 'Retry (R)'}</button
+			>
+			<button
+				type="button"
+				data-testid="battle-return"
+				disabled={isPaused}
+				onclick={(event) => send(event, { type: 'return' })}>Return (Enter)</button
+			>
+		</div>
+	</div>
+</div>
+
+<style>
+	.result-scrim {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		padding: 14px;
+		background: rgb(27 24 21 / 62%);
+		pointer-events: auto;
+	}
+	.result {
+		display: grid;
+		justify-items: center;
+		gap: 7px;
+		width: min(640px, 100%);
+		max-height: 100%;
+		padding: clamp(16px, 3vw, 32px) clamp(16px, 3.4vw, 36px);
+		overflow: auto;
+		text-align: center;
+	}
+	.result-seal {
+		color: var(--cinnabar);
+		font-size: clamp(30px, 3.6vw, 44px);
+		line-height: 1;
+	}
+	.result-title {
+		font: 600 clamp(28px, 4vw, 40px) / 1.05 var(--font-latin);
+	}
+	.result-rounds {
+		color: var(--ink-soft);
+		font-size: 12px;
+		font-variant-numeric: tabular-nums;
+	}
+	.result-reward {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		padding: 6px 14px 6px 8px;
+		border: 1px solid color-mix(in srgb, var(--wood) 45%, transparent);
+		border-radius: 3px;
+		background: color-mix(in srgb, var(--gold) 22%, transparent);
+		color: var(--ink);
+		font: 600 14px/1.2 var(--font-latin);
+	}
+	.reward-art {
+		display: block;
+		width: 38px;
+		height: 38px;
+		overflow: hidden;
+		border: 1px solid color-mix(in srgb, var(--wood) 40%, transparent);
+		border-radius: 50%;
+		background: var(--paper-deep);
+	}
+	.item-art {
+		display: block;
+		width: 100%;
+		height: 100%;
+		background-image: url('/images/wuxia/hud-atlas.png');
+		background-size: 400% 200%;
+		background-repeat: no-repeat;
+	}
+	.result-quest {
+		color: var(--cinnabar);
+		font: 600 12px/1.3 var(--font-latin);
+		letter-spacing: 0.04em;
+	}
+	.result-feedback {
+		max-width: 100%;
+		margin: 4px 0 0;
+		padding-top: 5px;
+		border-top: 1px solid color-mix(in srgb, var(--wood) 25%, transparent);
+		color: var(--cinnabar);
+		font-size: 12px;
+		line-height: 1.35;
+	}
+	.result-actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 8px;
+		margin-top: 7px;
+	}
+	button {
+		padding: 8px 14px;
+		border: 1px solid color-mix(in srgb, var(--wood) 55%, transparent);
+		border-radius: 3px;
+		background: color-mix(in srgb, var(--paper-deep) 42%, transparent);
+		color: var(--ink);
+		font: inherit;
+		font-size: 13px;
+		cursor: pointer;
+	}
+	button:not(:disabled):hover {
+		background: color-mix(in srgb, var(--paper-deep) 78%, transparent);
+	}
+	button:disabled {
+		color: var(--ink-soft);
+		cursor: default;
+	}
+	button:focus-visible {
+		outline: 2px solid var(--cinnabar);
+		outline-offset: 4px;
+	}
+</style>
