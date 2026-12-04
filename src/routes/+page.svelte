@@ -4,6 +4,7 @@
 	import type { HudSnapshot, ItemId, QuickSlotNumber } from '$lib/game/simulation/types';
 	import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 	import { battleLayout, getBattleInsets, hudLayout } from '$lib/hud/layout';
+	import { ITEM_ART_INDEX } from '$lib/hud/labels';
 	import Vitals from '$lib/hud/Vitals.svelte';
 	import TechniqueBar from '$lib/hud/TechniqueBar.svelte';
 	import BattleHud from '$lib/hud/BattleHud.svelte';
@@ -20,15 +21,6 @@
 	let sceneHost: HTMLDivElement | null = null;
 	let bagReturnFocus: HTMLElement | null = null;
 	let errorMessage = $state<string | null>(null);
-	const itemArt: Record<ItemId, number> = {
-		lesser_healing_pill: 4,
-		lesser_qi_pill: 5,
-		training_sword: 2,
-		linen_training_robe: 7,
-		tempered_practice_sword: 2,
-		reinforced_training_robe: 7,
-		jade_breathing_charm: 3
-	};
 	let hud = $state<HudSnapshot>(toHudSnapshot(createInitialGameState()));
 	let frame = $state<WuxiaProjectionFrame | null>(null);
 
@@ -292,7 +284,7 @@
 					dashCooldown={hud.dashCooldown}
 					dashCooldownMax={hud.dashCooldownMax}
 					quickSlots={hud.inventory.quickSlots}
-					{itemArt}
+					itemArt={ITEM_ART_INDEX}
 					onToggleBag={toggleInventory}
 				/>
 			{/if}
@@ -339,7 +331,7 @@
 						<h2>Consumables</h2>
 						{#each hud.inventory.consumables as item (item.itemId)}
 							<article class="bag-row" data-testid={`bag-item-${item.itemId}`}>
-								<span class="bag-art">{@render art(itemArt[item.itemId])}</span>
+								<span class="bag-art">{@render art(ITEM_ART_INDEX[item.itemId])}</span>
 								<div class="item-description">
 									<strong>{item.name}</strong>
 									<span>{item.description}</span>
@@ -376,7 +368,7 @@
 						</div>
 						{#each hud.inventory.equipment as item (item.itemId)}
 							<article class="bag-row" data-testid={`bag-item-${item.itemId}`}>
-								<span class="bag-art">{@render art(itemArt[item.itemId])}</span>
+								<span class="bag-art">{@render art(ITEM_ART_INDEX[item.itemId])}</span>
 								<div class="item-description">
 									<strong>{item.name}</strong>
 									<span>{item.description}</span>

@@ -729,7 +729,7 @@ describe('scene lifecycle', () => {
 			expect(middle.x).toBeCloseTo((from.x + to.x) / 2);
 			expect(middle.z).toBeCloseTo((from.z + to.z) / 2);
 		}
-		session.result = { outcome: 'victory', rewardText: null };
+		session.result = { outcome: 'victory', reward: null, questAdvanced: false, rounds: 3 };
 		refreshBattleOverlay(session);
 		handle.render(state, 1 / 60);
 		expect(path.visible).toBe(false);

@@ -1,14 +1,20 @@
 import type {
 	BattleEvent,
+	BattleForecast,
 	BattleMoveTarget,
 	BattleOutcome,
 	BattlePillId,
+	BattleSide,
 	BattleState,
 	Cell,
+	ExternalArtId,
 	Facing,
+	InternalArtId,
 	MoveId,
 	MoveSlot,
-	ReachableCell
+	MoveTargeting,
+	ReachableCell,
+	Terrain
 } from './battle/types';
 
 export type VillagerId =
@@ -202,6 +208,12 @@ export type BattleShownFighter = {
 export type BattleShown = {
 	round: number;
 	activeId: string | null;
+	/** Living initiative this round, in turn order. */
+	order: string[];
+	/** Fighters in `order` that already took their turn. */
+	actedIds: string[];
+	/** Last settled next-round preview from getTurnOrder; empty once terminal. */
+	nextRound: string[];
 	outcome: BattleOutcome;
 	fighters: Record<string, BattleShownFighter>;
 	bag: Partial<Record<BattlePillId, number>>;
@@ -221,7 +233,11 @@ export type BattleSelection = {
 
 export type BattleResult = {
 	outcome: Exclude<BattleOutcome, 'ongoing'>;
-	rewardText: string | null;
+	/** The reward this session actually granted; null for defeats and quest replays. */
+	reward: ItemReward | null;
+	/** True only when this win advanced the active first-day battle step. */
+	questAdvanced: boolean;
+	rounds: number;
 };
 
 export type BattleEffect = {
@@ -279,14 +295,32 @@ export type BattleIntent =
 
 export type HudBattlePhase = 'select' | 'facing' | 'busy' | 'result';
 
+/** The optional movement / action / facing steps of the hero's turn. */
+export type HudBattleStep = 'move' | 'act' | 'face';
+
+/** One fighter as the HUD presents it: shown resources plus stable identity and stats. */
 export type HudBattleFighter = {
+	id: string;
+	side: BattleSide;
+	name: string;
+	shortName: string;
+	pose: BattlePose;
 	cell: Cell;
+	/** Interpolated board position from battleShownPosition. */
+	position: Vec2;
 	health: number;
 	maxHealth: number;
 	qi: number;
 	maxQi: number;
 	facing: Facing;
 	guarding: boolean;
+	power: number;
+	agility: number;
+	moveBudget: number;
+	externalArtId: ExternalArtId;
+	externalArtName: string;
+	internalArtId: InternalArtId;
+	internalArtName: string;
 };
 
 export type HudBattleSelection = {
@@ -302,19 +336,26 @@ export type HudBattleMove = {
 	moveId: MoveId;
 	name: string;
 	qiCost: number;
+	targeting: MoveTargeting;
 	enabled: boolean;
 	reason: string | null;
 };
 
-export type HudBattleForecast = {
-	moveId: MoveId;
-	aim: Cell;
-	damage: number;
-	counter: number;
-	qiCost: number;
-	actorHealthAfter: number;
+/** The selected/hovered cell's terrain and weighted reachable cost. */
+export type HudBattleCellTag = {
+	cell: Cell;
+	/** World centre of the cell for projected overlays. */
+	world: Vec2;
+	terrain: Terrain;
+	/** Reachable movement cost, or null when the cell cannot be entered. */
+	cost: number | null;
+	budget: number;
+};
+
+/** Accepted forecastMove rows, plus the selected aim's affected area. */
+export type HudBattleForecast = BattleForecast & {
+	cells: Cell[];
 	targetIds: string[];
-	outcome: BattleOutcome;
 };
 
 export type HudBattleQuickSlot = {
@@ -329,14 +370,22 @@ export type HudBattleQuickSlot = {
 export type HudBattle = {
 	round: number;
 	activeId: string;
+	heroId: string;
 	activeName: string;
 	activeIsHero: boolean;
 	phase: HudBattlePhase;
-	hero: HudBattleFighter;
-	rival: HudBattleFighter;
+	fighters: Record<string, HudBattleFighter>;
+	order: string[];
+	actedIds: string[];
+	nextRound: string[];
+	objective: string;
+	remainingFoes: number;
+	step: HudBattleStep | null;
+	prompt: string;
 	selection: HudBattleSelection;
 	moves: HudBattleMove[];
 	moveCost: number | null;
+	cellTag: HudBattleCellTag;
 	forecast: HudBattleForecast | null;
 	quickSlots: HudBattleQuickSlot[];
 	moveEnabled: boolean;

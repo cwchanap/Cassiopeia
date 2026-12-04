@@ -1,15 +1,18 @@
 import {
 	EXTERNAL_ARTS,
+	INTERNAL_ARTS,
 	MOVES,
 	createBattle,
 	createSparSetup,
 	forecastMove,
 	getMoveTargets,
-	getReachableCells
+	movementBudget,
+	sectTrainingYardCellCentre
 } from './battle';
 import {
 	battleHeroCanAct,
 	battleSelectionCanConfirm,
+	battleShownPosition,
 	cancelBattleSelection,
 	createBattleSession,
 	stepBattleSession
@@ -45,14 +48,19 @@ import {
 	PLAYER_SPEED,
 	regionAt
 } from './world';
+import type { BattleFighter, Cell, ReachableCell } from './battle';
 import type {
 	BattleSession,
 	GameCommand,
 	GameState,
 	HudBattle,
+	HudBattleCellTag,
+	HudBattleFighter,
 	HudBattleForecast,
 	HudBattleMove,
+	HudBattlePhase,
 	HudBattleQuickSlot,
+	HudBattleStep,
 	HudSnapshot,
 	InputSnapshot,
 	QuickSlotNumber,
@@ -63,6 +71,17 @@ import type {
 const QUEST_COMPLETE_OBJECTIVE = 'First day complete — free roam';
 export const ITEM_FEEDBACK_DURATION = 3;
 const BATTLE_MOVE_SLOTS = ['basic', 'technique', 'finisher'] as const;
+const BATTLE_OBJECTIVE = 'Win the spar';
+
+/** English display names for the spar's two authored fighters; Lu reuses his village name. */
+const BATTLE_FIGHTER_NAMES: Record<string, { name: string; shortName: string }> = {
+	hero: { name: 'Initiate', shortName: 'You' },
+	lu: { name: getVillager('senior_brother_lu').name, shortName: 'Lu' }
+};
+
+function battleFighterName(fighterId: string): { name: string; shortName: string } {
+	return BATTLE_FIGHTER_NAMES[fighterId] ?? { name: fighterId, shortName: fighterId };
+}
 
 export function createInitialGameState(
 	itemProgress = createStarterItemProgress(),
@@ -307,11 +326,6 @@ function hudQuestTarget(state: GameState): HudSnapshot['questTarget'] {
 function hudBattle(state: GameState, session: BattleSession): HudBattle {
 	const battle = session.battle;
 	const hero = battle.fighters.find((fighter) => fighter.id === battle.heroId)!;
-	const rival =
-		battle.fighters.find((fighter) => fighter.side === 'enemy') ??
-		battle.fighters.find((fighter) => fighter.id !== battle.heroId)!;
-	const shownHero = session.shown.fighters[hero.id];
-	const shownRival = session.shown.fighters[rival.id];
 	const activeId = session.shown.activeId ?? '';
 	const activeIsHero = activeId === hero.id;
 	const heroCanAct = battleHeroCanAct(session);
@@ -319,13 +333,45 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 	const canFace = heroCanAct && battle.hasActed;
 	const moveEnabled = canAct && !battle.hasMoved;
 	const selection = session.selection;
-	const moveCost =
+	const phase: HudBattlePhase = session.result
+		? 'result'
+		: session.pending.length > 0 || !activeIsHero
+			? 'busy'
+			: selection.mode === 'facing'
+				? 'facing'
+				: 'select';
+
+	const fighters: Record<string, HudBattleFighter> = {};
+	for (const fighter of battle.fighters) {
+		fighters[fighter.id] = hudBattleFighter(session, fighter);
+	}
+	const activeFighter = activeId === '' ? null : fighters[activeId];
+	const activeName = activeFighter ? (activeIsHero ? 'You' : activeFighter.name) : 'Complete';
+	const remainingFoes = battle.fighters.filter(
+		(fighter) => fighter.side === 'enemy' && (session.shown.fighters[fighter.id]?.health ?? 0) > 0
+	).length;
+	const step: HudBattleStep | null =
+		phase === 'busy' || phase === 'result'
+			? null
+			: selection.mode === 'move'
+				? 'move'
+				: battle.hasActed
+					? 'face'
+					: 'act';
+
+	// The overlay already holds this turn's authoritative reachable set; do not re-run pathfinding.
+	const reachable =
 		moveEnabled && (selection.mode === 'move' || selection.mode === 'idle')
-			? (getReachableCells(battle).find(
-					({ cell, cost }) =>
-						cost > 0 && cell.x === selection.cursor.x && cell.z === selection.cursor.z
-				)?.cost ?? null)
-			: null;
+			? session.overlay.reachable
+			: [];
+	const moveCost = reachableCost(reachable, selection.cursor);
+	const cellTag: HudBattleCellTag = {
+		cell: { ...selection.cursor },
+		world: sectTrainingYardCellCentre(selection.cursor),
+		terrain: battle.map.terrain[selection.cursor.z][selection.cursor.x],
+		cost: moveCost,
+		budget: movementBudget(hero)
+	};
 
 	const selectionView = {
 		mode: selection.mode,
@@ -348,7 +394,15 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 				: targets.length === 0
 					? 'No target in range'
 					: null;
-		return { slot, moveId, name: move.name, qiCost: move.qiCost, enabled, reason };
+		return {
+			slot,
+			moveId,
+			name: move.name,
+			qiCost: move.qiCost,
+			targeting: move.targeting,
+			enabled,
+			reason
+		};
 	});
 
 	const quickSlots: HudBattleQuickSlot[] = ([1, 2, 3] as QuickSlotNumber[]).map((slot) => {
@@ -375,20 +429,22 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 	return {
 		round: session.shown.round,
 		activeId,
-		activeName: activeId === '' ? 'Complete' : activeIsHero ? 'You' : 'Senior Brother Lu',
+		heroId: hero.id,
+		activeName,
 		activeIsHero,
-		phase: session.result
-			? 'result'
-			: session.pending.length > 0 || !activeIsHero
-				? 'busy'
-				: selection.mode === 'facing'
-					? 'facing'
-					: 'select',
-		hero: shownFighter(shownHero),
-		rival: shownFighter(shownRival),
+		phase,
+		fighters,
+		order: [...session.shown.order],
+		actedIds: [...session.shown.actedIds],
+		nextRound: [...session.shown.nextRound],
+		objective: BATTLE_OBJECTIVE,
+		remainingFoes,
+		step,
+		prompt: battlePrompt(phase, selection, battle, session.aiError),
 		selection: selectionView,
 		moves,
 		moveCost,
+		cellTag,
 		forecast: hudForecast(battle, session, canAct, selectionView),
 		quickSlots,
 		moveEnabled,
@@ -410,16 +466,60 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 	};
 }
 
-function shownFighter(fighter: BattleSession['shown']['fighters'][string]): HudBattle['hero'] {
+function hudBattleFighter(session: BattleSession, fighter: BattleFighter): HudBattleFighter {
+	const shown = session.shown.fighters[fighter.id];
+	const name = battleFighterName(fighter.id);
+	const externalArt = EXTERNAL_ARTS[fighter.externalArtId];
+	const internalArt = INTERNAL_ARTS[fighter.internalArtId];
 	return {
-		cell: { ...fighter.cell },
-		health: Math.round(fighter.health),
-		maxHealth: fighter.maxHealth,
-		qi: Math.round(fighter.qi),
-		maxQi: fighter.maxQi,
-		facing: fighter.facing,
-		guarding: fighter.guarding
+		id: fighter.id,
+		side: fighter.side,
+		name: name.name,
+		shortName: name.shortName,
+		pose: shown.pose,
+		cell: { ...shown.cell },
+		position: battleShownPosition(session, fighter.id),
+		health: Math.round(shown.health),
+		maxHealth: shown.maxHealth,
+		qi: Math.round(shown.qi),
+		maxQi: shown.maxQi,
+		facing: shown.facing,
+		guarding: shown.guarding,
+		power: fighter.power,
+		agility: fighter.agility,
+		moveBudget: movementBudget(fighter),
+		externalArtId: externalArt.id,
+		externalArtName: externalArt.name,
+		internalArtId: internalArt.id,
+		internalArtName: internalArt.name
 	};
+}
+
+function battlePrompt(
+	phase: HudBattlePhase,
+	selection: HudBattle['selection'],
+	battle: BattleSession['battle'],
+	error: string | null
+): string {
+	if (error) return 'Lu could not act. Retry (R) or Return (Enter).';
+	if (phase === 'result') return 'The spar is over.';
+	if (phase === 'busy') return 'Resolving the turn.';
+	if (selection.mode === 'facing') {
+		return 'Choose a facing with the arrows, then Enter ends your turn. Esc pauses.';
+	}
+	if (selection.mode === 'aim') {
+		return 'Choose a highlighted target and press Enter to attack. Esc cancels.';
+	}
+	if (selection.mode === 'move') {
+		return 'Choose a reachable cell and press Enter to move. Esc cancels.';
+	}
+	if (battle.hasActed) return 'Press E to face, then Enter ends your turn. Esc pauses.';
+	return 'Choose a move (J/K/L), Guard (G) or Gather (Q). Move (M) is optional. Esc pauses.';
+}
+
+function reachableCost(reachable: readonly ReachableCell[], cell: Cell): number | null {
+	const cost = reachable.find((entry) => entry.cell.x === cell.x && entry.cell.z === cell.z)?.cost;
+	return cost !== undefined && cost > 0 ? cost : null;
 }
 
 function hudForecast(
@@ -429,21 +529,21 @@ function hudForecast(
 	selection: HudBattle['selection']
 ): HudBattleForecast | null {
 	if (!canAct || selection.mode !== 'aim' || !selection.moveId || !selection.aim) return null;
-	const target = getMoveTargets(battle, selection.moveId).find(
+	// The selection overlay already resolved this move's accepted aim; only forecast it.
+	const target = session.overlay.targets.find(
 		(entry) => entry.aim.x === selection.aim!.x && entry.aim.z === selection.aim!.z
 	);
 	if (!target) return null;
 	const result = forecastMove(battle, battle.heroId, selection.moveId, selection.aim);
 	if (!result.accepted) return null;
+	const forecast = result.forecast;
 	return {
-		moveId: result.forecast.moveId,
-		aim: { ...result.forecast.aim },
-		damage: result.forecast.hits.reduce((total, hit) => total + hit.applied, 0),
-		counter: result.forecast.counters.reduce((total, hit) => total + hit.applied, 0),
-		qiCost: result.forecast.qiCost,
-		actorHealthAfter: result.forecast.actorHealthAfter,
-		targetIds: [...target.targetIds],
-		outcome: result.forecast.outcome
+		...forecast,
+		aim: { ...forecast.aim },
+		hits: forecast.hits.map((hit) => ({ ...hit })),
+		counters: forecast.counters.map((hit) => ({ ...hit })),
+		cells: target.cells.map((cell) => ({ ...cell })),
+		targetIds: [...target.targetIds]
 	};
 }
 
@@ -565,9 +665,15 @@ function finalizeBattleIfNeeded(state: GameState): void {
 		return;
 	}
 
+	// Every victory returns spent pills to the village; only the first-day battle step pays out.
 	reconcileBattlePills(state.items, session.battle.squadBag);
+	if (activeQuestStep(state.quest)?.kind !== 'battle') {
+		return;
+	}
+
 	const reward = grantVictoryReward(state.items);
-	session.result.rewardText = formatReward(reward);
+	session.result.reward = reward;
+	session.result.questAdvanced = true;
 	state.quest = advanceQuest(state.quest, { type: 'battleWon' });
 	setItemFeedback(state, `Won: ${formatReward(reward)}`);
 }
