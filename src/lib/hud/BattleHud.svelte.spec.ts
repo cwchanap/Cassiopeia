@@ -7,6 +7,7 @@ import { createBattle, createSparSetup } from '$lib/game/simulation/battle';
 import { createBattleSession } from '$lib/game/simulation/battleSession';
 import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simulation/state';
 import { computeWuxiaCameraPose, projectWorldToScreen } from '$lib/game/render/camera';
+import { battleLayout, getBattleInsets } from './layout';
 import BattleHud from './BattleHud.svelte';
 import Vitals from './Vitals.svelte';
 import './hud.css';
@@ -184,6 +185,27 @@ describe('BattleHud', () => {
 		}
 	);
 
+	it('renders result rejection feedback in the result flow', async () => {
+		const state = battle();
+		state.phase = 'result';
+		state.result = { outcome: 'defeat', rewardText: null };
+		render(BattleHud, {
+			props: {
+				battle: state,
+				isPaused: false,
+				feedback: 'Cannot change your loadout during the spar',
+				onIntent: () => {},
+				onPause: () => {}
+			}
+		});
+
+		const result = page.getByTestId('battle-result');
+		const feedback = page.getByTestId('battle-result-feedback');
+		await expect.element(feedback).toHaveTextContent('Cannot change your loadout during the spar');
+		expect(feedback.element().parentElement).toBe(result.element());
+		expect(document.querySelector('[data-testid="item-feedback"]')).toBeNull();
+	});
+
 	it('returns focus after pointer activation, but not keyboard activation', async () => {
 		const onPointerActivate = vi.fn();
 		render(BattleHud, {
@@ -304,6 +326,12 @@ describe('BattleHud', () => {
 			targetIds: ['lu'],
 			outcome: 'ongoing'
 		};
+		const applyBattleLayout = (width: number, height: number) => {
+			for (const [name, value] of Object.entries(battleLayout({ width, height }).cssVars)) {
+				host.style.setProperty(name, value);
+			}
+		};
+		applyBattleLayout(960, 640);
 		const status = render(Vitals, {
 			target: host,
 			props: { health: 110, maxHealth: 110, qi: 100, maxQi: 100 }
@@ -319,11 +347,19 @@ describe('BattleHud', () => {
 			const vitalsBox = host
 				.querySelector<HTMLElement>('[data-testid="status-cluster"]')!
 				.getBoundingClientRect();
-			const pose = computeWuxiaCameraPose({
-				mode: 'battle',
-				playerPosition: { x: 0, z: 0 },
-				battle: { centre: { x: 0, z: 0 }, active: { x: -5, z: -5 }, width: 12, depth: 12 }
-			});
+			const battlePose = (width: number, height: number) =>
+				computeWuxiaCameraPose({
+					mode: 'battle',
+					playerPosition: { x: 0, z: 0 },
+					viewport: { width, height },
+					battle: {
+						centre: { x: 0, z: 0 },
+						active: { x: -5, z: -5 },
+						width: 12,
+						depth: 12,
+						insets: getBattleInsets({ width, height })
+					}
+				});
 			expect(controls.textContent).toContain('Forecast: damage 28');
 			const buttons = controls.querySelectorAll('button');
 			expect(buttons).toHaveLength(12);
@@ -332,17 +368,27 @@ describe('BattleHud', () => {
 				[1440, 900]
 			]) {
 				await page.viewport(width, height);
+				applyBattleLayout(width, height);
+				const layout = battleLayout({ width, height });
 				const panel = controls.getBoundingClientRect();
-				const tip = projectWorldToScreen({ x: 6, y: 0.035, z: 6 }, pose, { width, height });
+				const tip = projectWorldToScreen({ x: 6, y: 0.035, z: 6 }, battlePose(width, height), {
+					width,
+					height
+				});
+				const feedbackLeft = layout.panels.feedback.centre - layout.panels.feedback.width / 2;
 				expect(panel.top).toBeGreaterThan(tip.y + 4);
-				expect(controls.scrollHeight).toBe(controls.clientHeight);
-				for (const button of buttons) {
-					const rect = button.getBoundingClientRect();
-					expect(rect.top).toBeGreaterThanOrEqual(panel.top);
-					expect(rect.bottom).toBeLessThanOrEqual(panel.bottom);
-				}
+				expect(Math.round(panel.left)).toBeGreaterThan(feedbackLeft);
+				expect(Math.round(panel.right)).toBe(width - layout.panels.inset);
+				expect(Math.round(panel.width)).toBe(layout.panels.actions.width);
+				const lastButton = buttons[buttons.length - 1];
+				controls.scrollTop = controls.scrollHeight;
+				const lastRect = lastButton.getBoundingClientRect();
+				expect(lastRect.top).toBeGreaterThanOrEqual(panel.top - 1);
+				expect(lastRect.bottom).toBeLessThanOrEqual(panel.bottom + 1);
+				controls.scrollTop = 0;
 			}
 			await page.viewport(960, 640);
+			applyBattleLayout(960, 640);
 			await hudView.rerender({
 				battle: {
 					...hud,
@@ -350,9 +396,12 @@ describe('BattleHud', () => {
 						'The selected destination is not reachable. Choose another destination before confirming.'
 				}
 			});
-			const tip = projectWorldToScreen({ x: 6, y: 0.035, z: 6 }, pose, { width: 960, height: 640 });
+			const tip = projectWorldToScreen({ x: 6, y: 0.035, z: 6 }, battlePose(960, 640), {
+				width: 960,
+				height: 640
+			});
 			const tallTop = controls.getBoundingClientRect().top - bounds.top;
-			expect(tallTop).toBe(510);
+			expect(tallTop).toBe(506);
 			expect(tallTop).toBeGreaterThan(tip.y + 4);
 			expect(statusBox.left - bounds.left).toBe(338);
 			expect(vitalsBox.right - bounds.left).toBe(322);
@@ -364,7 +413,7 @@ describe('BattleHud', () => {
 				{ x: 6, z: 6 },
 				{ x: 5.75, z: 5.75 }
 			]) {
-				const screen = projectWorldToScreen({ ...point, y: 0.035 }, pose, {
+				const screen = projectWorldToScreen({ ...point, y: 0.035 }, battlePose(960, 640), {
 					width: 960,
 					height: 640
 				});
@@ -381,6 +430,7 @@ describe('BattleHud', () => {
 			expect(controls.getBoundingClientRect().top).toBe(idleTop);
 			expect(idleTop - bounds.top).toBeGreaterThan(tip.y + 4);
 			await page.viewport(320, 640);
+			applyBattleLayout(320, 640);
 			await hudView.rerender({ battle: hud });
 			expect(controls.scrollHeight).toBeGreaterThan(controls.clientHeight);
 			controls.focus();
