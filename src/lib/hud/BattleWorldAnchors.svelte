@@ -56,6 +56,9 @@
 		return seals;
 	});
 	const heroCell = $derived(battle.fighters[battle.heroId]?.cell);
+	const movementPreview = $derived(
+		battle.selection.mode === 'move' || battle.selection.mode === 'idle'
+	);
 
 	function costLabel(tag: HudBattleCellTag): string {
 		if (tag.cost !== null) return `${tag.cost}/${tag.budget}`;
@@ -130,13 +133,15 @@
 				data-testid="battle-cell-tag"
 				data-cell={`${cellTag.tag.cell.x},${cellTag.tag.cell.z}`}
 				data-terrain={cellTag.tag.terrain}
-				data-cost={cellTag.tag.cost ?? ''}
+				data-cost={movementPreview ? (cellTag.tag.cost ?? '') : undefined}
 				style:left={`${cellTag.screen.x}px`}
 				style:top={`${cellTag.screen.y}px`}
 				aria-hidden="true"
 			>
 				<strong>{terrainLabel(cellTag.tag)}</strong>
-				<span>{costLabel(cellTag.tag)}</span>
+				{#if movementPreview}
+					<span>{costLabel(cellTag.tag)}</span>
+				{/if}
 			</div>
 		{/if}
 	</div>

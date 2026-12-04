@@ -17,6 +17,9 @@
 	} = $props();
 
 	const fighter = $derived(battle.fighters[battle.activeId] ?? battle.fighters[battle.heroId]);
+	// Escape cancels an optional selection before it pauses; advertise it only on the real target.
+	const cancelShortcut = $derived(!isPaused && battle.cancelEnabled);
+	const pauseShortcut = $derived(isPaused || !battle.cancelEnabled);
 
 	function send(event: MouseEvent, intent: BattleIntent): void {
 		onIntent(intent);
@@ -178,19 +181,21 @@
 			<button
 				type="button"
 				data-testid="battle-cancel"
-				aria-label="Back (Esc)"
+				aria-label={cancelShortcut ? 'Back (Esc)' : 'Back'}
 				disabled={isPaused || !battle.cancelEnabled}
-				onclick={(event) => send(event, { type: 'cancel' })}><kbd>Esc</kbd><span>Back</span></button
+				onclick={(event) => send(event, { type: 'cancel' })}
+				>{#if cancelShortcut}<kbd>Esc</kbd>{/if}<span>Back</span></button
 			>
 			<button
 				type="button"
 				class="pause"
 				data-testid="battle-pause"
-				aria-label={isPaused ? 'Resume' : 'Pause'}
+				aria-label={isPaused ? 'Resume (Esc)' : pauseShortcut ? 'Pause (Esc)' : 'Pause'}
 				onclick={(event) => {
 					onPause();
 					if (event.detail > 0) onPointerActivate?.();
-				}}><kbd>Esc</kbd><span>{isPaused ? 'Resume' : 'Pause'}</span></button
+				}}
+				>{#if pauseShortcut}<kbd>Esc</kbd>{/if}<span>{isPaused ? 'Resume' : 'Pause'}</span></button
 			>
 		</div>
 	{/if}

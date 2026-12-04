@@ -36,7 +36,19 @@ describe('BattleTurnOrder', () => {
 				'rgb(233, 196, 106)'
 			);
 			const next = host.querySelector('[data-testid="battle-next-round"]')!;
-			expect(next.querySelectorAll('[data-fighter-id]')).toHaveLength(2);
+			const nextUnits = next.querySelectorAll<HTMLElement>('[data-fighter-id]');
+			expect(nextUnits).toHaveLength(2);
+			for (const unit of nextUnits) {
+				expect(unit.dataset.active).toBe('false');
+				expect(unit.dataset.acted).toBe('false');
+				expect(unit.hasAttribute('aria-current')).toBe(false);
+				expect(unit.classList.contains('active')).toBe(false);
+				expect(unit.classList.contains('acted')).toBe(false);
+				const name = unit.querySelector<HTMLElement>('.unit-name')!;
+				expect(name.textContent?.trim()).not.toBe('');
+				expect(getComputedStyle(name).display).not.toBe('none');
+				expect(getComputedStyle(name).position).toBe('absolute');
+			}
 
 			await view.rerender({
 				battle: { ...battle, activeId: 'hero', activeName: 'You', actedIds: [] }

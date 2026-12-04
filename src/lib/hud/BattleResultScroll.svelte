@@ -21,26 +21,98 @@
 	const result = $derived(battle.result!);
 	const rewardText = $derived(formatReward(result.reward));
 
-	// The scroll removes the focused battle control; restore scene focus so R/Enter stay live.
-	const restoreSceneFocus: Attachment<HTMLElement> = () => {
-		queueMicrotask(() => onPointerActivate?.());
+	// The scroll removes the focused battle control; restore scene focus when the modal unmounts.
+	const manageResultFocus: Attachment<HTMLElement> = (node) => {
+		const focusables = () =>
+			Array.from(node.querySelectorAll<HTMLButtonElement>('button:not([disabled])'));
+
+		function focusInside(backwards = false): void {
+			const elements = focusables();
+			const target = backwards ? elements.at(-1) : elements[0];
+			(target ?? node).focus();
+		}
+
+		function onKeydown(event: KeyboardEvent): void {
+			if (event.key === 'Tab') {
+				const elements = focusables();
+				if (elements.length === 0) {
+					event.preventDefault();
+					node.focus();
+					return;
+				}
+				const index = elements.indexOf(document.activeElement as HTMLButtonElement);
+				if (index === -1) {
+					event.preventDefault();
+					focusInside(event.shiftKey);
+				} else if (!event.shiftKey && index === elements.length - 1) {
+					event.preventDefault();
+					elements[0].focus();
+				} else if (event.shiftKey && index === 0) {
+					event.preventDefault();
+					elements[elements.length - 1].focus();
+				}
+				return;
+			}
+
+			// Native buttons own Enter/Space; only the dialog itself routes the shortcuts.
+			const retry = node.querySelector<HTMLButtonElement>('[data-testid="battle-retry"]');
+			const back = node.querySelector<HTMLButtonElement>('[data-testid="battle-return"]');
+			if ((event.key === 'r' || event.key === 'R') && retry && !retry.disabled) {
+				event.preventDefault();
+				event.stopPropagation();
+				onIntent({ type: 'retry' });
+			} else if (event.key === 'Enter' && event.target === node && back && !back.disabled) {
+				event.preventDefault();
+				onIntent({ type: 'return' });
+			}
+		}
+
+		function onFocusIn(event: FocusEvent): void {
+			if (event.target instanceof Node && !node.contains(event.target)) focusInside();
+		}
+
+		function onDocumentKeydown(event: KeyboardEvent): void {
+			if (event.key !== 'Tab' || node.contains(document.activeElement)) return;
+			event.preventDefault();
+			focusInside(event.shiftKey);
+		}
+
+		const scrim = node.parentElement;
+		function onScrimPointerDown(event: PointerEvent): void {
+			// Clicking the dim board must not blur the modal onto the scene behind it.
+			if (event.target === scrim) event.preventDefault();
+		}
+
+		node.addEventListener('keydown', onKeydown);
+		document.addEventListener('focusin', onFocusIn, true);
+		document.addEventListener('keydown', onDocumentKeydown, true);
+		scrim?.addEventListener('pointerdown', onScrimPointerDown);
+		node.focus();
+
+		return () => {
+			node.removeEventListener('keydown', onKeydown);
+			document.removeEventListener('focusin', onFocusIn, true);
+			document.removeEventListener('keydown', onDocumentKeydown, true);
+			scrim?.removeEventListener('pointerdown', onScrimPointerDown);
+			queueMicrotask(() => onPointerActivate?.());
+		};
 	};
 
-	function send(event: MouseEvent, intent: BattleIntent): void {
+	function send(intent: BattleIntent): void {
 		onIntent(intent);
-		if (event.detail > 0) onPointerActivate?.();
 	}
 </script>
 
-<div class="result-scrim" data-testid="battle-result-overlay" {@attach restoreSceneFocus}>
+<div class="result-scrim" data-testid="battle-result-overlay">
 	<div
 		class="result paper-panel"
 		data-testid="battle-result"
 		data-outcome={result.outcome}
 		role="dialog"
 		aria-modal="true"
-		aria-live="assertive"
 		aria-label={result.outcome === 'victory' ? 'Spar victory' : 'Spar defeat'}
+		tabindex="-1"
+		{@attach manageResultFocus}
 	>
 		{#if result.outcome === 'victory'}
 			<!-- 败 is not in the shipped subset; defeat uses the English title, not a wrong glyph. -->
@@ -74,14 +146,14 @@
 				type="button"
 				data-testid="battle-retry"
 				disabled={isPaused}
-				onclick={(event) => send(event, { type: 'retry' })}
+				onclick={() => send({ type: 'retry' })}
 				>{result.outcome === 'victory' ? 'Spar again (R)' : 'Retry (R)'}</button
 			>
 			<button
 				type="button"
 				data-testid="battle-return"
 				disabled={isPaused}
-				onclick={(event) => send(event, { type: 'return' })}>Return (Enter)</button
+				onclick={() => send({ type: 'return' })}>Return (Enter)</button
 			>
 		</div>
 	</div>
