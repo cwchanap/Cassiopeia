@@ -1667,6 +1667,7 @@ describe('hud snapshot contract', () => {
 		const select = (...intents: BattleIntent[]) => stepGame(state, battleInput(intents), frame);
 
 		expect(view().moveCost).toBeNull();
+		expect(view().prompt).toContain('Move (M)');
 		select({ type: 'moveMode' });
 		expect(view().moveCost).toBeNull(); // Hero's starting cell.
 		expect(view().cellTag).toMatchObject({
@@ -1691,6 +1692,13 @@ describe('hud snapshot contract', () => {
 		expect(view().cellTag.cost).toBeNull();
 		select({ type: 'hoverCell', cell: { x: 0, z: 1 } }, { type: 'cancel' });
 		expect(view().moveCost).toBeNull();
+
+		// The optional move hint disappears once the legal move has been committed.
+		expect(view().moveEnabled).toBe(true);
+		select({ type: 'moveMode' }, cursor(1, 0), { type: 'confirm' });
+		expect(view().moveEnabled).toBe(false);
+		expect(view().prompt).toContain('Gather (Q)');
+		expect(view().prompt).not.toContain('Move (M)');
 	});
 
 	it('hides a stale movement cost on the enemy turn', () => {
