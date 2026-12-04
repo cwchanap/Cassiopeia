@@ -24,7 +24,6 @@ import {
 } from '$lib/game/simulation/villageContent';
 import { IS_INK, PLAYER_RENDER_ORDER } from './inkSilhouette';
 import { battleCameraFocus, computeWuxiaCameraPose, projectWorldToScreen } from './camera';
-import { battleLayout } from '$lib/hud/layout';
 import type { AssetTargets } from './wuxiaAssets';
 import {
 	cloneVillagerModel,
@@ -35,6 +34,16 @@ import {
 	syncEffects,
 	syncMarkers
 } from './createWuxiaScene';
+
+// A non-HUD inset fixture: the scene test only proves the injected callback is used.
+const TEST_BATTLE_INSETS = {
+	left: 0,
+	top: 150,
+	right: 300,
+	bottom: 220,
+	headroom: 60,
+	markerMargin: 12
+};
 
 const rendererMocks = vi.hoisted(() => {
 	class FakeCanvas {
@@ -509,7 +518,7 @@ describe('scene lifecycle', () => {
 	test('seeds the bounded battle pose with injected clear-field insets on the first battle frame', () => {
 		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
 		const viewport = { width: 960, height: 640 };
-		const getBattleInsets = (size: { width: number; height: number }) => battleLayout(size).insets;
+		const getBattleInsets = () => TEST_BATTLE_INSETS;
 		const handle = createWuxiaScene(host as unknown as HTMLElement, { getBattleInsets });
 		const state = createInitialGameState();
 
@@ -534,7 +543,7 @@ describe('scene lifecycle', () => {
 				active: sectTrainingYardCellCentre({ x: 1, z: 3 }),
 				width: 12,
 				depth: 12,
-				insets: getBattleInsets(viewport)
+				insets: TEST_BATTLE_INSETS
 			}
 		});
 
@@ -549,7 +558,7 @@ describe('scene lifecycle', () => {
 
 	test('seeds a safe battle pose on a battle viewport change instead of easing through the HUD', () => {
 		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
-		const getBattleInsets = (size: { width: number; height: number }) => battleLayout(size).insets;
+		const getBattleInsets = () => TEST_BATTLE_INSETS;
 		const handle = createWuxiaScene(host as unknown as HTMLElement, { getBattleInsets });
 		const state = createInitialGameState();
 		state.mode = {
@@ -571,7 +580,7 @@ describe('scene lifecycle', () => {
 				active: sectTrainingYardCellCentre({ x: 1, z: 3 }),
 				width: 12,
 				depth: 12,
-				insets: getBattleInsets(viewport)
+				insets: TEST_BATTLE_INSETS
 			}
 		});
 
