@@ -997,8 +997,19 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 			phase: await hud.getAttribute('data-phase')
 		})).toEqual({ turn: 'You', phase: 'select' });
 	};
-	const canvas = await page.locator('canvas.wuxia-canvas').boundingBox();
-	if (!canvas) throw new Error('Battle canvas is missing');
+	const initialCanvas = await page.locator('canvas.wuxia-canvas').boundingBox();
+	if (!initialCanvas) throw new Error('Battle canvas is missing');
+	let canvas = initialCanvas;
+	const refreshCanvasBounds = async () => {
+		const next = await page.locator('canvas.wuxia-canvas').boundingBox();
+		if (!next) throw new Error('Battle canvas is missing after resize');
+		canvas = next;
+		return canvas;
+	};
+	const overlaps = (
+		a: { x: number; y: number; width: number; height: number },
+		b: { x: number; y: number; width: number; height: number }
+	) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 	let heroCell = { x: 1, z: 3 };
 	const pointAt = (cell: Vec2, y = 0) => {
 		const viewport: WuxiaViewport = { width: canvas.width, height: canvas.height };
@@ -1044,6 +1055,46 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	await expect(page.getByTestId('battle-rival-health')).toHaveText('100/100');
 
 	await expect(hud).toHaveAttribute('data-selection-mode', 'idle');
+
+	// The page-level rejection toast sits in the gap between the lower panels; the temporary
+	// action panel must not cover it at the smallest supported viewport.
+	await page.keyboard.press('i');
+	await advanceFrame();
+	const feedback = page.getByTestId('item-feedback');
+	await expect(feedback).toBeVisible();
+	await expect(feedback).toHaveText('Cannot open the bag right now');
+	const feedbackBox = await feedback.boundingBox();
+	const controlsBox = await page.getByTestId('battle-controls').boundingBox();
+	if (!feedbackBox || !controlsBox) throw new Error('Battle feedback or controls are missing');
+	expect(overlaps(feedbackBox, controlsBox)).toBe(false);
+	expect(feedbackBox.x).toBeGreaterThanOrEqual(0);
+	expect(feedbackBox.y + feedbackBox.height).toBeLessThanOrEqual(VIEWPORT.height);
+
+	// Resize while the spar is open, wait for the renderer's new backing size, then pick a cell
+	// using fresh canvas bounds and no stale pointer mapping.
+	await page.setViewportSize({ width: 1180, height: 720 });
+	await expect
+		.poll(
+			async () => {
+				await advanceFrame();
+				return page.locator('canvas.wuxia-canvas').evaluate((element) => {
+					const canvasElement = element as HTMLCanvasElement;
+					const ratio = Math.min(window.devicePixelRatio, 2);
+					return (
+						canvasElement.clientWidth === 1180 &&
+						canvasElement.clientHeight === 720 &&
+						canvasElement.width === Math.floor(1180 * ratio) &&
+						canvasElement.height === Math.floor(720 * ratio)
+					);
+				});
+			},
+			{ timeout: 30_000, intervals: [0] }
+		)
+		.toBe(true);
+	await refreshCanvasBounds();
+	expect(canvas.width).toBe(1180);
+	expect(canvas.height).toBe(720);
+
 	const frontCorner = pointAt({ x: 7, z: 7 });
 	await page.mouse.move(frontCorner.x, frontCorner.y);
 	await advanceFrame();
@@ -1090,6 +1141,20 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	}
 	await waitForResult('victory');
 	await expect(result).toContainText(VICTORY_REWARD.text);
+	await page.keyboard.press('i');
+	await advanceFrame();
+	const resultFeedback = page.getByTestId('battle-result-feedback');
+	await expect(resultFeedback).toBeVisible();
+	await expect(resultFeedback).toHaveText('Cannot open the bag right now');
+	await expect(page.getByTestId('item-feedback')).toHaveCount(0);
+	const resultBox = await result.boundingBox();
+	const resultFeedbackBox = await resultFeedback.boundingBox();
+	if (!resultBox || !resultFeedbackBox)
+		throw new Error('Battle result or result feedback is missing');
+	expect(resultFeedbackBox.y).toBeGreaterThanOrEqual(resultBox.y);
+	expect(resultFeedbackBox.y + resultFeedbackBox.height).toBeLessThanOrEqual(
+		resultBox.y + resultBox.height + 1
+	);
 	await click(page.getByTestId('battle-return'));
 	await expect(hud).toHaveCount(0);
 	await expect(page.getByTestId('objective-chip')).toContainText('free roam');

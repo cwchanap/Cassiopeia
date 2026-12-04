@@ -4,12 +4,15 @@
 	let {
 		battle,
 		isPaused,
+		feedback = null,
 		onIntent,
 		onPause,
 		onPointerActivate
 	}: {
 		battle: HudBattle;
 		isPaused: boolean;
+		/** Rejection feedback rendered in the result flow rather than over the page. */
+		feedback?: string | null;
 		onIntent: (intent: BattleIntent) => void;
 		onPause: () => void;
 		onPointerActivate?: () => void;
@@ -58,7 +61,13 @@
 	</div>
 	<!-- The clipped actions must be keyboard-scrollable. -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-	<div class="controls" role="region" aria-label="Battle actions" tabindex="0">
+	<div
+		class="controls"
+		role="region"
+		aria-label="Battle actions"
+		tabindex="0"
+		data-testid="battle-controls"
+	>
 		{#if !battle.result}
 			<p>
 				Selection: {battle.selection.mode} · Facing: {battle.selection.facing} · Cursor: {battle
@@ -161,6 +170,9 @@
 			>
 				<strong>{battle.result.outcome === 'victory' ? 'Victory' : 'Defeat'}</strong>
 				{#if battle.result.rewardText}<span>{battle.result.rewardText}</span>{/if}
+				{#if feedback}
+					<p class="result-feedback" data-testid="battle-result-feedback">{feedback}</p>
+				{/if}
 				{#if battle.result.outcome === 'defeat'}
 					<button
 						type="button"
@@ -205,10 +217,14 @@
 	}
 	.controls {
 		padding: 8px;
-		bottom: 10px;
-		left: 50%;
-		transform: translateX(-50%);
-		width: min(720px, calc(100% - 20px));
+		/* Temporary HUD parked in the actions band so the page-level feedback slot between the
+		   lower panels stays clear until the styled action bar replaces this panel. */
+		bottom: var(--battle-panel-inset, 10px);
+		right: var(--battle-panel-inset, 10px);
+		width: min(
+			var(--battle-actions-width, 720px),
+			calc(100% - 2 * var(--battle-panel-inset, 10px))
+		);
 		box-sizing: border-box;
 		max-height: 120px;
 		overflow-y: auto;
@@ -250,6 +266,13 @@
 	.result {
 		margin-top: 5px;
 		gap: 10px;
+	}
+	.result-feedback {
+		width: 100%;
+		margin: 2px 0 0;
+		color: #f5ead5;
+		font-size: 12px;
+		line-height: 1.35;
 	}
 	@media (max-width: 700px) {
 		.status {

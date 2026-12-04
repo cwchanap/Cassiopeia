@@ -42,6 +42,10 @@
 		})
 	);
 
+	const resultFeedback = $derived(
+		hud.battle?.result && hud.inventory.feedbackIsRejection ? hud.inventory.feedback : null
+	);
+
 	const battleStyles = $derived(
 		frame
 			? Object.entries(battleLayout(frame.viewport).cssVars)
@@ -263,6 +267,7 @@
 			<BattleHud
 				battle={hud.battle}
 				isPaused={hud.isPaused}
+				feedback={resultFeedback}
 				onIntent={(intent) => runtime?.battleIntent(intent)}
 				onPause={() => runtime?.togglePause()}
 				onPointerActivate={() => sceneHost?.focus()}
@@ -299,7 +304,7 @@
 			<div class="pause-hint"><kbd>Esc</kbd> Pause</div>
 		{/if}
 
-		{#if hud.inventory.feedback && layout.itemFeedback}
+		{#if hud.inventory.feedback && layout.itemFeedback && !resultFeedback}
 			<p class="item-feedback" data-testid="item-feedback" role="status">
 				{hud.inventory.feedback}
 			</p>
