@@ -3,6 +3,7 @@
 	import type { BattleIntent, HudBattle, HudBattleStep } from '$lib/game/simulation/types';
 	import BattleActionBar from './BattleActionBar.svelte';
 	import BattleFighterPanel from './BattleFighterPanel.svelte';
+	import BattleForecast from './BattleForecast.svelte';
 	import BattleTurnOrder from './BattleTurnOrder.svelte';
 
 	let {
@@ -107,6 +108,7 @@
 			>
 		</aside>
 		<BattleFighterPanel {battle} />
+		<BattleForecast {battle} />
 		<ol
 			class="steps ink-panel"
 			data-testid="battle-steps"

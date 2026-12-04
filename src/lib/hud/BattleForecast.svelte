@@ -1,0 +1,246 @@
+<script lang="ts">
+	import type { HudBattle } from '$lib/game/simulation/types';
+	import { BATTLE_HANZI_LABELS } from './labels';
+
+	type ForecastHit = NonNullable<HudBattle['forecast']>['hits'][number];
+
+	let { battle }: { battle: HudBattle } = $props();
+
+	const forecast = $derived(battle.forecast);
+	const move = $derived(
+		forecast ? battle.moves.find((entry) => entry.moveId === forecast.moveId) : undefined
+	);
+
+	function facingLabel(percent: number): string {
+		if (percent >= 150) return 'Rear +50%';
+		if (percent >= 125) return 'Side +25%';
+		return 'Front';
+	}
+
+	function targetName(hit: ForecastHit): string {
+		return battle.fighters[hit.targetId]?.name ?? hit.targetId;
+	}
+
+	function modifiers(hit: ForecastHit): string[] {
+		const labels = [facingLabel(hit.facingPercent)];
+		if (hit.guardPercent !== 100) labels.push(`Guard ${hit.guardPercent}%`);
+		if (hit.coverPercent !== 100) labels.push(`Cover ${hit.coverPercent}%`);
+		if (hit.passivePercent !== 100) labels.push(`Passive ${hit.passivePercent}%`);
+		if (hit.attackPercent !== 100) labels.push(`Attack ${hit.attackPercent}%`);
+		return labels;
+	}
+</script>
+
+{#if forecast}
+	<aside
+		class="forecast paper-panel"
+		data-testid="battle-forecast"
+		data-move-id={forecast.moveId}
+		data-aim={`${forecast.aim.x},${forecast.aim.z}`}
+		aria-label="Attack forecast"
+	>
+		<header>
+			<span class="hanzi" aria-hidden="true">{BATTLE_HANZI_LABELS.arts}</span>
+			<strong>{move?.name ?? forecast.moveId}</strong>
+			<span class="eyebrow">Forecast</span>
+		</header>
+
+		<div class="qi" data-testid="battle-forecast-qi">
+			<span class="hanzi-small" aria-hidden="true">{BATTLE_HANZI_LABELS.qi}</span>
+			<span>{forecast.qiBefore} → {forecast.qiAfter}</span>
+			<span class="qi-cost">−{forecast.qiCost} qi</span>
+		</div>
+
+		<ul class="hits" aria-label="Hits">
+			{#each forecast.hits as hit, index (index)}
+				<li class="row hit" data-testid="battle-forecast-hit" data-target-id={hit.targetId}>
+					<div class="row-head">
+						<strong>{targetName(hit)}</strong>
+						<span class="damage">−{hit.applied} HP</span>
+					</div>
+					<div class="row-body">
+						<span class="hp">{hit.healthBefore} → {hit.healthAfter} HP</span>
+						{#if hit.calculated !== hit.applied}
+							<span class="calculated">{hit.calculated} raw</span>
+						{/if}
+					</div>
+					<div class="mods">
+						{#each modifiers(hit) as modifier (modifier)}
+							<span class={modifier === 'Front' ? 'mod front' : 'mod'}>{modifier}</span>
+						{/each}
+					</div>
+				</li>
+			{/each}
+		</ul>
+
+		{#if forecast.counters.length > 0}
+			<ul class="hits counters" aria-label="Counters">
+				{#each forecast.counters as hit, index (index)}
+					<li
+						class="row counter"
+						data-testid="battle-forecast-counter"
+						data-target-id={hit.targetId}
+					>
+						<div class="row-head">
+							<strong>Counter · {targetName(hit)}</strong>
+							<span class="damage">−{hit.applied} HP</span>
+						</div>
+						<div class="row-body">
+							<span class="hp">{hit.healthBefore} → {hit.healthAfter} HP</span>
+							{#if hit.defeated}<span class="defeated">Defeated</span>{/if}
+						</div>
+						<div class="mods">
+							{#each modifiers(hit) as modifier (modifier)}
+								<span class={modifier === 'Front' ? 'mod front' : 'mod'}>{modifier}</span>
+							{/each}
+						</div>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+
+		{#if forecast.outcome !== 'ongoing' || forecast.actorDefeated}
+			<p class="outcome" data-testid="battle-forecast-outcome">
+				{forecast.actorDefeated ? 'The counter ends the spar' : 'This attack ends the spar'}
+			</p>
+		{/if}
+		<p class="hint">Enter confirm · Esc back</p>
+	</aside>
+{/if}
+
+<style>
+	.forecast {
+		position: absolute;
+		z-index: 1;
+		right: max(var(--battle-panel-inset, 10px), env(safe-area-inset-right));
+		bottom: calc(var(--battle-panel-inset, 10px) + var(--battle-actions-height, 132px) + 8px);
+		display: grid;
+		gap: 6px;
+		width: min(
+			var(--battle-forecast-width, 318px),
+			calc(100% - 2 * var(--battle-panel-inset, 10px))
+		);
+		max-height: calc(
+			100% - var(--battle-clear-top, 174px) - var(--battle-panel-inset, 10px) -
+				var(--battle-actions-height, 132px) - 8px
+		);
+		padding: 10px 12px;
+		overflow: auto;
+		font-size: 11px;
+	}
+	header {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+		padding-bottom: 5px;
+		border-bottom: 1px solid color-mix(in srgb, var(--wood) 35%, transparent);
+	}
+	header .hanzi {
+		color: var(--cinnabar);
+		font-size: 15px;
+		line-height: 1;
+	}
+	header strong {
+		font: 600 16px/1.1 var(--font-latin);
+	}
+	.eyebrow {
+		margin-left: auto;
+		color: var(--ink-soft);
+		font-size: 8px;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+	}
+	.qi {
+		display: flex;
+		align-items: baseline;
+		gap: 5px;
+		font-size: 10px;
+	}
+	.qi .hanzi-small {
+		color: var(--qi);
+	}
+	.qi-cost {
+		margin-left: auto;
+		color: var(--cinnabar);
+		font-variant-numeric: tabular-nums;
+	}
+	.hits {
+		display: grid;
+		gap: 5px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.row {
+		display: grid;
+		gap: 2px;
+		padding: 5px 6px;
+		border-left: 2px solid var(--cinnabar);
+		background: color-mix(in srgb, var(--cinnabar) 8%, transparent);
+	}
+	.counter {
+		border-left-color: var(--health);
+		background: color-mix(in srgb, var(--health) 8%, transparent);
+	}
+	.row-head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 6px;
+	}
+	.row-head strong {
+		font: 600 12px/1.2 var(--font-latin);
+	}
+	.damage {
+		color: var(--cinnabar);
+		font: 600 14px/1 var(--font-latin);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.counter .damage {
+		color: var(--health);
+	}
+	.row-body {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+		color: var(--ink-soft);
+		font-size: 10px;
+		font-variant-numeric: tabular-nums;
+	}
+	.calculated {
+		color: color-mix(in srgb, var(--ink-soft) 70%, transparent);
+	}
+	.defeated {
+		color: var(--cinnabar);
+		font-weight: 600;
+	}
+	.mods {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 3px;
+	}
+	.mod {
+		padding: 1px 4px;
+		border: 1px solid color-mix(in srgb, var(--cinnabar) 45%, transparent);
+		border-radius: 2px;
+		color: var(--cinnabar);
+		font-size: 8px;
+		line-height: 1.25;
+	}
+	.mod.front {
+		border-color: color-mix(in srgb, var(--ink-soft) 35%, transparent);
+		color: var(--ink-soft);
+	}
+	.outcome {
+		margin: 0;
+		color: var(--cinnabar);
+		font: 600 11px/1.3 var(--font-latin);
+	}
+	.hint {
+		margin: 0;
+		color: var(--ink-soft);
+		font-size: 9px;
+		text-align: right;
+	}
+</style>
