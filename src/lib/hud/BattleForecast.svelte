@@ -126,6 +126,8 @@
 		);
 		padding: 10px 12px;
 		overflow: auto;
+		/* Paper surface: the battle root's cream is for ink panels only. */
+		color: var(--ink, #1b1815);
 		font-size: 11px;
 	}
 	header {

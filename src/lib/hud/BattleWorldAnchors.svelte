@@ -39,6 +39,23 @@
 							entry.screen !== null
 					)
 	);
+	// Adjacent fighters would stack their plates; move each plate to its outer side and compact
+	// it when the projected heads are close. This is the plate's own layout, not HUD avoidance.
+	const anchors = $derived.by(() => {
+		const sides: Record<string, 'left' | 'right'> = {};
+		for (let index = 0; index < plates.length; index += 1) {
+			for (let other = index + 1; other < plates.length; other += 1) {
+				const first = plates[index];
+				const second = plates[other];
+				if (Math.abs(first.screen.x - second.screen.x) >= 140) continue;
+				if (Math.abs(first.screen.y - second.screen.y) >= 90) continue;
+				const [left, right] = first.screen.x <= second.screen.x ? [first, second] : [second, first];
+				sides[left.fighter.id] = 'left';
+				sides[right.fighter.id] = 'right';
+			}
+		}
+		return sides;
+	});
 	const cellTag = $derived<{ tag: HudBattleCellTag; screen: WuxiaScreenPoint } | null>(
 		!battle.result && battle.cellTag
 			? (() => {
@@ -76,7 +93,15 @@
 		{#each plates as { fighter, screen } (fighter.id)}
 			{@const flank = flanks[fighter.id]}
 			<div
-				class={['plate ink-panel', { active: fighter.id === battle.activeId }]}
+				class={[
+					'plate ink-panel',
+					{
+						active: fighter.id === battle.activeId,
+						compact: anchors[fighter.id] !== undefined,
+						'anchor-left': anchors[fighter.id] === 'left',
+						'anchor-right': anchors[fighter.id] === 'right'
+					}
+				]}
 				data-testid={`battle-plate-card-${fighter.id}`}
 				data-fighter-id={fighter.id}
 				data-side={fighter.side}
@@ -173,6 +198,17 @@
 		box-shadow:
 			0 0 0 1px var(--gold),
 			0 2px 10px rgb(0 0 0 / 55%);
+	}
+	.plate.compact {
+		min-width: 96px;
+		max-width: 132px;
+		padding: 2px 5px 3px;
+	}
+	.plate.anchor-left {
+		transform: translate(calc(-100% + 12px), -100%);
+	}
+	.plate.anchor-right {
+		transform: translate(-12px, -100%);
 	}
 	.plate-head {
 		display: flex;
@@ -287,6 +323,10 @@
 		line-height: 1.2;
 		text-transform: uppercase;
 		transform: rotate(-4deg);
+	}
+	.plate.anchor-left .flank-seal {
+		right: auto;
+		left: -18px;
 	}
 	.cell-tag {
 		position: absolute;

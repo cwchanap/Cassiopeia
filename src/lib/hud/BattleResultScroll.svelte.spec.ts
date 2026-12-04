@@ -39,6 +39,9 @@ describe('BattleResultScroll', () => {
 			expect(result.textContent).toContain('5 rounds');
 			expect(result.textContent).toContain('Reinforced Training Robe x1');
 			expect(result.textContent).toContain('Objective complete');
+			expect(getComputedStyle(result.querySelector('.result-title')!).color).toBe(
+				'rgb(27, 24, 21)'
+			);
 			expect(result.querySelector('[data-testid="battle-result-reward"] .item-art')).not.toBeNull();
 			expect(result.querySelector('[data-testid="battle-retry"]')?.textContent).toContain(
 				'Spar again'

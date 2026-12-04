@@ -29,6 +29,9 @@ describe('BattleFighterPanel', () => {
 			).toBe('0');
 			expect(panel.querySelector('.health-fill')).not.toBeNull();
 			expect(panel.querySelector('.qi-fill')).not.toBeNull();
+			for (const selector of ['.name', '.value']) {
+				expect(getComputedStyle(panel.querySelector(selector)!).color).toBe('rgb(27, 24, 21)');
+			}
 		} finally {
 			await view.unmount();
 			host.remove();

@@ -1,6 +1,11 @@
 <script lang="ts">
 	import type { BattleIntent, HudBattle, HudBattleMove } from '$lib/game/simulation/types';
-	import { BATTLE_HANZI_LABELS, ITEM_ART_INDEX, atlasBackgroundPosition } from './labels';
+	import {
+		BATTLE_HANZI_LABELS,
+		ITEM_ART_INDEX,
+		MOVE_ART_INDEX,
+		atlasBackgroundPosition
+	} from './labels';
 
 	let {
 		battle,
@@ -80,6 +85,7 @@
 			<div class="moves" role="group" aria-label="Art moves">
 				{#each battle.moves as move (move.slot)}
 					{@const selected = battle.selection.moveId === move.moveId}
+					{@const artIndex = MOVE_ART_INDEX[move.moveId]}
 					<button
 						type="button"
 						class={['move', { selected }]}
@@ -93,6 +99,10 @@
 						onclick={(event) => send(event, { type: 'selectMove', slot: move.slot })}
 					>
 						<span class="move-circle medallion" aria-hidden="true">
+							{#if artIndex !== undefined}
+								<span class="move-art" style:background-position={atlasBackgroundPosition(artIndex)}
+								></span>
+							{/if}
 							<span class="move-key">{slotKey(move)}</span>
 							<span class="move-qi">{move.qiCost} qi</span>
 						</span>
@@ -300,11 +310,21 @@
 		border-radius: 50%;
 	}
 	.move-circle {
-		display: grid;
-		place-items: center;
+		position: relative;
+		display: block;
 		width: calc(var(--battle-actions-height, 132px) * 0.45);
 		height: calc(var(--battle-actions-height, 132px) * 0.45);
+		overflow: hidden;
 		color: var(--paper);
+	}
+	.move-art {
+		position: absolute;
+		inset: 2px;
+		border-radius: 50%;
+		background-image: url('/images/wuxia/hud-atlas.png');
+		background-size: 400% 200%;
+		background-repeat: no-repeat;
+		opacity: 0.88;
 	}
 	.move.selected .move-circle {
 		box-shadow:
@@ -312,13 +332,25 @@
 			0 0 14px color-mix(in srgb, var(--gold) 55%, transparent);
 	}
 	.move-key {
+		position: absolute;
+		top: 2px;
+		left: 5px;
+		z-index: 1;
 		color: var(--gold);
-		font: 600 15px/1 var(--font-latin);
+		font: 600 14px/1 var(--font-latin);
+		text-shadow: 0 1px 3px #000;
 	}
 	.move-qi {
-		color: color-mix(in srgb, var(--paper) 65%, transparent);
+		position: absolute;
+		bottom: 3px;
+		left: 50%;
+		z-index: 1;
+		color: color-mix(in srgb, var(--paper) 75%, transparent);
 		font-size: 8px;
 		line-height: 1;
+		text-shadow: 0 1px 3px #000;
+		transform: translateX(-50%);
+		white-space: nowrap;
 	}
 	.move-name {
 		max-width: 64px;
