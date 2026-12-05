@@ -72,6 +72,7 @@ describe('DialogueScroll', () => {
 		});
 
 		const portrait = container.querySelector<HTMLElement>('[data-testid="dialogue-portrait"]')!;
+		expect(portrait).toHaveClass('portrait');
 		expect(portrait.style.backgroundPosition).toBe('33.3333% 0%');
 		expect(container.querySelector('.speaker-title')?.textContent?.trim()).toBe('沈长老');
 		expect(container.querySelector('.speaker-title')?.getAttribute('aria-hidden')).toBe('true');
