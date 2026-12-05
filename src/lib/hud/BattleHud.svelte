@@ -159,7 +159,7 @@
 		text-align: center;
 		text-shadow: 0 1px 4px rgb(0 0 0 / 70%);
 	}
-	@media (max-width: 780px) {
+	@media (max-width: 959px) {
 		.battle-prompt {
 			bottom: calc(var(--battle-tracker-bottom, 140px) + var(--battle-tracker-height, 36px) + 4px);
 			left: 50%;

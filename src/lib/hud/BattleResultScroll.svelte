@@ -74,6 +74,7 @@
 				onIntent({ type: 'retry' });
 			} else if (event.key === 'Enter' && event.target === node && back && !back.disabled) {
 				event.preventDefault();
+				event.stopPropagation();
 				onIntent({ type: 'return' });
 			}
 		}
@@ -149,7 +150,7 @@
 			<span class="result-quest" data-testid="battle-result-quest">Objective complete</span>
 		{/if}
 		{#if feedback}
-			<p class="result-feedback" data-testid="battle-result-feedback">{feedback}</p>
+			<p class="result-feedback" data-testid="battle-result-feedback" role="status">{feedback}</p>
 		{/if}
 
 		{#if isPaused}

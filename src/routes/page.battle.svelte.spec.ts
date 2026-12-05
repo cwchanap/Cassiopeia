@@ -1,3 +1,4 @@
+import { page } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { computeWuxiaCameraPose } from '$lib/game/render/camera';
@@ -29,14 +30,14 @@ vi.mock('$lib/game/runtime/createGameRuntime', () => ({
 	})
 }));
 
-function battleHarness() {
+function battleHarness(width = 1180, height = 720) {
 	const state = createInitialGameState(createStarterItemProgress());
 	state.mode = {
 		kind: 'battle',
 		session: createBattleSession(createBattle(createSparSetup(state.items)).state)
 	};
 	const snapshot = toHudSnapshot(state);
-	const viewport = { width: 1180, height: 720 };
+	const viewport = { width, height };
 	const pose = computeWuxiaCameraPose({
 		mode: 'battle',
 		playerPosition: { x: 0, z: 0 },
@@ -71,6 +72,8 @@ describe('Wuxia MVP battle route', () => {
 	});
 
 	it('keeps long battle feedback clear of the battle prompt', async () => {
+		const viewport = { width: window.innerWidth, height: window.innerHeight };
+		await page.viewport(1180, 720);
 		const snapshot = battleHarness();
 		holder.snapshot = {
 			...snapshot,
@@ -83,17 +86,54 @@ describe('Wuxia MVP battle route', () => {
 		};
 		const view = render(Page);
 		try {
-			const feedback = document
-				.querySelector('[data-testid="item-feedback"]')!
-				.getBoundingClientRect();
+			const feedbackElement = document.querySelector<HTMLElement>('[data-testid="item-feedback"]')!;
+			const feedback = feedbackElement.getBoundingClientRect();
 			const prompt = document
 				.querySelector('[data-testid="battle-prompt"]')!
 				.getBoundingClientRect();
 			expect(feedback.top).toBeGreaterThanOrEqual(prompt.bottom - 0.5);
+			expect(feedbackElement.scrollHeight).toBeGreaterThan(feedbackElement.clientHeight);
+			expect(getComputedStyle(feedbackElement).overflowY).toBe('auto');
+			expect(getComputedStyle(feedbackElement).pointerEvents).toBe('auto');
 		} finally {
 			await view.unmount();
+			await page.viewport(viewport.width, viewport.height);
 		}
 	});
+
+	it.each([720, 900, 959])(
+		'keeps narrow battle feedback visible above the prompt at %i px',
+		async (width) => {
+			const viewport = { width: window.innerWidth, height: window.innerHeight };
+			await page.viewport(width, 640);
+			const snapshot = battleHarness(width, 640);
+			holder.snapshot = {
+				...snapshot,
+				inventory: {
+					...snapshot.inventory,
+					feedback:
+						'You cannot reach that cell because Lu is standing in the way and your remaining movement is not enough to circle around him this turn',
+					feedbackIsRejection: true
+				}
+			};
+			const view = render(Page);
+			try {
+				const feedback = document
+					.querySelector<HTMLElement>('[data-testid="item-feedback"]')!
+					.getBoundingClientRect();
+				const prompt = document
+					.querySelector<HTMLElement>('[data-testid="battle-prompt"]')!
+					.getBoundingClientRect();
+				expect(feedback.width).toBeGreaterThan(300);
+				expect(feedback.left).toBeGreaterThanOrEqual(0);
+				expect(feedback.right).toBeLessThanOrEqual(width);
+				expect(feedback.bottom).toBeLessThanOrEqual(prompt.top + 0.5);
+			} finally {
+				await view.unmount();
+				await page.viewport(viewport.width, viewport.height);
+			}
+		}
+	);
 
 	it('shows result rejection feedback inside the result scroll', async () => {
 		const snapshot = battleHarness();
