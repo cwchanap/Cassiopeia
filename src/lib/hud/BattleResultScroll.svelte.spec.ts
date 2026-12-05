@@ -219,6 +219,42 @@ describe('BattleResultScroll', () => {
 		}
 	});
 
+	it('cancels repeated Enter on a focused action button without canceling a fresh press', async () => {
+		const host = createHudHost(1180, 720);
+		const view = render(BattleResultScroll, {
+			target: host,
+			props: {
+				battle: resultBattle('victory'),
+				isPaused: false,
+				onIntent: () => {},
+				onPause: () => {}
+			}
+		});
+		try {
+			const returnButton = host.querySelector<HTMLButtonElement>('[data-testid="battle-return"]')!;
+			returnButton.focus();
+			const repeated = new KeyboardEvent('keydown', {
+				key: 'Enter',
+				bubbles: true,
+				cancelable: true,
+				repeat: true
+			});
+			expect(returnButton.dispatchEvent(repeated)).toBe(false);
+			expect(repeated.defaultPrevented).toBe(true);
+
+			const fresh = new KeyboardEvent('keydown', {
+				key: 'Enter',
+				bubbles: true,
+				cancelable: true
+			});
+			expect(returnButton.dispatchEvent(fresh)).toBe(true);
+			expect(fresh.defaultPrevented).toBe(false);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('traps focus, suppresses paused R/Enter exits and keeps pointer/keyboard Resume', async () => {
 		const host = createHudHost(1180, 720);
 		const onIntent = vi.fn();

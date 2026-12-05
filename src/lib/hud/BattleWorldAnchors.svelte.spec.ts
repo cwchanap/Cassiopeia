@@ -58,7 +58,7 @@ describe('BattleWorldAnchors', () => {
 			expect(heroMeter.getAttribute('aria-label')).toBe('Initiate health');
 			expect(heroMeter.min).toBe(0);
 			expect(heroMeter.max).toBe(110);
-			expect(heroMeter.value).toBe(110);
+			expect(heroMeter.value).toBe(40);
 			expect(luMeter.getAttribute('aria-label')).toBe('Senior Brother Lu health');
 			expect(luMeter.max).toBe(100);
 			expect(luMeter.value).toBe(100);

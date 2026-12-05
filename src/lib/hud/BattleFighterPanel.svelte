@@ -69,6 +69,7 @@
 			<div class="brush-bar" aria-hidden="true">
 				<span class="fill health-fill" style:width={`${healthPercent}%`}></span>
 			</div>
+			<span class="sr-only">Health</span>
 			<strong class="value" data-testid="battle-active-health"
 				>{fighter.health}/{fighter.maxHealth}</strong
 			>
@@ -78,6 +79,7 @@
 			<div class="brush-bar" aria-hidden="true">
 				<span class="fill qi-fill" style:width={`${qiPercent}%`}></span>
 			</div>
+			<span class="sr-only">Qi</span>
 			<strong class="value" data-testid="battle-active-qi">{fighter.qi}/{fighter.maxQi}</strong>
 		</div>
 
@@ -226,6 +228,14 @@
 		font-weight: 400;
 		font-variant-numeric: tabular-nums;
 		text-align: right;
+		white-space: nowrap;
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
 		white-space: nowrap;
 	}
 	.stats {

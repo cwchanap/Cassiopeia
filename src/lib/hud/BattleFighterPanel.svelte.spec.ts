@@ -19,6 +19,8 @@ describe('BattleFighterPanel', () => {
 				'110/110'
 			);
 			expect(host.querySelector('[data-testid="battle-active-qi"]')?.textContent).toBe('100/100');
+			expect(panel.querySelector('.resource.health .sr-only')?.textContent).toBe('Health');
+			expect(panel.querySelector('.resource.qi .sr-only')?.textContent).toBe('Qi');
 			expect(panel.textContent).toContain('Initiate');
 			expect(panel.textContent).toContain('Sect Sword Form');
 			expect(panel.textContent).toContain('Sect Breathing Method');

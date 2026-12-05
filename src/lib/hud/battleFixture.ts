@@ -18,18 +18,19 @@ export function createBattleHud(): HudBattle {
 /** The real 1v1 spar aimed at Lu with an engine-accepted forecast and a guarding counter. */
 export function createBattleHudWithForecast(): HudBattle {
 	const state = createInitialGameState(createStarterItemProgress());
-	state.mode = {
-		kind: 'battle',
-		session: createBattleSession(createBattle(createSparSetup(state.items)).state)
-	};
-	const session = state.mode.session;
-	const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
+	const battle = createBattle(createSparSetup(state.items)).state;
+	const hero = battle.fighters.find((fighter) => fighter.id === 'hero')!;
 	hero.cell = { x: 4, z: 3 };
 	hero.health = 40;
-	const lu = session.battle.fighters.find((fighter) => fighter.id === 'lu')!;
+	const lu = battle.fighters.find((fighter) => fighter.id === 'lu')!;
 	lu.guarding = true;
 	// Facing north turns the westward strike into a real engine-reported side hit.
 	lu.facing = 'N';
+	state.mode = {
+		kind: 'battle',
+		session: createBattleSession(battle)
+	};
+	const session = state.mode.session;
 	stepBattleSession(
 		session,
 		[{ type: 'selectMove', slot: 'finisher' }],

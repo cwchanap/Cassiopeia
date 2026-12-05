@@ -58,7 +58,12 @@
 
 			// A held key from the final attack, or a browser/OS shortcut, must not dismiss the
 			// result; a fresh unmodified press is required.
-			if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+			if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+				if (event.repeat && event.key === 'Enter' && event.target instanceof HTMLButtonElement) {
+					event.preventDefault();
+				}
+				return;
+			}
 
 			// Native buttons own Enter/Space; only the dialog itself routes the shortcuts.
 			const retry = node.querySelector<HTMLButtonElement>('[data-testid="battle-retry"]');
