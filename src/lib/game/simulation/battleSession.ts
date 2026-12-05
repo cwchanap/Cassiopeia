@@ -385,33 +385,6 @@ export function selectBattle(
 	}
 }
 
-/** True only when the same validation used by Confirm can produce a legal command. */
-export function battleSelectionCanConfirm(
-	selection: BattleSelection,
-	battle: BattleState
-): boolean {
-	const hero = battle.fighters.find((fighter) => fighter.id === battle.heroId);
-	if (
-		!hero ||
-		hero.health === 0 ||
-		battle.outcome !== 'ongoing' ||
-		getTurnOrder(battle).activeId !== hero.id
-	) {
-		return false;
-	}
-
-	switch (selection.mode) {
-		case 'facing':
-			return battle.hasActed;
-		case 'move':
-			return reachableDestination(battle, hero, selection.cursor) !== null;
-		case 'aim':
-			return legalAimTarget(battle, selection) !== null;
-		case 'idle':
-			return false;
-	}
-}
-
 /**
  * One battle tick. Returns presentation feedback or a lifecycle request; only stepGame mutates
  * the wider game state. Commands are discarded while playback is pending.
@@ -448,9 +421,7 @@ function stepBattleSessionFrame(
 	if (session.result) {
 		for (const intent of intents) {
 			if (intent.type === 'return' || intent.type === 'confirm') return { type: 'return' };
-			if (intent.type === 'retry' && session.result.outcome === 'defeat') {
-				return { type: 'retry' };
-			}
+			if (intent.type === 'retry') return { type: 'retry' };
 		}
 		return null;
 	}
@@ -604,6 +575,8 @@ function applyBattleEvent(session: BattleSession, event: BattleSession['pending'
 			return;
 		case 'roundStarted':
 			session.shown.round = event.round;
+			session.shown.order = [...event.order];
+			session.shown.actedIds = [];
 			return;
 		case 'turnStarted': {
 			session.shown.activeId = event.actorId;
@@ -676,6 +649,9 @@ function applyBattleEvent(session: BattleSession, event: BattleSession['pending'
 		case 'defeated': {
 			const fighter = session.shown.fighters[event.fighterId];
 			if (fighter) fighter.pose = 'defeated';
+			session.shown.order = session.shown.order.filter((id) => id !== event.fighterId);
+			session.shown.actedIds = session.shown.actedIds.filter((id) => id !== event.fighterId);
+			session.shown.nextRound = session.shown.nextRound.filter((id) => id !== event.fighterId);
 			return;
 		}
 		case 'turnEnded': {
@@ -683,6 +659,12 @@ function applyBattleEvent(session: BattleSession, event: BattleSession['pending'
 			if (actor) {
 				actor.facing = event.facingAfter;
 				actor.pose = actor.guarding ? 'guard' : 'idle';
+			}
+			if (
+				session.shown.order.includes(event.actorId) &&
+				!session.shown.actedIds.includes(event.actorId)
+			) {
+				session.shown.actedIds.push(event.actorId);
 			}
 			return;
 		}
@@ -695,7 +677,12 @@ function afterDrain(session: BattleSession): void {
 	reconcileShown(session);
 	if (session.battle.outcome !== 'ongoing') {
 		if (!session.result) {
-			session.result = { outcome: session.battle.outcome, rewardText: null };
+			session.result = {
+				outcome: session.battle.outcome,
+				reward: null,
+				questAdvanced: false,
+				rounds: session.shown.round
+			};
 		}
 		session.selection = idleSelection(session.battle);
 		return;
@@ -728,9 +715,13 @@ function shownFromBattle(battle: BattleState): BattleShown {
 			pose: fighter.health === 0 ? 'defeated' : fighter.guarding ? 'guard' : 'idle'
 		};
 	}
+	const turn = getTurnOrder(battle);
 	return {
 		round: battle.round,
-		activeId: getTurnOrder(battle).activeId,
+		activeId: turn.activeId,
+		order: [...turn.order],
+		actedIds: [...turn.actedIds],
+		nextRound: [...turn.nextRound],
 		outcome: battle.outcome,
 		fighters,
 		bag: { ...battle.squadBag }

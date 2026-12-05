@@ -4,7 +4,13 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import worldLayout from '$lib/game/world-layout.json';
-import { HUD_HANZI_LABELS, REGION_TITLES, VILLAGER_TITLES } from './labels';
+import {
+	BATTLE_FIGHTER_FALLBACK_HANZI,
+	BATTLE_HANZI_LABELS,
+	HUD_HANZI_LABELS,
+	REGION_TITLES,
+	VILLAGER_TITLES
+} from './labels';
 
 const FONTS_DIR = resolve(import.meta.dirname, '../../../static/fonts/wuxia');
 const CJK = /[㐀-鿿]/g;
@@ -50,10 +56,29 @@ describe('wuxia hanzi font subset', () => {
 		}
 	});
 
+	it('covers the mockup battle glyphs missing from the HPA-792 subset', () => {
+		for (const ch of '胜守蓄背侧') {
+			expect(manifest, `manifest missing ${ch}`).toContain(ch);
+			expect(coverage.has(ch), `subset font missing ${ch}`).toBe(true);
+		}
+	});
+
 	it('covers every fixed HUD hanzi label', () => {
 		const needed = [...Object.values(HUD_HANZI_LABELS), ...Object.values(VILLAGER_TITLES)].flatMap(
 			cjkChars
 		);
+		expect(needed.length).toBeGreaterThan(0);
+		for (const ch of needed) {
+			expect(manifest, `manifest missing ${ch}`).toContain(ch);
+			expect(coverage.has(ch), `subset font missing ${ch}`).toBe(true);
+		}
+	});
+
+	it('covers every battle hanzi label and fighter fallback glyph', () => {
+		const needed = [
+			...Object.values(BATTLE_HANZI_LABELS),
+			...Object.values(BATTLE_FIGHTER_FALLBACK_HANZI)
+		].flatMap(cjkChars);
 		expect(needed.length).toBeGreaterThan(0);
 		for (const ch of needed) {
 			expect(manifest, `manifest missing ${ch}`).toContain(ch);

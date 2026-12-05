@@ -130,6 +130,23 @@ describe('computeWuxiaCameraPose', () => {
 	test('uses the exploration view height outside battle', () => {
 		expect(explorationPose().viewHeight).toBe(14);
 	});
+
+	test('uses the battle view height for battle input without board extents', () => {
+		const pose = computeWuxiaCameraPose({ mode: 'battle', playerPosition: { x: 0, z: 0 } });
+		expect(pose.viewHeight).toBe(22);
+	});
+
+	test('centres the board when the clear area is narrower than the projected board', () => {
+		const pose = battlePose(0, 0, { width: 100, height: 600 });
+		for (const value of [
+			...Object.values(pose.position),
+			...Object.values(pose.target),
+			pose.viewHeight
+		]) {
+			expect(Number.isFinite(value)).toBe(true);
+		}
+		expect(pose.viewHeight).toBeGreaterThanOrEqual(22);
+	});
 });
 
 describe('cameraFollowFactor', () => {

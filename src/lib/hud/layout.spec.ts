@@ -1,17 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { hudLayout, type HudLayoutInput } from './layout';
+import { battleLayout, hudLayout, type HudLayoutInput } from './layout';
 import type { GameModeKind } from '$lib/game/simulation/types';
+import type { WuxiaViewport } from '$lib/game/render/camera';
 
 const cases: {
 	mode: GameModeKind;
 	isPaused: boolean;
 	bagOpen: boolean;
 	feedbackIsRejection: boolean;
+	battleResultOpen: boolean;
 }[] = [];
 for (const mode of ['explore', 'dialogue', 'battle'] as const) {
 	for (const isPaused of [false, true]) {
 		for (const bagOpen of [false, true]) {
-			cases.push({ mode, isPaused, bagOpen, feedbackIsRejection: false });
+			for (const battleResultOpen of [false, true]) {
+				cases.push({
+					mode,
+					isPaused,
+					bagOpen,
+					feedbackIsRejection: false,
+					battleResultOpen
+				});
+			}
 		}
 	}
 }
@@ -20,9 +30,16 @@ function layout(
 	mode: GameModeKind,
 	isPaused = false,
 	bagOpen = false,
-	feedbackIsRejection = false
+	feedbackIsRejection = false,
+	battleResultOpen = false
 ) {
-	return hudLayout({ mode, isPaused, bagOpen, feedbackIsRejection } satisfies HudLayoutInput);
+	return hudLayout({
+		mode,
+		isPaused,
+		bagOpen,
+		feedbackIsRejection,
+		battleResultOpen
+	} satisfies HudLayoutInput);
 }
 
 describe('hudLayout', () => {
@@ -56,9 +73,9 @@ describe('hudLayout', () => {
 		expect(l.itemFeedback).toBe(false);
 	});
 
-	it('keeps the battle HUD and vitals while hiding exploration chrome', () => {
+	it('keeps the battle HUD while hiding village vitals and exploration chrome', () => {
 		const l = layout('battle');
-		expect(l.vitals).toBe(true);
+		expect(l.vitals).toBe(false);
 		expect(l.battle).toBe(true);
 		expect(l.quest).toBeNull();
 		expect(l.map).toBe(false);
@@ -72,7 +89,7 @@ describe('hudLayout', () => {
 	it('keeps the battle HUD visible while paused, without detail numbers or quest chrome', () => {
 		const l = layout('battle', true);
 		expect(l.battle).toBe(true);
-		expect(l.vitals).toBe(true);
+		expect(l.vitals).toBe(false);
 		expect(l.damageNumbers).toBe(false);
 		expect(l.quest).toBeNull();
 	});
@@ -104,7 +121,20 @@ describe('hudLayout', () => {
 		expect(layout('dialogue', false, true).dialogue).toBe(false);
 	});
 
-	it('produces a stable flag set for every mode/overlay combination', () => {
+	it('suppresses lethal damage numbers and non-rejection feedback over the result scroll', () => {
+		const l = layout('battle', false, false, false, true);
+		expect(l.battle).toBe(true);
+		expect(l.damageNumbers).toBe(false);
+		expect(l.itemFeedback).toBe(false);
+	});
+
+	it('still routes rejection feedback while the result scroll is open', () => {
+		const l = layout('battle', false, false, true, true);
+		expect(l.damageNumbers).toBe(false);
+		expect(l.itemFeedback).toBe(true);
+	});
+
+	it('produces a stable flag set for every mode/overlay/result combination', () => {
 		for (const input of cases) {
 			const l = hudLayout(input);
 			if (input.bagOpen) {
@@ -125,14 +155,99 @@ describe('hudLayout', () => {
 				expect(l.itemFeedback).toBe(false);
 				expect(l.quest).toBeNull();
 			}
-			if (input.mode === 'dialogue' && !input.isPaused && !input.bagOpen) {
-				expect(l.dialogue).toBe(true);
+			if (input.battleResultOpen) {
+				expect(l.damageNumbers).toBe(false);
+				expect(l.itemFeedback).toBe(input.feedbackIsRejection);
 			}
 			if (input.mode === 'battle' && !input.isPaused && !input.bagOpen) {
 				expect(l.battle).toBe(true);
 				expect(l.quest).toBeNull();
 				expect(l.techniques).toBe(false);
+				expect(l.vitals).toBe(false);
 			}
 		}
+	});
+});
+
+describe('battleLayout', () => {
+	const viewports: WuxiaViewport[] = [
+		{ width: 960, height: 640 },
+		{ width: 1180, height: 720 },
+		{ width: 1600, height: 900 }
+	];
+
+	it.each(viewports)('keeps every panel band and slot ordered at $width x $height', (viewport) => {
+		const { insets, clear, panels, cssVars } = battleLayout(viewport);
+		const trackerTop = viewport.height - panels.tracker.bottom - panels.tracker.height;
+		const fighterTop = viewport.height - panels.inset - panels.fighter.height;
+		const actionsTop = viewport.height - panels.inset - panels.actions.height;
+
+		expect(clear.left).toBe(insets.left);
+		expect(clear.top).toBe(insets.top);
+		expect(clear.right).toBe(viewport.width - insets.right);
+		expect(clear.bottom).toBe(viewport.height - insets.bottom);
+		expect(clear.bottom).toBeLessThanOrEqual(trackerTop);
+		expect(trackerTop).toBeLessThanOrEqual(fighterTop);
+		expect(trackerTop).toBeLessThanOrEqual(actionsTop);
+		expect(insets.headroom).toBeGreaterThan(0);
+		expect(insets.markerMargin).toBeGreaterThan(0);
+		expect(panels.forecast.width).toBeLessThan(panels.forecast.lane);
+		expect(cssVars['--battle-clear-right']).toBe(`${clear.right}px`);
+	});
+
+	it.each(viewports)(
+		'reserves centred feedback between the lower panels at $width x $height',
+		(viewport) => {
+			const { panels, clear } = battleLayout(viewport);
+			const feedbackLeft = panels.feedback.centre - panels.feedback.width / 2;
+			const feedbackRight = panels.feedback.centre + panels.feedback.width / 2;
+
+			expect(panels.feedback.bottom).toBe(panels.inset);
+			expect(feedbackLeft).toBeGreaterThanOrEqual(panels.inset + panels.fighter.width);
+			expect(feedbackRight).toBeLessThanOrEqual(
+				viewport.width - panels.inset - panels.actions.width
+			);
+			expect(panels.feedback.bottom).toBeLessThan(viewport.height - clear.bottom);
+		}
+	);
+
+	it('keeps the feedback slot clear of both lower panels at every supported width', () => {
+		for (const width of [960, 1000, 1099, 1100, 1180, 1399, 1400, 1600]) {
+			const { panels } = battleLayout({ width, height: 720 });
+			const feedbackLeft = panels.feedback.centre - panels.feedback.width / 2;
+			const feedbackRight = panels.feedback.centre + panels.feedback.width / 2;
+			const fighterRight = panels.inset + panels.fighter.width;
+			const actionsLeft = width - panels.inset - panels.actions.width;
+
+			expect(feedbackLeft - fighterRight, `fighter gap at ${width}`).toBeGreaterThanOrEqual(11.9);
+			expect(actionsLeft - feedbackRight, `actions gap at ${width}`).toBeGreaterThanOrEqual(11.9);
+		}
+	});
+
+	it('keeps the feedback slot inside the viewport below supported sizes', () => {
+		const tiny = battleLayout({ width: 320, height: 640 }).panels.feedback;
+
+		expect(tiny.centre - tiny.width / 2).toBeGreaterThanOrEqual(0);
+		expect(tiny.centre + tiny.width / 2).toBeLessThanOrEqual(320);
+	});
+
+	it('uses shorter panel bands on wide but short screens', () => {
+		const short = battleLayout({ width: 1536, height: 730 });
+		const tall = battleLayout({ width: 1536, height: 900 });
+
+		expect(short.insets.top).toBeLessThan(tall.insets.top);
+		expect(short.insets.bottom).toBeLessThan(tall.insets.bottom);
+		expect(short.insets.top + short.insets.bottom).toBeLessThanOrEqual(354);
+	});
+
+	it('adapts compact panel sizing without scaling the shared text sizes', () => {
+		const wide = battleLayout({ width: 1600, height: 900 });
+		const compact = battleLayout({ width: 1180, height: 720 });
+		const narrow = battleLayout({ width: 960, height: 640 });
+
+		expect(compact.panels.fighter.width).toBeLessThan(wide.panels.fighter.width);
+		expect(narrow.panels.fighter.width).toBeLessThan(compact.panels.fighter.width);
+		expect(compact.panels.inset).toBeLessThan(wide.panels.inset);
+		expect(narrow.panels.inset).toBeLessThan(compact.panels.inset);
 	});
 });

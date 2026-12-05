@@ -23,7 +23,7 @@ import {
 	VILLAGERS
 } from '$lib/game/simulation/villageContent';
 import { IS_INK, PLAYER_RENDER_ORDER } from './inkSilhouette';
-import { battleCameraFocus, projectWorldToScreen } from './camera';
+import { battleCameraFocus, computeWuxiaCameraPose, projectWorldToScreen } from './camera';
 import type { AssetTargets } from './wuxiaAssets';
 import {
 	cloneVillagerModel,
@@ -34,6 +34,16 @@ import {
 	syncEffects,
 	syncMarkers
 } from './createWuxiaScene';
+
+// A non-HUD inset fixture: the scene test only proves the injected callback is used.
+const TEST_BATTLE_INSETS = {
+	left: 0,
+	top: 150,
+	right: 300,
+	bottom: 220,
+	headroom: 60,
+	markerMargin: 12
+};
 
 const rendererMocks = vi.hoisted(() => {
 	class FakeCanvas {
@@ -505,9 +515,11 @@ describe('scene lifecycle', () => {
 		handle.dispose();
 	});
 
-	test('seeds the bounded battle pose on the first battle frame', () => {
+	test('seeds the bounded battle pose with injected clear-field insets on the first battle frame', () => {
 		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
-		const { handle } = createScene();
+		const viewport = { width: 960, height: 640 };
+		const getBattleInsets = () => TEST_BATTLE_INSETS;
+		const handle = createWuxiaScene(host as unknown as HTMLElement, { getBattleInsets });
 		const state = createInitialGameState();
 
 		// A normal Lu approach: the village camera has had time to settle away from the board.
@@ -521,15 +533,68 @@ describe('scene lifecycle', () => {
 			session: createBattleSession(createBattle(createSparSetup(state.items)).state)
 		};
 		const battleFrame = handle.render(state, 1 / 60);
-		const expected = battleCameraFocus({ x: 0, z: 0 }, sectTrainingYardCellCentre({ x: 1, z: 3 }));
+		const follow = battleCameraFocus({ x: 0, z: 0 }, sectTrainingYardCellCentre({ x: 1, z: 3 }));
+		const expected = computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: state.player.position,
+			viewport,
+			battle: {
+				centre: { x: 0, z: 0 },
+				active: sectTrainingYardCellCentre({ x: 1, z: 3 }),
+				width: 12,
+				depth: 12,
+				insets: TEST_BATTLE_INSETS
+			}
+		});
 
 		expect(battleFrame).not.toBeNull();
-		expect(battleFrame!.pose.viewHeight).toBe(22);
-		expect(battleFrame!.pose.target.x).toBeCloseTo(expected.x, 10);
-		expect(battleFrame!.pose.target.z).toBeCloseTo(expected.z, 10);
-		expect(Math.hypot(battleFrame!.pose.target.x, battleFrame!.pose.target.z)).toBeCloseTo(0.8);
+		expect(battleFrame!.pose.viewHeight).toBeCloseTo(expected.viewHeight, 10);
+		expect(battleFrame!.pose.target.x).toBeCloseTo(expected.target.x, 10);
+		expect(battleFrame!.pose.target.z).toBeCloseTo(expected.target.z, 10);
+		expect(Math.hypot(follow.x, follow.z)).toBeCloseTo(0.8);
 
 		handle.dispose();
+	});
+
+	test('seeds a safe battle pose on a battle viewport change instead of easing through the HUD', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const getBattleInsets = () => TEST_BATTLE_INSETS;
+		const handle = createWuxiaScene(host as unknown as HTMLElement, { getBattleInsets });
+		const state = createInitialGameState();
+		state.mode = {
+			kind: 'battle',
+			session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+		};
+
+		const first = handle.render(state, 1 / 60)!;
+		try {
+			host.clientWidth = 1180;
+			host.clientHeight = 720;
+			const resized = handle.render(state, 1 / 60)!;
+			const viewport = { width: 1180, height: 720 };
+			const expected = computeWuxiaCameraPose({
+				mode: 'battle',
+				playerPosition: state.player.position,
+				viewport,
+				battle: {
+					centre: { x: 0, z: 0 },
+					active: sectTrainingYardCellCentre({ x: 1, z: 3 }),
+					width: 12,
+					depth: 12,
+					insets: TEST_BATTLE_INSETS
+				}
+			});
+
+			expect(resized.viewport).toEqual(viewport);
+			expect(resized.pose.viewHeight).toBeCloseTo(expected.viewHeight, 10);
+			expect(resized.pose.target.x).toBeCloseTo(expected.target.x, 10);
+			expect(resized.pose.target.z).toBeCloseTo(expected.target.z, 10);
+			expect(resized.pose.viewHeight).not.toBeCloseTo(first.pose.viewHeight, 6);
+		} finally {
+			host.clientWidth = 960;
+			host.clientHeight = 640;
+			handle.dispose();
+		}
 	});
 
 	test('fits every battle board cell inside a narrow portrait frame', () => {
@@ -666,6 +731,10 @@ describe('scene lifecycle', () => {
 		const path = scene.getObjectByName('battle-path') as THREE.InstancedMesh;
 		expect(path.visible).toBe(true);
 		expect(path.count).toBe(expected.length - 1);
+		// The route keeps one instance per leg but draws a short dash, not a continuous ribbon.
+		const dash = (path.geometry as THREE.PlaneGeometry).parameters.height;
+		expect(dash).toBeGreaterThan(0);
+		expect(dash).toBeLessThan(1);
 		const matrix = new THREE.Matrix4();
 		for (let index = 0; index < path.count; index++) {
 			const from = sectTrainingYardCellCentre(expected[index]);
@@ -675,7 +744,7 @@ describe('scene lifecycle', () => {
 			expect(middle.x).toBeCloseTo((from.x + to.x) / 2);
 			expect(middle.z).toBeCloseTo((from.z + to.z) / 2);
 		}
-		session.result = { outcome: 'victory', rewardText: null };
+		session.result = { outcome: 'victory', reward: null, questAdvanced: false, rounds: 3 };
 		refreshBattleOverlay(session);
 		handle.render(state, 1 / 60);
 		expect(path.visible).toBe(false);

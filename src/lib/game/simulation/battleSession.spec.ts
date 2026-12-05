@@ -9,7 +9,6 @@ import {
 } from './battle';
 import {
 	BATTLE_EFFECT_DURATION,
-	battleSelectionCanConfirm,
 	cancelBattleSelection,
 	createBattleSession,
 	selectBattle,
@@ -60,6 +59,13 @@ function drain(session: BattleSession, quickSlots: QuickSlotLoadout): void {
 	expect(session.pending).toHaveLength(0);
 }
 
+function drainAnimated(session: BattleSession, quickSlots: QuickSlotLoadout): void {
+	for (let index = 0; index < 400 && session.pending.length > 0; index += 1) {
+		stepBattleSession(session, [], 0.05, false, quickSlots);
+	}
+	expect(session.pending).toHaveLength(0);
+}
+
 function activeId(session: BattleSession): string | null {
 	return getTurnOrder(session.battle).activeId;
 }
@@ -89,6 +95,11 @@ describe('createBattleSession', () => {
 		expect(session.result).toBeNull();
 		expect(session.aiError).toBeNull();
 		expect(session.shown).toMatchObject({ round: 1, activeId: 'hero', outcome: 'ongoing' });
+		expect(session.shown).toMatchObject({
+			order: ['hero', 'lu'],
+			actedIds: [],
+			nextRound: ['hero', 'lu']
+		});
 		expect(session.shown.fighters.hero).toMatchObject({
 			cell: hero.cell,
 			health: hero.health,
@@ -229,7 +240,6 @@ describe('selectBattle', () => {
 		const { session, quickSlots } = newSession();
 		step(session, [{ type: 'guard' }], quickSlots);
 		expect(session.selection.mode).toBe('facing');
-		expect(battleSelectionCanConfirm(session.selection, session.battle)).toBe(true);
 
 		step(
 			session,
@@ -584,30 +594,32 @@ describe('stepBattleSession', () => {
 		expect(session.selection.mode).toBe('move');
 	});
 
-	it('only reports a legal reachable destination or aim as confirmable', () => {
+	it('only produces a confirm command for a legal reachable destination or aim', () => {
 		const { session } = newSession();
 		const moved = selectBattle(session.selection, session.battle, { type: 'moveMode' });
-		expect(battleSelectionCanConfirm(moved.selection, session.battle)).toBe(false);
+		expect(selectBattle(moved.selection, session.battle, { type: 'confirm' }).command).toBeNull();
 
 		const reachable = selectBattle(moved.selection, session.battle, cursor(1, 0));
-		expect(battleSelectionCanConfirm(reachable.selection, session.battle)).toBe(true);
+		expect(
+			selectBattle(reachable.selection, session.battle, { type: 'confirm' }).command
+		).toMatchObject({ type: 'move', actorId: 'hero' });
 
 		session.battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 4, z: 3 };
 		const aimed = selectBattle(session.selection, session.battle, {
 			type: 'selectMove',
 			slot: 'finisher'
 		});
-		expect(battleSelectionCanConfirm(aimed.selection, session.battle)).toBe(true);
+		expect(
+			selectBattle(aimed.selection, session.battle, { type: 'confirm' }).command
+		).toMatchObject({ type: 'useMove', actorId: 'hero' });
 
 		const invalid = selectBattle(aimed.selection, session.battle, cursor(1, 1));
 		expect(invalid.selection.aim).toBeNull();
-		expect(battleSelectionCanConfirm(invalid.selection, session.battle)).toBe(false);
 		expect(selectBattle(invalid.selection, session.battle, { type: 'confirm' }).command).toBeNull();
 	});
 
 	it('rejects actions after acting and ignores player selections during Lu’s turn', () => {
 		const { session, quickSlots } = newSession();
-		expect(battleSelectionCanConfirm(session.selection, session.battle)).toBe(false);
 		step(session, [{ type: 'moveMode' }, cursor(1, 0), { type: 'confirm' }], quickSlots);
 		const moved = selectBattle(session.selection, session.battle, { type: 'moveMode' });
 		expect(moved.command).toBeNull();
@@ -633,7 +645,6 @@ describe('stepBattleSession', () => {
 		const heroSelection = session.selection;
 		step(session, [{ type: 'confirm' }], quickSlots);
 		expect(activeId(session)).toBe('lu');
-		expect(battleSelectionCanConfirm(heroSelection, session.battle)).toBe(false);
 		expect(selectBattle(heroSelection, session.battle, { type: 'confirm' })).toEqual({
 			selection: heroSelection,
 			command: null,
@@ -701,7 +712,6 @@ describe('stepBattleSession', () => {
 		nextEvent();
 		expect(session.result?.outcome).toBe('defeat');
 		expect(session.selection.mode).toBe('idle');
-		expect(battleSelectionCanConfirm(session.selection, session.battle)).toBe(false);
 	});
 
 	it('surfaces an empty quick slot as feedback without changing the battle', () => {
@@ -820,7 +830,12 @@ describe('the recorded victory line', () => {
 		expect(session.shown.fighters.lu.health).toBe(0);
 		expect(session.shown.fighters.hero.health).toBe(24);
 		expect(session.shown.bag).toEqual({ lesser_healing_pill: 3, lesser_qi_pill: 2 });
-		expect(session.result).toEqual({ outcome: 'victory', rewardText: null });
+		expect(session.result).toEqual({
+			outcome: 'victory',
+			reward: null,
+			questAdvanced: false,
+			rounds: 5
+		});
 		expect(session.pending).toEqual([]);
 	});
 
@@ -836,7 +851,7 @@ describe('the recorded victory line', () => {
 		expect(session.result?.outcome).toBe('victory');
 	});
 
-	it('signals Retry only for a defeat and Return for either terminal result', () => {
+	it('signals Retry for either terminal outcome and Return for both', () => {
 		const { session, quickSlots } = newSession();
 		session.battle.outcome = 'defeat';
 		session.battle.fighters.find((fighter) => fighter.id === 'hero')!.health = 0;
@@ -847,9 +862,124 @@ describe('the recorded victory line', () => {
 		expect(step(session, [{ type: 'return' }], quickSlots)).toEqual({ type: 'return' });
 		expect(step(session, [{ type: 'confirm' }], quickSlots)).toEqual({ type: 'return' });
 
-		session.result = { outcome: 'victory', rewardText: 'Reinforced Training Robe x1' };
-		expect(step(session, [{ type: 'retry' }], quickSlots)).toBeNull();
+		session.result = {
+			outcome: 'victory',
+			reward: { itemId: 'reinforced_training_robe', count: 1 },
+			questAdvanced: true,
+			rounds: 5
+		};
+		expect(step(session, [{ type: 'retry' }], quickSlots)).toEqual({ type: 'retry' });
 		expect(step(session, [{ type: 'return' }], quickSlots)).toEqual({ type: 'return' });
+	});
+});
+
+describe('shown turn order', () => {
+	it('folds turn-ended, turn-started and facing into the shown order', () => {
+		const { session, quickSlots } = newSession();
+		session.battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 4, z: 3 };
+
+		step(session, [{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }], quickSlots, false);
+		drainAnimated(session, quickSlots);
+		expect(session.selection.mode).toBe('facing');
+		expect(session.shown).toMatchObject({
+			activeId: 'hero',
+			order: ['hero', 'lu'],
+			actedIds: ['hero'],
+			nextRound: ['hero', 'lu']
+		});
+
+		step(session, [{ type: 'cursor', dx: 0, dz: -1 }], quickSlots, false);
+		step(session, [{ type: 'confirm' }], quickSlots, false);
+		expect(session.pending).toHaveLength(2);
+		while (session.pending.length === 2) {
+			stepBattleSession(session, [], 0.05, false, quickSlots);
+		}
+		// The first event (end turn) landed; the next turn start is still playing.
+		expect(session.shown).toMatchObject({ activeId: 'hero', actedIds: ['hero'] });
+		expect(session.shown.fighters.hero.facing).toBe('N');
+		drainAnimated(session, quickSlots);
+		expect(session.shown.activeId).toBe('lu');
+		expect(session.shown.actedIds).toEqual(['hero']);
+	});
+
+	it('marks an unacted fighter acted when its turn ends without a prior mark', () => {
+		const { session, quickSlots } = newSession();
+		expect(session.shown.actedIds).toEqual([]);
+		session.pending = [
+			{ type: 'turnEnded', actorId: 'lu', facingBefore: 'E', facingAfter: 'N' },
+			{ type: 'turnStarted', actorId: 'hero', qiBefore: 100, qiAfter: 100 }
+		];
+		while (session.pending.length > 1) {
+			stepBattleSession(session, [], 0.05, false, quickSlots);
+		}
+		expect(session.shown.actedIds).toEqual(['lu']);
+		expect(session.shown.fighters.lu.facing).toBe('N');
+	});
+
+	it('does not mark a defeated fighter acted when its turn end plays afterward', () => {
+		const { session, quickSlots } = newSession();
+		session.pending = [
+			{ type: 'defeated', fighterId: 'hero' },
+			{ type: 'turnEnded', actorId: 'hero', facingBefore: 'E', facingAfter: 'N' },
+			{ type: 'battleEnded', outcome: 'defeat' }
+		];
+		const playEvent = () => {
+			const remaining = session.pending.length;
+			for (let tick = 0; tick < 20 && session.pending.length === remaining; tick += 1) {
+				stepBattleSession(session, [], 0.05, false, quickSlots);
+			}
+			expect(session.pending).toHaveLength(remaining - 1);
+		};
+
+		playEvent();
+		expect(session.shown.order).not.toContain('hero');
+		playEvent();
+		expect(session.pending).toHaveLength(1);
+		expect(session.shown.actedIds).not.toContain('hero');
+	});
+
+	it('ignores non-exit intents once the result is final', () => {
+		const { session, quickSlots } = newSession();
+		session.result = { outcome: 'victory', reward: null, questAdvanced: false, rounds: 5 };
+		expect(step(session, [{ type: 'guard' }], quickSlots)).toBeNull();
+		expect(step(session, [{ type: 'retry' }], quickSlots)).toEqual({ type: 'retry' });
+	});
+
+	it('resets the order on a shown round start and filters a defeated fighter and preview', () => {
+		const { session, quickSlots } = newSession();
+		session.pending = [
+			{ type: 'roundStarted', round: 2, order: ['lu', 'hero'] },
+			{ type: 'turnStarted', actorId: 'lu', qiBefore: 100, qiAfter: 100 }
+		];
+		while (session.pending.length === 2) {
+			stepBattleSession(session, [], 0.05, false, quickSlots);
+		}
+		expect(session.shown).toMatchObject({ round: 2, order: ['lu', 'hero'], actedIds: [] });
+
+		const lethal = newSession();
+		const hero = lethal.session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
+		hero.cell = { x: 4, z: 3 };
+		lethal.session.battle.fighters.find((fighter) => fighter.id === 'lu')!.health = 1;
+		step(
+			lethal.session,
+			[{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }],
+			lethal.quickSlots,
+			false
+		);
+		while (
+			lethal.session.pending.length > 0 &&
+			lethal.session.shown.fighters.lu.pose !== 'defeated'
+		) {
+			stepBattleSession(lethal.session, [], 0.05, false, lethal.quickSlots);
+		}
+		expect(lethal.session.shown.fighters.lu.pose).toBe('defeated');
+		expect(lethal.session.result).toBeNull();
+		expect(lethal.session.shown.order).toEqual(['hero']);
+		expect(lethal.session.shown.actedIds).toEqual([]);
+		expect(lethal.session.shown.nextRound).toEqual(['hero']);
+		drainAnimated(lethal.session, lethal.quickSlots);
+		expect(lethal.session.result?.outcome).toBe('victory');
+		expect(lethal.session.shown.nextRound).toEqual([]);
 	});
 });
 

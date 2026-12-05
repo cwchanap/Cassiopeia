@@ -151,9 +151,6 @@
 		width: 100%;
 		height: 100%;
 		border-radius: 50%;
-		background-image: url('/images/wuxia/hud-atlas.png');
-		background-size: 400% 200%;
-		background-repeat: no-repeat;
 	}
 	.technique-art .item-art {
 		filter: invert(1) sepia(0.65) hue-rotate(105deg) saturate(0.8) brightness(0.9) contrast(1.15);

@@ -3,7 +3,8 @@
 	import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
 	import type { HudSnapshot, ItemId, QuickSlotNumber } from '$lib/game/simulation/types';
 	import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
-	import { hudLayout } from '$lib/hud/layout';
+	import { battleLayout, getBattleInsets, hudLayout } from '$lib/hud/layout';
+	import { ITEM_ART_INDEX } from '$lib/hud/labels';
 	import Vitals from '$lib/hud/Vitals.svelte';
 	import TechniqueBar from '$lib/hud/TechniqueBar.svelte';
 	import BattleHud from '$lib/hud/BattleHud.svelte';
@@ -20,15 +21,6 @@
 	let sceneHost: HTMLDivElement | null = null;
 	let bagReturnFocus: HTMLElement | null = null;
 	let errorMessage = $state<string | null>(null);
-	const itemArt: Record<ItemId, number> = {
-		lesser_healing_pill: 4,
-		lesser_qi_pill: 5,
-		training_sword: 2,
-		linen_training_robe: 7,
-		tempered_practice_sword: 2,
-		reinforced_training_robe: 7,
-		jade_breathing_charm: 3
-	};
 	let hud = $state<HudSnapshot>(toHudSnapshot(createInitialGameState()));
 	let frame = $state<WuxiaProjectionFrame | null>(null);
 
@@ -37,8 +29,21 @@
 			mode: hud.mode,
 			isPaused: hud.isPaused,
 			bagOpen: hud.inventory.isOpen,
-			feedbackIsRejection: hud.inventory.feedbackIsRejection
+			feedbackIsRejection: hud.inventory.feedbackIsRejection,
+			battleResultOpen: Boolean(hud.battle?.result)
 		})
+	);
+
+	const resultFeedback = $derived(
+		hud.battle?.result && hud.inventory.feedbackIsRejection ? hud.inventory.feedback : null
+	);
+
+	const battleStyles = $derived(
+		hud.mode === 'battle' && frame
+			? Object.entries(battleLayout(frame.viewport).cssVars)
+					.map(([name, value]) => `${name}: ${value}`)
+					.join('; ')
+			: ''
 	);
 
 	const modeLabel = $derived(
@@ -55,6 +60,7 @@
 		sceneHost = node;
 		runtime = createGameRuntime({
 			host: node,
+			getBattleInsets,
 			onHudUpdate(snapshot, nextFrame) {
 				// Capture focus before the HUD becomes inert when the bag opens.
 				if (snapshot.inventory.isOpen && !hud.inventory.isOpen) {
@@ -210,7 +216,11 @@
 		aria-label="Mountain sect courtyard"
 	></div>
 
-	<div class={['hud-layer', { 'inventory-open': hud.inventory.isOpen }]}>
+	<div
+		class={['hud-layer', { 'inventory-open': hud.inventory.isOpen }]}
+		style={battleStyles}
+		data-mode={hud.mode}
+	>
 		{#if layout.map}
 			<MiniMap playerPosition={hud.playerPosition} target={hud.questTarget} />
 		{/if}
@@ -248,7 +258,9 @@
 		{#if layout.battle && hud.battle}
 			<BattleHud
 				battle={hud.battle}
+				{frame}
 				isPaused={hud.isPaused}
+				feedback={resultFeedback}
 				onIntent={(intent) => runtime?.battleIntent(intent)}
 				onPause={() => runtime?.togglePause()}
 				onPointerActivate={() => sceneHost?.focus()}
@@ -273,7 +285,7 @@
 					dashCooldown={hud.dashCooldown}
 					dashCooldownMax={hud.dashCooldownMax}
 					quickSlots={hud.inventory.quickSlots}
-					{itemArt}
+					itemArt={ITEM_ART_INDEX}
 					onToggleBag={toggleInventory}
 				/>
 			{/if}
@@ -285,7 +297,7 @@
 			<div class="pause-hint"><kbd>Esc</kbd> Pause</div>
 		{/if}
 
-		{#if hud.inventory.feedback && layout.itemFeedback}
+		{#if hud.inventory.feedback && layout.itemFeedback && !resultFeedback}
 			<p class="item-feedback" data-testid="item-feedback" role="status">
 				{hud.inventory.feedback}
 			</p>
@@ -320,7 +332,7 @@
 						<h2>Consumables</h2>
 						{#each hud.inventory.consumables as item (item.itemId)}
 							<article class="bag-row" data-testid={`bag-item-${item.itemId}`}>
-								<span class="bag-art">{@render art(itemArt[item.itemId])}</span>
+								<span class="bag-art">{@render art(ITEM_ART_INDEX[item.itemId])}</span>
 								<div class="item-description">
 									<strong>{item.name}</strong>
 									<span>{item.description}</span>
@@ -357,7 +369,7 @@
 						</div>
 						{#each hud.inventory.equipment as item (item.itemId)}
 							<article class="bag-row" data-testid={`bag-item-${item.itemId}`}>
-								<span class="bag-art">{@render art(itemArt[item.itemId])}</span>
+								<span class="bag-art">{@render art(ITEM_ART_INDEX[item.itemId])}</span>
 								<div class="item-description">
 									<strong>{item.name}</strong>
 									<span>{item.description}</span>
@@ -380,7 +392,7 @@
 			</div>
 		{/if}
 
-		{#if hud.isPaused}
+		{#if hud.isPaused && !hud.battle?.result}
 			<section class="pause-panel paper-panel" data-testid="pause-panel" aria-label="Paused">
 				<span class="panel-seal" aria-hidden="true">◇</span><span class="eyebrow"
 					>A moment of stillness</span
@@ -480,9 +492,6 @@
 		display: block;
 		width: 100%;
 		height: 100%;
-		background-image: url('/images/wuxia/hud-atlas.png');
-		background-size: 400% 200%;
-		background-repeat: no-repeat;
 	}
 	.bottom-hud {
 		position: absolute;
@@ -531,6 +540,14 @@
 		font-size: 13px;
 		text-align: center;
 		box-shadow: 0 3px 18px #0003;
+	}
+	.hud-layer[data-mode='battle'] .item-feedback {
+		left: var(--battle-feedback-centre, 50%);
+		bottom: var(--battle-feedback-bottom, 26px);
+		max-width: var(--battle-feedback-width, calc(100% - 36px));
+		max-height: calc(2 * 1.3em + 20px);
+		overflow: hidden;
+		line-height: 1.3;
 	}
 	.inventory-open .item-feedback {
 		top: auto;
