@@ -902,6 +902,27 @@ describe('shown turn order', () => {
 		expect(session.shown.actedIds).toEqual(['hero']);
 	});
 
+	it('marks an unacted fighter acted when its turn ends without a prior mark', () => {
+		const { session, quickSlots } = newSession();
+		expect(session.shown.actedIds).toEqual([]);
+		session.pending = [
+			{ type: 'turnEnded', actorId: 'lu', facingBefore: 'E', facingAfter: 'N' },
+			{ type: 'turnStarted', actorId: 'hero', qiBefore: 100, qiAfter: 100 }
+		];
+		while (session.pending.length > 1) {
+			stepBattleSession(session, [], 0.05, false, quickSlots);
+		}
+		expect(session.shown.actedIds).toEqual(['lu']);
+		expect(session.shown.fighters.lu.facing).toBe('N');
+	});
+
+	it('ignores non-exit intents once the result is final', () => {
+		const { session, quickSlots } = newSession();
+		session.result = { outcome: 'victory', reward: null, questAdvanced: false, rounds: 5 };
+		expect(step(session, [{ type: 'guard' }], quickSlots)).toBeNull();
+		expect(step(session, [{ type: 'retry' }], quickSlots)).toEqual({ type: 'retry' });
+	});
+
 	it('resets the order on a shown round start and filters a defeated fighter and preview', () => {
 		const { session, quickSlots } = newSession();
 		session.pending = [

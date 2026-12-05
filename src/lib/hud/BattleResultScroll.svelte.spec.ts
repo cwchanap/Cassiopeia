@@ -400,4 +400,138 @@ describe('BattleResultScroll', () => {
 			await page.viewport(viewport.width, viewport.height);
 		}
 	});
+
+	it('ignores a repeated Esc instead of stealing focus', async () => {
+		const host = createHudHost(1180, 720);
+		const view = render(BattleResultScroll, {
+			target: host,
+			props: {
+				battle: resultBattle('victory'),
+				isPaused: false,
+				onIntent: () => {},
+				onPause: () => {}
+			}
+		});
+		try {
+			const result = host.querySelector<HTMLElement>('[data-testid="battle-result"]')!;
+			const pause = host.querySelector<HTMLButtonElement>('[data-testid="battle-pause"]')!;
+			pause.focus();
+			expect(document.activeElement).toBe(pause);
+			result.dispatchEvent(
+				new KeyboardEvent('keydown', {
+					key: 'Escape',
+					bubbles: true,
+					cancelable: true,
+					repeat: true
+				})
+			);
+			expect(document.activeElement).toBe(pause);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('wraps a blurred Shift+Tab to the last result action', async () => {
+		const host = createHudHost(1180, 720);
+		const view = render(BattleResultScroll, {
+			target: host,
+			props: {
+				battle: resultBattle('victory'),
+				isPaused: false,
+				onIntent: () => {},
+				onPause: () => {}
+			}
+		});
+		try {
+			const result = host.querySelector<HTMLElement>('[data-testid="battle-result"]')!;
+			const pause = host.querySelector<HTMLButtonElement>('[data-testid="battle-pause"]')!;
+			(document.activeElement as HTMLElement | null)?.blur?.();
+			await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+			expect(document.activeElement).toBe(pause);
+			expect(result.contains(document.activeElement)).toBe(true);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('updates the round count when the result settles', async () => {
+		const host = createHudHost(1180, 720);
+		const view = render(BattleResultScroll, {
+			target: host,
+			props: {
+				battle: resultBattle('victory'),
+				isPaused: false,
+				onIntent: () => {},
+				onPause: () => {}
+			}
+		});
+		try {
+			expect(host.querySelector('.result-rounds')?.textContent).toContain('5');
+			await view.rerender({
+				battle: {
+					...resultBattle('victory'),
+					result: { outcome: 'victory', reward: null, questAdvanced: false, rounds: 6 }
+				}
+			});
+			expect(host.querySelector('.result-rounds')?.textContent).toContain('6');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('renders an empty round count instead of leaking undefined', async () => {
+		const host = createHudHost(1180, 720);
+		const view = render(BattleResultScroll, {
+			target: host,
+			props: {
+				battle: {
+					...resultBattle('victory'),
+					result: {
+						outcome: 'victory',
+						reward: null,
+						questAdvanced: false,
+						rounds: undefined as unknown as number
+					}
+				},
+				isPaused: false,
+				onIntent: () => {},
+				onPause: () => {}
+			}
+		});
+		try {
+			const result = host.querySelector<HTMLElement>('[data-testid="battle-result"]')!;
+			expect(result.textContent).toContain('rounds');
+			expect(result.textContent).not.toContain('undefined');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('only suppresses pointerdown on the dimmed scrim itself', async () => {
+		const host = createHudHost(1180, 720);
+		const view = render(BattleResultScroll, {
+			target: host,
+			props: {
+				battle: resultBattle('victory'),
+				isPaused: false,
+				onIntent: () => {},
+				onPause: () => {}
+			}
+		});
+		try {
+			const overlay = host.querySelector<HTMLElement>('[data-testid="battle-result-overlay"]')!;
+			const result = host.querySelector<HTMLElement>('[data-testid="battle-result"]')!;
+			const onScrim = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
+			expect(overlay.dispatchEvent(onScrim)).toBe(false);
+			const onDialog = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
+			expect(result.dispatchEvent(onDialog)).toBe(true);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
 });

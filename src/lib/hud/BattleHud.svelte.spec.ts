@@ -457,4 +457,48 @@ describe('BattleHud', () => {
 			await page.viewport(viewport.width, viewport.height);
 		}
 	});
+
+	it('updates the remaining-foe count when the roster changes', async () => {
+		const view = render(BattleHud, {
+			props: { battle: createBattleHud(), isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+		try {
+			await expect
+				.element(page.getByTestId('battle-objective'))
+				.toHaveTextContent('1 foe remaining');
+			await view.rerender({
+				battle: {
+					...createBattleHud(),
+					remainingFoes: 2,
+					objective: 'Defeat both sparring partners'
+				}
+			});
+			await expect
+				.element(page.getByTestId('battle-objective'))
+				.toHaveTextContent('2 foes remaining');
+			await expect
+				.element(page.getByTestId('battle-objective'))
+				.toHaveTextContent('Defeat both sparring partners');
+		} finally {
+			await view.unmount();
+		}
+	});
+
+	it('renders the foe count slot empty when the count is missing', async () => {
+		const view = render(BattleHud, {
+			props: {
+				battle: { ...createBattleHud(), remainingFoes: undefined as unknown as number },
+				isPaused: false,
+				onIntent: () => {},
+				onPause: () => {}
+			}
+		});
+		try {
+			const objective = page.getByTestId('battle-objective');
+			await expect.element(objective).toHaveTextContent('foes remaining');
+			expect(objective.element().textContent).not.toContain('undefined');
+		} finally {
+			await view.unmount();
+		}
+	});
 });
