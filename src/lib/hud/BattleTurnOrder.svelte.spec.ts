@@ -98,6 +98,20 @@ describe('BattleTurnOrder', () => {
 			expect(unit.querySelector('.token-art .portrait')).toBeNull();
 			expect(unit.querySelector('.token-art .fallback')?.textContent?.trim()).toBe('敌');
 			expect(unit.querySelector('.unit-name')?.textContent?.trim()).toBe('stray_blade');
+
+			const base = createBattleHud();
+			const ally = { ...base.fighters.hero, id: 'sworn_friend', side: 'squad' as const };
+			await view.rerender({
+				battle: {
+					...base,
+					order: ['hero', 'sworn_friend'],
+					nextRound: [],
+					fighters: { ...base.fighters, sworn_friend: ally }
+				}
+			});
+			const allyUnit = host.querySelector<HTMLElement>('[data-fighter-id="sworn_friend"]')!;
+			expect(allyUnit.dataset.side).toBe('squad');
+			expect(allyUnit.querySelector('.token-art .fallback')?.textContent?.trim()).toBe('初');
 			expect(host.querySelector('[data-testid="battle-next-round"]')).toBeNull();
 		} finally {
 			await view.unmount();

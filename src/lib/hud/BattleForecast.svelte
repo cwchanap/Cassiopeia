@@ -32,12 +32,15 @@
 </script>
 
 {#if forecast}
+	<!-- The clipped card must be keyboard-scrollable when its rows overflow. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<aside
 		class="forecast paper-panel"
 		data-testid="battle-forecast"
 		data-move-id={forecast.moveId}
 		data-aim={`${forecast.aim.x},${forecast.aim.z}`}
 		aria-label="Attack forecast"
+		tabindex="0"
 	>
 		<header>
 			<span class="hanzi" aria-hidden="true">{BATTLE_HANZI_LABELS.arts}</span>
@@ -126,6 +129,7 @@
 		);
 		padding: 10px 12px;
 		overflow: auto;
+		pointer-events: auto;
 		/* Paper surface: the battle root's cream is for ink panels only. */
 		color: var(--ink, #1b1815);
 		font-size: 11px;

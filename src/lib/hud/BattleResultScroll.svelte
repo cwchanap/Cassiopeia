@@ -130,7 +130,7 @@
 			<span class="result-seal hanzi" aria-hidden="true">{BATTLE_HANZI_LABELS.victory}</span>
 		{/if}
 		<strong class="result-title">{result.outcome === 'victory' ? 'Victory' : 'Defeat'}</strong>
-		<span class="result-rounds">{result.rounds} rounds</span>
+		<span class="result-rounds">{result.rounds} {result.rounds === 1 ? 'round' : 'rounds'}</span>
 
 		{#if result.reward}
 			<div class="result-reward" data-testid="battle-result-reward">
@@ -241,9 +241,6 @@
 		display: block;
 		width: 100%;
 		height: 100%;
-		background-image: url('/images/wuxia/hud-atlas.png');
-		background-size: 400% 200%;
-		background-repeat: no-repeat;
 	}
 	.result-quest {
 		color: var(--cinnabar);

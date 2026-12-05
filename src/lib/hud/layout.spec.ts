@@ -231,6 +231,15 @@ describe('battleLayout', () => {
 		expect(tiny.centre + tiny.width / 2).toBeLessThanOrEqual(320);
 	});
 
+	it('uses shorter panel bands on wide but short screens', () => {
+		const short = battleLayout({ width: 1536, height: 730 });
+		const tall = battleLayout({ width: 1536, height: 900 });
+
+		expect(short.insets.top).toBeLessThan(tall.insets.top);
+		expect(short.insets.bottom).toBeLessThan(tall.insets.bottom);
+		expect(short.insets.top + short.insets.bottom).toBeLessThanOrEqual(354);
+	});
+
 	it('adapts compact panel sizing without scaling the shared text sizes', () => {
 		const wide = battleLayout({ width: 1600, height: 900 });
 		const compact = battleLayout({ width: 1180, height: 720 });

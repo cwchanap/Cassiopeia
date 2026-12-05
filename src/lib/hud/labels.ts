@@ -1,4 +1,4 @@
-import type { MoveId } from '$lib/game/simulation/battle/types';
+import type { BattleSide, MoveId } from '$lib/game/simulation/battle/types';
 import type { ItemId, VillagerId } from '$lib/game/simulation/types';
 
 export const HUD_HANZI_LABELS = {
@@ -65,6 +65,13 @@ export const BATTLE_FIGHTER_FALLBACK_HANZI: Record<string, string> = {
 	hero: '初',
 	lu: '陆'
 };
+
+export function battleFallbackHanzi(id: string, side?: BattleSide): string {
+	return (
+		BATTLE_FIGHTER_FALLBACK_HANZI[id] ??
+		(side === 'squad' ? BATTLE_FIGHTER_FALLBACK_HANZI.hero : BATTLE_HANZI_LABELS.enemy)
+	);
+}
 
 /** hud-atlas.png cells for item icons, shared by the village bag and battle quick slots. */
 export const ITEM_ART_INDEX: Record<ItemId, number> = {

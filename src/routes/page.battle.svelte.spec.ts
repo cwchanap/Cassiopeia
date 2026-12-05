@@ -70,6 +70,31 @@ describe('Wuxia MVP battle route', () => {
 		}
 	});
 
+	it('keeps long battle feedback clear of the battle prompt', async () => {
+		const snapshot = battleHarness();
+		holder.snapshot = {
+			...snapshot,
+			inventory: {
+				...snapshot.inventory,
+				feedback:
+					'You cannot reach that cell because Lu is standing in the way and your remaining movement is not enough to circle around him this turn',
+				feedbackIsRejection: true
+			}
+		};
+		const view = render(Page);
+		try {
+			const feedback = document
+				.querySelector('[data-testid="item-feedback"]')!
+				.getBoundingClientRect();
+			const prompt = document
+				.querySelector('[data-testid="battle-prompt"]')!
+				.getBoundingClientRect();
+			expect(feedback.top).toBeGreaterThanOrEqual(prompt.bottom - 0.5);
+		} finally {
+			await view.unmount();
+		}
+	});
+
 	it('shows result rejection feedback inside the result scroll', async () => {
 		const snapshot = battleHarness();
 		holder.snapshot = {

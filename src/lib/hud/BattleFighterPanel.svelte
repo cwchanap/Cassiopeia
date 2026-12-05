@@ -1,10 +1,10 @@
 <script lang="ts">
 	import type { HudBattle } from '$lib/game/simulation/types';
 	import {
-		BATTLE_FIGHTER_FALLBACK_HANZI,
 		BATTLE_HANZI_LABELS,
 		BATTLE_PORTRAIT_INDEX,
-		atlasBackgroundPosition
+		atlasBackgroundPosition,
+		battleFallbackHanzi
 	} from './labels';
 
 	let { battle }: { battle: HudBattle } = $props();
@@ -14,7 +14,7 @@
 		(battle.activeId ? battle.fighters[battle.activeId] : undefined) ?? hero
 	);
 	const portrait = $derived(BATTLE_PORTRAIT_INDEX[fighter.id]);
-	const fallback = $derived(BATTLE_FIGHTER_FALLBACK_HANZI[fighter.id] ?? BATTLE_HANZI_LABELS.enemy);
+	const fallback = $derived(battleFallbackHanzi(fighter.id, fighter.side));
 	const healthPercent = $derived(
 		fighter.maxHealth > 0
 			? Math.max(0, Math.min(100, (fighter.health / fighter.maxHealth) * 100))
@@ -93,7 +93,7 @@
 				<dd>{fighter.agility}</dd>
 			</div>
 			<div>
-				<dt>Range</dt>
+				<dt>Move</dt>
 				<dd>{fighter.moveBudget}</dd>
 			</div>
 		</dl>
@@ -135,9 +135,6 @@
 		display: block;
 		width: 100%;
 		height: 100%;
-		background-image: url('/images/wuxia/ink-portraits.png');
-		background-size: 400% 200%;
-		background-repeat: no-repeat;
 	}
 	.fallback-frame {
 		display: grid;

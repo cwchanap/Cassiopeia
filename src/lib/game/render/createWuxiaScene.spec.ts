@@ -567,32 +567,34 @@ describe('scene lifecycle', () => {
 		};
 
 		const first = handle.render(state, 1 / 60)!;
-		host.clientWidth = 1180;
-		host.clientHeight = 720;
-		const resized = handle.render(state, 1 / 60)!;
-		const viewport = { width: 1180, height: 720 };
-		const expected = computeWuxiaCameraPose({
-			mode: 'battle',
-			playerPosition: state.player.position,
-			viewport,
-			battle: {
-				centre: { x: 0, z: 0 },
-				active: sectTrainingYardCellCentre({ x: 1, z: 3 }),
-				width: 12,
-				depth: 12,
-				insets: TEST_BATTLE_INSETS
-			}
-		});
+		try {
+			host.clientWidth = 1180;
+			host.clientHeight = 720;
+			const resized = handle.render(state, 1 / 60)!;
+			const viewport = { width: 1180, height: 720 };
+			const expected = computeWuxiaCameraPose({
+				mode: 'battle',
+				playerPosition: state.player.position,
+				viewport,
+				battle: {
+					centre: { x: 0, z: 0 },
+					active: sectTrainingYardCellCentre({ x: 1, z: 3 }),
+					width: 12,
+					depth: 12,
+					insets: TEST_BATTLE_INSETS
+				}
+			});
 
-		expect(resized.viewport).toEqual(viewport);
-		expect(resized.pose.viewHeight).toBeCloseTo(expected.viewHeight, 10);
-		expect(resized.pose.target.x).toBeCloseTo(expected.target.x, 10);
-		expect(resized.pose.target.z).toBeCloseTo(expected.target.z, 10);
-		expect(resized.pose.viewHeight).not.toBeCloseTo(first.pose.viewHeight, 6);
-
-		host.clientWidth = 960;
-		host.clientHeight = 640;
-		handle.dispose();
+			expect(resized.viewport).toEqual(viewport);
+			expect(resized.pose.viewHeight).toBeCloseTo(expected.viewHeight, 10);
+			expect(resized.pose.target.x).toBeCloseTo(expected.target.x, 10);
+			expect(resized.pose.target.z).toBeCloseTo(expected.target.z, 10);
+			expect(resized.pose.viewHeight).not.toBeCloseTo(first.pose.viewHeight, 6);
+		} finally {
+			host.clientWidth = 960;
+			host.clientHeight = 640;
+			handle.dispose();
+		}
 	});
 
 	test('fits every battle board cell inside a narrow portrait frame', () => {

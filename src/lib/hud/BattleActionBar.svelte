@@ -21,7 +21,7 @@
 		onPointerActivate?: () => void;
 	} = $props();
 
-	const fighter = $derived(battle.fighters[battle.activeId] ?? battle.fighters[battle.heroId]);
+	const artName = $derived(battle.fighters[battle.heroId]?.externalArtName ?? '');
 	// Escape cancels an optional selection before it pauses; advertise it only on the real target.
 	const cancelShortcut = $derived(!isPaused && battle.cancelEnabled);
 	const pauseShortcut = $derived(isPaused || !battle.cancelEnabled);
@@ -89,7 +89,7 @@
 		<div class="top-row">
 			<p class="arts-label">
 				<span class="hanzi" aria-hidden="true">{BATTLE_HANZI_LABELS.arts}</span>
-				<span>{fighter.externalArtName}</span>
+				<span>{artName}</span>
 			</p>
 			<div class="moves" role="group" aria-label="Art moves">
 				{#each battle.moves as move (move.slot)}
@@ -336,9 +336,6 @@
 		position: absolute;
 		inset: 2px;
 		border-radius: 50%;
-		background-image: url('/images/wuxia/hud-atlas.png');
-		background-size: 400% 200%;
-		background-repeat: no-repeat;
 		opacity: 0.88;
 	}
 	.move.selected .move-circle {
@@ -419,9 +416,6 @@
 		width: 100%;
 		height: 100%;
 		border-radius: 50%;
-		background-image: url('/images/wuxia/hud-atlas.png');
-		background-size: 400% 200%;
-		background-repeat: no-repeat;
 		filter: invert(1) hue-rotate(180deg) saturate(0.9) brightness(0.9) contrast(1.08);
 	}
 	.empty-mark {

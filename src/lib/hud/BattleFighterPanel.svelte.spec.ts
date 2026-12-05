@@ -26,7 +26,8 @@ describe('BattleFighterPanel', () => {
 			expect(panel.textContent).toContain('Sect Breathing Method');
 			expect(panel.textContent).toContain('Power');
 			expect(panel.textContent).toContain('Agility');
-			expect(panel.textContent).toContain('Range');
+			expect(panel.textContent).toContain('Move');
+			expect(panel.querySelector('.stats')?.textContent).not.toContain('Range');
 			expect(
 				host.querySelector('[data-testid="battle-portrait"]')?.getAttribute('data-portrait-index')
 			).toBe('0');
@@ -77,6 +78,18 @@ describe('BattleFighterPanel', () => {
 			expect(portrait.getAttribute('data-portrait-index')).toBe('');
 			expect(portrait.textContent?.trim()).toBe('敌');
 			expect(portrait.querySelector('.fallback')).not.toBeNull();
+
+			const ally = { ...guest, id: 'sworn_friend', side: 'squad' as const };
+			await view.rerender({
+				battle: {
+					...battle,
+					activeId: 'sworn_friend',
+					activeName: 'Sworn Friend',
+					fighters: { ...battle.fighters, sworn_friend: ally }
+				}
+			});
+			expect(portrait.textContent?.trim()).toBe('初');
+			expect(portrait.textContent?.trim()).not.toBe('敌');
 		} finally {
 			await view.unmount();
 			host.remove();

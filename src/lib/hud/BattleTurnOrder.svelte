@@ -1,11 +1,6 @@
 <script lang="ts">
 	import type { HudBattle } from '$lib/game/simulation/types';
-	import {
-		BATTLE_FIGHTER_FALLBACK_HANZI,
-		BATTLE_HANZI_LABELS,
-		BATTLE_PORTRAIT_INDEX,
-		atlasBackgroundPosition
-	} from './labels';
+	import { BATTLE_PORTRAIT_INDEX, atlasBackgroundPosition, battleFallbackHanzi } from './labels';
 
 	let { battle }: { battle: HudBattle } = $props();
 </script>
@@ -32,7 +27,7 @@
 				></span>
 			{:else}
 				<span class="fallback hanzi" aria-hidden="true"
-					>{BATTLE_FIGHTER_FALLBACK_HANZI[id] ?? BATTLE_HANZI_LABELS.enemy}</span
+					>{battleFallbackHanzi(id, fighter?.side)}</span
 				>
 			{/if}
 		</span>
@@ -122,9 +117,6 @@
 	.portrait {
 		width: 100%;
 		height: 100%;
-		background-image: url('/images/wuxia/ink-portraits.png');
-		background-size: 400% 200%;
-		background-repeat: no-repeat;
 	}
 	.fallback {
 		color: var(--paper);
