@@ -42,11 +42,6 @@
 			}
 			if (event.key === 'Tab') {
 				const elements = focusables();
-				if (elements.length === 0) {
-					event.preventDefault();
-					node.focus();
-					return;
-				}
 				const index = elements.indexOf(document.activeElement as HTMLButtonElement);
 				if (index === -1) {
 					event.preventDefault();

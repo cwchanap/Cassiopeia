@@ -86,4 +86,42 @@ describe('BattleTurnOrder', () => {
 			host.remove();
 		}
 	});
+
+	it('falls back to a side-coloured hanzi medallion for an unknown fighter', async () => {
+		const battle = { ...createBattleHud(), order: ['hero', 'stray_blade'], nextRound: [] };
+		const host = createHudHost(1180, 720);
+		const view = render(BattleTurnOrder, { target: host, props: { battle } });
+		try {
+			const unit = host.querySelector<HTMLElement>('[data-fighter-id="stray_blade"]')!;
+			expect(unit.dataset.side).toBeUndefined();
+			expect(unit.dataset.active).toBe('false');
+			expect(unit.querySelector('.token-art .portrait')).toBeNull();
+			expect(unit.querySelector('.token-art .fallback')?.textContent?.trim()).toBe('敌');
+			expect(unit.querySelector('.unit-name')?.textContent?.trim()).toBe('stray_blade');
+			expect(host.querySelector('[data-testid="battle-next-round"]')).toBeNull();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('updates the round when the next round starts', async () => {
+		const host = createHudHost(1180, 720);
+		const view = render(BattleTurnOrder, { target: host, props: { battle: createBattleHud() } });
+		try {
+			expect(host.querySelector('[data-testid="battle-round"]')?.textContent).toBe('Round 1');
+			await view.rerender({ battle: { ...createBattleHud(), round: 2, order: ['lu', 'hero'] } });
+			expect(host.querySelector('[data-testid="battle-round"]')?.textContent).toBe('Round 2');
+			await view.rerender({
+				battle: { ...createBattleHud(), round: undefined as unknown as number }
+			});
+			expect(host.querySelector('[data-testid="battle-round"]')?.textContent).toContain('Round');
+			expect(host.querySelector('[data-testid="battle-round"]')?.textContent).not.toContain(
+				'undefined'
+			);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
 });

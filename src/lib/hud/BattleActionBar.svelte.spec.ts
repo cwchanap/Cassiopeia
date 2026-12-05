@@ -405,4 +405,210 @@ describe('BattleActionBar', () => {
 			host.remove();
 		}
 	});
+
+	it('sends selectMove when an enabled move is clicked', async () => {
+		const battle = createBattleHud();
+		const moves = battle.moves.map((move) =>
+			move.slot === 'basic' ? { ...move, enabled: true, reason: null } : move
+		);
+		const host = createHudHost(1180, 720);
+		const onIntent = vi.fn();
+		const view = render(BattleActionBar, {
+			target: host,
+			props: { battle: { ...battle, moves }, isPaused: false, onIntent, onPause: () => {} }
+		});
+		try {
+			host.querySelector<HTMLButtonElement>('[data-testid="battle-move-basic"]')!.click();
+			expect(onIntent.mock.calls).toEqual([[{ type: 'selectMove', slot: 'basic' }]]);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('sends useQuickSlot when a usable quick slot is clicked', async () => {
+		const battle = createBattleHud();
+		const quickSlots = battle.quickSlots.map((slot, index) =>
+			index === 0 ? { ...slot, usable: true } : slot
+		);
+		const host = createHudHost(1180, 720);
+		const onIntent = vi.fn();
+		const view = render(BattleActionBar, {
+			target: host,
+			props: { battle: { ...battle, quickSlots }, isPaused: false, onIntent, onPause: () => {} }
+		});
+		try {
+			const slot = quickSlots[0];
+			host
+				.querySelector<HTMLButtonElement>(`[data-testid="battle-quick-slot-${slot.slot}"]`)!
+				.click();
+			expect(onIntent.mock.calls).toEqual([[{ type: 'useQuickSlot', slot: slot.slot }]]);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('omits the move art for a move with no atlas mapping', async () => {
+		const battle = createBattleHud();
+		const moves = battle.moves.map((move, index) =>
+			index === 0 ? { ...move, moveId: 'palm_strike' as const, enabled: true, reason: null } : move
+		);
+		const host = createHudHost(1180, 720);
+		const view = render(BattleActionBar, {
+			target: host,
+			props: {
+				battle: { ...battle, moves },
+				isPaused: false,
+				onIntent: () => {},
+				onPause: () => {}
+			}
+		});
+		try {
+			const button = host.querySelector<HTMLElement>('[data-testid="battle-move-basic"]')!;
+			expect(button.querySelector('.move-art')).toBeNull();
+			expect(button.querySelector('.move-key')?.textContent).toContain('J');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('sends faceMode when the idle face control is available', async () => {
+		const battle = { ...createBattleHud(), faceEnabled: true };
+		const host = createHudHost(1180, 720);
+		const onIntent = vi.fn();
+		const view = render(BattleActionBar, {
+			target: host,
+			props: { battle, isPaused: false, onIntent, onPause: () => {} }
+		});
+		try {
+			const face = host.querySelector<HTMLButtonElement>('[data-testid="battle-face"]')!;
+			expect(face.disabled).toBe(false);
+			face.click();
+			expect(onIntent.mock.calls).toEqual([[{ type: 'faceMode' }]]);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('falls back to the hero moves when the active fighter is unknown', async () => {
+		const battle = { ...createBattleHud(), activeId: 'ghost' };
+		const host = createHudHost(1180, 720);
+		const view = render(BattleActionBar, {
+			target: host,
+			props: { battle, isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+		try {
+			expect(host.querySelectorAll('[data-testid^="battle-move-"]')).toHaveLength(3);
+			expect(host.textContent).toContain('Sword Cut');
+			await view.rerender({ battle: { ...battle, activeId: '' } });
+			expect(host.querySelectorAll('[data-testid^="battle-move-"]')).toHaveLength(3);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('pauses without a pointer hook when none is provided', async () => {
+		const viewport = { width: window.innerWidth, height: window.innerHeight };
+		await page.viewport(1180, 720);
+		const battle = createBattleHud();
+		const host = createHudHost(1180, 720);
+		const onPause = vi.fn();
+		const view = render(BattleActionBar, {
+			target: host,
+			props: {
+				battle,
+				isPaused: false,
+				onIntent: () => {},
+				onPause,
+				onPointerActivate: null as unknown as undefined
+			}
+		});
+		try {
+			await page.getByTestId('battle-pause').click();
+			expect(onPause).toHaveBeenCalledOnce();
+		} finally {
+			await view.unmount();
+			host.remove();
+			await page.viewport(viewport.width, viewport.height);
+		}
+	});
+
+	it('distinguishes real pointer clicks from keyboard activation for the pointer hook', async () => {
+		const battle = createBattleHud();
+		const host = createHudHost(1180, 720);
+		const onPointerActivate = vi.fn();
+		const view = render(BattleActionBar, {
+			target: host,
+			props: { battle, isPaused: false, onIntent: () => {}, onPause: () => {}, onPointerActivate }
+		});
+		try {
+			const pause = host.querySelector<HTMLButtonElement>('[data-testid="battle-pause"]')!;
+			pause.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 5 }));
+			expect(onPointerActivate).toHaveBeenCalledTimes(1);
+			pause.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+			expect(onPointerActivate).toHaveBeenCalledTimes(1);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('updates move costs and slot counts on rerender', async () => {
+		const battle = createBattleHud();
+		const host = createHudHost(1180, 720);
+		const view = render(BattleActionBar, {
+			target: host,
+			props: { battle, isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+		try {
+			const moves = battle.moves.map((move) =>
+				move.slot === 'basic' ? { ...move, qiCost: 10 } : move
+			);
+			const quickSlots = battle.quickSlots.map((slot, index) =>
+				index === 0 ? { ...slot, count: 1 } : slot
+			);
+			await view.rerender({ battle: { ...battle, moves, quickSlots } });
+			expect(host.querySelector('[data-testid="battle-move-basic"]')?.textContent).toContain(
+				'10 qi'
+			);
+			expect(host.querySelector('[data-testid="battle-quick-slot-1"]')?.textContent).toContain(
+				'×1'
+			);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('renders empty cost and count labels for missing move data', async () => {
+		const battle = createBattleHud();
+		const moves = battle.moves.map((move) =>
+			move.slot === 'basic' ? { ...move, qiCost: undefined as unknown as number } : move
+		);
+		const quickSlots = battle.quickSlots.map((slot, index) =>
+			index === 0 ? { ...slot, count: undefined as unknown as number } : slot
+		);
+		const host = createHudHost(1180, 720);
+		const view = render(BattleActionBar, {
+			target: host,
+			props: {
+				battle: { ...battle, moves, quickSlots },
+				isPaused: false,
+				onIntent: () => {},
+				onPause: () => {}
+			}
+		});
+		try {
+			expect(host.textContent).not.toContain('undefined');
+			expect(host.querySelector('[data-testid="battle-move-basic"]')?.textContent).toContain(' qi');
+			expect(host.querySelector('[data-testid="battle-quick-slot-1"]')?.textContent).toContain('×');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
 });

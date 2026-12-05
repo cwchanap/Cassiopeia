@@ -151,4 +151,183 @@ describe('BattleForecast', () => {
 			host.remove();
 		}
 	});
+
+	it('announces a finishing blow that ends the spar', async () => {
+		const hud = createBattleHudWithForecast();
+		const battle = {
+			...hud,
+			forecast: { ...hud.forecast!, outcome: 'victory' as const, actorDefeated: false }
+		};
+		const host = createHudHost(1180, 720);
+		const view = render(BattleForecast, { target: host, props: { battle } });
+		try {
+			const outcome = host.querySelector('[data-testid="battle-forecast-outcome"]');
+			expect(outcome?.textContent).toContain('This attack ends the spar');
+			await view.rerender({
+				battle: { ...battle, forecast: { ...battle.forecast!, actorDefeated: true } }
+			});
+			expect(host.querySelector('[data-testid="battle-forecast-outcome"]')?.textContent).toContain(
+				'The counter ends the spar'
+			);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('labels rear, side and front hits with the engine facing bonus', async () => {
+		const hud = createBattleHudWithForecast();
+		const hit = hud.forecast!.hits[0];
+		const host = createHudHost(1180, 720);
+		const view = render(BattleForecast, {
+			target: host,
+			props: {
+				battle: { ...hud, forecast: { ...hud.forecast!, hits: [{ ...hit, facingPercent: 150 }] } }
+			}
+		});
+		try {
+			expect(host.textContent).toContain('Rear +50%');
+			await view.rerender({
+				battle: { ...hud, forecast: { ...hud.forecast!, hits: [{ ...hit, facingPercent: 100 }] } }
+			});
+			expect(host.textContent).toContain('Front');
+			expect(host.textContent).not.toContain('Side');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('falls back to raw ids for unknown moves and targets', async () => {
+		const hud = createBattleHudWithForecast();
+		const hit = hud.forecast!.hits[0];
+		const battle = {
+			...hud,
+			forecast: {
+				...hud.forecast!,
+				moveId: 'falling_willow' as const,
+				hits: [{ ...hit, targetId: 'stray_blade' }]
+			}
+		};
+		const host = createHudHost(1180, 720);
+		const view = render(BattleForecast, { target: host, props: { battle } });
+		try {
+			expect(host.querySelector('[data-testid="battle-forecast"]')?.textContent).toContain(
+				'falling_willow'
+			);
+			expect(host.querySelector('[data-testid="battle-forecast-hit"]')?.textContent).toContain(
+				'stray_blade'
+			);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('lists cover, passive and lethal details from the engine rows', async () => {
+		const hud = createBattleHudWithForecast();
+		const hit = hud.forecast!.hits[0];
+		const counter = hud.forecast!.counters[0];
+		const battle = {
+			...hud,
+			forecast: {
+				...hud.forecast!,
+				hits: [
+					{
+						...hit,
+						coverPercent: 50,
+						passivePercent: 50
+					}
+				],
+				counters: counter
+					? [{ ...counter, defeated: true, healthAfter: 0 }]
+					: hud.forecast!.counters
+			}
+		};
+		const host = createHudHost(1180, 720);
+		const view = render(BattleForecast, { target: host, props: { battle } });
+		try {
+			const row = host.querySelector<HTMLElement>('[data-testid="battle-forecast-hit"]')!;
+			expect(row.textContent).toContain('Cover 50%');
+			expect(row.textContent).toContain('Passive 50%');
+			const counterRow = host.querySelector<HTMLElement>(
+				'[data-testid="battle-forecast-counter"]'
+			)!;
+			expect(counterRow.textContent).toContain('Defeated');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('refreshes qi and damage figures when the forecast updates', async () => {
+		const hud = createBattleHudWithForecast();
+		const forecast = hud.forecast!;
+		const host = createHudHost(1180, 720);
+		const view = render(BattleForecast, { target: host, props: { battle: hud } });
+		try {
+			await view.rerender({
+				battle: {
+					...hud,
+					forecast: {
+						...forecast,
+						qiBefore: 80,
+						qiAfter: 35,
+						hits: [{ ...forecast.hits[0], applied: 30, healthBefore: 100, healthAfter: 70 }]
+					}
+				}
+			});
+			const card = host.querySelector<HTMLElement>('[data-testid="battle-forecast"]')!;
+			expect(card.textContent).toContain('80 → 35');
+			expect(card.textContent).toContain('−30 HP');
+			expect(card.textContent).toContain('100 → 70 HP');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('renders empty values for missing forecast numbers instead of leaking undefined', async () => {
+		const hud = createBattleHudWithForecast();
+		const hit = hud.forecast!.hits[0];
+		const battle = {
+			...hud,
+			forecast: {
+				...hud.forecast!,
+				qiBefore: undefined as unknown as number,
+				qiAfter: undefined as unknown as number,
+				qiCost: undefined as unknown as number,
+				hits: [
+					{
+						...hit,
+						applied: 7,
+						calculated: undefined as unknown as number,
+						healthBefore: undefined as unknown as number,
+						healthAfter: undefined as unknown as number
+					}
+				],
+				counters: [
+					{
+						...hit,
+						targetId: 'hero',
+						applied: undefined as unknown as number,
+						healthBefore: undefined as unknown as number,
+						healthAfter: undefined as unknown as number
+					}
+				]
+			}
+		};
+		const host = createHudHost(1180, 720);
+		const view = render(BattleForecast, { target: host, props: { battle } });
+		try {
+			const card = host.querySelector<HTMLElement>('[data-testid="battle-forecast"]')!;
+			expect(card.textContent).not.toContain('undefined');
+			expect(card.textContent).toContain('→');
+			expect(card.textContent).toContain('− HP');
+			expect(card.textContent).toContain('− HP');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
 });

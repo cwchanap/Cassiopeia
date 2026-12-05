@@ -1707,6 +1707,31 @@ describe('hud snapshot contract', () => {
 		expect(view().prompt).not.toContain('Move (M)');
 	});
 
+	it('reports the AI error prompt while a planner failure stands', () => {
+		const state = manualBattle();
+		battleState(state).aiError = 'Lu could not act: planner failure';
+		expect(toHudSnapshot(state).battle!.prompt).toBe('Lu could not act · R retry · Enter return');
+	});
+
+	it('reports the end-turn prompt once the hero has acted but not faced', () => {
+		const state = manualBattle();
+		battleState(state).battle.hasActed = true;
+		expect(toHudSnapshot(state).battle!.prompt).toBe('Face (E) then Enter ends turn · Esc pauses');
+	});
+
+	it('excludes missing shown health from the remaining-foe count', () => {
+		const state = manualBattle();
+		const session = battleState(state);
+		session.shown.fighters.lu.health = undefined as unknown as number;
+		expect(toHudSnapshot(state).battle!.remainingFoes).toBe(0);
+	});
+
+	it('excludes zero-health shown fighters from the remaining-foe count', () => {
+		const state = manualBattle();
+		battleState(state).shown.fighters.lu.health = 0;
+		expect(toHudSnapshot(state).battle!.remainingFoes).toBe(0);
+	});
+
 	it('hides a stale movement cost on the enemy turn', () => {
 		const state = manualBattle();
 		for (const intent of ['guard', 'confirm'] as const) {

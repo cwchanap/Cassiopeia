@@ -375,4 +375,279 @@ describe('BattleWorldAnchors', () => {
 			}
 		}
 	);
+
+	it('marks a rear strike with the rear seal and leaves a front hit unmarked', async () => {
+		const base = createBattleHudWithForecast();
+		const hit = base.forecast!.hits.find((entry) => entry.targetId === 'lu')!;
+		const rear = {
+			...base,
+			forecast: { ...base.forecast!, hits: [{ ...hit, facingPercent: 150 }] }
+		};
+		const frame = frameFor(rear, 1180, 720);
+		const host = createHudHost(1180, 720);
+		const view = render(BattleWorldAnchors, { target: host, props: { battle: rear, frame } });
+		try {
+			const seal = host.querySelector<HTMLElement>('[data-testid="battle-flank-lu"]')!;
+			expect(seal.textContent?.trim()).toBe('背');
+			expect(seal.getAttribute('aria-label')).toBe('Rear strike');
+			await view.rerender({
+				battle: {
+					...rear,
+					forecast: { ...rear.forecast!, hits: [{ ...hit, facingPercent: 100 }] }
+				},
+				frame
+			});
+			expect(host.querySelector('[data-testid="battle-flank-lu"]')).toBeNull();
+			expect(host.querySelector('[data-testid="battle-flank-hero"]')).toBeNull();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('hides the cell tag when its point leaves the viewport', async () => {
+		const battle = createBattleHud();
+		const frame = frameFor(battle, 1180, 720);
+		const host = createHudHost(1180, 720);
+		const view = render(BattleWorldAnchors, { target: host, props: { battle, frame } });
+		try {
+			expect(host.querySelector('[data-testid="battle-plate-hero"]')).not.toBeNull();
+			expect(host.querySelector('[data-testid="battle-cell-tag"]')).not.toBeNull();
+			const tinyFrame = frameFor(battle, 10, 10);
+			await view.rerender({ battle, frame: tinyFrame });
+			expect(host.querySelector('[data-testid="battle-cell-tag"]')).toBeNull();
+			await view.rerender({
+				battle: {
+					...battle,
+					phase: 'result',
+					result: { outcome: 'victory', reward: null, questAdvanced: false, rounds: 5 }
+				},
+				frame
+			});
+			expect(host.querySelector('[data-testid="battle-world-anchors"]')).toBeNull();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('leaves far-apart plates unanchored', async () => {
+		const base = createBattleHud();
+		const corners = [
+			{ x: 0, z: 0 },
+			{ x: 7, z: 0 },
+			{ x: 0, z: 7 },
+			{ x: 7, z: 7 },
+			{ x: 0, z: 3 },
+			{ x: 7, z: 3 }
+		];
+		const probe = frameFor(base, 1600, 900);
+		const screenOf = (cell: { x: number; z: number }) =>
+			projectWorldToScreen(
+				{ ...sectTrainingYardCellCentre(cell), y: BATTLE_HEAD_ANCHOR_HEIGHT },
+				probe.pose,
+				probe.viewport
+			);
+		let pair: [{ x: number; z: number }, { x: number; z: number }] | null = null;
+		for (const a of corners) {
+			for (const b of corners) {
+				if (Math.abs(screenOf(a).x - screenOf(b).x) >= 140) {
+					pair = [a, b];
+					break;
+				}
+			}
+			if (pair) break;
+		}
+		expect(pair).not.toBeNull();
+		const [heroCell, luCell] = pair!;
+		const battle = {
+			...base,
+			fighters: {
+				...base.fighters,
+				hero: { ...base.fighters.hero, position: sectTrainingYardCellCentre(heroCell) },
+				lu: { ...base.fighters.lu, position: sectTrainingYardCellCentre(luCell) }
+			}
+		};
+		const frame = frameFor(battle, 1600, 900);
+		const heroScreen = headScreen(battle, frame, 'hero');
+		const luScreen = headScreen(battle, frame, 'lu');
+		// Precondition: the pair stays horizontally separated, taking the
+		// horizontal skip branch.
+		expect(Math.abs(heroScreen.x - luScreen.x)).toBeGreaterThanOrEqual(140);
+		const host = createHudHost(1600, 900);
+		const view = render(BattleWorldAnchors, { target: host, props: { battle, frame } });
+		try {
+			for (const id of ['hero', 'lu']) {
+				const card = host.querySelector<HTMLElement>(`[data-testid="battle-plate-card-${id}"]`)!;
+				expect(card.classList.contains('anchor-left')).toBe(false);
+				expect(card.classList.contains('anchor-right')).toBe(false);
+			}
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('leaves diagonally separated plates unanchored without checking the near edge', async () => {
+		const base = createBattleHud();
+		const corners = [
+			{ x: 0, z: 0 },
+			{ x: 7, z: 0 },
+			{ x: 0, z: 7 },
+			{ x: 7, z: 7 },
+			{ x: 0, z: 3 },
+			{ x: 7, z: 3 }
+		];
+		const probe = frameFor(base, 1600, 900);
+		const screenOf = (cell: { x: number; z: number }) =>
+			projectWorldToScreen(
+				{ ...sectTrainingYardCellCentre(cell), y: BATTLE_HEAD_ANCHOR_HEIGHT },
+				probe.pose,
+				probe.viewport
+			);
+		let pair: [{ x: number; z: number }, { x: number; z: number }] | null = null;
+		for (const a of corners) {
+			for (const b of corners) {
+				const dx = Math.abs(screenOf(a).x - screenOf(b).x);
+				const dy = Math.abs(screenOf(a).y - screenOf(b).y);
+				if (dx < 140 && dy >= 90) {
+					pair = [a, b];
+					break;
+				}
+			}
+			if (pair) break;
+		}
+		expect(pair).not.toBeNull();
+		const [heroCell, luCell] = pair!;
+		const battle = {
+			...base,
+			fighters: {
+				...base.fighters,
+				hero: { ...base.fighters.hero, position: sectTrainingYardCellCentre(heroCell) },
+				lu: { ...base.fighters.lu, position: sectTrainingYardCellCentre(luCell) }
+			}
+		};
+		const frame = frameFor(battle, 1600, 900);
+		const host = createHudHost(1600, 900);
+		const view = render(BattleWorldAnchors, { target: host, props: { battle, frame } });
+		try {
+			for (const id of ['hero', 'lu']) {
+				const card = host.querySelector<HTMLElement>(`[data-testid="battle-plate-card-${id}"]`)!;
+				expect(card.classList.contains('anchor-left')).toBe(false);
+				expect(card.classList.contains('anchor-right')).toBe(false);
+			}
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('anchors the rightmost plate right when adjacent heads share screen space', async () => {
+		const base = createBattleHudWithForecast();
+		const swapped = {
+			...base,
+			fighters: {
+				...base.fighters,
+				hero: { ...base.fighters.hero, position: base.fighters.lu.position },
+				lu: { ...base.fighters.lu, position: base.fighters.hero.position }
+			}
+		};
+		const frame = frameFor(swapped, 1180, 720);
+		const heroScreen = headScreen(swapped, frame, 'hero');
+		const luScreen = headScreen(swapped, frame, 'lu');
+		// The swapped positions put the hero plate to the right, exercising the
+		// right-hand branch of the overlap split (not just the mirrored layout).
+		expect(heroScreen.x).toBeGreaterThan(luScreen.x);
+		expect(Math.abs(heroScreen.x - luScreen.x)).toBeLessThan(140);
+		const host = createHudHost(1180, 720);
+		const view = render(BattleWorldAnchors, { target: host, props: { battle: swapped, frame } });
+		try {
+			const heroCard = host.querySelector<HTMLElement>('[data-testid="battle-plate-card-hero"]')!;
+			const luCard = host.querySelector<HTMLElement>('[data-testid="battle-plate-card-lu"]')!;
+			const [leftCard, rightCard] =
+				heroScreen.x <= luScreen.x ? [heroCard, luCard] : [luCard, heroCard];
+			expect(leftCard.classList.contains('anchor-left')).toBe(true);
+			expect(rightCard.classList.contains('anchor-right')).toBe(true);
+			expect(overlaps(heroCard.getBoundingClientRect(), luCard.getBoundingClientRect())).toBe(
+				false
+			);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('shows the guarding subtitle and refreshes plate values', async () => {
+		const base = createBattleHudWithForecast();
+		const battle: HudBattle = {
+			...base,
+			fighters: {
+				...base.fighters,
+				lu: { ...base.fighters.lu, guarding: true }
+			}
+		};
+		const frame = frameFor(battle, 1180, 720);
+		const host = createHudHost(1180, 720);
+		const view = render(BattleWorldAnchors, { target: host, props: { battle, frame } });
+		try {
+			const luCard = host.querySelector<HTMLElement>('[data-testid="battle-plate-card-lu"]')!;
+			expect(luCard.querySelector('.plate-meta')?.textContent).toContain('守');
+			await view.rerender({
+				battle: {
+					...battle,
+					fighters: {
+						...battle.fighters,
+						hero: { ...battle.fighters.hero, health: 24, qi: 45, maxQi: 100, facing: 'S' }
+					}
+				},
+				frame
+			});
+			expect(host.querySelector('.hp-value')?.textContent).toContain('24/110');
+			expect(host.querySelector('.qi-value')?.textContent).toContain('45/100');
+			await view.rerender({
+				battle: {
+					...battle,
+					fighters: {
+						...battle.fighters,
+						hero: { ...battle.fighters.hero, qi: 0, maxQi: 0 }
+					}
+				},
+				frame
+			});
+			expect(host.querySelector<HTMLElement>('.qi-fill')?.style.width).toBe('0%');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('renders empty plate values for missing fighter fields', async () => {
+		const base = createBattleHudWithForecast();
+		const battle = {
+			...base,
+			fighters: {
+				...base.fighters,
+				hero: {
+					...base.fighters.hero,
+					facing: undefined as unknown as typeof base.fighters.hero.facing,
+					health: undefined as unknown as number,
+					maxHealth: undefined as unknown as number,
+					qi: undefined as unknown as number,
+					maxQi: undefined as unknown as number
+				}
+			}
+		};
+		const frame = frameFor(battle, 1180, 720);
+		const host = createHudHost(1180, 720);
+		const view = render(BattleWorldAnchors, { target: host, props: { battle, frame } });
+		try {
+			const card = host.querySelector<HTMLElement>('[data-testid="battle-plate-card-hero"]')!;
+			expect(card.textContent).not.toContain('undefined');
+			expect(card.querySelector('.hp-value')?.textContent).toContain('/');
+			expect(card.querySelector('.qi-value')?.textContent).toContain('/');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
 });

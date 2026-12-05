@@ -14,6 +14,7 @@ describe('BattleFighterPanel', () => {
 			const panel = host.querySelector<HTMLElement>('[data-testid="battle-fighter-panel"]')!;
 			expect(panel.dataset.fighter).toBe('hero');
 			expect(panel.dataset.side).toBe('squad');
+			expect(panel.textContent).toContain('Active disciple');
 			expect(host.querySelector('[data-testid="battle-active-health"]')?.textContent).toBe(
 				'110/110'
 			);
@@ -80,6 +81,54 @@ describe('BattleFighterPanel', () => {
 		}
 	});
 
+	it('renders empty strings for missing display fields instead of leaking undefined', async () => {
+		const battle = createBattleHud();
+		const host = createHudHost(1180, 720);
+		const view = render(BattleFighterPanel, { target: host, props: { battle } });
+		try {
+			await view.rerender({
+				battle: {
+					...battle,
+					fighters: {
+						...battle.fighters,
+						hero: {
+							...battle.fighters.hero,
+							facing: undefined as unknown as typeof battle.fighters.hero.facing,
+							externalArtName: undefined as unknown as string,
+							internalArtName: undefined as unknown as string,
+							health: undefined as unknown as number,
+							qi: undefined as unknown as number
+						}
+					}
+				}
+			});
+			const panel = host.querySelector<HTMLElement>('[data-testid="battle-fighter-panel"]')!;
+			expect(panel.textContent).not.toContain('undefined');
+			expect(panel.textContent).toContain('/110');
+			expect(panel.textContent).toContain('/100');
+			await view.rerender({
+				battle: {
+					...battle,
+					fighters: {
+						...battle.fighters,
+						hero: {
+							...battle.fighters.hero,
+							health: undefined as unknown as number,
+							maxHealth: undefined as unknown as number,
+							qi: undefined as unknown as number,
+							maxQi: undefined as unknown as number
+						}
+					}
+				}
+			});
+			expect(panel.textContent).not.toContain('undefined');
+			expect(panel.textContent).toContain('/');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it.each([
 		[960, 640],
 		[1180, 720],
@@ -103,6 +152,101 @@ describe('BattleFighterPanel', () => {
 			for (const value of panel.querySelectorAll<HTMLElement>('.value')) {
 				expect(value.getBoundingClientRect().right).toBeLessThanOrEqual(rect.right + 0.5);
 			}
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('falls back to the hero when no fighter is active', async () => {
+		const battle = { ...createBattleHud(), activeId: '' };
+		const host = createHudHost(1180, 720);
+		const view = render(BattleFighterPanel, { target: host, props: { battle } });
+		try {
+			const panel = host.querySelector<HTMLElement>('[data-testid="battle-fighter-panel"]')!;
+			expect(panel.dataset.fighter).toBe('hero');
+			expect(host.querySelector('[data-testid="battle-active-health"]')?.textContent).toBe(
+				'110/110'
+			);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('falls back to the hero when the active fighter is unknown', async () => {
+		const battle = { ...createBattleHud(), activeId: 'ghost', activeName: 'Complete' };
+		const host = createHudHost(1180, 720);
+		const view = render(BattleFighterPanel, { target: host, props: { battle } });
+		try {
+			const panel = host.querySelector<HTMLElement>('[data-testid="battle-fighter-panel"]')!;
+			expect(panel.dataset.fighter).toBe('hero');
+			expect(panel.dataset.side).toBe('squad');
+			expect(host.querySelector('[data-testid="battle-active-health"]')?.textContent).toBe(
+				'110/110'
+			);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('announces guarding and clamps empty bars at zero maximum', async () => {
+		const battle = createBattleHud();
+		const host = createHudHost(1180, 720);
+		const view = render(BattleFighterPanel, {
+			target: host,
+			props: {
+				battle: {
+					...battle,
+					activeId: 'lu',
+					activeName: 'Senior Brother Lu',
+					fighters: {
+						...battle.fighters,
+						lu: { ...battle.fighters.lu, guarding: true, maxHealth: 0, maxQi: 0, health: 0, qi: 0 }
+					}
+				}
+			}
+		});
+		try {
+			const panel = host.querySelector<HTMLElement>('[data-testid="battle-fighter-panel"]')!;
+			expect(panel.textContent).toContain('Sparring senior');
+			expect(panel.textContent).toContain('Guarding');
+			expect(host.querySelector('[data-testid="battle-active-health"]')?.textContent).toBe('0/0');
+			expect(host.querySelector('[data-testid="battle-active-qi"]')?.textContent).toBe('0/0');
+			expect(panel.querySelector('.health-fill')).not.toBeNull();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('updates resources, arts and stats when the shown fighter changes', async () => {
+		const battle = createBattleHud();
+		const host = createHudHost(1180, 720);
+		const view = render(BattleFighterPanel, { target: host, props: { battle } });
+		try {
+			await view.rerender({
+				battle: {
+					...battle,
+					fighters: {
+						...battle.fighters,
+						hero: {
+							...battle.fighters.hero,
+							health: 24,
+							qi: 45,
+							externalArtName: 'Retaliating Sword Form',
+							internalArtName: 'Deep Breathing Method'
+						}
+					}
+				}
+			});
+			expect(host.querySelector('[data-testid="battle-active-health"]')?.textContent).toBe(
+				'24/110'
+			);
+			expect(host.querySelector('[data-testid="battle-active-qi"]')?.textContent).toBe('45/100');
+			expect(host.textContent).toContain('Retaliating Sword Form');
+			expect(host.textContent).toContain('Deep Breathing Method');
 		} finally {
 			await view.unmount();
 			host.remove();
