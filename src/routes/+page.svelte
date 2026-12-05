@@ -546,8 +546,16 @@
 		bottom: var(--battle-feedback-bottom, 26px);
 		max-width: var(--battle-feedback-width, calc(100% - 36px));
 		max-height: calc(2 * 1.3em + 20px);
-		overflow: hidden;
+		overflow: hidden auto;
+		pointer-events: auto;
 		line-height: 1.3;
+	}
+	@media (max-width: 959px) {
+		.hud-layer[data-mode='battle'] .item-feedback {
+			left: 50%;
+			bottom: calc(var(--battle-tracker-bottom, 140px) + var(--battle-tracker-height, 36px) + 46px);
+			max-width: calc(100% - 2 * var(--battle-panel-inset, 10px));
+		}
 	}
 	.inventory-open .item-feedback {
 		top: auto;

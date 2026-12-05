@@ -88,7 +88,9 @@
 		const layout = battleLayout(frame.viewport);
 		const anchor = anchors[fighter.id];
 		const width = anchor ? 132 : 168;
-		const rightOverhang = anchor === 'left' ? -8 : anchor === 'right' ? width + 8 : width / 2;
+		const flankOverhang = flanks[fighter.id] && anchor !== 'left' ? 18 : 0;
+		const rightOverhang =
+			(anchor === 'left' ? -8 : anchor === 'right' ? width + 8 : width / 2) + flankOverhang;
 		const forecastLeft = frame.viewport.width - layout.panels.inset - layout.panels.forecast.width;
 		const forecastBottom =
 			frame.viewport.height - layout.panels.inset - layout.panels.actions.height - 8;

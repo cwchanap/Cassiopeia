@@ -436,29 +436,32 @@ describe('BattleHud', () => {
 		}
 	);
 
-	it('keeps the prompt readable above the narrow-screen panels', async () => {
-		const viewport = { width: window.innerWidth, height: window.innerHeight };
-		await page.viewport(720, 640);
-		const host = createHudHost(720, 640);
-		const view = render(BattleHud, {
-			target: host,
-			props: { battle: createBattleHud(), isPaused: false, onIntent: () => {}, onPause: () => {} }
-		});
-		try {
-			const prompt = host
-				.querySelector<HTMLElement>('[data-testid="battle-prompt"]')!
-				.getBoundingClientRect();
-			const steps = host
-				.querySelector<HTMLElement>('[data-testid="battle-steps"]')!
-				.getBoundingClientRect();
-			expect(prompt.width).toBeGreaterThan(300);
-			expect(prompt.bottom).toBeLessThanOrEqual(steps.top + 0.5);
-		} finally {
-			await view.unmount();
-			host.remove();
-			await page.viewport(viewport.width, viewport.height);
+	it.each([720, 900, 959])(
+		'keeps the prompt readable above the narrow-screen panels at %i px',
+		async (width) => {
+			const viewport = { width: window.innerWidth, height: window.innerHeight };
+			await page.viewport(width, 640);
+			const host = createHudHost(width, 640);
+			const view = render(BattleHud, {
+				target: host,
+				props: { battle: createBattleHud(), isPaused: false, onIntent: () => {}, onPause: () => {} }
+			});
+			try {
+				const prompt = host
+					.querySelector<HTMLElement>('[data-testid="battle-prompt"]')!
+					.getBoundingClientRect();
+				const steps = host
+					.querySelector<HTMLElement>('[data-testid="battle-steps"]')!
+					.getBoundingClientRect();
+				expect(prompt.width).toBeGreaterThan(300);
+				expect(prompt.bottom).toBeLessThanOrEqual(steps.top + 0.5);
+			} finally {
+				await view.unmount();
+				host.remove();
+				await page.viewport(viewport.width, viewport.height);
+			}
 		}
-	});
+	);
 
 	it('keeps adjacent right-edge fighter plates clear of the forecast card', async () => {
 		const base = createBattleHudWithForecast();
@@ -486,6 +489,10 @@ describe('BattleHud', () => {
 					.getBoundingClientRect();
 				expect(overlap(plate, forecast)).toBe(false);
 			}
+			const flank = host.querySelector<HTMLElement>('[data-testid="battle-flank-lu"]');
+			expect(flank).not.toBeNull();
+			const seal = flank!.getBoundingClientRect();
+			expect(seal.right).toBeLessThanOrEqual(forecast.left - 5.5);
 		} finally {
 			await view.unmount();
 			host.remove();

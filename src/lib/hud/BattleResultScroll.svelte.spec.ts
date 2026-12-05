@@ -273,6 +273,28 @@ describe('BattleResultScroll', () => {
 		}
 	});
 
+	it('stops propagation for the dialog-level Enter shortcut', async () => {
+		const host = createHudHost(1180, 720);
+		const onIntent = vi.fn();
+		const propagated = vi.fn();
+		const view = render(BattleResultScroll, {
+			target: host,
+			props: { battle: resultBattle('victory'), isPaused: false, onIntent, onPause: () => {} }
+		});
+		window.addEventListener('keydown', propagated);
+		try {
+			const result = host.querySelector<HTMLElement>('[data-testid="battle-result"]')!;
+			result.focus();
+			result.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+			expect(onIntent).toHaveBeenCalledWith({ type: 'return' });
+			expect(propagated).not.toHaveBeenCalled();
+		} finally {
+			window.removeEventListener('keydown', propagated);
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('traps focus, suppresses paused R/Enter exits and keeps pointer/keyboard Resume', async () => {
 		const host = createHudHost(1180, 720);
 		const onIntent = vi.fn();
@@ -392,6 +414,7 @@ describe('BattleResultScroll', () => {
 			const result = host.querySelector<HTMLElement>('[data-testid="battle-result"]')!;
 			const feedback = host.querySelector<HTMLElement>('[data-testid="battle-result-feedback"]')!;
 			expect(feedback.textContent).toContain('Cannot change your loadout during the spar');
+			expect(feedback.getAttribute('role')).toBe('status');
 			expect(feedback.parentElement).toBe(result);
 			expect(host.querySelector('[data-testid="item-feedback"]')).toBeNull();
 			expect(host.querySelector('[data-testid="battle-steps"]')).toBeNull();
