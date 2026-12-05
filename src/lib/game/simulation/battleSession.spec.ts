@@ -9,7 +9,6 @@ import {
 } from './battle';
 import {
 	BATTLE_EFFECT_DURATION,
-	battleSelectionCanConfirm,
 	cancelBattleSelection,
 	createBattleSession,
 	selectBattle,
@@ -241,7 +240,6 @@ describe('selectBattle', () => {
 		const { session, quickSlots } = newSession();
 		step(session, [{ type: 'guard' }], quickSlots);
 		expect(session.selection.mode).toBe('facing');
-		expect(battleSelectionCanConfirm(session.selection, session.battle)).toBe(true);
 
 		step(
 			session,
@@ -596,30 +594,32 @@ describe('stepBattleSession', () => {
 		expect(session.selection.mode).toBe('move');
 	});
 
-	it('only reports a legal reachable destination or aim as confirmable', () => {
+	it('only produces a confirm command for a legal reachable destination or aim', () => {
 		const { session } = newSession();
 		const moved = selectBattle(session.selection, session.battle, { type: 'moveMode' });
-		expect(battleSelectionCanConfirm(moved.selection, session.battle)).toBe(false);
+		expect(selectBattle(moved.selection, session.battle, { type: 'confirm' }).command).toBeNull();
 
 		const reachable = selectBattle(moved.selection, session.battle, cursor(1, 0));
-		expect(battleSelectionCanConfirm(reachable.selection, session.battle)).toBe(true);
+		expect(
+			selectBattle(reachable.selection, session.battle, { type: 'confirm' }).command
+		).toMatchObject({ type: 'move', actorId: 'hero' });
 
 		session.battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 4, z: 3 };
 		const aimed = selectBattle(session.selection, session.battle, {
 			type: 'selectMove',
 			slot: 'finisher'
 		});
-		expect(battleSelectionCanConfirm(aimed.selection, session.battle)).toBe(true);
+		expect(
+			selectBattle(aimed.selection, session.battle, { type: 'confirm' }).command
+		).toMatchObject({ type: 'useMove', actorId: 'hero' });
 
 		const invalid = selectBattle(aimed.selection, session.battle, cursor(1, 1));
 		expect(invalid.selection.aim).toBeNull();
-		expect(battleSelectionCanConfirm(invalid.selection, session.battle)).toBe(false);
 		expect(selectBattle(invalid.selection, session.battle, { type: 'confirm' }).command).toBeNull();
 	});
 
 	it('rejects actions after acting and ignores player selections during Lu’s turn', () => {
 		const { session, quickSlots } = newSession();
-		expect(battleSelectionCanConfirm(session.selection, session.battle)).toBe(false);
 		step(session, [{ type: 'moveMode' }, cursor(1, 0), { type: 'confirm' }], quickSlots);
 		const moved = selectBattle(session.selection, session.battle, { type: 'moveMode' });
 		expect(moved.command).toBeNull();
@@ -645,7 +645,6 @@ describe('stepBattleSession', () => {
 		const heroSelection = session.selection;
 		step(session, [{ type: 'confirm' }], quickSlots);
 		expect(activeId(session)).toBe('lu');
-		expect(battleSelectionCanConfirm(heroSelection, session.battle)).toBe(false);
 		expect(selectBattle(heroSelection, session.battle, { type: 'confirm' })).toEqual({
 			selection: heroSelection,
 			command: null,
@@ -713,7 +712,6 @@ describe('stepBattleSession', () => {
 		nextEvent();
 		expect(session.result?.outcome).toBe('defeat');
 		expect(session.selection.mode).toBe('idle');
-		expect(battleSelectionCanConfirm(session.selection, session.battle)).toBe(false);
 	});
 
 	it('surfaces an empty quick slot as feedback without changing the battle', () => {

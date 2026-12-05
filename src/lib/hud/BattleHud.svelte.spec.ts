@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { HudBattle } from '$lib/game/simulation/types';
 import { createInputController } from '$lib/game/input/createInputController';
-import { createBattle, createSparSetup } from '$lib/game/simulation/battle';
-import { createBattleSession } from '$lib/game/simulation/battleSession';
+import { createBattle, createSparSetup, getTurnOrder } from '$lib/game/simulation/battle';
+import { createBattleSession, stepBattleSession } from '$lib/game/simulation/battleSession';
 import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simulation/state';
 import { computeWuxiaCameraPose, projectWorldToScreen } from '$lib/game/render/camera';
 import { battleLayout, getBattleInsets } from './layout';
@@ -92,6 +92,36 @@ describe('BattleHud', () => {
 		await page.getByTestId('battle-confirm').click();
 		await page.getByTestId('battle-cancel').click();
 		expect(onIntent.mock.calls).toEqual([[{ type: 'confirm' }], [{ type: 'cancel' }]]);
+	});
+
+	it('ends a real facing turn from the visible End turn action', async () => {
+		const state = createInitialGameState();
+		state.mode = {
+			kind: 'battle',
+			session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+		};
+		const session = state.mode.session;
+		stepBattleSession(session, [{ type: 'guard' }], 0.05, true, state.items.quickSlots);
+		const before = toHudSnapshot(state).battle!;
+		expect(before.selection.mode).toBe('facing');
+		const onIntent = vi.fn((intent) => {
+			stepBattleSession(session, [intent], 0.05, true, state.items.quickSlots);
+		});
+		const view = render(BattleHud, {
+			props: { battle: before, isPaused: false, onIntent, onPause: () => {} }
+		});
+		try {
+			await expect
+				.element(page.getByTestId('battle-face'))
+				.toHaveAttribute('aria-label', 'End turn (Enter)');
+			await page.getByTestId('battle-face').click();
+			expect(onIntent).toHaveBeenCalledWith({ type: 'confirm' });
+			expect(getTurnOrder(session.battle).activeId).toBe('lu');
+			await view.rerender({ battle: toHudSnapshot(state).battle! });
+			await expect.element(page.getByTestId('battle-turn')).toHaveTextContent('Senior Brother Lu');
+		} finally {
+			await view.unmount();
+		}
 	});
 
 	it('keeps an accepted forecast visible while paused but disables confirm and back', async () => {

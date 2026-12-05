@@ -74,6 +74,15 @@
 					disabled={isPaused}
 					onclick={(event) => send(event, { type: 'return' })}>Return (Enter)</button
 				>
+				<button
+					type="button"
+					data-testid="battle-pause"
+					aria-label={isPaused ? 'Resume (Esc)' : 'Pause (Esc)'}
+					onclick={(event) => {
+						onPause();
+						if (event.detail > 0) onPointerActivate?.();
+					}}><kbd>Esc</kbd><span>{isPaused ? 'Resume' : 'Pause'}</span></button
+				>
 			</div>
 		</div>
 	{:else}
@@ -175,11 +184,17 @@
 			<button
 				type="button"
 				data-testid="battle-face"
-				aria-label="Face / End (E)"
+				aria-label={battle.selection.mode === 'facing' ? 'End turn (Enter)' : 'Face (E)'}
 				disabled={isPaused || !battle.faceEnabled}
-				onclick={(event) => send(event, { type: 'faceMode' })}
-				><kbd>E</kbd><span>Face / End</span></button
+				onclick={(event) =>
+					send(event, {
+						type: battle.selection.mode === 'facing' ? 'confirm' : 'faceMode'
+					})}
 			>
+				{#if battle.selection.mode === 'facing'}<kbd>Enter</kbd><span>End turn</span>{:else}<kbd
+						>E</kbd
+					><span>Face</span>{/if}
+			</button>
 			<button
 				type="button"
 				data-testid="battle-confirm"

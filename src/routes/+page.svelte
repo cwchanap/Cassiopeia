@@ -39,7 +39,7 @@
 	);
 
 	const battleStyles = $derived(
-		frame
+		hud.mode === 'battle' && frame
 			? Object.entries(battleLayout(frame.viewport).cssVars)
 					.map(([name, value]) => `${name}: ${value}`)
 					.join('; ')
@@ -392,7 +392,7 @@
 			</div>
 		{/if}
 
-		{#if hud.isPaused}
+		{#if hud.isPaused && !hud.battle?.result}
 			<section class="pause-panel paper-panel" data-testid="pause-panel" aria-label="Paused">
 				<span class="panel-seal" aria-hidden="true">◇</span><span class="eyebrow"
 					>A moment of stillness</span

@@ -57,7 +57,7 @@ describe('wuxia hanzi font subset', () => {
 	});
 
 	it('covers the mockup battle glyphs missing from the HPA-792 subset', () => {
-		for (const ch of '胜守蓄') {
+		for (const ch of '胜守蓄背侧') {
 			expect(manifest, `manifest missing ${ch}`).toContain(ch);
 			expect(coverage.has(ch), `subset font missing ${ch}`).toBe(true);
 		}

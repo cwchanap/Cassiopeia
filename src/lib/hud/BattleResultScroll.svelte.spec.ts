@@ -27,7 +27,12 @@ describe('BattleResultScroll', () => {
 		const host = createHudHost(1180, 720);
 		const view = render(BattleResultScroll, {
 			target: host,
-			props: { battle: resultBattle('victory'), isPaused: false, onIntent: () => {} }
+			props: {
+				battle: resultBattle('victory'),
+				isPaused: false,
+				onIntent: () => {},
+				onPause: () => {}
+			}
 		});
 		try {
 			const overlay = host.querySelector<HTMLElement>('[data-testid="battle-result-overlay"]')!;
@@ -43,6 +48,9 @@ describe('BattleResultScroll', () => {
 				'rgb(27, 24, 21)'
 			);
 			expect(result.querySelector('[data-testid="battle-result-reward"] .item-art')).not.toBeNull();
+			const actions = result.querySelectorAll<HTMLButtonElement>('.result-actions button');
+			expect(actions[0].dataset.testid).toBe('battle-return');
+			expect(actions[0].classList.contains('primary')).toBe(true);
 			expect(result.querySelector('[data-testid="battle-retry"]')?.textContent).toContain(
 				'Spar again'
 			);
@@ -58,7 +66,12 @@ describe('BattleResultScroll', () => {
 		const host = createHudHost(1180, 720);
 		const view = render(BattleResultScroll, {
 			target: host,
-			props: { battle: resultBattle('defeat'), isPaused: false, onIntent: () => {} }
+			props: {
+				battle: resultBattle('defeat'),
+				isPaused: false,
+				onIntent: () => {},
+				onPause: () => {}
+			}
 		});
 		try {
 			const result = host.querySelector<HTMLElement>('[data-testid="battle-result"]')!;
@@ -79,7 +92,12 @@ describe('BattleResultScroll', () => {
 		const host = createHudHost(1180, 720);
 		const view = render(BattleResultScroll, {
 			target: host,
-			props: { battle: resultBattle('victory'), isPaused: false, onIntent: () => {} }
+			props: {
+				battle: resultBattle('victory'),
+				isPaused: false,
+				onIntent: () => {},
+				onPause: () => {}
+			}
 		});
 		try {
 			const result = host.querySelector<HTMLElement>('[data-testid="battle-result"]')!;
@@ -116,6 +134,7 @@ describe('BattleResultScroll', () => {
 				battle: resultBattle('victory'),
 				isPaused: false,
 				onIntent,
+				onPause: () => {},
 				onPointerActivate
 			}
 		});
@@ -124,22 +143,26 @@ describe('BattleResultScroll', () => {
 			const result = page.getByTestId('battle-result').element() as HTMLElement;
 			const retry = page.getByTestId('battle-retry').element() as HTMLButtonElement;
 			const returnButton = page.getByTestId('battle-return').element() as HTMLButtonElement;
+			const pause = page.getByTestId('battle-pause').element() as HTMLButtonElement;
 			await expect.poll(() => document.activeElement).toBe(result);
 			expect(onPointerActivate).not.toHaveBeenCalled();
 
 			// Focus cannot escape to the dimmed scene while the modal is open.
 			scene.focus();
-			await expect.poll(() => document.activeElement).toBe(retry);
+			await expect.poll(() => document.activeElement).toBe(returnButton);
 			result.focus();
 
-			await userEvent.keyboard('{Tab}');
-			expect(document.activeElement).toBe(retry);
+			// Board-4 hierarchy: Return is the first/primary result action.
 			await userEvent.keyboard('{Tab}');
 			expect(document.activeElement).toBe(returnButton);
 			await userEvent.keyboard('{Tab}');
 			expect(document.activeElement).toBe(retry);
+			await userEvent.keyboard('{Tab}');
+			expect(document.activeElement).toBe(pause);
+			await userEvent.keyboard('{Tab}');
+			expect(document.activeElement).toBe(returnButton);
 			await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
-			expect(document.activeElement).toBe(returnButton);
+			expect(document.activeElement).toBe(pause);
 
 			// A blurred modal still reclaims Tab instead of leaking to the scene.
 			(document.activeElement as HTMLElement).blur();
@@ -196,18 +219,23 @@ describe('BattleResultScroll', () => {
 		}
 	});
 
-	it('traps focus and suppresses R/Enter while paused', async () => {
+	it('traps focus, suppresses paused R/Enter exits and keeps pointer/keyboard Resume', async () => {
 		const host = createHudHost(1180, 720);
 		const onIntent = vi.fn();
+		const onPause = vi.fn();
 		const view = render(BattleResultScroll, {
 			target: host,
-			props: { battle: resultBattle('victory'), isPaused: true, onIntent }
+			props: {
+				battle: resultBattle('victory'),
+				isPaused: true,
+				onIntent,
+				onPause
+			}
 		});
 		try {
 			const result = host.querySelector<HTMLElement>('[data-testid="battle-result"]')!;
+			const pause = host.querySelector<HTMLButtonElement>('[data-testid="battle-pause"]')!;
 			await expect.poll(() => document.activeElement).toBe(result);
-			await userEvent.keyboard('{Tab}');
-			expect(document.activeElement).toBe(result);
 			await userEvent.keyboard('{Enter}');
 			await userEvent.keyboard('r');
 			expect(onIntent).not.toHaveBeenCalled();
@@ -217,9 +245,51 @@ describe('BattleResultScroll', () => {
 			expect(host.querySelector<HTMLButtonElement>('[data-testid="battle-return"]')?.disabled).toBe(
 				true
 			);
+			await userEvent.keyboard('{Tab}');
+			expect(document.activeElement).toBe(pause);
+			expect(pause.textContent).toContain('Resume');
+			await userEvent.keyboard('{Enter}');
+			expect(onPause).toHaveBeenCalledOnce();
+			expect(onIntent).not.toHaveBeenCalled();
 		} finally {
 			await view.unmount();
 			host.remove();
+		}
+	});
+
+	it('keeps pointer pause/resume and the exit actions working in the result dialog', async () => {
+		const viewport = { width: window.innerWidth, height: window.innerHeight };
+		await page.viewport(1180, 720);
+		const host = createHudHost(1180, 720);
+		const onIntent = vi.fn();
+		const onPause = vi.fn();
+		const view = render(BattleResultScroll, {
+			target: host,
+			props: { battle: resultBattle('victory'), isPaused: false, onIntent, onPause }
+		});
+		try {
+			const pause = page.getByTestId('battle-pause');
+			await pause.click();
+			expect(onPause).toHaveBeenCalledOnce();
+			expect(onIntent).not.toHaveBeenCalled();
+
+			await view.rerender({ isPaused: true });
+			await expect.element(page.getByTestId('battle-result-paused')).toBeInTheDocument();
+			await expect.element(page.getByTestId('battle-retry')).toBeDisabled();
+			await expect.element(page.getByTestId('battle-return')).toBeDisabled();
+			expect(pause.element().textContent).toContain('Resume');
+			await pause.click();
+			expect(onPause).toHaveBeenCalledTimes(2);
+
+			await view.rerender({ isPaused: false });
+			await page.getByTestId('battle-return').click();
+			expect(onIntent).toHaveBeenLastCalledWith({ type: 'return' });
+			await page.getByTestId('battle-retry').click();
+			expect(onIntent).toHaveBeenLastCalledWith({ type: 'retry' });
+		} finally {
+			await view.unmount();
+			host.remove();
+			await page.viewport(viewport.width, viewport.height);
 		}
 	});
 
@@ -228,7 +298,7 @@ describe('BattleResultScroll', () => {
 		const host = createHudHost(1180, 720);
 		const view = render(BattleResultScroll, {
 			target: host,
-			props: { battle, isPaused: false, onIntent: () => {} }
+			props: { battle, isPaused: false, onIntent: () => {}, onPause: () => {} }
 		});
 		try {
 			const result = host.querySelector<HTMLElement>('[data-testid="battle-result"]')!;
@@ -260,7 +330,8 @@ describe('BattleResultScroll', () => {
 				battle: resultBattle('victory'),
 				isPaused: false,
 				feedback: 'Cannot change your loadout during the spar',
-				onIntent: () => {}
+				onIntent: () => {},
+				onPause: () => {}
 			}
 		});
 		try {
@@ -303,7 +374,8 @@ describe('BattleResultScroll', () => {
 				battle,
 				isPaused: false,
 				feedback: 'Cannot change your loadout during the spar',
-				onIntent: () => {}
+				onIntent: () => {},
+				onPause: () => {}
 			}
 		});
 		try {

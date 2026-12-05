@@ -9,12 +9,14 @@
 		isPaused,
 		feedback = null,
 		onIntent,
+		onPause,
 		onPointerActivate
 	}: {
 		battle: HudBattle;
 		isPaused: boolean;
 		feedback?: string | null;
 		onIntent: (intent: BattleIntent) => void;
+		onPause: () => void;
 		onPointerActivate?: () => void;
 	} = $props();
 
@@ -35,7 +37,7 @@
 		function onKeydown(event: KeyboardEvent): void {
 			// Esc pauses the page and disables the focused button; move focus to the dialog first.
 			if (event.key === 'Escape') {
-				if (!event.ctrlKey && !event.metaKey && !event.altKey) node.focus();
+				if (!event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) node.focus();
 				return;
 			}
 			if (event.key === 'Tab') {
@@ -124,7 +126,7 @@
 		{@attach manageResultFocus}
 	>
 		{#if result.outcome === 'victory'}
-			<!-- 败 is not in the shipped subset; defeat uses the English title, not a wrong glyph. -->
+			<!-- Deliberate deferred parity gap: 败 is not in the licensed subset, so no seal. -->
 			<span class="result-seal hanzi" aria-hidden="true">{BATTLE_HANZI_LABELS.victory}</span>
 		{/if}
 		<strong class="result-title">{result.outcome === 'victory' ? 'Victory' : 'Defeat'}</strong>
@@ -150,7 +152,18 @@
 			<p class="result-feedback" data-testid="battle-result-feedback">{feedback}</p>
 		{/if}
 
+		{#if isPaused}
+			<span class="result-paused" data-testid="battle-result-paused">Paused</span>
+		{/if}
+
 		<div class="result-actions">
+			<button
+				type="button"
+				class="primary"
+				data-testid="battle-return"
+				disabled={isPaused}
+				onclick={() => send({ type: 'return' })}>Return (Enter)</button
+			>
 			<button
 				type="button"
 				data-testid="battle-retry"
@@ -160,9 +173,10 @@
 			>
 			<button
 				type="button"
-				data-testid="battle-return"
-				disabled={isPaused}
-				onclick={() => send({ type: 'return' })}>Return (Enter)</button
+				class="pause"
+				data-testid="battle-pause"
+				aria-label={isPaused ? 'Resume (Esc)' : 'Pause (Esc)'}
+				onclick={() => onPause()}><kbd>Esc</kbd><span>{isPaused ? 'Resume' : 'Pause'}</span></button
 			>
 		</div>
 	</div>
@@ -245,6 +259,12 @@
 		font-size: 12px;
 		line-height: 1.35;
 	}
+	.result-paused {
+		color: var(--cinnabar);
+		font: 600 11px/1.3 var(--font-latin);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
 	.result-actions {
 		display: flex;
 		flex-wrap: wrap;
@@ -264,6 +284,22 @@
 	}
 	button:not(:disabled):hover {
 		background: color-mix(in srgb, var(--paper-deep) 78%, transparent);
+	}
+	.result-actions .primary {
+		border-color: var(--ink);
+		background: var(--ink);
+		color: var(--paper);
+	}
+	.result-actions .primary:not(:disabled):hover {
+		background: color-mix(in srgb, var(--ink) 84%, var(--wood));
+	}
+	.result-actions .primary:disabled {
+		border-color: color-mix(in srgb, var(--wood) 40%, transparent);
+		background: color-mix(in srgb, var(--paper-deep) 42%, transparent);
+		color: var(--ink-soft);
+	}
+	.result-actions .pause {
+		font-size: 11px;
 	}
 	button:disabled {
 		color: var(--ink-soft);
