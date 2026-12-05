@@ -24,7 +24,7 @@
 	aria-label={`Dialogue with ${dialogue.speaker}`}
 >
 	<div
-		class="dialogue-portrait"
+		class="dialogue-portrait portrait"
 		data-testid="dialogue-portrait"
 		aria-hidden="true"
 		style:background-position={portraitPosition}
