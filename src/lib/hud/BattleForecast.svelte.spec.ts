@@ -152,6 +152,30 @@ describe('BattleForecast', () => {
 		}
 	});
 
+	it('keeps overflowed rows reachable by pointer and keyboard scrolling', async () => {
+		const hud = createBattleHudWithForecast();
+		const hit = hud.forecast!.hits[0];
+		const battle = {
+			...hud,
+			forecast: {
+				...hud.forecast!,
+				hits: Array.from({ length: 8 }, (_, index) => ({ ...hit, targetId: `target_${index}` })),
+				counters: []
+			}
+		};
+		const host = createHudHost(960, 640);
+		const view = render(BattleForecast, { target: host, props: { battle } });
+		try {
+			const card = host.querySelector<HTMLElement>('[data-testid="battle-forecast"]')!;
+			expect(card.scrollHeight).toBeGreaterThan(card.clientHeight);
+			expect(getComputedStyle(card).pointerEvents).toBe('auto');
+			expect(card.tabIndex).toBe(0);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('announces a finishing blow that ends the spar', async () => {
 		const hud = createBattleHudWithForecast();
 		const battle = {

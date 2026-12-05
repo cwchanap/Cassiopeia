@@ -128,10 +128,20 @@ const NARROW: BattleBreakpoint = {
 	markerMargin: 10
 };
 
-function battleBreakpoint(width: number): BattleBreakpoint {
+function rank(size: BattleBreakpoint): number {
+	return size === WIDE ? 2 : size === COMPACT ? 1 : 0;
+}
+
+function byRank(value: number): BattleBreakpoint {
+	return value === 2 ? WIDE : value === 1 ? COMPACT : NARROW;
+}
+
+function battleBreakpoint(width: number, height: number): BattleBreakpoint {
 	// Compact panels leave too little room for the feedback slot below 1100 px, so that range
 	// keeps the narrow table instead of squeezing the toast into the action band.
-	return width >= 1400 ? WIDE : width >= 1100 ? COMPACT : NARROW;
+	const horizontal = width >= 1400 ? WIDE : width >= 1100 ? COMPACT : NARROW;
+	const vertical = height >= 800 ? WIDE : height >= 680 ? COMPACT : NARROW;
+	return byRank(Math.min(rank(horizontal), rank(vertical)));
 }
 
 function battleInsets(size: BattleBreakpoint): BattleCameraInsets {
@@ -146,7 +156,7 @@ function battleInsets(size: BattleBreakpoint): BattleCameraInsets {
 }
 
 export function battleLayout(viewport: WuxiaViewport): BattleLayout {
-	const size = battleBreakpoint(viewport.width);
+	const size = battleBreakpoint(viewport.width, viewport.height);
 	const insets = battleInsets(size);
 	const clear = {
 		left: insets.left,
@@ -202,5 +212,5 @@ export function battleLayout(viewport: WuxiaViewport): BattleLayout {
 
 /** Renderer-side inset contract; game code stays independent of the HUD implementation. */
 export function getBattleInsets(viewport: WuxiaViewport): BattleCameraInsets {
-	return battleInsets(battleBreakpoint(viewport.width));
+	return battleInsets(battleBreakpoint(viewport.width, viewport.height));
 }

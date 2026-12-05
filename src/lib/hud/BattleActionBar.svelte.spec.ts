@@ -126,6 +126,23 @@ describe('BattleActionBar', () => {
 		}
 	});
 
+	it('keeps the art label aligned with the hero moves shown on Lu’s turn', async () => {
+		const battle = createBattleHud();
+		battle.activeId = 'lu';
+		battle.activeName = 'Senior Brother Lu';
+		battle.activeIsHero = false;
+		battle.fighters.lu = { ...battle.fighters.lu, externalArtName: 'Stone Palm' };
+		const { host, view } = renderBar(battle);
+		try {
+			const label = host.querySelector('.arts-label')!;
+			expect(label.textContent).toContain('Sect Sword Form');
+			expect(label.textContent).not.toContain('Stone Palm');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('advertises Esc on Back while aiming and moves it to Resume while paused', async () => {
 		const battle = createBattleHudWithForecast();
 		const host = createHudHost(1180, 720);

@@ -916,6 +916,28 @@ describe('shown turn order', () => {
 		expect(session.shown.fighters.lu.facing).toBe('N');
 	});
 
+	it('does not mark a defeated fighter acted when its turn end plays afterward', () => {
+		const { session, quickSlots } = newSession();
+		session.pending = [
+			{ type: 'defeated', fighterId: 'hero' },
+			{ type: 'turnEnded', actorId: 'hero', facingBefore: 'E', facingAfter: 'N' },
+			{ type: 'battleEnded', outcome: 'defeat' }
+		];
+		const playEvent = () => {
+			const remaining = session.pending.length;
+			for (let tick = 0; tick < 20 && session.pending.length === remaining; tick += 1) {
+				stepBattleSession(session, [], 0.05, false, quickSlots);
+			}
+			expect(session.pending).toHaveLength(remaining - 1);
+		};
+
+		playEvent();
+		expect(session.shown.order).not.toContain('hero');
+		playEvent();
+		expect(session.pending).toHaveLength(1);
+		expect(session.shown.actedIds).not.toContain('hero');
+	});
+
 	it('ignores non-exit intents once the result is final', () => {
 		const { session, quickSlots } = newSession();
 		session.result = { outcome: 'victory', reward: null, questAdvanced: false, rounds: 5 };

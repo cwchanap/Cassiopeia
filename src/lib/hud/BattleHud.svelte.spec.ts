@@ -3,7 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { HudBattle } from '$lib/game/simulation/types';
 import { createInputController } from '$lib/game/input/createInputController';
-import { createBattle, createSparSetup, getTurnOrder } from '$lib/game/simulation/battle';
+import {
+	createBattle,
+	createSparSetup,
+	getTurnOrder,
+	sectTrainingYardCellCentre
+} from '$lib/game/simulation/battle';
 import { createBattleSession, stepBattleSession } from '$lib/game/simulation/battleSession';
 import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simulation/state';
 import { computeWuxiaCameraPose, projectWorldToScreen } from '$lib/game/render/camera';
@@ -23,6 +28,23 @@ const VIEWPORTS = [
 
 function overlap(a: DOMRect, b: DOMRect): boolean {
 	return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+function frameFor(battle: HudBattle, width: number, height: number) {
+	const viewport = { width, height };
+	const pose = computeWuxiaCameraPose({
+		mode: 'battle',
+		playerPosition: { x: 0, z: 0 },
+		viewport,
+		battle: {
+			centre: { x: 0, z: 0 },
+			active: battle.fighters[battle.heroId].position,
+			width: 12,
+			depth: 12,
+			insets: getBattleInsets(viewport)
+		}
+	});
+	return { pose, viewport };
 }
 
 function resultBattle(outcome: 'victory' | 'defeat'): HudBattle {
@@ -413,6 +435,62 @@ describe('BattleHud', () => {
 			}
 		}
 	);
+
+	it('keeps the prompt readable above the narrow-screen panels', async () => {
+		const viewport = { width: window.innerWidth, height: window.innerHeight };
+		await page.viewport(720, 640);
+		const host = createHudHost(720, 640);
+		const view = render(BattleHud, {
+			target: host,
+			props: { battle: createBattleHud(), isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+		try {
+			const prompt = host
+				.querySelector<HTMLElement>('[data-testid="battle-prompt"]')!
+				.getBoundingClientRect();
+			const steps = host
+				.querySelector<HTMLElement>('[data-testid="battle-steps"]')!
+				.getBoundingClientRect();
+			expect(prompt.width).toBeGreaterThan(300);
+			expect(prompt.bottom).toBeLessThanOrEqual(steps.top + 0.5);
+		} finally {
+			await view.unmount();
+			host.remove();
+			await page.viewport(viewport.width, viewport.height);
+		}
+	});
+
+	it('keeps adjacent right-edge fighter plates clear of the forecast card', async () => {
+		const base = createBattleHudWithForecast();
+		const battle = {
+			...base,
+			fighters: {
+				...base.fighters,
+				hero: { ...base.fighters.hero, position: sectTrainingYardCellCentre({ x: 2, z: 0 }) },
+				lu: { ...base.fighters.lu, position: sectTrainingYardCellCentre({ x: 7, z: 0 }) }
+			}
+		};
+		const frame = frameFor(battle, 960, 640);
+		const host = createHudHost(960, 640);
+		const view = render(BattleHud, {
+			target: host,
+			props: { battle, frame, isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+		try {
+			const forecast = host
+				.querySelector('[data-testid="battle-forecast"]')!
+				.getBoundingClientRect();
+			for (const id of ['hero', 'lu']) {
+				const plate = host
+					.querySelector(`[data-testid="battle-plate-card-${id}"]`)!
+					.getBoundingClientRect();
+				expect(overlap(plate, forecast)).toBe(false);
+			}
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
 
 	it('leaves actual reachable cell hit targets outside the HUD panels at 960 x 640', async () => {
 		const viewport = { width: window.innerWidth, height: window.innerHeight };

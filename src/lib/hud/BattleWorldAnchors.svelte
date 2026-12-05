@@ -7,6 +7,7 @@
 	} from '$lib/game/render/camera';
 	import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 	import type { HudBattle, HudBattleCellTag, HudBattleFighter } from '$lib/game/simulation/types';
+	import { battleLayout } from './layout';
 	import { BATTLE_HANZI_LABELS } from './labels';
 
 	let { battle, frame }: { battle: HudBattle; frame: WuxiaProjectionFrame | null } = $props();
@@ -82,6 +83,20 @@
 		battle.moveEnabled && (battle.selection.mode === 'move' || battle.selection.mode === 'idle')
 	);
 
+	function plateX(fighter: HudBattleFighter, screen: WuxiaScreenPoint): number {
+		if (!frame) return screen.x;
+		const layout = battleLayout(frame.viewport);
+		const anchor = anchors[fighter.id];
+		const width = anchor ? 132 : 168;
+		const rightOverhang = anchor === 'left' ? -8 : anchor === 'right' ? width + 8 : width / 2;
+		const forecastLeft = frame.viewport.width - layout.panels.inset - layout.panels.forecast.width;
+		const forecastBottom =
+			frame.viewport.height - layout.panels.inset - layout.panels.actions.height - 8;
+		const plateTop = screen.y - 60;
+		if (screen.y <= layout.clear.top || plateTop >= forecastBottom) return screen.x;
+		return Math.min(screen.x, forecastLeft - 6 - rightOverhang);
+	}
+
 	function costLabel(tag: HudBattleCellTag): string {
 		if (tag.cost !== null) return `${tag.cost}/${tag.budget}`;
 		return heroCell && tag.cell.x === heroCell.x && tag.cell.z === heroCell.z ? 'Start' : 'Blocked';
@@ -109,7 +124,7 @@
 				data-testid={`battle-plate-card-${fighter.id}`}
 				data-fighter-id={fighter.id}
 				data-side={fighter.side}
-				style:left={`${screen.x}px`}
+				style:left={`${plateX(fighter, screen)}px`}
 				style:top={`${screen.y}px`}
 			>
 				{#if fighter.id === battle.activeId}

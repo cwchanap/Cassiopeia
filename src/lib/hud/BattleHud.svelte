@@ -147,7 +147,7 @@
 		position: absolute;
 		z-index: 2;
 		/* Clear the reserved page feedback slot (up to two lines) and the lower panels. */
-		bottom: calc(var(--battle-panel-inset, 10px) + 64px);
+		bottom: calc(var(--battle-panel-inset, 10px) + 76px);
 		left: var(--battle-feedback-centre, 50%);
 		width: var(--battle-feedback-width, 0px);
 		max-width: calc(100% - 2 * var(--battle-panel-inset, 10px));
@@ -158,5 +158,12 @@
 		line-height: 1.35;
 		text-align: center;
 		text-shadow: 0 1px 4px rgb(0 0 0 / 70%);
+	}
+	@media (max-width: 780px) {
+		.battle-prompt {
+			bottom: calc(var(--battle-tracker-bottom, 140px) + var(--battle-tracker-height, 36px) + 4px);
+			left: 50%;
+			width: calc(100% - 2 * var(--battle-panel-inset, 10px));
+		}
 	}
 </style>

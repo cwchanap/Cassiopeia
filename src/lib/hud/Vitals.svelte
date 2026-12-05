@@ -71,8 +71,6 @@
 		outline: 1px solid var(--ink);
 		outline-offset: 2px;
 		border-radius: 50%;
-		background-image: url('/images/wuxia/ink-portraits.png');
-		background-size: 400% 200%;
 		background-position: 0% 0%;
 		background-color: var(--paper-deep);
 	}

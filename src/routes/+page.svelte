@@ -492,9 +492,6 @@
 		display: block;
 		width: 100%;
 		height: 100%;
-		background-image: url('/images/wuxia/hud-atlas.png');
-		background-size: 400% 200%;
-		background-repeat: no-repeat;
 	}
 	.bottom-hud {
 		position: absolute;
@@ -548,6 +545,9 @@
 		left: var(--battle-feedback-centre, 50%);
 		bottom: var(--battle-feedback-bottom, 26px);
 		max-width: var(--battle-feedback-width, calc(100% - 36px));
+		max-height: calc(2 * 1.3em + 20px);
+		overflow: hidden;
+		line-height: 1.3;
 	}
 	.inventory-open .item-feedback {
 		top: auto;

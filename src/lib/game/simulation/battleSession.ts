@@ -660,7 +660,10 @@ function applyBattleEvent(session: BattleSession, event: BattleSession['pending'
 				actor.facing = event.facingAfter;
 				actor.pose = actor.guarding ? 'guard' : 'idle';
 			}
-			if (!session.shown.actedIds.includes(event.actorId)) {
+			if (
+				session.shown.order.includes(event.actorId) &&
+				!session.shown.actedIds.includes(event.actorId)
+			) {
 				session.shown.actedIds.push(event.actorId);
 			}
 			return;

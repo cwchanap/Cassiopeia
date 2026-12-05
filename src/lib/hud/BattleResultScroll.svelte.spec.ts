@@ -62,6 +62,24 @@ describe('BattleResultScroll', () => {
 		}
 	});
 
+	it('uses the singular round label for a one-round spar', async () => {
+		const battle = resultBattle('defeat');
+		battle.result = { ...battle.result!, rounds: 1 };
+		const host = createHudHost(1180, 720);
+		const view = render(BattleResultScroll, {
+			target: host,
+			props: { battle, isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+		try {
+			const result = host.querySelector<HTMLElement>('[data-testid="battle-result"]')!;
+			expect(result.textContent).toContain('1 round');
+			expect(result.textContent).not.toContain('1 rounds');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('shows a defeat with no reward or quest update and a retry action', async () => {
 		const host = createHudHost(1180, 720);
 		const view = render(BattleResultScroll, {

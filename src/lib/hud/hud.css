@@ -116,3 +116,16 @@
 		animation-iteration-count: 1 !important;
 	}
 }
+
+.hud-layer .item-art,
+.hud-layer .move-art {
+	background-image: url('/images/wuxia/hud-atlas.png');
+	background-size: 400% 200%;
+	background-repeat: no-repeat;
+}
+
+.hud-layer .portrait {
+	background-image: url('/images/wuxia/ink-portraits.png');
+	background-size: 400% 200%;
+	background-repeat: no-repeat;
+}
