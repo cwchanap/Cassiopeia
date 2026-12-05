@@ -41,10 +41,7 @@ export const BATTLE_PORTRAIT_INDEX: Record<string, number> = {
 	lu: VILLAGER_PORTRAIT_INDEX.senior_brother_lu
 };
 
-/**
- * Supported hanzi for battle chrome; every value is in the shipped font subset. Mockup glyphs
- * outside this list (e.g. 侧/背 for flank seals) are a documented parity gap and use English.
- */
+/** Supported hanzi for battle chrome; every value is in the shipped font subset. */
 export const BATTLE_HANZI_LABELS = {
 	spar: '切磋',
 	victory: '胜',
@@ -54,10 +51,16 @@ export const BATTLE_HANZI_LABELS = {
 	qi: '内力',
 	arts: '剑招',
 	enemy: '敌',
-	medicine: '药'
+	medicine: '药',
+	side: '侧',
+	rear: '背'
 } as const;
 
-/** Single-glyph portrait fallback per fighter; the medallion takes the side's color. */
+/**
+ * Single-glyph portrait fallback per fighter; the medallion takes the side's color.
+ * 败 is deliberately absent from the licensed subset, so a defeat result uses the English
+ * title instead of a wrong glyph (documented deferred parity gap).
+ */
 export const BATTLE_FIGHTER_FALLBACK_HANZI: Record<string, string> = {
 	hero: '初',
 	lu: '陆'

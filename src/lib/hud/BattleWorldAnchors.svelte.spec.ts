@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { computeWuxiaCameraPose, projectWorldToScreen } from '$lib/game/render/camera';
+import {
+	BATTLE_HEAD_ANCHOR_HEIGHT,
+	computeWuxiaCameraPose,
+	projectWorldToScreen
+} from '$lib/game/render/camera';
 import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
+import { sectTrainingYardCellCentre } from '$lib/game/simulation/battle';
 import type { HudBattle } from '$lib/game/simulation/types';
 import { battleLayout, getBattleInsets } from './layout';
 import { createBattleHud, createBattleHudWithForecast, createHudHost } from './battleFixture';
@@ -27,7 +32,11 @@ function frameFor(battle: HudBattle, width: number, height: number): WuxiaProjec
 
 function headScreen(battle: HudBattle, frame: WuxiaProjectionFrame, id: string) {
 	const fighter = battle.fighters[id];
-	return projectWorldToScreen({ ...fighter.position, y: 1.95 }, frame.pose, frame.viewport);
+	return projectWorldToScreen(
+		{ ...fighter.position, y: BATTLE_HEAD_ANCHOR_HEIGHT },
+		frame.pose,
+		frame.viewport
+	);
 }
 
 function overlaps(a: DOMRect, b: DOMRect): boolean {
@@ -59,7 +68,11 @@ describe('BattleWorldAnchors', () => {
 			expect(marker.closest<HTMLElement>('[data-fighter-id]')?.dataset.fighterId).toBe('hero');
 			const flank = host.querySelector<HTMLElement>('[data-testid="battle-flank-lu"]')!;
 			const hit = battle.forecast!.hits.find((entry) => entry.targetId === 'lu')!;
-			expect(flank.textContent?.trim()).toBe(hit.facingPercent >= 150 ? 'Rear' : 'Side');
+			const flankGlyph = hit.facingPercent >= 150 ? '背' : '侧';
+			const flankLabel = hit.facingPercent >= 150 ? 'Rear' : 'Side';
+			expect(flank.textContent?.trim()).toBe(flankGlyph);
+			expect(flank.getAttribute('aria-label')).toBe(`${flankLabel} strike`);
+			expect(flank.classList.contains('hanzi')).toBe(true);
 			expect(flank.closest<HTMLElement>('[data-fighter-id]')?.dataset.fighterId).toBe('lu');
 			const cellTag = host.querySelector<HTMLElement>('[data-testid="battle-cell-tag"]')!;
 			expect(cellTag.dataset.cell).toBe(`${battle.cellTag.cell.x},${battle.cellTag.cell.z}`);
@@ -73,9 +86,9 @@ describe('BattleWorldAnchors', () => {
 				const screen = headScreen(battle, frame, id);
 				expect(screen.inView).toBe(true);
 				const anchored = card.classList.contains('anchor-left')
-					? screen.x + 12 - box.width / 2
+					? screen.x - 8 - box.width / 2
 					: card.classList.contains('anchor-right')
-						? screen.x - 12 + box.width / 2
+						? screen.x + 8 + box.width / 2
 						: screen.x;
 				expect(Math.abs(box.left + box.width / 2 - anchored)).toBeLessThan(1);
 				expect(Math.abs(box.bottom - screen.y)).toBeLessThan(1);
@@ -244,6 +257,82 @@ describe('BattleWorldAnchors', () => {
 			);
 			expect(heroQi.getBoundingClientRect().width).toBeGreaterThan(0);
 			expect(heroQi.getBoundingClientRect().height).toBeGreaterThan(0);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('leaves a gap when adjacent fighter heads share the same screen X at 960', async () => {
+		const battle = createBattleHud();
+		battle.fighters.hero = {
+			...battle.fighters.hero,
+			cell: { x: 5, z: 3 },
+			position: sectTrainingYardCellCentre({ x: 5, z: 3 })
+		};
+		battle.fighters.lu = {
+			...battle.fighters.lu,
+			cell: { x: 4, z: 2 },
+			position: sectTrainingYardCellCentre({ x: 4, z: 2 })
+		};
+		const frame = frameFor(battle, 960, 640);
+		expect(
+			Math.abs(headScreen(battle, frame, 'hero').x - headScreen(battle, frame, 'lu').x)
+		).toBeLessThan(1);
+		const host = createHudHost(960, 640);
+		const view = render(BattleWorldAnchors, { target: host, props: { battle, frame } });
+		try {
+			const heroCard = host.querySelector<HTMLElement>('[data-testid="battle-plate-card-hero"]')!;
+			const luCard = host.querySelector<HTMLElement>('[data-testid="battle-plate-card-lu"]')!;
+			const heroQi = host.querySelector<HTMLElement>('[data-testid="battle-plate-qi-hero"]')!;
+			const cards = [heroCard, luCard].sort(
+				(left, right) => left.getBoundingClientRect().left - right.getBoundingClientRect().left
+			);
+			expect(cards[0].classList.contains('anchor-left')).toBe(true);
+			expect(cards[1].classList.contains('anchor-right')).toBe(true);
+			expect(cards[0].getBoundingClientRect().right).toBeLessThanOrEqual(
+				cards[1].getBoundingClientRect().left
+			);
+			expect(overlaps(heroCard.getBoundingClientRect(), luCard.getBoundingClientRect())).toBe(
+				false
+			);
+			const otherCard = cards[0] === heroCard ? luCard : heroCard;
+			expect(overlaps(heroQi.getBoundingClientRect(), otherCard.getBoundingClientRect())).toBe(
+				false
+			);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('renders a visible squad qi fill whose width follows qi', async () => {
+		const battle = createBattleHud();
+		const frame = frameFor(battle, 1180, 720);
+		const host = createHudHost(1180, 720);
+		const view = render(BattleWorldAnchors, { target: host, props: { battle, frame } });
+		try {
+			const heroQi = host.querySelector<HTMLElement>('[data-testid="battle-plate-qi-hero"]')!;
+			const full = heroQi.querySelector<HTMLElement>('.qi-fill')!;
+			expect(full.style.width).toBe('100%');
+			expect(full.getBoundingClientRect().height).toBeGreaterThan(0);
+			const fullWidth = full.getBoundingClientRect().width;
+			expect(fullWidth).toBeGreaterThan(0);
+
+			const half = {
+				...battle,
+				fighters: {
+					...battle.fighters,
+					hero: { ...battle.fighters.hero, qi: 50 }
+				}
+			};
+			await view.rerender({ battle: half, frame });
+			const halfFill = host.querySelector<HTMLElement>('.qi-fill')!;
+			expect(halfFill.style.width).toBe('50%');
+			const halfWidth = halfFill.getBoundingClientRect().width;
+			expect(halfWidth).toBeGreaterThan(0);
+			expect(halfWidth).toBeLessThan(fullWidth);
+			expect(Math.abs(halfWidth - fullWidth / 2)).toBeLessThanOrEqual(3);
 		} finally {
 			await view.unmount();
 			host.remove();

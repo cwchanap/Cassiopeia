@@ -178,6 +178,42 @@ describe('BattleActionBar', () => {
 		}
 	});
 
+	it('turns the Face control into End turn and sends confirm while facing', async () => {
+		const battle = createBattleHud();
+		battle.phase = 'facing';
+		battle.selection = { ...battle.selection, mode: 'facing' };
+		battle.faceEnabled = true;
+		battle.confirmEnabled = true;
+		const host = createHudHost(1180, 720);
+		const onIntent = vi.fn();
+		const view = render(BattleActionBar, {
+			target: host,
+			props: { battle, isPaused: false, onIntent, onPause: () => {} }
+		});
+		try {
+			const face = host.querySelector<HTMLButtonElement>('[data-testid="battle-face"]')!;
+			expect(face.getAttribute('aria-label')).toBe('End turn (Enter)');
+			expect(face.textContent).toContain('Enter');
+			expect(face.textContent).toContain('End turn');
+			face.click();
+			expect(onIntent.mock.calls).toEqual([[{ type: 'confirm' }]]);
+
+			await view.rerender({
+				battle: {
+					...createBattleHud(),
+					faceEnabled: true
+				}
+			});
+			const idleFace = host.querySelector<HTMLButtonElement>('[data-testid="battle-face"]')!;
+			expect(idleFace.getAttribute('aria-label')).toBe('Face (E)');
+			expect(idleFace.textContent).toContain('E');
+			expect(idleFace.textContent).toContain('Face');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('routes one intent per pointer activation and restores scene focus', async () => {
 		const viewport = { width: window.innerWidth, height: window.innerHeight };
 		await page.viewport(1180, 720);
@@ -276,17 +312,34 @@ describe('BattleActionBar', () => {
 		}
 	});
 
-	it('keeps the AI-error retry and return fallback', async () => {
+	it('keeps pointer pause/resume and the AI-error retry/return exits', async () => {
 		const battle = createBattleHud();
 		battle.error = 'Lu could not act: planner failure';
 		const host = createHudHost(1180, 720);
 		const onIntent = vi.fn();
+		const onPause = vi.fn();
 		const view = render(BattleActionBar, {
 			target: host,
-			props: { battle, isPaused: false, onIntent, onPause: () => {} }
+			props: { battle, isPaused: false, onIntent, onPause }
 		});
 		try {
 			expect(host.querySelector('[role="alert"]')?.textContent).toContain('planner failure');
+			const pause = host.querySelector<HTMLButtonElement>('[data-testid="battle-pause"]')!;
+			pause.click();
+			expect(onPause).toHaveBeenCalledOnce();
+
+			await view.rerender({ isPaused: true });
+			expect(pause.textContent).toContain('Resume');
+			expect(host.querySelector<HTMLButtonElement>('[data-testid="battle-retry"]')?.disabled).toBe(
+				true
+			);
+			expect(host.querySelector<HTMLButtonElement>('[data-testid="battle-return"]')?.disabled).toBe(
+				true
+			);
+			pause.click();
+			expect(onPause).toHaveBeenCalledTimes(2);
+
+			await view.rerender({ isPaused: false });
 			host.querySelector<HTMLButtonElement>('[data-testid="battle-retry"]')!.click();
 			host.querySelector<HTMLButtonElement>('[data-testid="battle-return"]')!.click();
 			expect(onIntent.mock.calls).toEqual([[{ type: 'retry' }], [{ type: 'return' }]]);

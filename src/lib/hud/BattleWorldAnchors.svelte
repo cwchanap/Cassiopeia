@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		BATTLE_HEAD_ANCHOR_HEIGHT,
 		projectWorldToScreen,
 		type WuxiaCameraPoint,
 		type WuxiaScreenPoint
@@ -32,7 +33,7 @@
 			: Object.values(battle.fighters)
 					.map((fighter) => ({
 						fighter,
-						screen: project(fighter.position, 1.95)
+						screen: project(fighter.position, BATTLE_HEAD_ANCHOR_HEIGHT)
 					}))
 					.filter(
 						(entry): entry is { fighter: HudBattleFighter; screen: WuxiaScreenPoint } =>
@@ -65,10 +66,13 @@
 			: null
 	);
 	const flanks = $derived.by(() => {
-		const seals: Record<string, string> = {};
+		const seals: Record<string, { glyph: string; label: string }> = {};
 		for (const hit of battle.forecast?.hits ?? []) {
-			if (hit.facingPercent >= 150) seals[hit.targetId] = 'Rear';
-			else if (hit.facingPercent >= 125) seals[hit.targetId] = 'Side';
+			if (hit.facingPercent >= 150) {
+				seals[hit.targetId] = { glyph: BATTLE_HANZI_LABELS.rear, label: 'Rear' };
+			} else if (hit.facingPercent >= 125) {
+				seals[hit.targetId] = { glyph: BATTLE_HANZI_LABELS.side, label: 'Side' };
+			}
 		}
 		return seals;
 	});
@@ -113,9 +117,9 @@
 				{/if}
 				{#if flank}
 					<span
-						class="flank-seal"
+						class="flank-seal hanzi"
 						data-testid={`battle-flank-${fighter.id}`}
-						aria-label={`${flank} strike`}>{flank}</span
+						aria-label={`${flank.label} strike`}>{flank.glyph}</span
 					>
 				{/if}
 				<div class="plate-head">
@@ -205,10 +209,10 @@
 		padding: 2px 5px 3px;
 	}
 	.plate.anchor-left {
-		transform: translate(calc(-100% + 12px), -100%);
+		transform: translate(calc(-100% - 8px), -100%);
 	}
 	.plate.anchor-right {
-		transform: translate(-12px, -100%);
+		transform: translate(8px, -100%);
 	}
 	.plate-head {
 		display: flex;
@@ -244,7 +248,8 @@
 		overflow: hidden;
 	}
 	.qi-row .bar {
-		height: 4px;
+		height: 6px;
+		padding: 0;
 	}
 	meter {
 		appearance: none;
@@ -319,9 +324,8 @@
 		border-radius: 2px;
 		background: var(--cinnabar);
 		color: var(--paper);
-		font-size: 8px;
+		font-size: 10px;
 		line-height: 1.2;
-		text-transform: uppercase;
 		transform: rotate(-4deg);
 	}
 	.plate.anchor-left .flank-seal {

@@ -52,7 +52,7 @@
 	data-paused={isPaused}
 >
 	{#if battle.result}
-		<BattleResultScroll {battle} {isPaused} {feedback} {onIntent} {onPointerActivate} />
+		<BattleResultScroll {battle} {isPaused} {feedback} {onIntent} {onPause} {onPointerActivate} />
 	{:else}
 		<BattleTurnOrder {battle} />
 		<aside class="objective paper-panel" data-testid="battle-objective">

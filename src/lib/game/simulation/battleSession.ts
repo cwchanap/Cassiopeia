@@ -385,33 +385,6 @@ export function selectBattle(
 	}
 }
 
-/** True only when the same validation used by Confirm can produce a legal command. */
-export function battleSelectionCanConfirm(
-	selection: BattleSelection,
-	battle: BattleState
-): boolean {
-	const hero = battle.fighters.find((fighter) => fighter.id === battle.heroId);
-	if (
-		!hero ||
-		hero.health === 0 ||
-		battle.outcome !== 'ongoing' ||
-		getTurnOrder(battle).activeId !== hero.id
-	) {
-		return false;
-	}
-
-	switch (selection.mode) {
-		case 'facing':
-			return battle.hasActed;
-		case 'move':
-			return reachableDestination(battle, hero, selection.cursor) !== null;
-		case 'aim':
-			return legalAimTarget(battle, selection) !== null;
-		case 'idle':
-			return false;
-	}
-}
-
 /**
  * One battle tick. Returns presentation feedback or a lifecycle request; only stepGame mutates
  * the wider game state. Commands are discarded while playback is pending.
