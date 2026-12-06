@@ -104,26 +104,36 @@ or quest progress (HPA-1319 owns the manual). Defeat preserves village bag and r
 Keep GameMode.kind = battle for both phases, so exploration movement and inventory stay blocked.
 Add an explicit session discriminant (deployment | combat) and EncounterId to both variants.
 Preserve the existing BattleSession combat object and engine interface; use a DeploymentSession
-with encounterId, placements, selected disciple ID, cursor and queued intents. Both phases share the existing arrival-ordered
-intent path, pause gating and scene/runtime lifetime. No fake BattleState, initial turn,
+with encounterId, placements, selected disciple ID, cursor and queued intents. Both phases
+share the existing arrival-ordered intent path, pause gating and scene/runtime lifetime. No fake BattleState, initial turn,
 or AI before Begin. The deployment command reducer owns legality and changes; HUD emits raw
 intents only. Expose deployment-specific plain snapshot alongside the existing combat snapshot.
 Narrow consumers of mode.session before using battle/shown/pending; update pause, Escape,
 queue and prompt handling, pointer projection, route layout and save boundaries accordingly.
 
 - Enter deployment with hero placed and four open slots. All unlocked companions are reserve.
-- Select a roster card to start placing/repositioning. Click a legal empty starting cell to
-  commit placement; keyboard arrows move the board cursor and Enter commits while placing.
+- Extend BattleIntent with selectDisciple { discipleId: DiscipleId }, reserveDisciple
+  { discipleId: DiscipleId }, and beginBattle. These are distinct intents from confirm.
+  Select a roster card to start placing/repositioning; on activation by either pointer or
+  keyboard, explicitly focus the existing sceneHost (without scrolling), so the input
+  controller can deliver arrows/WASD/Enter to the board. Keep Reserve, Begin and Return
+  native buttons, and preserve Tab navigation. A legal empty cell click or keyboard confirm
+  commits placement. Enter on the scene starts battle only when not placing.
 - Allow repositioning hero but never remove hero. An explicit Reserve control on a placed
   companion removes it. A sixth fighter, enemy/occupied/off-board/non-starting/blocked cell,
   unknown/unrecruited ID and hero removal are rejected without changing committed placement.
   Reuse the existing integer/bounds cell guard and BattleIntent cursor/hover/click/confirm/cancel/
   return semantics. Moving an existing fighter is allowed at cap; clicking its own cell is a no-op.
-- Escape cancels uncommitted selection, preserving any old position; otherwise existing pause
-  behavior. A visible Return control cancels deployment back to village. No combat starts.
-- Begin button (Enter when not placing) calls createBattle(createEncounterSetup(...)) once
-  with reducer-owned valid placements; no second placement or enemy validator. Content tests
-  prove fixed spawns and every legal squad size. The existing engine validates construction.
+- Escape arrives as input.pause, not cancel. Make cancelBattleSelection phase-aware: clear
+  uncommitted selected disciple while preserving the old position; otherwise use existing
+  pause/resume behavior. Explicit cancel does the same. Deployment ignores combat-only
+  moveMode/selectMove/guard/gatherQi/faceMode/useQuickSlot/retry; combat ignores deployment-only
+  intents. A visible Return control cancels deployment back to village. No combat starts.
+- Begin button always emits beginBattle, even while placing; discard any uncommitted selection
+  and start with exactly the committed positions/count. The scene's confirm is contextual
+  (place while selecting, begin otherwise). Begin calls createBattle(createEncounterSetup(...))
+  once with reducer-owned valid placements; no second placement or enemy validator. Content
+  tests prove fixed spawns and every legal squad size. The existing engine validates construction.
   Discard remaining same-frame edges and stale projected frames during the phase transition;
   reuse runtime's existing session-identity check and input.clear().
 - Replays/retries create a fresh deployment with only the default hero; no persistent formations.
@@ -147,10 +157,23 @@ and quick slots from actual actor; keep hero identity separately. Avoid stale he
 in BattleHud data attrs, BattleWorldAnchors start-cell label, and active marker. Use catalog
 identity by encounter/side/ID and fallback hanzi portraits. BattleEffect and HudDamageNumber
 use side: BattleSide in place of target: 'player' | 'rival'; DamageNumbers.svelte uses that side
-for the existing ally/enemy color styling. Turn order and health plates are designed and checked
-for the actual ten fighters, using data-driven rows and generic overflow rather than fixed counts.
-No separate layout for a future 12-fighter encounter. Keep busy/terminal
-controls disabled, and preserve accessible focus and existing solo tests.
+for the existing ally/enemy color styling. Remove solo-only copy: BattleFighterPanel uses
+side/identity-aware labels; AI failures and state.ts battlePrompt name the actual failing enemy
+rather than Lu. BattleForecast.svelte distinguishes terminal outcome from actorDefeated with
+outcome=ongoing (a companion falls to a counter, but combat continues).
+
+Design for the actual ten fighters. BattleTurnOrder keeps the existing two-fighter layout;
+for squads, use compact current-round tokens in a bounded scrollable lane, keep the active
+fighter visible as initiative advances, and cap the visible next-round preview at three tokens
+on wide; omit that visual preview on compact/narrow (full current order remains accessible).
+Derive lane width from the same layout breakpoints and objective reservation, not the viewport
+alone. Geometry tests at 960x640, 1180x720 and 1600x900 must assert no intersection with the
+objective panel and no uncontrolled overflow. BattleWorldAnchors filters health > 0; use slim
+bar-only plates for non-active/non-aimed fighters and full detail for active and aimed where
+space allows. If dense targets would collide, compact them and rely on the existing forecast
+panel for full target detail. Avoid pair-only offset logic for dense squads; test crowded starting
+cells and defeated fighters. Preserve solo appearance, accessible focus and disabled busy/result
+controls. No separate layout for a future 12-fighter encounter.
 
 ## Renderer, layout and visual reference
 
@@ -162,33 +185,55 @@ rings, selected gold ring, and a bottom full-width dark tray with six cards, por
 name/two arts, state badges and count/Begin battle button at right. Use existing art for hero
 and Lu, fallback hanzi medallions for other four, no generated art. Follow palette, typography,
 hierarchy and spacing; use actual existing Three.js courtyard, not the mockup background.
-At 1600x900 match board 3; at 1180x720 compact cards into two rows if required, preserving all
-six readable cards and accessible Begin. Do not copy inaccurate illustrative placements/counts.
+At 1600x900 match board 3; at 1180x720 keep a compact single-row tray (six roughly 150px cards
+and a roughly 190px count/Begin region, with gaps included in the available width). Only the
+960x640 narrow layout uses tighter or two-row cards; reserve their actual height in camera insets.
+Keep all six names/arts/states readable and controls accessible. Do not copy illustrative counts.
 
 Add a DeploymentHud component; use existing ink/paper styles and label helpers. Read-only
 opponent list and projected health/side indicators; cards/Reserve/Return/Begin use existing
-runtime onIntent and pointer focus conventions. Snapshot includes available roster state,
-selection/placements, enemy view, starting cells, count, cursor and enabled states, all derived
-by simulation. No local duplicate placement state. Include glyph manifest/subset coverage for
-new hanzi (布阵, portraits 梅 石 岚 陶 and labels if used) using existing font tooling or
-document exact fallback per prior HUD conventions. Preserve accessible English names.
+runtime onIntent; roster selection transfers focus to sceneHost for keyboard as well as pointer.
+Snapshot includes roster state, selection/placements, enemy view, starting cells, count, cursor
+and enabled states, all derived by simulation. No local duplicate placement state. Preserve
+accessible English names.
+
+Font coverage is mandatory: obtain the OFL MaShanZheng-Regular.ttf from upstream Google Fonts
+(ofl/mashanzheng; record source revision and checksum). The source TTF is not in the repo.
+Add 布阵梅石岚陶 to hanzi-glyphs.txt and the corresponding labels/fallback mapping. Extend
+scripts/build_wuxia_fonts.py to accept an optional Latin TTF argument so a Hanzi-only rebuild
+regenerates MaShanZheng-hanzi.woff2, hanzi-subset-coverage.txt and hanzi-subset.sha256 together,
+without changing the Latin font; existing two-argument usage still works. Commit regenerated
+subset artifacts, not source TTFs. Verify fonts.spec.ts including all six glyphs and the binary
+checksum. Do not defer to a system font or waive the gate.
 
 Generalize createWuxiaScene's two actors/rings to a Map keyed by fighter ID. Build the union
 of authored disciple and encounter enemy IDs once at scene construction: hero uses the existing
 player, lu uses the existing village rival on either side (never both in one encounter), and
-other IDs use tinted procedural actors. Clone GLB models for these actors in the existing
-attachGlbVillagers asset-ready hook using cloneVillagerModel and the resource registry; no
-pool or later-actor allocation. Apply shown/interpolated position, facing and pose per fighter;
-set ring color by current side (Lu changes sides), hide absent/reserve actors and dead rings,
-restore village actors on Return and dispose owned resources once. Test asset-ready after
-battle entry and procedural fallback. No per-frame meshes/materials or new art. Use same yard cell transform for
-picking, tints, cursor, rings and rendering. During deployment, centre camera on board with no
-turn focus (pass board centre as active to existing battleWuxiaCameraPose); extend the shared
-layout/insets breakpoints with deployment phase and same rendered projection for picking.
-Reseed using the existing mode/viewport transition mechanism when phase/clear rect changes.
-During combat use shown active fighter position, keep all board cells in the clear field.
-Use compact multi-fighter health/qi plates with active/aimed detail; avoid pair-only collision
-logic and unreadable overlaps. Keep existing 960x640 resize fallback and input gating.
+other IDs use tinted procedural actors. Clone existing GLB models for these actors in the
+asset-ready hook using cloneVillagerModel and the resource registry, before addInkSilhouette
+on Player (or use un-inked Mentor/Rival sources). Include all clones in the existing clone
+teardown list (rename glbVillagers to glbClones if clearer); detach before disposeAssets and
+scene traversal, with shared GLB geometry/texture owned by the asset loader and registered tint
+materials owned by the scene. NPCs use PLAYER_RENDER_ORDER with no IS_INK meshes. No pool or
+later-actor allocation. Apply shown/interpolated position, facing and pose per fighter; set
+ring color by current side (Lu changes sides), explicitly sync rival.visible with Lu placement,
+hide absent/reserve actors and dead rings, restore village actors on Return and dispose owned
+resources once. Test asset-ready after battle entry and procedural fallback. No per-frame
+meshes/materials or new art.
+
+Use same yard cell transform for picking, tints, cursor, rings and rendering. During deployment,
+centre camera on board with no turn focus (pass board centre as active to existing
+battleWuxiaCameraPose). Add deployment WIDE/COMPACT/NARROW breakpoints in layout.ts; pass
+phase explicitly to battleLayout(viewport, phase), getBattleInsets and isBattleViewportSupported
+so route CSS, scene clear-field insets and input gating share one contract. Lift the existing
+battle-viewport-fallback to +page.svelte for both phases; do not render either phase HUD or
+accept gameplay intents below supported size. Track renderedBattlePhase in createWuxiaScene
+and reseed on Begin/phase change as well as mode/viewport change. Use the last rendered frame
+for picking. In combat aim snapping, find a legal target entry in getMoveTargets whose
+targetIds includes the fighter before measuring screen distance or updating closest; skip
+unmatched fighters (including allies and out-of-range enemies), retain living/shown checks,
+and use the matched aim. During combat track shown active actor, keep all board cells in clear
+field. Verify deployment camera contract and fallback at 960x640, 1180x720 and 1600x900.
 
 ## Acceptance
 
@@ -203,17 +248,24 @@ logic and unreadable overlaps. Keep existing 960x640 resize fallback and input g
 - Linear requires an E2E test that deploys and wins practice, so retain one dedicated browser
   victory journey at one viewport with a valid v3 completed-quest fixture, deterministic
   tactics from the stepGame journey, reduced motion, bounded waits and its own 15-minute
-  initial budget (measure and adjust from actual timings). The original first-day E2E proves
-  roster unlock. Use real UI, no in-page mutation, engine forcing, or win hooks. Run the long
-  practice spec in a separate CI job (20-minute ceiling initially) so the existing single-worker
-  40-minute suite is not extended. Keep bun run test covering both files locally; no test retries.
-- Browser MCP executes deployment through victory, replay and reload at one viewport, and
-  repeats only deployment/readability checks at the other. Compare deployment screenshots
-  at 1600x900 and 1180x720 against Linear board 3 (banner, cards, arts, opponents, dashed jade
-  tiles and gold selection, clear board, no clipping/overlap); capture populated combat and
-  result once, verify all ten actors/markers/turn controls and pointer + keyboard placement.
-  Do not repeat the full victory merely for screenshots. Evidence in PR comments/CI artifacts,
-  not repo screenshots. Chromium web only; no human or native-platform sign-off.
+  initial budget (measure and adjust from actual timings). Reuse page.clock install/pauseAt
+  after asset readiness and advanceFrame (fastForward(50)) to pace real RAF/render frames.
+  The original first-day E2E proves roster unlock. Use real UI, no in-page mutation, engine
+  forcing, or win hooks. Capture deployment at both required sizes, populated combat and result
+  via attachHudShot in the single automated victory run; resize back before combat.
+  Use Playwright projects: default inherits current testMatch and ignores only the new practice
+  spec; squad-practice matches only that spec. Each CI job passes its own --project, with 40/20
+  minute ceilings initially, one worker, zero retries, distinct artifacts. Local bun run test
+  runs both projects, retaining demo and future E2E specs; confirm with playwright --list.
+- Agent acceptance via MCP: use the automated real browser victory run and its report/artifacts
+  as the victory/replay/reload evidence (execute via available MCP runner or inspect the CI run
+  via GitHub MCP). Use Browser MCP on live deployment to exercise pointer and keyboard placement
+  and verify visual parity at 1600x900 and readability at 1180x720 against Linear board 3 (banner,
+  cards/arts, opponents, dashed jade tiles and gold selection, clear board, no clipping/overlap).
+  Inspect combat/result captures from the same run; also assert turn-order/objective geometry,
+  full ten-actor presentation and phase/fallback behavior at 960x640 in automated tests.
+  No duplicate manually driven 5v5 victory. Evidence in PR comments/CI artifacts, not committed
+  screenshots. Chromium web only; no human or native-platform sign-off.
 - bun run check, bun run lint, bun run test pass. Existing solo HUD/camera and CI coverage
   regressions are not waived. Update docs and mark the implementation acceptance evidence
   before converting the same draft to ready.
