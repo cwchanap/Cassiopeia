@@ -298,6 +298,35 @@ describe('deployment layout', () => {
 		{ width: 1600, height: 900 }
 	];
 
+	// The banner is centered and the opponents card is right-aligned inside the top inset.
+	function deploymentCards(viewport: WuxiaViewport) {
+		const { panels, insets } = battleLayout(viewport, 'deployment');
+		const top = panels.inset;
+		return {
+			banner: {
+				left: (viewport.width - panels.banner.width) / 2,
+				right: (viewport.width + panels.banner.width) / 2,
+				top,
+				bottom: top + panels.banner.height
+			},
+			opponents: {
+				left: viewport.width - panels.inset - panels.opponents.width,
+				right: viewport.width - panels.inset,
+				top,
+				bottom: top + panels.opponents.height
+			},
+			panels,
+			insets
+		};
+	}
+
+	function intersects(
+		a: { left: number; right: number; top: number; bottom: number },
+		b: { left: number; right: number; top: number; bottom: number }
+	): boolean {
+		return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+	}
+
 	it.each(viewports)('reserves the tray and top cards at $width x $height', (viewport) => {
 		const layout = battleLayout(viewport, 'deployment');
 		expect(layout.phase).toBe('deployment');
@@ -356,6 +385,72 @@ describe('deployment layout', () => {
 		}
 		expect(isBattleViewportSupported({ width: 752, height: 640 }, 'deployment')).toBe(true);
 		expect(isBattleViewportSupported({ width: 752, height: 640 }, 'combat')).toBe(true);
+	});
+
+	it('keeps deployment enabled on both sides of the compact breakpoint', () => {
+		for (const width of [1099, 1100, 1150, 1173]) {
+			const layout = battleLayout({ width, height: 720 }, 'deployment');
+			expect(layout.supported, `width ${width}`).toBe(true);
+			// The compact tray needs 1174 px, so the narrow tier stays in use until it fits.
+			expect(layout.panels.tray.card.columns, `width ${width}`).toBe(3);
+		}
+		const compact = battleLayout({ width: 1174, height: 720 }, 'deployment');
+		expect(compact.panels.tray.card.columns).toBe(6);
+		expect(compact.panels.inset).toBe(18);
+		expect(compact.supported).toBe(true);
+	});
+
+	it('chooses the widest tier whose tray fits instead of the viewport rank', () => {
+		// Rank alone asks for WIDE at 1400 x 900, but the wide tray needs 1452 px.
+		const wideFallback = battleLayout({ width: 1400, height: 900 }, 'deployment');
+		expect(wideFallback.panels.inset).toBe(18);
+		expect(wideFallback.supported).toBe(true);
+
+		const wide = battleLayout({ width: 1452, height: 900 }, 'deployment');
+		expect(wide.panels.inset).toBe(26);
+		expect(wide.panels.tray.card.columns).toBe(6);
+		expect(wide.supported).toBe(true);
+	});
+
+	it('never loses deployment support as the window widens', () => {
+		for (const height of [640, 720, 900]) {
+			let previous = false;
+			for (const width of [
+				752, 800, 900, 960, 1099, 1100, 1150, 1173, 1174, 1180, 1300, 1399, 1400, 1451, 1452, 1600
+			]) {
+				const supported = isBattleViewportSupported({ width, height }, 'deployment');
+				if (previous) expect(supported, `${width} x ${height}`).toBe(true);
+				previous = supported;
+			}
+			expect(isBattleViewportSupported({ width: 752, height }, 'deployment')).toBe(true);
+		}
+	});
+
+	it('keeps the banner and opponents card apart at the smallest supported size', () => {
+		let smallest = 0;
+		for (let width = 320; width <= 1600; width += 1) {
+			if (isBattleViewportSupported({ width, height: 640 }, 'deployment')) {
+				smallest = width;
+				break;
+			}
+		}
+		expect(smallest).toBe(752);
+
+		for (const viewport of [
+			{ width: smallest, height: 640 },
+			{ width: 960, height: 640 },
+			{ width: 1180, height: 720 },
+			{ width: 1600, height: 900 }
+		]) {
+			const { banner, opponents, panels, insets } = deploymentCards(viewport);
+			expect(banner.right, `${viewport.width} x ${viewport.height}`).toBeLessThanOrEqual(
+				opponents.left
+			);
+			expect(intersects(banner, opponents)).toBe(false);
+			expect(
+				panels.inset + Math.max(panels.banner.height, panels.opponents.height)
+			).toBeLessThanOrEqual(insets.top);
+		}
 	});
 
 	it('uses different clear bands for deployment and combat', () => {
