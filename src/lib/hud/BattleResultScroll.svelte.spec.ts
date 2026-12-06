@@ -2,7 +2,7 @@ import { page, userEvent } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { HudBattle } from '$lib/game/simulation/types';
-import { createBattleHud, createHudHost } from './battleFixture';
+import { createBattleHud, createHudHost, createSquadBattleHud } from './battleFixture';
 import BattleResultScroll from './BattleResultScroll.svelte';
 import './hud.css';
 
@@ -606,6 +606,33 @@ describe('BattleResultScroll', () => {
 			expect(overlay.dispatchEvent(onScrim)).toBe(false);
 			const onDialog = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
 			expect(result.dispatchEvent(onDialog)).toBe(true);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('uses the encounter descriptor replay label for practice', async () => {
+		const battle = {
+			...createSquadBattleHud(),
+			phase: 'result' as const,
+			step: null,
+			result: { outcome: 'victory' as const, reward: null, questAdvanced: false, rounds: 9 }
+		};
+		const host = createHudHost(1180, 720);
+		const view = render(BattleResultScroll, {
+			target: host,
+			props: { battle, isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+		try {
+			expect(host.querySelector('[data-testid="battle-retry"]')?.textContent).toContain(
+				'Practice again'
+			);
+			expect(host.querySelector('[data-testid="battle-retry"]')?.textContent).toContain('(R)');
+			await view.rerender({
+				battle: { ...battle, result: { ...battle.result, outcome: 'defeat' } }
+			});
+			expect(host.querySelector('[data-testid="battle-retry"]')?.textContent).toContain('Retry');
 		} finally {
 			await view.unmount();
 			host.remove();

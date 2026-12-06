@@ -1,15 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as battleApi from './battle';
 import {
+	cloneRoster,
 	createBattle,
 	createEncounterSetup,
 	DEFAULT_HERO_ROSTER,
+	ENCOUNTERS,
+	EXTERNAL_ARTS,
+	forecastMove,
+	FULL_ROSTER,
 	getMoveTargets,
 	getReachableCells,
-	getTurnOrder
+	getTurnOrder,
+	type EncounterPlacements
 } from './battle';
 import {
 	BATTLE_EFFECT_DURATION,
+	battleActorCanAct,
 	cancelBattleSelection,
 	createBattleSession,
 	selectBattle,
@@ -18,6 +25,7 @@ import {
 	type BattleSessionSignal
 } from './battleSession';
 import { createStarterItemProgress } from './items';
+import { PRACTICE_DEPLOYMENT } from './practiceTactic';
 import type { BattleIntent, BattleSession, BattleSelection, QuickSlotLoadout } from './types';
 
 const frame = 1 / 60;
@@ -1003,5 +1011,324 @@ describe('battle effect aging', () => {
 			stepBattleSession(session, [], frame, true, quickSlots);
 		}
 		expect(session.effects).toEqual([]);
+	});
+});
+
+function newSquadSession(items = createStarterItemProgress()): {
+	session: BattleSession;
+	quickSlots: QuickSlotLoadout;
+} {
+	return {
+		session: createBattleSession(
+			createBattle(
+				createEncounterSetup(
+					'practice_spar',
+					PRACTICE_DEPLOYMENT as EncounterPlacements,
+					cloneRoster(FULL_ROSTER),
+					items
+				)
+			).state,
+			'practice_spar'
+		),
+		quickSlots: items.quickSlots
+	};
+}
+
+/** Makes one living fighter the active actor of a settled presentation boundary. */
+function activateSquadActor(session: BattleSession, actorId: string): void {
+	session.battle.turnOrder = [actorId];
+	session.battle.turnIndex = 0;
+	session.battle.hasMoved = false;
+	session.battle.hasActed = false;
+	session.shown.activeId = actorId;
+}
+
+/** One adjacent enemy in range and every other foe already down, isolating the actor test. */
+function isolateAgainstOneEnemy(session: BattleSession, actorId: string): string {
+	const battle = session.battle;
+	const actor = battle.fighters.find((fighter) => fighter.id === actorId)!;
+	actor.cell = { x: 4, z: 3 };
+	actor.facing = 'E';
+	actor.health = 40;
+	actor.qi = 100;
+	for (const enemy of battle.fighters.filter((fighter) => fighter.side === 'enemy')) {
+		enemy.health = 0;
+		enemy.cell = { x: 7, z: 0 };
+		enemy.guarding = false;
+	}
+	const target = battle.fighters.find((fighter) => fighter.id === 'practice_palm_2')!;
+	target.health = 75;
+	target.cell = { x: 5, z: 3 };
+	activateSquadActor(session, actorId);
+	return actorId;
+}
+
+describe('squad combat session', () => {
+	it.each(['hero', 'lu', 'mei', 'shi', 'tao'] as const)(
+		'commands, forecasts and self-uses the shared bag for %s',
+		(actorId) => {
+			const { session, quickSlots } = newSquadSession();
+			const battle = session.battle;
+			isolateAgainstOneEnemy(session, actorId);
+			const actor = battle.fighters.find((fighter) => fighter.id === actorId)!;
+			const expectedFinisher = EXTERNAL_ARTS[actor.externalArtId].moves.finisher;
+
+			// Art selection uses the acting ally's external art and seeds the first legal aim.
+			const aimed = selectBattle(session.selection, battle, {
+				type: 'selectMove',
+				slot: 'finisher'
+			});
+			expect(aimed.selection).toMatchObject({
+				mode: 'aim',
+				moveId: expectedFinisher,
+				aim: { x: 5, z: 3 }
+			});
+			const attacked = selectBattle(aimed.selection, battle, { type: 'confirm' });
+			expect(attacked.command).toMatchObject({
+				type: 'useMove',
+				actorId,
+				moveId: expectedFinisher
+			});
+			if (attacked.command?.type !== 'useMove') throw new Error('expected an attack command');
+			const forecast = forecastMove(battle, actorId, attacked.command.moveId, attacked.command.aim);
+			expect(forecast).toMatchObject({
+				accepted: true,
+				forecast: {
+					actorId,
+					hits: [expect.objectContaining({ targetId: 'practice_palm_2' })]
+				}
+			});
+
+			// Qi affordability reads the acting ally, not the hero.
+			actor.qi = 0;
+			expect(
+				selectBattle(session.selection, battle, { type: 'selectMove', slot: 'technique' }).rejection
+			).toBe('Not enough qi');
+			actor.qi = 100;
+
+			// A pill is self-use only: the command targets the active ally itself.
+			actor.health = 10;
+			const pill = selectBattle(session.selection, battle, {
+				type: 'usePill',
+				pillId: 'lesser_healing_pill'
+			});
+			expect(pill.command).toMatchObject({
+				type: 'useItem',
+				actorId,
+				targetId: actorId,
+				pillId: 'lesser_healing_pill'
+			});
+			actor.health = actor.maxHealth;
+			expect(
+				selectBattle(session.selection, battle, {
+					type: 'usePill',
+					pillId: 'lesser_healing_pill'
+				}).rejection
+			).toBe('Health is full');
+
+			// Movement and facing start from the acting ally's own cell.
+			actor.qi = 100;
+			actor.facing = 'W';
+			const moving = selectBattle(session.selection, battle, { type: 'moveMode' });
+			expect(moving.selection).toMatchObject({
+				mode: 'move',
+				cursor: { x: 4, z: 3 },
+				facing: 'W'
+			});
+			const down = selectBattle(moving.selection, battle, cursor(0, 1));
+			expect(selectBattle(down.selection, battle, { type: 'confirm' }).command).toMatchObject({
+				type: 'move',
+				actorId,
+				cell: { x: 4, z: 4 }
+			});
+
+			// The overlay publishes the acting ally's legal reachable set and aims.
+			stepBattleSession(session, [{ type: 'selectMove', slot: 'basic' }], frame, true, quickSlots);
+			expect(session.selection.mode).toBe('aim');
+			expect(session.overlay.active).toBe(true);
+			expect(session.overlay.targets.length).toBeGreaterThan(0);
+			expect(battleActorCanAct(session)).toBe(true);
+		}
+	);
+
+	it('never drives allies with the AI and dispatches each enemy with its authored profile', () => {
+		const { session, quickSlots } = newSquadSession();
+		const planner = vi.spyOn(battleApi, 'planBattleTurn');
+		const encounter = ENCOUNTERS.practice_spar;
+		try {
+			for (const enemyId of ['practice_senior', 'practice_palm_2', 'practice_darts']) {
+				activateSquadActor(session, enemyId);
+				session.pending = [];
+				session.aiError = null;
+				const before = session.battle;
+				planner.mockClear();
+				stepBattleSession(session, [], frame, true, quickSlots);
+				const profile = encounter.enemies.find((enemy) => enemy.id === enemyId)!.profile;
+				expect(planner).toHaveBeenCalledTimes(1);
+				expect(planner.mock.calls[0][1]).toBe(enemyId);
+				expect(planner.mock.calls[0][2]).toEqual(profile);
+				expect(session.battle).not.toBe(before);
+			}
+
+			// An active ally waits for player input; no planner call and no skipped turn.
+			activateSquadActor(session, 'mei');
+			session.pending = [];
+			planner.mockClear();
+			const before = structuredClone(session.battle);
+			stepBattleSession(session, [], frame, true, quickSlots);
+			expect(planner).not.toHaveBeenCalled();
+			expect(session.battle).toEqual(before);
+			expect(getTurnOrder(session.battle).activeId).toBe('mei');
+		} finally {
+			planner.mockRestore();
+		}
+	});
+
+	it('names the actual enemy when its AI dispatch fails', () => {
+		const { session, quickSlots } = newSquadSession();
+		activateSquadActor(session, 'practice_palm_2');
+		const planner = vi.spyOn(battleApi, 'planBattleTurn').mockImplementation(() => {
+			throw new Error('planner failure');
+		});
+		try {
+			expect(stepBattleSession(session, [], frame, true, quickSlots)).toEqual({
+				type: 'feedback',
+				message: 'Palm 2 could not act: planner failure'
+			});
+			expect(session.aiError).toBe('Palm 2 could not act: planner failure');
+		} finally {
+			planner.mockRestore();
+		}
+	});
+
+	it('resets the selection to the next living actor when a counter kills an ally', () => {
+		const { session, quickSlots } = newSquadSession();
+		const battle = session.battle;
+		const shi = battle.fighters.find((fighter) => fighter.id === 'shi')!;
+		const target = battle.fighters.find((fighter) => fighter.id === 'practice_palm_2')!;
+		shi.cell = { x: 4, z: 3 };
+		shi.facing = 'E';
+		shi.health = 1;
+		for (const enemy of battle.fighters.filter((fighter) => fighter.side === 'enemy')) {
+			enemy.health = 0;
+			enemy.cell = { x: 7, z: 0 };
+		}
+		battle.turnOrder = ['shi', 'lu'];
+		battle.turnIndex = 0;
+		session.shown.activeId = 'shi';
+		target.cell = { x: 5, z: 3 };
+		target.guarding = true;
+		target.health = 75;
+
+		stepBattleSession(
+			session,
+			[{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }],
+			frame,
+			true,
+			quickSlots
+		);
+
+		expect(session.battle.fighters.find((fighter) => fighter.id === 'shi')!.health).toBe(0);
+		expect(session.result).toBeNull();
+		expect(getTurnOrder(session.battle).order).not.toContain('shi');
+		expect(session.shown.activeId).toBe('lu');
+		expect(battleActorCanAct(session)).toBe(true);
+		expect(session.selection).toMatchObject({
+			mode: 'idle',
+			cursor: {
+				...session.battle.fighters.find((fighter) => fighter.id === 'lu')!.cell
+			}
+		});
+	});
+
+	it('discards allied input during playback and exposes the next ally before any command', () => {
+		const { session, quickSlots } = newSquadSession();
+		isolateAgainstOneEnemy(session, 'mei');
+		const enemy = session.battle.fighters.find((fighter) => fighter.id === 'practice_palm_2')!;
+
+		stepBattleSession(
+			session,
+			[{ type: 'selectMove', slot: 'finisher' }, { type: 'confirm' }],
+			frame,
+			false,
+			quickSlots
+		);
+		expect(session.pending.length).toBeGreaterThan(0);
+		const health = enemy.health;
+		stepBattleSession(session, [{ type: 'guard' }], frame, false, quickSlots);
+		expect(enemy.health).toBe(health);
+		drainAnimated(session, quickSlots);
+		expect(session.selection.mode).toBe('facing');
+	});
+
+	it('lets surviving allies win after a companion falls without a premature result', () => {
+		const { session, quickSlots } = newSquadSession();
+		const battle = session.battle;
+		const shi = battle.fighters.find((fighter) => fighter.id === 'shi')!;
+		shi.health = 0;
+		const hero = battle.fighters.find((fighter) => fighter.id === 'hero')!;
+		hero.cell = { x: 4, z: 3 };
+		for (const enemy of battle.fighters.filter((fighter) => fighter.side === 'enemy')) {
+			enemy.health = 0;
+		}
+		const last = battle.fighters.find((fighter) => fighter.id === 'practice_palm_2')!;
+		last.health = 1;
+		last.cell = { x: 5, z: 3 };
+		activateSquadActor(session, 'hero');
+
+		stepBattleSession(
+			session,
+			[{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }],
+			frame,
+			false,
+			quickSlots
+		);
+		expect(session.result).toBeNull();
+		expect(session.pending.length).toBeGreaterThan(0);
+		drainAnimated(session, quickSlots);
+
+		expect(session.result).toMatchObject({
+			outcome: 'victory',
+			reward: null,
+			questAdvanced: false
+		});
+		expect(hero.health).toBeGreaterThan(0);
+		expect(shi.health).toBe(0);
+	});
+
+	it('takes hero death precedence over clearing the last enemy', () => {
+		const { session, quickSlots } = newSquadSession();
+		const battle = session.battle;
+		const hero = battle.fighters.find((fighter) => fighter.id === 'hero')!;
+		hero.cell = { x: 4, z: 3 };
+		hero.health = 1;
+		for (const enemy of battle.fighters.filter((fighter) => fighter.side === 'enemy')) {
+			enemy.health = 0;
+		}
+		const last = battle.fighters.find((fighter) => fighter.id === 'practice_palm_2')!;
+		last.health = 75;
+		last.cell = { x: 5, z: 3 };
+		last.guarding = true;
+		activateSquadActor(session, 'hero');
+
+		stepBattleSession(
+			session,
+			[{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }],
+			frame,
+			false,
+			quickSlots
+		);
+		expect(session.result).toBeNull();
+		drainAnimated(session, quickSlots);
+
+		expect(session.battle.fighters.find((fighter) => fighter.id === 'hero')!.health).toBe(0);
+		expect(
+			session.battle.fighters.find((fighter) => fighter.id === 'practice_palm_2')!.health
+		).toBeGreaterThan(0);
+		expect(session.result).toMatchObject({
+			outcome: 'defeat',
+			reward: null,
+			questAdvanced: false
+		});
 	});
 });

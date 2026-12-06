@@ -14,7 +14,12 @@ import { createBattleSession, stepBattleSession } from '$lib/game/simulation/bat
 import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simulation/state';
 import { computeWuxiaCameraPose, projectWorldToScreen } from '$lib/game/render/camera';
 import { battleLayout, getBattleInsets } from './layout';
-import { createBattleHud, createBattleHudWithForecast, createHudHost } from './battleFixture';
+import {
+	createBattleHud,
+	createBattleHudWithForecast,
+	createHudHost,
+	createSquadBattleHud
+} from './battleFixture';
 import BattleHud from './BattleHud.svelte';
 import './hud.css';
 
@@ -636,6 +641,94 @@ describe('BattleHud', () => {
 			expect(objective.element().textContent).not.toContain('undefined');
 		} finally {
 			await view.unmount();
+		}
+	});
+
+	it('keeps hero identity and the active ally cell as separate data attributes', async () => {
+		const battle = createSquadBattleHud();
+		const hero = battle.fighters.hero;
+		const mei = battle.fighters.mei;
+		const view = render(BattleHud, {
+			props: {
+				battle: { ...battle, activeId: 'mei', activeName: 'Junior Sister Mei' },
+				isPaused: false,
+				onIntent: () => {},
+				onPause: () => {}
+			}
+		});
+		try {
+			const root = page.getByTestId('battle-hud').element();
+			expect(root.dataset.heroCell).toBe(`${hero.cell.x},${hero.cell.z}`);
+			expect(root.dataset.activeCell).toBe(`${mei.cell.x},${mei.cell.z}`);
+			expect(root.dataset.active).toBe('mei');
+			expect(root.dataset.heroCell).not.toBe(root.dataset.activeCell);
+			await expect.element(page.getByTestId('battle-turn')).toHaveTextContent('Junior Sister Mei');
+			await expect.element(page.getByTestId('battle-active-health')).toHaveTextContent('80/80');
+		} finally {
+			await view.unmount();
+		}
+	});
+
+	it('shows the actual failing enemy in the AI error and prompt copy', async () => {
+		const battle = {
+			...createSquadBattleHud(),
+			error: 'Palm 1 could not act: planner failure',
+			prompt: 'Palm 1 could not act · R retry · Enter return'
+		};
+		render(BattleHud, {
+			props: { battle, isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+		await expect.element(page.getByRole('alert')).toHaveTextContent('Palm 1 could not act');
+		await expect
+			.element(page.getByTestId('battle-prompt'))
+			.toHaveTextContent('Palm 1 could not act');
+	});
+
+	it.each([
+		[960, 640],
+		[1180, 720],
+		[1600, 900]
+	])('keeps the ten-fighter lane clear of the objective at %i x %i', async (width, height) => {
+		const viewport = { width: window.innerWidth, height: window.innerHeight };
+		await page.viewport(width, height);
+		const host = createHudHost(width, height);
+		const view = render(BattleHud, {
+			target: host,
+			props: {
+				battle: createSquadBattleHud(),
+				isPaused: false,
+				onIntent: () => {},
+				onPause: () => {}
+			}
+		});
+		try {
+			const layout = battleLayout({ width, height });
+			const strip = host
+				.querySelector<HTMLElement>('[data-testid="battle-turn-order"]')!
+				.getBoundingClientRect();
+			const objective = host
+				.querySelector<HTMLElement>('[data-testid="battle-objective"]')!
+				.getBoundingClientRect();
+			const list = host.querySelector<HTMLElement>('.initiative.current')!;
+			expect(strip.top).toBeGreaterThanOrEqual(0);
+			expect(strip.bottom).toBeLessThanOrEqual(layout.insets.top);
+			expect(overlap(strip, objective)).toBe(false);
+			expect(strip.right).toBeLessThanOrEqual(objective.left);
+			expect(strip.right).toBeLessThanOrEqual(
+				width - layout.panels.inset - layout.panels.objective.width - 10 + 0.5
+			);
+			expect(getComputedStyle(list).overflowX).toBe('auto');
+			expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth + 1);
+			expect(host.querySelectorAll('.initiative.current [data-fighter-id]')).toHaveLength(10);
+			const active = list.querySelector<HTMLElement>('[data-active="true"]')!;
+			const activeRect = active.getBoundingClientRect();
+			const listRect = list.getBoundingClientRect();
+			expect(activeRect.left).toBeGreaterThanOrEqual(listRect.left - 1);
+			expect(activeRect.right).toBeLessThanOrEqual(listRect.right + 1);
+		} finally {
+			await view.unmount();
+			host.remove();
+			await page.viewport(viewport.width, viewport.height);
 		}
 	});
 });

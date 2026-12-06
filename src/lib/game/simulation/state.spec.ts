@@ -20,6 +20,7 @@ import {
 	type DiscipleId
 } from './battle';
 import { createBattleSession } from './battleSession';
+import { PRACTICE_DEPLOYMENT } from './practiceTactic';
 import { loadGameProgress, saveGameProgress } from '$lib/game/runtime/save';
 import type {
 	BattleIntent,
@@ -190,6 +191,22 @@ function manualPracticeBattle(): GameState {
 		kind: 'battle',
 		session: createBattleSession(
 			createBattle(createEncounterSetup('practice_spar', {}, state.roster, state.items)).state,
+			'practice_spar'
+		)
+	};
+	return state;
+}
+
+/** A practice session with the full saved roster and the five-discipline deployment. */
+function manualSquadPracticeBattle(): GameState {
+	const state = createInitialGameState();
+	state.roster = cloneRoster(FULL_ROSTER);
+	state.mode = {
+		kind: 'battle',
+		session: createBattleSession(
+			createBattle(
+				createEncounterSetup('practice_spar', PRACTICE_DEPLOYMENT, state.roster, state.items)
+			).state,
 			'practice_spar'
 		)
 	};
@@ -2023,7 +2040,7 @@ describe('hud snapshot contract', () => {
 			activeId: 'hero',
 			heroId: 'hero',
 			activeName: 'You',
-			activeIsHero: true,
+			activeIsSquad: true,
 			phase: 'select',
 			order: ['hero', 'lu'],
 			actedIds: [],
@@ -2303,7 +2320,7 @@ describe('damage number records', () => {
 		);
 
 		const [number] = toHudSnapshot(state).damageNumbers;
-		expect(number.target).toBe('rival');
+		expect(number.side).toBe('enemy');
 		expect(number.damage).toBeGreaterThan(0);
 		expect(number.age).toBe(0);
 
@@ -2455,5 +2472,194 @@ describe('partial-progress reload', () => {
 			qi: state.player.qi,
 			maxQi: state.player.maxQi
 		});
+	});
+});
+
+describe('squad HUD projection', () => {
+	it('derives resources, art, movement and quick slots from the active ally, not the hero', () => {
+		const state = manualSquadPracticeBattle();
+		const session = battleState(state);
+		state.items.quickSlots[1] = 'lesser_healing_pill';
+		const mei = session.battle.fighters.find((fighter) => fighter.id === 'mei')!;
+		mei.health = 33;
+		mei.qi = 22;
+		session.battle.turnOrder = ['mei', 'hero'];
+		session.battle.turnIndex = 0;
+		session.battle.hasMoved = false;
+		session.battle.hasActed = false;
+		session.shown.activeId = 'mei';
+		session.shown.fighters.mei.health = 33;
+		session.shown.fighters.mei.qi = 22;
+
+		const hud = toHudSnapshot(state).battle!;
+		expect(hud).toMatchObject({
+			activeId: 'mei',
+			heroId: 'hero',
+			activeName: 'Junior Sister Mei',
+			activeIsSquad: true,
+			phase: 'select',
+			step: 'act',
+			objective: 'Win the squad practice'
+		});
+		// heroId stays the identity, not the actor; its own shown resources do not move.
+		expect(hud.fighters.hero).toMatchObject({ name: 'Initiate', health: 110, qi: 100 });
+		expect(hud.fighters.mei).toMatchObject({
+			name: 'Junior Sister Mei',
+			health: 33,
+			qi: 22,
+			moveBudget: 4,
+			externalArtName: 'Willow Darts'
+		});
+		expect(hud.moves.map((move) => move.name)).toEqual([
+			'Dart Toss',
+			'Twin Darts',
+			'Falling Willow'
+		]);
+		expect(hud.cellTag.budget).toBe(4);
+		expect(hud.quickSlots[0]).toMatchObject({
+			pillId: 'lesser_healing_pill',
+			count: 3,
+			usable: true
+		});
+	});
+
+	it('reports an active enemy as busy with its catalog identity and art', () => {
+		const state = manualSquadPracticeBattle();
+		const session = battleState(state);
+		session.battle.turnOrder = ['practice_palm_2', 'hero'];
+		session.battle.turnIndex = 0;
+		session.shown.activeId = 'practice_palm_2';
+
+		const hud = toHudSnapshot(state).battle!;
+		expect(hud).toMatchObject({
+			activeId: 'practice_palm_2',
+			heroId: 'hero',
+			activeName: 'Sparring Disciple',
+			activeIsSquad: false,
+			phase: 'busy',
+			step: null
+		});
+		expect(hud.fighters.practice_palm_2).toMatchObject({
+			name: 'Sparring Disciple',
+			shortName: 'Palm 2',
+			side: 'enemy',
+			externalArtName: 'Stone Palm'
+		});
+		expect(hud.moves.map((move) => move.name)).toEqual([
+			'Palm Strike',
+			'Mountain Palm',
+			'Stone Breaker'
+		]);
+		expect(hud.moves.every((move) => !move.enabled && move.reason === null)).toBe(true);
+	});
+
+	it('forecasts and self-uses pills for the active ally', () => {
+		const state = manualSquadPracticeBattle();
+		const session = battleState(state);
+		const mei = session.battle.fighters.find((fighter) => fighter.id === 'mei')!;
+		const palm = session.battle.fighters.find((fighter) => fighter.id === 'practice_palm_2')!;
+		mei.cell = { x: 4, z: 3 };
+		mei.facing = 'E';
+		mei.health = 30;
+		palm.cell = { x: 5, z: 3 };
+		for (const enemy of session.battle.fighters.filter((fighter) => fighter.side === 'enemy')) {
+			if (enemy.id !== 'practice_palm_2') enemy.health = 0;
+		}
+		session.battle.turnOrder = ['mei', 'hero'];
+		session.battle.turnIndex = 0;
+		session.shown.activeId = 'mei';
+		session.shown.fighters.mei.health = 30;
+
+		stepGame(state, battleInput([{ type: 'selectMove', slot: 'finisher' }]), frame);
+		const hud = toHudSnapshot(state).battle!;
+		expect(hud.forecast).toMatchObject({
+			actorId: 'mei',
+			moveId: 'falling_willow',
+			targetIds: ['practice_palm_2'],
+			outcome: 'ongoing'
+		});
+		expect(hud.forecast!.hits[0]).toMatchObject({ sourceId: 'mei', targetId: 'practice_palm_2' });
+
+		stepGame(state, battleInput([{ type: 'cancel' }]), frame);
+		state.items.quickSlots[1] = 'lesser_healing_pill';
+		stepGame(state, battleInput([{ type: 'useQuickSlot', slot: 1 }]), frame);
+		expect(
+			battleState(state).battle.fighters.find((fighter) => fighter.id === 'mei')!.health
+		).toBeGreaterThan(30);
+		expect(
+			battleState(state).battle.fighters.find((fighter) => fighter.id === 'hero')!.health
+		).toBe(110);
+	});
+
+	it('records damage numbers by the hit fighter side for allies and enemies', () => {
+		const state = manualSquadPracticeBattle();
+		const session = battleState(state);
+		const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
+		const palm = session.battle.fighters.find((fighter) => fighter.id === 'practice_palm_2')!;
+		hero.cell = { x: 4, z: 3 };
+		hero.facing = 'N';
+		palm.cell = { x: 5, z: 3 };
+		palm.guarding = true;
+		session.battle.turnOrder = ['hero', 'practice_palm_2'];
+		session.battle.turnIndex = 0;
+		session.shown.activeId = 'hero';
+
+		stepGame(
+			state,
+			battleInput([{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }]),
+			frame
+		);
+
+		const numbers = toHudSnapshot(state).damageNumbers;
+		expect(numbers.some((number) => number.side === 'enemy')).toBe(true);
+		expect(numbers.some((number) => number.side === 'squad')).toBe(true);
+	});
+
+	it('rewards nothing and does not end the battle when only a companion had fallen', () => {
+		const state = manualSquadPracticeBattle();
+		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		const rosterBefore = structuredClone(state.roster);
+		const itemsBefore = structuredClone(state.items);
+		const session = battleState(state);
+		const shi = session.battle.fighters.find((fighter) => fighter.id === 'shi')!;
+		shi.health = 0;
+		const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
+		hero.cell = { x: 4, z: 3 };
+		for (const enemy of session.battle.fighters.filter((fighter) => fighter.side === 'enemy')) {
+			enemy.health = 0;
+		}
+		const last = session.battle.fighters.find((fighter) => fighter.id === 'practice_palm_2')!;
+		last.health = 1;
+		last.cell = { x: 5, z: 3 };
+		session.battle.turnOrder = ['hero', 'lu'];
+		session.battle.turnIndex = 0;
+		session.shown.activeId = 'hero';
+
+		stepGame(
+			state,
+			{
+				...battleInput([{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }]),
+				reducedMotion: false
+			},
+			frame
+		);
+		expect(battleState(state).result).toBeNull();
+		advance(state, 1);
+		expect(battleState(state).result).toMatchObject({
+			outcome: 'victory',
+			reward: null,
+			questAdvanced: false
+		});
+		expect(state.items.inventory).toEqual(itemsBefore.inventory);
+		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+		expect(state.roster).toEqual(rosterBefore);
+	});
+
+	it('names the actual failing enemy in the AI prompt', () => {
+		const state = manualSquadPracticeBattle();
+		battleState(state).aiError = 'Palm 1 could not act: planner failure';
+		expect(toHudSnapshot(state).battle!.prompt).toBe(
+			'Palm 1 could not act · R retry · Enter return'
+		);
 	});
 });

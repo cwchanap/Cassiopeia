@@ -36,6 +36,8 @@
 		battle.result
 			? []
 			: Object.values(battle.fighters)
+					// Defeated fighters leave the board; malformed fixtures keep their empty plate testable.
+					.filter((fighter) => fighter.health !== 0)
 					.map((fighter) => ({
 						fighter,
 						screen: project(fighter.position, BATTLE_HEAD_ANCHOR_HEIGHT)
@@ -45,10 +47,26 @@
 							entry.screen !== null
 					)
 	);
+	// Ten actual fighters get a dense layout; the two-fighter solo presentation keeps its own.
+	const squad = $derived(Object.keys(battle.fighters).length > 2);
+	const aimedIds = $derived(new Set(battle.forecast?.targetIds ?? []));
+	const plateMetrics = $derived.by(() => {
+		const metrics: Record<string, { detailed: boolean; width: number; height: number }> = {};
+		for (const fighter of Object.values(battle.fighters)) {
+			const detailed = fighter.id === battle.activeId || aimedIds.has(fighter.id);
+			metrics[fighter.id] = {
+				detailed,
+				width: detailed ? 132 : 108,
+				height: detailed ? 46 : 26
+			};
+		}
+		return metrics;
+	});
 	// Adjacent fighters would stack their plates; move each plate to its outer side and compact
 	// it when the projected heads are close. This is the plate's own layout, not HUD avoidance.
 	const anchors = $derived.by(() => {
 		const sides: Record<string, 'left' | 'right'> = {};
+		if (squad) return sides;
 		for (let index = 0; index < plates.length; index += 1) {
 			for (let other = index + 1; other < plates.length; other += 1) {
 				const first = plates[index];
@@ -60,6 +78,60 @@
 			}
 		}
 		return sides;
+	});
+	// Dense squads resolve real overlaps instead of pair-only offsets: each side becomes one
+	// compact column of plates near its fighters, ordered by each head's screen position.
+	const squadPositions = $derived.by(() => {
+		const positions: Record<string, { left: number; top: number }> = {};
+		if (!squad || !layout) return positions;
+		const groups = [
+			plates.filter((entry) => entry.fighter.side === 'squad'),
+			plates.filter((entry) => entry.fighter.side === 'enemy')
+		].filter((group) => group.length > 0);
+		const columns = groups.map((group) => {
+			const width = Math.max(...group.map((entry) => plateMetrics[entry.fighter.id].width));
+			const height =
+				group.reduce((total, entry) => total + plateMetrics[entry.fighter.id].height, 0) +
+				8 * (group.length - 1);
+			const averageX = group.reduce((total, entry) => total + entry.screen.x, 0) / group.length;
+			const averageY = group.reduce((total, entry) => total + entry.screen.y, 0) / group.length;
+			const left = Math.min(
+				Math.max(averageX - width / 2, layout.clear.left),
+				layout.clear.right - width
+			);
+			const top = Math.min(
+				Math.max(averageY - height / 2, layout.clear.top),
+				layout.clear.bottom - height
+			);
+			return { group, width, height, left, top };
+		});
+		if (columns.length === 2 && columns[0].left > columns[1].left) columns.reverse();
+		if (columns.length === 2) {
+			const [leftColumn, rightColumn] = columns;
+			const overlapX = leftColumn.left + leftColumn.width + 8 - rightColumn.left;
+			if (overlapX > 0) {
+				rightColumn.left = Math.min(
+					leftColumn.left + leftColumn.width + 8,
+					layout.clear.right - rightColumn.width
+				);
+				leftColumn.left = Math.max(layout.clear.left, rightColumn.left - 8 - leftColumn.width);
+			}
+		}
+		for (const column of columns) {
+			let top = column.top;
+			const ordered = [...column.group].sort(
+				(left, right) => left.screen.y - right.screen.y || left.screen.x - right.screen.x
+			);
+			for (const { fighter } of ordered) {
+				const metric = plateMetrics[fighter.id];
+				positions[fighter.id] = {
+					left: column.left + column.width / 2,
+					top: top + metric.height
+				};
+				top += metric.height + 8;
+			}
+		}
+		return positions;
 	});
 	const cellTag = $derived<{ tag: HudBattleCellTag; screen: WuxiaScreenPoint } | null>(
 		!battle.result && battle.cellTag
@@ -80,7 +152,8 @@
 		}
 		return seals;
 	});
-	const heroCell = $derived(battle.fighters[battle.heroId]?.cell);
+	// The "start" tag belongs to the acting fighter's origin, not to the hero identity.
+	const actorCell = $derived(battle.activeId ? battle.fighters[battle.activeId]?.cell : undefined);
 	// Movement playback clears the cost and disables movement while the old selection remains.
 	const movementPreview = $derived(
 		battle.moveEnabled && (battle.selection.mode === 'move' || battle.selection.mode === 'idle')
@@ -145,7 +218,9 @@
 
 	function costLabel(tag: HudBattleCellTag): string {
 		if (tag.cost !== null) return `${tag.cost}/${tag.budget}`;
-		return heroCell && tag.cell.x === heroCell.x && tag.cell.z === heroCell.z ? 'Start' : 'Blocked';
+		return actorCell && tag.cell.x === actorCell.x && tag.cell.z === actorCell.z
+			? 'Start'
+			: 'Blocked';
 	}
 
 	function terrainLabel(tag: HudBattleCellTag): string {
@@ -157,6 +232,7 @@
 	<div class="world-anchors" data-testid="battle-world-anchors">
 		{#each plates as { fighter, screen } (fighter.id)}
 			{@const flank = flanks[fighter.id]}
+			{@const metrics = plateMetrics[fighter.id]}
 			<div
 				class={[
 					'plate ink-panel',
@@ -164,14 +240,16 @@
 						active: fighter.id === battle.activeId,
 						compact: anchors[fighter.id] !== undefined,
 						'anchor-left': anchors[fighter.id] === 'left',
-						'anchor-right': anchors[fighter.id] === 'right'
+						'anchor-right': anchors[fighter.id] === 'right',
+						'squad-detail': squad && metrics.detailed,
+						'squad-slim': squad && !metrics.detailed
 					}
 				]}
 				data-testid={`battle-plate-card-${fighter.id}`}
 				data-fighter-id={fighter.id}
 				data-side={fighter.side}
-				style:left={`${plateLefts[fighter.id] ?? screen.x}px`}
-				style:top={`${screen.y}px`}
+				style:left={`${squad ? (squadPositions[fighter.id]?.left ?? screen.x) : (plateLefts[fighter.id] ?? screen.x)}px`}
+				style:top={`${squad ? (squadPositions[fighter.id]?.top ?? screen.y) : screen.y}px`}
 			>
 				{#if fighter.id === battle.activeId}
 					<span class="active-marker" data-testid="battle-active-marker" aria-hidden="true">◆</span>
@@ -185,14 +263,16 @@
 				{/if}
 				<div class="plate-head">
 					<strong>{fighter.name}</strong>
-					<span class="plate-meta"
-						>{fighter.facing}{#if fighter.guarding}<span class="meta-separator" aria-hidden="true"
-								>·</span
-							>{BATTLE_HANZI_LABELS.guard}{/if}
-						{#if fighter.side === 'squad'}
-							· <span class="hanzi-small" aria-hidden="true">{BATTLE_HANZI_LABELS.qi}</span>
-						{/if}
-					</span>
+					{#if !squad || metrics.detailed}
+						<span class="plate-meta"
+							>{fighter.facing}{#if fighter.guarding}<span class="meta-separator" aria-hidden="true"
+									>·</span
+								>{BATTLE_HANZI_LABELS.guard}{/if}
+							{#if fighter.side === 'squad'}
+								· <span class="hanzi-small" aria-hidden="true">{BATTLE_HANZI_LABELS.qi}</span>
+							{/if}
+						</span>
+					{/if}
 				</div>
 				<div class="health-row">
 					<span class="bar brush-bar">
@@ -204,7 +284,9 @@
 							value={fighter.health}
 						></meter>
 					</span>
-					<strong class="hp-value">{fighter.health}/{fighter.maxHealth}</strong>
+					{#if !squad || metrics.detailed}
+						<strong class="hp-value">{fighter.health}/{fighter.maxHealth}</strong>
+					{/if}
 				</div>
 				{#if fighter.side === 'squad'}
 					<div class="qi-row" data-testid={`battle-plate-qi-${fighter.id}`}>
@@ -214,7 +296,9 @@
 								style:width={`${fighter.maxQi > 0 ? (fighter.qi / fighter.maxQi) * 100 : 0}%`}
 							></span>
 						</span>
-						<span class="qi-value">{fighter.qi}/{fighter.maxQi}</span>
+						{#if !squad || metrics.detailed}
+							<span class="qi-value">{fighter.qi}/{fighter.maxQi}</span>
+						{/if}
 					</div>
 				{/if}
 			</div>
@@ -270,6 +354,29 @@
 		min-width: 96px;
 		max-width: 132px;
 		padding: 2px 5px 3px;
+	}
+	/* Dense squads use fixed boxes so the in-simulation layout can resolve real overlaps. */
+	.plate.squad-detail,
+	.plate.squad-slim {
+		min-width: 0;
+		max-width: none;
+	}
+	.plate.squad-detail {
+		width: 132px;
+		height: 46px;
+	}
+	.plate.squad-slim {
+		gap: 1px;
+		width: 108px;
+		height: 26px;
+		padding: 2px 5px 3px;
+	}
+	.plate.squad-slim .plate-head strong {
+		font-size: 9px;
+	}
+	.plate.squad-slim .bar,
+	.plate.squad-slim .qi-row .bar {
+		height: 4px;
 	}
 	.plate.anchor-left {
 		transform: translate(calc(-100% - 8px), -100%);

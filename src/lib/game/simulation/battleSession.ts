@@ -1,6 +1,7 @@
 import {
+	DISCIPLES,
+	ENCOUNTERS,
 	EXTERNAL_ARTS,
-	LU_PROFILE,
 	MOVES,
 	applyBattleCommand,
 	cellWithin,
@@ -101,23 +102,23 @@ export function createBattleSession(battle: BattleState, encounterId: EncounterI
 	return session;
 }
 
-/** True when the hero owner can receive board input at this presentation boundary. */
-export function battleHeroCanAct(session: BattleSession): boolean {
-	const hero = session.battle.fighters.find((fighter) => fighter.id === session.battle.heroId);
-	return (
-		hero !== undefined &&
-		session.shown.activeId === hero.id &&
-		hero.health > 0 &&
-		session.battle.outcome === 'ongoing' &&
-		session.pending.length === 0 &&
-		session.result === null &&
-		session.aiError === null
-	);
+/** True when the active living squad fighter can receive board input at this presentation boundary. */
+export function battleActorCanAct(session: BattleSession): boolean {
+	if (
+		session.battle.outcome !== 'ongoing' ||
+		session.pending.length > 0 ||
+		session.result !== null ||
+		session.aiError !== null
+	) {
+		return false;
+	}
+	const actor = activeSquadFighter(session.battle);
+	return actor !== undefined && session.shown.activeId === actor.id;
 }
 
 /** Derive renderer-ready board geometry in the simulation, outside the Three.js layer. */
 export function refreshBattleOverlay(session: BattleSession): void {
-	const active = battleHeroCanAct(session);
+	const active = battleActorCanAct(session);
 	const moveId = active && session.selection.mode === 'aim' ? session.selection.moveId : null;
 	session.overlay = {
 		active,
@@ -146,13 +147,8 @@ export function selectBattle(
 	battle: BattleState,
 	intent: BattleSelectionIntent
 ): BattleSelectResult {
-	const hero = battle.fighters.find((fighter) => fighter.id === battle.heroId);
-	if (
-		!hero ||
-		hero.health === 0 ||
-		battle.outcome !== 'ongoing' ||
-		getTurnOrder(battle).activeId !== hero.id
-	) {
+	const actor = activeSquadFighter(battle);
+	if (!actor || battle.outcome !== 'ongoing') {
 		return { selection, command: null, rejection: null };
 	}
 
@@ -163,10 +159,10 @@ export function selectBattle(
 			return {
 				selection: {
 					mode: 'move',
-					cursor: { ...hero.cell },
+					cursor: { ...actor.cell },
 					moveId: null,
 					aim: null,
-					facing: hero.facing,
+					facing: actor.facing,
 					confirmed: false
 				},
 				command: null,
@@ -205,7 +201,7 @@ export function selectBattle(
 		case 'pointerExit': {
 			if (selection.mode !== 'idle') return { selection, command: null, rejection: null };
 			return {
-				selection: { ...selection, cursor: { ...hero.cell }, aim: null, confirmed: false },
+				selection: { ...selection, cursor: { ...actor.cell }, aim: null, confirmed: false },
 				command: null,
 				rejection: null
 			};
@@ -221,7 +217,7 @@ export function selectBattle(
 				return {
 					selection: {
 						...selection,
-						facing: facingFromCursor(selection.facing, cell.x - hero.cell.x, cell.z - hero.cell.z)
+						facing: facingFromCursor(selection.facing, cell.x - actor.cell.x, cell.z - actor.cell.z)
 					},
 					command: null,
 					rejection: null
@@ -235,11 +231,11 @@ export function selectBattle(
 				if (intent.type === 'hoverCell') {
 					return { selection: next, command: null, rejection: null };
 				}
-				const destination = reachableDestination(battle, hero, cell);
+				const destination = reachableDestination(battle, actor, cell);
 				if (!destination) return rejected(next, 'Select a reachable cell');
 				return {
 					selection: next,
-					command: { type: 'move', actorId: hero.id, cell: { ...destination.cell } },
+					command: { type: 'move', actorId: actor.id, cell: { ...destination.cell } },
 					rejection: null
 				};
 			}
@@ -286,18 +282,18 @@ export function selectBattle(
 				if (!battle.hasActed) return rejected(selection, 'Choose an action first');
 				return {
 					selection,
-					command: { type: 'endTurn', actorId: hero.id, facing: selection.facing },
+					command: { type: 'endTurn', actorId: actor.id, facing: selection.facing },
 					rejection: null
 				};
 			}
 			if (selection.mode === 'move') {
-				const destination = reachableDestination(battle, hero, selection.cursor);
+				const destination = reachableDestination(battle, actor, selection.cursor);
 				if (!destination) {
 					return rejected(selection, 'Select a reachable cell');
 				}
 				return {
 					selection,
-					command: { type: 'move', actorId: hero.id, cell: { ...destination.cell } },
+					command: { type: 'move', actorId: actor.id, cell: { ...destination.cell } },
 					rejection: null
 				};
 			}
@@ -308,7 +304,7 @@ export function selectBattle(
 					selection,
 					command: {
 						type: 'useMove',
-						actorId: hero.id,
+						actorId: actor.id,
 						moveId: selection.moveId!,
 						aim: { ...target.aim }
 					},
@@ -319,9 +315,9 @@ export function selectBattle(
 		}
 		case 'selectMove': {
 			if (battle.hasActed) return rejected(selection, 'You have already acted this turn');
-			const moveId = EXTERNAL_ARTS[hero.externalArtId].moves[intent.slot];
+			const moveId = EXTERNAL_ARTS[actor.externalArtId].moves[intent.slot];
 			const move = MOVES[moveId];
-			if (hero.qi < move.qiCost) return rejected(selection, 'Not enough qi');
+			if (actor.qi < move.qiCost) return rejected(selection, 'Not enough qi');
 			const targets = getMoveTargets(battle, moveId);
 			if (targets.length === 0) return rejected(selection, 'No target in range');
 			const aim = targets[0].aim;
@@ -331,7 +327,7 @@ export function selectBattle(
 					cursor: { ...aim },
 					moveId,
 					aim: { ...aim },
-					facing: hero.facing,
+					facing: actor.facing,
 					confirmed: false
 				},
 				command: null,
@@ -342,7 +338,7 @@ export function selectBattle(
 			if (battle.hasActed) return rejected(selection, 'You have already acted this turn');
 			return {
 				selection,
-				command: { type: 'guard', actorId: hero.id },
+				command: { type: 'guard', actorId: actor.id },
 				rejection: null
 			};
 		}
@@ -350,7 +346,7 @@ export function selectBattle(
 			if (battle.hasActed) return rejected(selection, 'You have already acted this turn');
 			return {
 				selection,
-				command: { type: 'gatherQi', actorId: hero.id },
+				command: { type: 'gatherQi', actorId: actor.id },
 				rejection: null
 			};
 		}
@@ -358,7 +354,7 @@ export function selectBattle(
 			if (!battle.hasActed) return rejected(selection, 'Act first');
 			if (selection.mode === 'facing') return { selection, command: null, rejection: null };
 			return {
-				selection: { ...selection, mode: 'facing', facing: hero.facing, confirmed: false },
+				selection: { ...selection, mode: 'facing', facing: actor.facing, confirmed: false },
 				command: null,
 				rejection: null
 			};
@@ -369,8 +365,8 @@ export function selectBattle(
 			if (count < 1) return rejected(selection, `No ${ITEM_CATALOG[intent.pillId].name} left`);
 			const effect = ITEM_CATALOG[intent.pillId].consumable;
 			if (effect) {
-				const current = effect.resource === 'health' ? hero.health : hero.qi;
-				const maximum = effect.resource === 'health' ? hero.maxHealth : hero.maxQi;
+				const current = effect.resource === 'health' ? actor.health : actor.qi;
+				const maximum = effect.resource === 'health' ? actor.maxHealth : actor.maxQi;
 				if (current >= maximum) {
 					return rejected(selection, `${effect.resource === 'health' ? 'Health' : 'Qi'} is full`);
 				}
@@ -379,9 +375,9 @@ export function selectBattle(
 				selection,
 				command: {
 					type: 'useItem',
-					actorId: hero.id,
+					actorId: actor.id,
 					pillId: intent.pillId,
-					targetId: hero.id
+					targetId: actor.id
 				},
 				rejection: null
 			};
@@ -445,7 +441,9 @@ function stepBattleSessionFrame(
 		return null;
 	}
 
-	if (activeFighterId !== session.battle.heroId) {
+	const active = session.battle.fighters.find((fighter) => fighter.id === activeFighterId);
+	if (active?.side === 'enemy') {
+		// Only enemies act automatically; a living squad fighter is always player-commanded.
 		const error = issueAiCommand(session);
 		if (error) {
 			session.aiError = error;
@@ -530,20 +528,33 @@ function resolveIntent(intent: CombatIntent, quickSlots: QuickSlotLoadout): Reso
 
 function issueAiCommand(session: BattleSession): string | null {
 	const activeFighterId = getTurnOrder(session.battle).activeId;
-	if (!activeFighterId) return 'Lu has no active fighter';
+	if (!activeFighterId) return 'No active fighter';
+	const label = battleFighterLabel(session.encounterId, activeFighterId);
+	const profile = ENCOUNTERS[session.encounterId].enemies.find(
+		(enemy) => enemy.id === activeFighterId
+	)?.profile;
+	if (!profile) return `${label} has no authored AI profile`;
 	try {
-		const plan = planBattleTurn(session.battle, activeFighterId, LU_PROFILE);
+		const plan = planBattleTurn(session.battle, activeFighterId, profile);
 		const command = plan[0];
-		if (!command) return 'Lu cannot find a legal command';
+		if (!command) return `${label} cannot find a legal command`;
 		const applied = applySafely(session.battle, command);
-		if (!applied.ok) return `Lu's command was rejected: ${applied.message}`;
+		if (!applied.ok) return `${label}'s command was rejected: ${applied.message}`;
 		session.battle = applied.state;
 		session.pending = applied.events;
 		session.eventElapsed = 0;
 		return null;
 	} catch (error) {
-		return `Lu could not act: ${error instanceof Error ? error.message : String(error)}`;
+		return `${label} could not act: ${error instanceof Error ? error.message : String(error)}`;
 	}
+}
+
+/** Concise display label for AI diagnostics and prompts; enemy names come from the encounter. */
+function battleFighterLabel(encounterId: EncounterId, fighterId: string): string {
+	const disciple = Object.values(DISCIPLES).find((entry) => entry.id === fighterId);
+	if (disciple) return disciple.shortName;
+	const enemy = ENCOUNTERS[encounterId].enemies.find((entry) => entry.id === fighterId);
+	return enemy?.shortName ?? fighterId;
 }
 
 function applySafely(state: BattleState, command: BattleCommand): AppliedCommand {
@@ -582,7 +593,6 @@ function drainPlayback(session: BattleSession, dt: number, reducedMotion: boolea
 }
 
 function applyBattleEvent(session: BattleSession, event: BattleSession['pending'][number]): void {
-	const heroId = session.battle.heroId;
 	switch (event.type) {
 		case 'holdHit':
 			return;
@@ -625,7 +635,8 @@ function applyBattleEvent(session: BattleSession, event: BattleSession['pending'
 				position: sectTrainingYardCellCentre(target.cell),
 				age: 0,
 				damage: event.applied,
-				target: event.targetId === heroId ? 'player' : 'rival'
+				side:
+					session.battle.fighters.find((fighter) => fighter.id === event.targetId)?.side ?? 'enemy'
 			});
 			session.nextEffectId += 1;
 			return;
@@ -700,13 +711,10 @@ function afterDrain(session: BattleSession): void {
 		session.selection = idleSelection(session.battle);
 		return;
 	}
-	if (getTurnOrder(session.battle).activeId === session.battle.heroId) {
-		session.selection = session.battle.hasActed
-			? facingSelection(session.battle)
-			: idleSelection(session.battle);
-	} else {
-		session.selection = idleSelection(session.battle);
-	}
+	// The next actor may be an ally or an enemy; the cursor always tracks the actual actor.
+	session.selection = session.battle.hasActed
+		? facingSelection(session.battle)
+		: idleSelection(session.battle);
 }
 
 function reconcileShown(session: BattleSession): void {
@@ -742,27 +750,46 @@ function shownFromBattle(battle: BattleState): BattleShown {
 }
 
 function idleSelection(battle: BattleState): BattleSelection {
-	const hero = battle.fighters.find((fighter) => fighter.id === battle.heroId);
+	const actor = selectionFighter(battle);
 	return {
 		mode: 'idle',
-		cursor: { ...(hero?.cell ?? { x: 0, z: 0 }) },
+		cursor: { ...(actor?.cell ?? { x: 0, z: 0 }) },
 		moveId: null,
 		aim: null,
-		facing: hero?.facing ?? 'E',
+		facing: actor?.facing ?? 'E',
 		confirmed: false
 	};
 }
 
 function facingSelection(battle: BattleState): BattleSelection {
-	const hero = battle.fighters.find((fighter) => fighter.id === battle.heroId);
+	const actor = selectionFighter(battle);
 	return {
 		mode: 'facing',
-		cursor: { ...(hero?.cell ?? { x: 0, z: 0 }) },
+		cursor: { ...(actor?.cell ?? { x: 0, z: 0 }) },
 		moveId: null,
 		aim: null,
-		facing: hero?.facing ?? 'E',
+		facing: actor?.facing ?? 'E',
 		confirmed: false
 	};
+}
+
+/** Selection follows the living active actor; the hero is only an identity fallback. */
+function selectionFighter(battle: BattleState): BattleFighter | undefined {
+	return (
+		activeFighter(battle) ??
+		battle.fighters.find((fighter) => fighter.id === battle.heroId) ??
+		battle.fighters[0]
+	);
+}
+
+function activeFighter(battle: BattleState): BattleFighter | undefined {
+	const activeId = getTurnOrder(battle).activeId;
+	return activeId ? battle.fighters.find((fighter) => fighter.id === activeId) : undefined;
+}
+
+function activeSquadFighter(battle: BattleState): BattleFighter | undefined {
+	const fighter = activeFighter(battle);
+	return fighter?.side === 'squad' && fighter.health > 0 ? fighter : undefined;
 }
 
 function legalAim(battle: BattleState, moveId: BattleSelection['moveId'], cell: Cell): Cell | null {
@@ -773,10 +800,10 @@ function legalAim(battle: BattleState, moveId: BattleSelection['moveId'], cell: 
 
 function reachableDestination(
 	battle: BattleState,
-	hero: BattleFighter,
+	actor: BattleFighter,
 	cell: Cell
 ): ReachableCell | null {
-	if (sameCell(cell, hero.cell)) return null;
+	if (sameCell(cell, actor.cell)) return null;
 	return getReachableCells(battle).find((entry) => sameCell(entry.cell, cell)) ?? null;
 }
 

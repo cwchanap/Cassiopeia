@@ -9,7 +9,12 @@ import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 import { sectTrainingYardCellCentre } from '$lib/game/simulation/battle';
 import type { HudBattle } from '$lib/game/simulation/types';
 import { battleLayout, getBattleInsets } from './layout';
-import { createBattleHud, createBattleHudWithForecast, createHudHost } from './battleFixture';
+import {
+	createBattleHud,
+	createBattleHudWithForecast,
+	createHudHost,
+	createSquadBattleHud
+} from './battleFixture';
 import BattleWorldAnchors from './BattleWorldAnchors.svelte';
 import './hud.css';
 
@@ -683,6 +688,61 @@ describe('BattleWorldAnchors', () => {
 			expect(card.textContent).not.toContain('undefined');
 			expect(card.querySelector('.hp-value')?.textContent).toContain('/');
 			expect(card.querySelector('.qi-value')?.textContent).toContain('/');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('lays out ten dense starting-cell plates without overlaps and drops dead allies', async () => {
+		const battle = createSquadBattleHud();
+		const frame = frameFor(battle, 960, 640);
+		const host = createHudHost(960, 640);
+		const view = render(BattleWorldAnchors, { target: host, props: { battle, frame } });
+		try {
+			const cards = [...host.querySelectorAll<HTMLElement>('[data-testid^="battle-plate-card-"]')];
+			expect(cards).toHaveLength(10);
+			for (let index = 0; index < cards.length; index += 1) {
+				for (let other = index + 1; other < cards.length; other += 1) {
+					expect(
+						overlaps(cards[index].getBoundingClientRect(), cards[other].getBoundingClientRect()),
+						`${cards[index].dataset.fighterId} overlaps ${cards[other].dataset.fighterId}`
+					).toBe(false);
+				}
+			}
+			const active = host.querySelector<HTMLElement>('[data-fighter-id="hero"]')!;
+			expect(active.classList.contains('squad-detail')).toBe(true);
+			expect(active.querySelector('.hp-value')).not.toBeNull();
+			expect(active.querySelector('.qi-value')).not.toBeNull();
+			const slim = host.querySelector<HTMLElement>('[data-fighter-id="practice_palm_1"]')!;
+			expect(slim.classList.contains('squad-slim')).toBe(true);
+			expect(slim.querySelector('.hp-value')).toBeNull();
+			expect(slim.querySelector('meter')).not.toBeNull();
+
+			// The aimed target gets full detail even while another fighter acts.
+			const forecast = createBattleHudWithForecast().forecast!;
+			const aimed = {
+				...battle,
+				forecast: { ...forecast, actorId: 'hero', targetIds: ['practice_palm_2'] }
+			};
+			await view.rerender({ battle: aimed, frame });
+			const target = host.querySelector<HTMLElement>('[data-fighter-id="practice_palm_2"]')!;
+			expect(target.classList.contains('squad-detail')).toBe(true);
+			expect(target.querySelector('.hp-value')).not.toBeNull();
+
+			// A fallen ally keeps no plate.
+			await view.rerender({
+				battle: {
+					...aimed,
+					fighters: {
+						...aimed.fighters,
+						mei: { ...aimed.fighters.mei, health: 0, pose: 'defeated' }
+					}
+				},
+				frame
+			});
+			expect(host.querySelector('[data-testid="battle-plate-card-mei"]')).toBeNull();
+			expect(host.querySelectorAll('[data-testid^="battle-plate-card-"]')).toHaveLength(9);
 		} finally {
 			await view.unmount();
 			host.remove();

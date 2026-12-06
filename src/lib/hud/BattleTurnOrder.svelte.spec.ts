@@ -1,7 +1,8 @@
+import { page } from 'vitest/browser';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { battleLayout } from './layout';
-import { createBattleHud, createHudHost } from './battleFixture';
+import { createBattleHud, createHudHost, createSquadBattleHud } from './battleFixture';
 import BattleTurnOrder from './BattleTurnOrder.svelte';
 import './hud.css';
 
@@ -133,6 +134,78 @@ describe('BattleTurnOrder', () => {
 			expect(host.querySelector('[data-testid="battle-round"]')?.textContent).not.toContain(
 				'undefined'
 			);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('uses a compact ten-fighter lane with a capped wide preview and none on compact', async () => {
+		const battle = createSquadBattleHud();
+		expect(battle.order).toHaveLength(10);
+		const viewport = { width: window.innerWidth, height: window.innerHeight };
+		await page.viewport(1600, 900);
+
+		const wideHost = createHudHost(1600, 900);
+		const wide = render(BattleTurnOrder, { target: wideHost, props: { battle } });
+		try {
+			const strip = wideHost.querySelector<HTMLElement>('[data-testid="battle-turn-order"]')!;
+			expect(strip.dataset.squad).toBe('true');
+			expect(strip.querySelectorAll('.initiative.current [data-fighter-id]')).toHaveLength(10);
+			const next = wideHost.querySelector<HTMLElement>('[data-testid="battle-next-round"]')!;
+			expect(next.querySelectorAll('[data-fighter-id]')).toHaveLength(3);
+			expect(getComputedStyle(next).display).not.toBe('none');
+			for (const unit of strip.querySelectorAll<HTMLElement>(
+				'.initiative.current [data-fighter-id]'
+			)) {
+				expect(
+					unit.querySelector<HTMLElement>('.token-art')!.getBoundingClientRect().width
+				).toBeLessThanOrEqual(36);
+			}
+		} finally {
+			await wide.unmount();
+			wideHost.remove();
+		}
+
+		await page.viewport(1180, 720);
+		const compactHost = createHudHost(1180, 720);
+		const compact = render(BattleTurnOrder, { target: compactHost, props: { battle } });
+		try {
+			const next = compactHost.querySelector<HTMLElement>('[data-testid="battle-next-round"]')!;
+			expect(getComputedStyle(next).display).toBe('none');
+			expect(getComputedStyle(compactHost.querySelector('.turn-order .divider')!).display).toBe(
+				'none'
+			);
+		} finally {
+			await compact.unmount();
+			compactHost.remove();
+			await page.viewport(viewport.width, viewport.height);
+		}
+	});
+
+	it('keeps the active token scrolled into view inside a bounded lane', async () => {
+		const squad = createSquadBattleHud();
+		const lastId = squad.order.at(-1)!;
+		const battle = {
+			...squad,
+			activeId: lastId,
+			activeName: squad.fighters[lastId].name
+		};
+		const host = createHudHost(600, 640);
+		const view = render(BattleTurnOrder, { target: host, props: { battle } });
+		try {
+			await new Promise((resolve) => requestAnimationFrame(resolve));
+			const list = host.querySelector<HTMLElement>('.initiative.current')!;
+			const strip = host.querySelector<HTMLElement>('[data-testid="battle-turn-order"]')!;
+			expect(getComputedStyle(list).overflowX).toBe('auto');
+			expect(list.scrollWidth).toBeGreaterThan(list.clientWidth);
+			const active = list.querySelector<HTMLElement>('[data-active="true"]')!;
+			const activeRect = active.getBoundingClientRect();
+			const listRect = list.getBoundingClientRect();
+			expect(activeRect.left).toBeGreaterThanOrEqual(listRect.left - 1);
+			expect(activeRect.right).toBeLessThanOrEqual(listRect.right + 1);
+			expect(list.scrollLeft).toBeGreaterThan(0);
+			expect(strip.getBoundingClientRect().right).toBeLessThanOrEqual(600);
 		} finally {
 			await view.unmount();
 			host.remove();

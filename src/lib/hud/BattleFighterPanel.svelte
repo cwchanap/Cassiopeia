@@ -50,7 +50,7 @@
 
 	<div class="sheet">
 		<span class="eyebrow">
-			{fighter.side === 'squad' ? 'Active disciple' : 'Sparring senior'} · Facing {fighter.facing}{fighter.guarding
+			{fighter.side === 'squad' ? 'Active disciple' : 'Opponent'} · Facing {fighter.facing}{fighter.guarding
 				? ' · Guarding'
 				: ''}
 		</span>

@@ -30,6 +30,7 @@
 	} = $props();
 
 	const hero = $derived(battle.fighters[battle.heroId]);
+	const active = $derived(battle.activeId ? battle.fighters[battle.activeId] : undefined);
 	const playable = $derived(frame ? battleLayout(frame.viewport).supported : true);
 	const steps: { step: HudBattleStep; label: string }[] = [
 		{ step: 'move', label: 'Move' },
@@ -46,7 +47,8 @@
 	data-active={battle.activeId}
 	data-selection-mode={battle.selection.mode}
 	data-aim={battle.selection.aim ? `${battle.selection.aim.x},${battle.selection.aim.z}` : ''}
-	data-hero-cell={`${hero.cell.x},${hero.cell.z}`}
+	data-hero-cell={hero ? `${hero.cell.x},${hero.cell.z}` : ''}
+	data-active-cell={active ? `${active.cell.x},${active.cell.z}` : ''}
 	data-cursor={`${battle.selection.cursor.x},${battle.selection.cursor.z}`}
 	data-facing={battle.selection.facing}
 	data-move-cost={battle.moveCost ?? ''}
@@ -141,7 +143,10 @@
 		right: max(var(--battle-panel-inset, 10px), env(safe-area-inset-right));
 		display: grid;
 		gap: 2px;
-		width: min(264px, calc(100% - 2 * var(--battle-panel-inset, 10px)));
+		width: min(
+			var(--battle-objective-width, 264px),
+			calc(100% - 2 * var(--battle-panel-inset, 10px))
+		);
 		padding: 10px 14px;
 		/* Paper surface: the battle root's cream is for ink panels only. */
 		color: var(--ink, #1b1815);

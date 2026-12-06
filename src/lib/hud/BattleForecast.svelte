@@ -10,6 +10,16 @@
 	const move = $derived(
 		forecast ? battle.moves.find((entry) => entry.moveId === forecast.moveId) : undefined
 	);
+	// A companion can fall to a counter while the battle continues; only a terminal outcome ends it.
+	const outcomeText = $derived.by(() => {
+		if (!forecast) return null;
+		if (forecast.actorDefeated) {
+			if (forecast.outcome !== 'ongoing') return 'The counter ends the spar';
+			const actor = battle.fighters[forecast.actorId];
+			return `${actor?.shortName ?? 'The fighter'} falls to the counter · the battle continues`;
+		}
+		return forecast.outcome !== 'ongoing' ? 'This attack ends the spar' : null;
+	});
 
 	function facingLabel(percent: number): string {
 		if (percent >= 150) return 'Rear +50%';
@@ -103,10 +113,8 @@
 			</ul>
 		{/if}
 
-		{#if forecast.outcome !== 'ongoing' || forecast.actorDefeated}
-			<p class="outcome" data-testid="battle-forecast-outcome">
-				{forecast.actorDefeated ? 'The counter ends the spar' : 'This attack ends the spar'}
-			</p>
+		{#if outcomeText}
+			<p class="outcome" data-testid="battle-forecast-outcome">{outcomeText}</p>
 		{/if}
 		<p class="hint">Enter confirm · Esc back</p>
 	</aside>
