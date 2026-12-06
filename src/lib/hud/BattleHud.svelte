@@ -2,7 +2,6 @@
 	import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 	import type { BattleIntent, HudBattle, HudBattleStep } from '$lib/game/simulation/types';
 	import { BATTLE_HANZI_LABELS } from './labels';
-	import { battleLayout } from './layout';
 	import BattleActionBar from './BattleActionBar.svelte';
 	import BattleFighterPanel from './BattleFighterPanel.svelte';
 	import BattleForecast from './BattleForecast.svelte';
@@ -31,7 +30,6 @@
 
 	const hero = $derived(battle.fighters[battle.heroId]);
 	const active = $derived(battle.activeId ? battle.fighters[battle.activeId] : undefined);
-	const playable = $derived(frame ? battleLayout(frame.viewport).supported : true);
 	const steps: { step: HudBattleStep; label: string }[] = [
 		{ step: 'move', label: 'Move' },
 		{ step: 'act', label: 'Act' },
@@ -55,15 +53,7 @@
 	data-step={battle.step ?? ''}
 	data-paused={isPaused}
 >
-	{#if !playable}
-		<div class="viewport-fallback" data-testid="battle-viewport-fallback" role="alert">
-			<div class="paper-panel">
-				<span class="eyebrow hanzi-small" aria-hidden="true">{BATTLE_HANZI_LABELS.spar} Spar</span>
-				<strong>The spar needs more room</strong>
-				<span>Resize the window to at least 960 × 640 to bring the board back.</span>
-			</div>
-		</div>
-	{:else if battle.result}
+	{#if battle.result}
 		<BattleResultScroll {battle} {isPaused} {feedback} {onIntent} {onPause} {onPointerActivate} />
 	{:else}
 		<BattleTurnOrder {battle} />
@@ -104,37 +94,6 @@
 		inset: 0;
 		pointer-events: none;
 		color: #f5ead5;
-	}
-	.viewport-fallback {
-		position: absolute;
-		inset: 0;
-		z-index: 4;
-		display: grid;
-		place-items: center;
-		padding: 20px;
-		pointer-events: auto;
-		background: rgb(20 16 12 / 62%);
-	}
-	.viewport-fallback .paper-panel {
-		display: grid;
-		gap: 8px;
-		width: min(380px, 100%);
-		padding: 24px;
-		color: var(--ink, #1b1815);
-		text-align: center;
-	}
-	.viewport-fallback .eyebrow {
-		color: var(--cinnabar);
-		font-size: 11px;
-		line-height: 1;
-	}
-	.viewport-fallback strong {
-		font: 600 24px/1.15 var(--font-latin);
-	}
-	.viewport-fallback span:last-child {
-		color: var(--ink-soft);
-		font-size: 12px;
-		line-height: 1.6;
 	}
 	.objective {
 		position: absolute;

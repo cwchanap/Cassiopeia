@@ -56,14 +56,24 @@ export const BATTLE_HANZI_LABELS = {
 	rear: '背'
 } as const;
 
+/** Deployment chrome hanzi; every value is in the shipped font subset. */
+export const DEPLOYMENT_HANZI_LABELS = {
+	deployment: '布阵'
+} as const;
+
 /**
  * Single-glyph portrait fallback per fighter; the medallion takes the side's color.
+ * Every roster disciple has a glyph so squad cards and plates share one medallion.
  * 败 is deliberately absent from the licensed subset, so a defeat result uses the English
  * title instead of a wrong glyph (documented deferred parity gap).
  */
 export const BATTLE_FIGHTER_FALLBACK_HANZI: Record<string, string> = {
 	hero: '初',
-	lu: '陆'
+	lu: '陆',
+	mei: '梅',
+	shi: '石',
+	lan: '岚',
+	tao: '陶'
 };
 
 export function battleFallbackHanzi(id: string, side?: BattleSide): string {

@@ -41,6 +41,17 @@ You can preview the production build with `npm run preview`.
 
 > To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
 
+## HUD fonts
+
+`static/fonts/wuxia/` ships only the WOFF2 subsets and their OFL licenses. Source TTFs
+are never committed. Rebuild both subsets with
+`python3 scripts/build_wuxia_fonts.py <MaShanZheng-Regular.ttf> <CormorantGaramond.ttf>`,
+or pass only the Hanzi TTF to regenerate `MaShanZheng-hanzi.woff2` together with
+`hanzi-subset-coverage.txt` and `hanzi-subset.sha256` while leaving the Latin subset
+unchanged. `src/lib/hud/fonts.spec.ts` checks `hanzi-glyphs.txt` coverage and the binary
+checksum. MaShanZheng comes from `google/fonts` `ofl/mashanzheng` at revision
+`4662aa00aa3cbe69de11428b65ead922c2ab9683`.
+
 ## Continuous integration
 
 Three GitHub Actions workflows run on pull requests and pushes to `main`, and can also be run manually:

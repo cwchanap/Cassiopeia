@@ -7,6 +7,7 @@ import worldLayout from '$lib/game/world-layout.json';
 import {
 	BATTLE_FIGHTER_FALLBACK_HANZI,
 	BATTLE_HANZI_LABELS,
+	DEPLOYMENT_HANZI_LABELS,
 	HUD_HANZI_LABELS,
 	REGION_TITLES,
 	VILLAGER_TITLES
@@ -64,11 +65,20 @@ describe('wuxia hanzi font subset', () => {
 	});
 
 	it('covers every fixed HUD hanzi label', () => {
-		const needed = [...Object.values(HUD_HANZI_LABELS), ...Object.values(VILLAGER_TITLES)].flatMap(
-			cjkChars
-		);
+		const needed = [
+			...Object.values(HUD_HANZI_LABELS),
+			...Object.values(VILLAGER_TITLES),
+			...Object.values(DEPLOYMENT_HANZI_LABELS)
+		].flatMap(cjkChars);
 		expect(needed.length).toBeGreaterThan(0);
 		for (const ch of needed) {
+			expect(manifest, `manifest missing ${ch}`).toContain(ch);
+			expect(coverage.has(ch), `subset font missing ${ch}`).toBe(true);
+		}
+	});
+
+	it('covers the deployment banner and companion-medallion glyphs', () => {
+		for (const ch of '布阵梅石岚陶') {
 			expect(manifest, `manifest missing ${ch}`).toContain(ch);
 			expect(coverage.has(ch), `subset font missing ${ch}`).toBe(true);
 		}
