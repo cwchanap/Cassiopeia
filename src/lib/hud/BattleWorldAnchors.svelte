@@ -98,12 +98,25 @@
 		type Attempt = { size: PlateSize; strategy: 'head' | 'local' | 'free' };
 		const clear = layout.clear;
 		const placed: PlateRect[] = [];
-		const free = (rect: PlateRect) =>
+		const heads = plates.map((entry) => ({ id: entry.fighter.id, screen: entry.screen }));
+		// Keep every other fighter's head uncovered so a displaced plate's link endpoint stays
+		// visible above the board instead of disappearing under a nearby plate.
+		const clearOfHeads = (rect: PlateRect, fighterId: string) =>
+			heads.every(
+				(head) =>
+					head.id === fighterId ||
+					head.screen.x < rect.left - 2 ||
+					head.screen.x > rect.right + 2 ||
+					head.screen.y < rect.top - 2 ||
+					head.screen.y > rect.bottom + 2
+			);
+		const free = (rect: PlateRect, fighterId: string) =>
 			rect.left >= clear.left &&
 			rect.right <= clear.right &&
 			rect.top >= clear.top &&
 			rect.bottom <= clear.bottom &&
-			!placed.some((other) => intersects(rect, other));
+			!placed.some((other) => intersects(rect, other)) &&
+			clearOfHeads(rect, fighterId);
 		const headRect = (screen: WuxiaScreenPoint, size: PlateSize): PlateRect => {
 			const left = Math.min(
 				Math.max(screen.x - size.width / 2, clear.left),
@@ -112,7 +125,7 @@
 			const bottom = Math.min(Math.max(screen.y, clear.top + size.height), clear.bottom);
 			return { left, right: left + size.width, top: bottom - size.height, bottom };
 		};
-		const localRect = (base: PlateRect, size: PlateSize): PlateRect | null => {
+		const localRect = (base: PlateRect, size: PlateSize, fighterId: string): PlateRect | null => {
 			for (let ring = 1; ring < 12; ring += 1) {
 				const up = ring * (size.height + 6);
 				const side = ring * (size.width + 6);
@@ -132,13 +145,17 @@
 						top: base.top + dy,
 						bottom: base.bottom + dy
 					};
-					if (free(rect)) return rect;
+					if (free(rect, fighterId)) return rect;
 				}
 			}
 			return null;
 		};
 		// Free space beyond the local rings: every placement edge is a candidate column/bottom.
-		const freeRect = (screen: WuxiaScreenPoint, size: PlateSize): PlateRect | null => {
+		const freeRect = (
+			screen: WuxiaScreenPoint,
+			size: PlateSize,
+			fighterId: string
+		): PlateRect | null => {
 			const xs = [clear.left, clear.right - size.width];
 			const bottoms = [clear.top + size.height, clear.bottom];
 			for (const box of placed) {
@@ -155,7 +172,7 @@
 						top: bottom - size.height,
 						bottom
 					};
-					if (!free(rect)) continue;
+					if (!free(rect, fighterId)) continue;
 					const score = (left + size.width / 2 - screen.x) ** 2 + (bottom - screen.y) ** 2;
 					if (score < bestScore) {
 						best = rect;
@@ -199,12 +216,12 @@
 				const base = headRect(screen, attempt.size);
 				const rect =
 					attempt.strategy === 'head'
-						? free(base)
+						? free(base, fighter.id)
 							? base
 							: null
 						: attempt.strategy === 'local'
-							? localRect(base, attempt.size)
-							: freeRect(screen, attempt.size);
+							? localRect(base, attempt.size, fighter.id)
+							: freeRect(screen, attempt.size, fighter.id);
 				if (rect) {
 					chosen = { rect, size: attempt.size };
 					break;
@@ -344,7 +361,7 @@
 
 {#if frame && !battle.result}
 	<div class="world-anchors" data-testid="battle-world-anchors">
-		{#each plates as { fighter } (fighter.id)}
+		{#each plates as { fighter, screen } (fighter.id)}
 			{@const plate = squadPlates[fighter.id]}
 			{#if plate?.link}
 				<span
@@ -354,6 +371,13 @@
 					style:top={`${plate.link.top}px`}
 					style:width={`${plate.link.length}px`}
 					style:transform={`rotate(${plate.link.angle}deg)`}
+					aria-hidden="true"
+				></span>
+				<span
+					class="plate-link-end"
+					data-testid={`battle-plate-link-end-${fighter.id}`}
+					style:left={`${screen.x}px`}
+					style:top={`${screen.y}px`}
 					aria-hidden="true"
 				></span>
 			{/if}
@@ -470,6 +494,19 @@
 		background: color-mix(in srgb, var(--paper) 55%, transparent);
 		box-shadow: 0 0 4px rgb(0 0 0 / 55%);
 		transform-origin: 0 0;
+		pointer-events: none;
+	}
+	/* The endpoint sits above plates so a plate crossed by the thread cannot hide it. */
+	.plate-link-end {
+		position: absolute;
+		z-index: 2;
+		width: 7px;
+		height: 7px;
+		border: 1px solid rgb(0 0 0 / 60%);
+		border-radius: 50%;
+		background: var(--gold);
+		box-shadow: 0 0 5px rgb(0 0 0 / 60%);
+		transform: translate(-50%, -50%);
 		pointer-events: none;
 	}
 	.plate {
