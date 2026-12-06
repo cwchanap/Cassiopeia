@@ -251,7 +251,8 @@ export type BattleEffect = {
 	position: Vec2;
 	age: number;
 	damage: number;
-	target: 'player' | 'rival';
+	/** The side of the fighter that took the hit; drives ally/enemy damage-number styling. */
+	side: BattleSide;
 };
 
 /** Battle-board geometry derived by the simulation for the renderer. */
@@ -400,15 +401,19 @@ export type HudBattleQuickSlot = {
 export type HudBattle = {
 	round: number;
 	activeId: string;
+	/** Stable hero identity for defeat, equipment and solo logic; never the active actor. */
 	heroId: string;
 	activeName: string;
-	activeIsHero: boolean;
+	activeIsSquad: boolean;
 	phase: HudBattlePhase;
 	fighters: Record<string, HudBattleFighter>;
 	order: string[];
 	actedIds: string[];
 	nextRound: string[];
 	objective: string;
+	/** Result-scroll labels from the same encounter descriptor. */
+	retryLabel: string;
+	replayLabel: string;
 	remainingFoes: number;
 	step: HudBattleStep | null;
 	prompt: string;
@@ -512,7 +517,7 @@ export type HudDamageNumber = {
 	position: Vec2;
 	age: number;
 	damage: number;
-	target: 'player' | 'rival';
+	side: BattleSide;
 };
 
 export type HudInteractTarget = {

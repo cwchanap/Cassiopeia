@@ -1,8 +1,30 @@
 <script lang="ts">
+	import type { Attachment } from 'svelte/attachments';
 	import type { HudBattle } from '$lib/game/simulation/types';
 	import { BATTLE_PORTRAIT_INDEX, atlasBackgroundPosition, battleFallbackHanzi } from './labels';
 
 	let { battle }: { battle: HudBattle } = $props();
+
+	// Ten actual fighters get compact tokens in a bounded lane; the solo strip is unchanged.
+	const squad = $derived(Object.keys(battle.fighters).length > 2);
+	const preview = $derived(squad ? battle.nextRound.slice(0, 3) : battle.nextRound);
+
+	// Keep the acting token visible while initiative advances inside the scrollable lane.
+	const revealActive: Attachment<HTMLOListElement> = (node) => {
+		$effect(() => {
+			const activeId = battle.activeId;
+			if (!activeId) return;
+			const active = node.querySelector<HTMLElement>('[data-active="true"]');
+			if (!active) return;
+			const left = active.offsetLeft;
+			const right = left + active.offsetWidth;
+			if (left < node.scrollLeft) {
+				node.scrollLeft = left;
+			} else if (right > node.scrollLeft + node.clientWidth) {
+				node.scrollLeft = right - node.clientWidth;
+			}
+		});
+	};
 </script>
 
 {#snippet token(id: string, small = false)}
@@ -17,6 +39,7 @@
 		data-active={active}
 		data-acted={acted}
 		aria-current={active ? 'true' : undefined}
+		title={fighter?.name ?? id}
 	>
 		<span class="medallion token-art">
 			{#if portrait !== undefined}
@@ -37,17 +60,22 @@
 	</li>
 {/snippet}
 
-<section class="turn-order ink-panel" data-testid="battle-turn-order" aria-label="Turn order">
+<section
+	class={['turn-order ink-panel', { squad }]}
+	data-testid="battle-turn-order"
+	data-squad={squad}
+	aria-label="Turn order"
+>
 	<span class="round" data-testid="battle-round">Round {battle.round}</span>
-	<ol class="initiative" aria-label="This round">
+	<ol class="initiative current" {@attach revealActive} aria-label="This round">
 		{#each battle.order as id (id)}
 			{@render token(id)}
 		{/each}
 	</ol>
-	{#if battle.nextRound.length > 0}
+	{#if preview.length > 0}
 		<span class="divider" aria-hidden="true">›</span>
 		<ol class="initiative next" data-testid="battle-next-round" aria-label="Next round">
-			{#each battle.nextRound as id (id)}
+			{#each preview as id (id)}
 				{@render token(id, true)}
 			{/each}
 		</ol>
@@ -68,6 +96,15 @@
 		transform: translateX(-50%);
 		font-size: 12px;
 	}
+	/* The lane stops at the objective reservation derived by battleLayout, not the viewport. */
+	.turn-order.squad {
+		left: var(--battle-panel-inset, 10px);
+		right: calc(var(--battle-panel-inset, 10px) + var(--battle-objective-width, 264px) + 10px);
+		max-width: none;
+		gap: 6px;
+		padding: 4px 10px;
+		transform: none;
+	}
 	.round {
 		color: var(--gold);
 		font: 600 15px/1 var(--font-latin);
@@ -80,6 +117,14 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+	/* Only the current-round tokens scroll; the round label and wide preview stay fixed. */
+	.turn-order.squad .initiative.current {
+		flex: 1 1 auto;
+		min-width: 0;
+		overflow-x: auto;
+		overflow-y: hidden;
+		scrollbar-width: thin;
 	}
 	.unit {
 		display: grid;
@@ -164,5 +209,53 @@
 		clip-path: inset(50%);
 		white-space: nowrap;
 		border: 0;
+	}
+	/* Squads show compact medallions; names stay accessible through title and native text. */
+	.turn-order.squad .unit {
+		min-width: 30px;
+		gap: 0;
+	}
+	.turn-order.squad .token-art {
+		width: 30px;
+		height: 30px;
+	}
+	.turn-order.squad .unit.active .token-art {
+		width: 36px;
+		height: 36px;
+	}
+	.turn-order.squad .fallback {
+		font-size: 15px;
+	}
+	.turn-order.squad .unit.active .fallback {
+		font-size: 18px;
+	}
+	.turn-order.squad .unit-name {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+		border: 0;
+	}
+	.turn-order.squad .initiative.next {
+		flex: 0 0 auto;
+		gap: 6px;
+	}
+	.turn-order.squad .initiative.next .token-art {
+		width: 24px;
+		height: 24px;
+	}
+	.turn-order.squad .initiative.next .unit {
+		min-width: 24px;
+	}
+	/* Omitting the next-round preview on compact/narrow keeps the lane clear in one row. */
+	@media (max-width: 1399.98px), (max-height: 799.98px) {
+		.turn-order.squad .initiative.next,
+		.turn-order.squad .divider {
+			display: none;
+		}
 	}
 </style>

@@ -18,7 +18,7 @@ describe('DamageNumbers', () => {
 		render(DamageNumbers, {
 			props: {
 				frame: null,
-				numbers: [{ id: 1, position: { x: 0, z: 0 }, age: 0, damage: 14, target: 'rival' }]
+				numbers: [{ id: 1, position: { x: 0, z: 0 }, age: 0, damage: 14, side: 'enemy' }]
 			}
 		});
 
@@ -30,8 +30,8 @@ describe('DamageNumbers', () => {
 			props: {
 				frame: frameAt(),
 				numbers: [
-					{ id: 1, position: { x: 0.4, z: 0 }, age: 0.2, damage: 14, target: 'rival' },
-					{ id: 2, position: { x: -0.4, z: 0 }, age: 0.55, damage: 6, target: 'player' }
+					{ id: 1, position: { x: 0.4, z: 0 }, age: 0.2, damage: 14, side: 'enemy' },
+					{ id: 2, position: { x: -0.4, z: 0 }, age: 0.55, damage: 6, side: 'squad' }
 				]
 			}
 		});
@@ -39,9 +39,9 @@ describe('DamageNumbers', () => {
 		const nodes = container.querySelectorAll<HTMLElement>('[data-testid="damage-number"]');
 		expect(nodes).toHaveLength(2);
 		expect(nodes[0].textContent).toBe('-14');
-		expect(nodes[0]).toHaveClass('on-rival');
+		expect(nodes[0]).toHaveClass('on-enemy');
 		expect(nodes[1].textContent).toBe('-6');
-		expect(nodes[1]).toHaveClass('on-player');
+		expect(nodes[1]).toHaveClass('on-squad');
 
 		const screen = projectWorldToScreen({ x: 0.4, y: 1.9, z: 0 }, frameAt().pose, viewport);
 		expect(screen.inView).toBe(true);
@@ -54,7 +54,7 @@ describe('DamageNumbers', () => {
 		render(DamageNumbers, {
 			props: {
 				frame: frameAt(),
-				numbers: [{ id: 1, position: { x: 60, z: 60 }, age: 0, damage: 14, target: 'rival' }]
+				numbers: [{ id: 1, position: { x: 60, z: 60 }, age: 0, damage: 14, side: 'enemy' }]
 			}
 		});
 

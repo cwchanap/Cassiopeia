@@ -53,6 +53,8 @@ export type BattlePanelSizing = {
 	actions: { width: number; height: number };
 	tracker: { bottom: number; height: number };
 	feedback: { bottom: number; width: number; centre: number };
+	/** Objective card reservation; the squad turn-order lane stops before it. */
+	objective: { width: number };
 };
 
 export type BattleLayout = {
@@ -66,6 +68,9 @@ export type BattleLayout = {
 
 /** Below this usable clear-field height the 8x8 board's cells shrink under ~27 px. */
 const BATTLE_MIN_USABLE_HEIGHT = 160;
+
+/** The objective card's max width; BattleHud sizes it with the same reservation. */
+const BATTLE_OBJECTIVE_WIDTH = 264;
 
 type BattleBreakpoint = {
 	inset: number;
@@ -189,7 +194,8 @@ export function battleLayout(viewport: WuxiaViewport): BattleLayout {
 			bottom: size.inset,
 			width: feedbackWidth,
 			centre: feedbackCentre
-		}
+		},
+		objective: { width: BATTLE_OBJECTIVE_WIDTH }
 	};
 
 	return {
@@ -216,7 +222,8 @@ export function battleLayout(viewport: WuxiaViewport): BattleLayout {
 			'--battle-tracker-height': `${panels.tracker.height}px`,
 			'--battle-feedback-bottom': `${panels.feedback.bottom}px`,
 			'--battle-feedback-width': `${panels.feedback.width}px`,
-			'--battle-feedback-centre': `${panels.feedback.centre}px`
+			'--battle-feedback-centre': `${panels.feedback.centre}px`,
+			'--battle-objective-width': `${panels.objective.width}px`
 		}
 	};
 }

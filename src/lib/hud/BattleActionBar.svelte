@@ -23,7 +23,7 @@
 
 	const artName = $derived(
 		(battle.activeId ? battle.fighters[battle.activeId]?.externalArtName : undefined) ??
-			battle.fighters[battle.heroId]?.externalArtName ??
+			Object.values(battle.fighters).find((fighter) => fighter.side === 'squad')?.externalArtName ??
 			''
 	);
 	// Escape cancels an optional selection before it pauses; advertise it only on the real target.

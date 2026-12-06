@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { battleLayout } from './layout';
-import { createBattleHud, createHudHost } from './battleFixture';
+import { createBattleHud, createHudHost, createSquadBattleHud } from './battleFixture';
 import BattleFighterPanel from './BattleFighterPanel.svelte';
 import './hud.css';
 
@@ -246,7 +246,7 @@ describe('BattleFighterPanel', () => {
 		});
 		try {
 			const panel = host.querySelector<HTMLElement>('[data-testid="battle-fighter-panel"]')!;
-			expect(panel.textContent).toContain('Sparring senior');
+			expect(panel.textContent).toContain('Opponent');
 			expect(panel.textContent).toContain('Guarding');
 			expect(host.querySelector('[data-testid="battle-active-health"]')?.textContent).toBe('0/0');
 			expect(host.querySelector('[data-testid="battle-active-qi"]')?.textContent).toBe('0/0');
@@ -283,6 +283,49 @@ describe('BattleFighterPanel', () => {
 			expect(host.querySelector('[data-testid="battle-active-qi"]')?.textContent).toBe('45/100');
 			expect(host.textContent).toContain('Retaliating Sword Form');
 			expect(host.textContent).toContain('Deep Breathing Method');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('labels every actual side and actor without hero assumptions', async () => {
+		const battle = createSquadBattleHud();
+		const host = createHudHost(1180, 720);
+		const view = render(BattleFighterPanel, {
+			target: host,
+			props: {
+				battle: {
+					...battle,
+					activeId: 'practice_palm_2',
+					activeName: 'Sparring Disciple',
+					activeIsSquad: false
+				}
+			}
+		});
+		try {
+			const panel = host.querySelector<HTMLElement>('[data-testid="battle-fighter-panel"]')!;
+			expect(panel.dataset.fighter).toBe('practice_palm_2');
+			expect(panel.dataset.side).toBe('enemy');
+			expect(panel.textContent).toContain('Opponent');
+			expect(panel.textContent).not.toContain('Sparring senior');
+			expect(panel.textContent).toContain('Sparring Disciple');
+			expect(panel.textContent).toContain('Stone Palm');
+			expect(host.querySelector('[data-testid="battle-active-health"]')?.textContent).toBe('75/75');
+
+			await view.rerender({
+				battle: {
+					...battle,
+					activeId: 'mei',
+					activeName: 'Junior Sister Mei',
+					activeIsSquad: true
+				}
+			});
+			expect(panel.dataset.fighter).toBe('mei');
+			expect(panel.dataset.side).toBe('squad');
+			expect(panel.textContent).toContain('Active disciple');
+			expect(panel.textContent).toContain('Junior Sister Mei');
+			expect(panel.textContent).toContain('Willow Darts');
 		} finally {
 			await view.unmount();
 			host.remove();

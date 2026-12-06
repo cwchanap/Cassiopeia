@@ -10,7 +10,7 @@ import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
 import { createInputController } from '$lib/game/input/createInputController';
 import { battleLayout } from './layout';
-import { createBattleHudWithForecast, createHudHost } from './battleFixture';
+import { createBattleHudWithForecast, createHudHost, createSquadBattleHud } from './battleFixture';
 import BattleForecast from './BattleForecast.svelte';
 import './hud.css';
 
@@ -399,6 +399,55 @@ describe('BattleForecast', () => {
 			expect(card.textContent).toContain('→');
 			expect(card.textContent).toContain('− HP');
 			expect(card.textContent).toContain('− HP');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('distinguishes a nonterminal companion counter defeat from terminal outcomes', async () => {
+		const base = createBattleHudWithForecast();
+		const squad = createSquadBattleHud();
+		const battle = {
+			...squad,
+			forecast: {
+				...base.forecast!,
+				actorId: 'mei',
+				actorDefeated: true,
+				outcome: 'ongoing' as const
+			}
+		};
+		const host = createHudHost(1180, 720);
+		const view = render(BattleForecast, { target: host, props: { battle } });
+		try {
+			const outcomeText = () =>
+				host.querySelector<HTMLElement>('[data-testid="battle-forecast-outcome"]')?.textContent ??
+				'';
+			expect(outcomeText()).toContain('Mei falls to the counter · the battle continues');
+
+			await view.rerender({
+				battle: {
+					...battle,
+					forecast: { ...battle.forecast, actorId: 'hero', outcome: 'defeat' }
+				}
+			});
+			expect(outcomeText()).toContain('The counter ends the spar');
+
+			await view.rerender({
+				battle: {
+					...battle,
+					forecast: { ...battle.forecast, actorDefeated: false, outcome: 'victory' }
+				}
+			});
+			expect(outcomeText()).toContain('This attack ends the spar');
+
+			await view.rerender({
+				battle: {
+					...battle,
+					forecast: { ...battle.forecast, actorDefeated: false, outcome: 'ongoing' }
+				}
+			});
+			expect(host.querySelector('[data-testid="battle-forecast-outcome"]')).toBeNull();
 		} finally {
 			await view.unmount();
 			host.remove();

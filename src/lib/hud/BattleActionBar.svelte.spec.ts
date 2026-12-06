@@ -130,7 +130,6 @@ describe('BattleActionBar', () => {
 		const battle = createBattleHud();
 		battle.activeId = 'lu';
 		battle.activeName = 'Senior Brother Lu';
-		battle.activeIsHero = false;
 		battle.fighters.lu = { ...battle.fighters.lu, externalArtName: 'Stone Palm' };
 		const { host, view } = renderBar(battle);
 		try {
@@ -299,7 +298,7 @@ describe('BattleActionBar', () => {
 				battle: {
 					...battle,
 					activeId: 'lu',
-					activeIsHero: false,
+					activeIsSquad: false,
 					phase: 'busy',
 					moveEnabled: false,
 					guardEnabled: false,

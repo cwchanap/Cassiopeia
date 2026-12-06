@@ -170,7 +170,7 @@
 				data-testid="battle-retry"
 				disabled={isPaused}
 				onclick={() => send({ type: 'retry' })}
-				>{result.outcome === 'victory' ? 'Spar again (R)' : 'Retry (R)'}</button
+				>{result.outcome === 'victory' ? battle.replayLabel : battle.retryLabel} (R)</button
 			>
 			<button
 				type="button"

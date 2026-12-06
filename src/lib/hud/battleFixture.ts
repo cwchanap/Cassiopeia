@@ -1,7 +1,10 @@
 import {
+	cloneRoster,
 	createBattle,
 	createEncounterSetup,
-	DEFAULT_HERO_ROSTER
+	DEFAULT_HERO_ROSTER,
+	FULL_ROSTER,
+	type EncounterPlacements
 } from '$lib/game/simulation/battle';
 import { createBattleSession, stepBattleSession } from '$lib/game/simulation/battleSession';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
@@ -18,6 +21,28 @@ export function createBattleHud(): HudBattle {
 			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
 				.state,
 			'first_day_spar'
+		)
+	};
+	return toHudSnapshot(state).battle!;
+}
+
+/** Five squad fighters against the authored five practice enemies: the actual ten-fighter HUD. */
+export function createSquadBattleHud(): HudBattle {
+	const state = createInitialGameState(createStarterItemProgress());
+	state.roster = cloneRoster(FULL_ROSTER);
+	const placements: EncounterPlacements = {
+		hero: { x: 1, z: 3 },
+		lu: { x: 2, z: 2 },
+		mei: { x: 1, z: 2 },
+		shi: { x: 2, z: 3 },
+		lan: { x: 1, z: 4 }
+	};
+	state.mode = {
+		kind: 'battle',
+		session: createBattleSession(
+			createBattle(createEncounterSetup('practice_spar', placements, state.roster, state.items))
+				.state,
+			'practice_spar'
 		)
 	};
 	return toHudSnapshot(state).battle!;

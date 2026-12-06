@@ -1,5 +1,6 @@
 import {
 	DEFAULT_HERO_ROSTER,
+	DISCIPLES,
 	ENCOUNTERS,
 	EXTERNAL_ARTS,
 	FULL_ROSTER,
@@ -14,7 +15,7 @@ import {
 	sectTrainingYardCellCentre
 } from './battle';
 import {
-	battleHeroCanAct,
+	battleActorCanAct,
 	battleShownPosition,
 	cancelBattleSelection,
 	createBattleSession,
@@ -88,16 +89,19 @@ import type {
 const QUEST_COMPLETE_OBJECTIVE = 'First day complete — free roam';
 export const ITEM_FEEDBACK_DURATION = 3;
 const BATTLE_MOVE_SLOTS = ['basic', 'technique', 'finisher'] as const;
-const BATTLE_OBJECTIVE = 'Win the spar';
 
-/** English display names for the spar's two authored fighters; Lu reuses his village name. */
-const BATTLE_FIGHTER_NAMES: Record<string, { name: string; shortName: string }> = {
-	hero: { name: 'Initiate', shortName: 'You' },
-	lu: { name: getVillager('senior_brother_lu').name, shortName: 'Lu' }
-};
-
-function battleFighterName(fighterId: string): { name: string; shortName: string } {
-	return BATTLE_FIGHTER_NAMES[fighterId] ?? { name: fighterId, shortName: fighterId };
+/** Catalog identity by side and encounter; unknown IDs fall back to their raw ID. */
+function battleFighterIdentity(
+	session: BattleSession,
+	fighter: BattleFighter
+): { name: string; shortName: string } {
+	const catalog =
+		fighter.side === 'squad'
+			? Object.values(DISCIPLES).find((disciple) => disciple.id === fighter.id)
+			: ENCOUNTERS[session.encounterId].enemies.find((enemy) => enemy.id === fighter.id);
+	return catalog
+		? { name: catalog.name, shortName: catalog.shortName }
+		: { name: fighter.id, shortName: fighter.id };
 }
 
 export function createInitialGameState(
@@ -335,7 +339,7 @@ export function toHudSnapshot(state: GameState): HudSnapshot {
 						position: { ...effect.position },
 						age: effect.age,
 						damage: effect.damage,
-						target: effect.target
+						side: effect.side
 					}))
 				: [],
 		interactTarget: hudInteractTarget(state),
@@ -387,29 +391,36 @@ function hudQuestTarget(state: GameState): HudSnapshot['questTarget'] {
 
 function hudBattle(state: GameState, session: BattleSession): HudBattle {
 	const battle = session.battle;
-	const hero = battle.fighters.find((fighter) => fighter.id === battle.heroId)!;
 	const activeId = session.shown.activeId ?? '';
-	const activeIsHero = activeId === hero.id;
-	const heroCanAct = battleHeroCanAct(session);
-	const canAct = heroCanAct && !battle.hasActed;
-	const canFace = heroCanAct && battle.hasActed;
-	const moveEnabled = canAct && !battle.hasMoved;
-	const selection = session.selection;
-	const phase: HudBattlePhase = session.result
-		? 'result'
-		: session.pending.length > 0 || !activeIsHero
-			? 'busy'
-			: selection.mode === 'facing'
-				? 'facing'
-				: 'select';
 
 	const fighters: Record<string, HudBattleFighter> = {};
 	for (const fighter of battle.fighters) {
 		fighters[fighter.id] = hudBattleFighter(session, fighter);
 	}
-	const activeFighter = activeId === '' ? null : fighters[activeId];
-	const displayFighter = activeFighter ?? fighters[hero.id];
-	const activeName = activeFighter ? (activeIsHero ? 'You' : activeFighter.name) : 'Complete';
+	const activeFighter = activeId === '' ? undefined : fighters[activeId];
+	// Identity fallback only: the hero is never assumed to own the active turn.
+	const displayFighter = activeFighter ?? fighters[battle.heroId];
+	// Enablement reads the authoritative active actor; shown values only drive presentation.
+	const actor =
+		activeId === '' ? undefined : battle.fighters.find((entry) => entry.id === activeId);
+	const actorCanAct = battleActorCanAct(session);
+	const canAct = actorCanAct && !battle.hasActed;
+	const canFace = actorCanAct && battle.hasActed;
+	const moveEnabled = canAct && !battle.hasMoved;
+	const activeIsSquad = activeFighter?.side === 'squad';
+	const selection = session.selection;
+	const phase: HudBattlePhase = session.result
+		? 'result'
+		: session.pending.length > 0 || !activeIsSquad
+			? 'busy'
+			: selection.mode === 'facing'
+				? 'facing'
+				: 'select';
+	const activeName = activeFighter
+		? activeFighter.id === battle.heroId
+			? activeFighter.shortName
+			: activeFighter.name
+		: 'Complete';
 	const remainingFoes = battle.fighters.filter(
 		(fighter) => fighter.side === 'enemy' && (session.shown.fighters[fighter.id]?.health ?? 0) > 0
 	).length;
@@ -433,7 +444,7 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 		world: sectTrainingYardCellCentre(selection.cursor),
 		terrain: battle.map.terrain[selection.cursor.z][selection.cursor.x],
 		cost: moveCost,
-		budget: movementBudget(hero)
+		budget: displayFighter.moveBudget
 	};
 
 	const selectionView = {
@@ -456,7 +467,7 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 	const moves: HudBattleMove[] = BATTLE_MOVE_SLOTS.map((slot) => {
 		const moveId = EXTERNAL_ARTS[displayFighter.externalArtId].moves[slot];
 		const move = MOVES[moveId];
-		const affordable = hero.qi >= move.qiCost;
+		const affordable = (actor ?? displayFighter).qi >= move.qiCost;
 		const targets =
 			canAct && affordable
 				? moveId === selectedMoveId
@@ -482,6 +493,7 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 		};
 	});
 
+	// The shared bag quick slots only ever refill the acting ally (self-use).
 	const quickSlots: HudBattleQuickSlot[] = ([1, 2, 3] as QuickSlotNumber[]).map((slot) => {
 		const itemId = state.items.quickSlots[slot];
 		const pillId = isBattlePill(itemId) ? itemId : null;
@@ -489,10 +501,11 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 			return { slot, pillId: null, label: 'Empty', count: 0, usable: false };
 		}
 		const effect = ITEM_CATALOG[pillId].consumable;
+		const resourceUser = actor ?? displayFighter;
 		const full = effect
 			? effect.resource === 'health'
-				? hero.health >= hero.maxHealth
-				: hero.qi >= hero.maxQi
+				? resourceUser.health >= resourceUser.maxHealth
+				: resourceUser.qi >= resourceUser.maxQi
 			: true;
 		return {
 			slot,
@@ -506,15 +519,17 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 	return {
 		round: session.shown.round,
 		activeId,
-		heroId: hero.id,
+		heroId: battle.heroId,
 		activeName,
-		activeIsHero,
+		activeIsSquad,
 		phase,
 		fighters,
 		order: [...session.shown.order],
 		actedIds: [...session.shown.actedIds],
 		nextRound: [...session.shown.nextRound],
-		objective: BATTLE_OBJECTIVE,
+		objective: ENCOUNTERS[session.encounterId].objective,
+		retryLabel: ENCOUNTERS[session.encounterId].retryLabel,
+		replayLabel: ENCOUNTERS[session.encounterId].replayLabel,
 		remainingFoes,
 		step,
 		prompt: battlePrompt(phase, selection, battle, session.aiError, moveEnabled),
@@ -522,7 +537,7 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 		moves,
 		moveCost,
 		cellTag,
-		forecast: hudForecast(battle, canAct, selectionView, selectedTarget),
+		forecast: hudForecast(battle, canAct, selectionView, selectedTarget, activeId),
 		quickSlots,
 		moveEnabled,
 		guardEnabled: canAct,
@@ -545,7 +560,7 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 
 function hudBattleFighter(session: BattleSession, fighter: BattleFighter): HudBattleFighter {
 	const shown = session.shown.fighters[fighter.id];
-	const name = battleFighterName(fighter.id);
+	const name = battleFighterIdentity(session, fighter);
 	const externalArt = EXTERNAL_ARTS[fighter.externalArtId];
 	const internalArt = INTERNAL_ARTS[fighter.internalArtId];
 	return {
@@ -580,7 +595,7 @@ function battlePrompt(
 	moveEnabled: boolean
 ): string {
 	// Concise lines fit the narrow feedback channel between the lower panels at 960 x 640.
-	if (error) return 'Lu could not act · R retry · Enter return';
+	if (error) return `${error.split(':')[0]} · R retry · Enter return`;
 	if (phase === 'result') return 'The spar is over.';
 	if (phase === 'busy') return 'Resolving the turn… Esc pauses';
 	if (selection.mode === 'facing') {
@@ -607,11 +622,12 @@ function hudForecast(
 	battle: BattleSession['battle'],
 	canAct: boolean,
 	selection: HudBattle['selection'],
-	target: BattleMoveTarget | undefined
+	target: BattleMoveTarget | undefined,
+	actorId: string
 ): HudBattleForecast | null {
 	if (!canAct || selection.mode !== 'aim' || !selection.moveId || !selection.aim) return null;
 	if (!target) return null;
-	const result = forecastMove(battle, battle.heroId, selection.moveId, selection.aim);
+	const result = forecastMove(battle, actorId, selection.moveId, selection.aim);
 	if (!result.accepted) return null;
 	const forecast = result.forecast;
 	return {

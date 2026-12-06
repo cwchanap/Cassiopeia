@@ -37,9 +37,10 @@
 <div class="damage-numbers" data-testid="damage-numbers" aria-hidden="true">
 	{#each floating as { record, screen } (record.id)}
 		<span
-			class="damage-number"
-			class:on-rival={record.target === 'rival'}
-			class:on-player={record.target === 'player'}
+			class={[
+				'damage-number',
+				{ 'on-enemy': record.side === 'enemy', 'on-squad': record.side === 'squad' }
+			]}
 			data-testid="damage-number"
 			style:left={`${screen!.x}px`}
 			style:top={`${screen!.y - (record.age / LIFETIME) * RISE}px`}
@@ -63,10 +64,10 @@
 		white-space: nowrap;
 		text-shadow: 0 1px 4px rgb(27 24 21 / 65%);
 	}
-	.on-rival {
+	.on-enemy {
 		color: var(--paper);
 	}
-	.on-player {
+	.on-squad {
 		color: var(--health);
 	}
 </style>
