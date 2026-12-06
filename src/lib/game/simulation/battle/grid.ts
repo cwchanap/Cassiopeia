@@ -42,16 +42,21 @@ export function cellDistance(a: Cell, b: Cell): number {
 	return Math.abs(a.x - b.x) + Math.abs(a.z - b.z);
 }
 
-export function inBounds(map: BattleMap, cell: Cell): boolean {
-	// Fractional coordinates are never grid cells and must not index a terrain row.
+/** Integer coordinates inside a columns x rows board; shared by combat and deployment guards. */
+export function cellWithin(columns: number, rows: number, cell: Cell): boolean {
 	return (
 		Number.isInteger(cell.x) &&
 		Number.isInteger(cell.z) &&
 		cell.x >= 0 &&
-		cell.x < map.width &&
 		cell.z >= 0 &&
-		cell.z < map.height
+		cell.x < columns &&
+		cell.z < rows
 	);
+}
+
+export function inBounds(map: BattleMap, cell: Cell): boolean {
+	// Fractional coordinates are never grid cells and must not index a terrain row.
+	return cellWithin(map.width, map.height, cell);
 }
 
 /** Returns the terrain at a cell, or null when the cell is outside the map. */

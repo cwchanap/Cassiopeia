@@ -8,7 +8,7 @@
 export type * from './types';
 export * from './content';
 export * from './squadContent';
-export { affectedCells, cellDistance, legalAimCells } from './grid';
+export { affectedCells, cellDistance, cellWithin, legalAimCells } from './grid';
 export { planBattleTurn } from './ai';
 export {
 	applyBattleCommand,

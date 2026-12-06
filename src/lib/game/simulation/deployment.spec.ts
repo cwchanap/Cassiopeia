@@ -43,7 +43,12 @@ function step(
 	roster: readonly RosterEntry[],
 	...intents: BattleIntent[]
 ) {
-	return stepDeploymentSession(session, intents, roster);
+	const result = stepDeploymentSession(session, intents, roster);
+	// Mirror stepGame: apply the reducer's next fields while keeping the session identity.
+	session.placements = result.session.placements;
+	session.selectedDiscipleId = result.session.selectedDiscipleId;
+	session.cursor = result.session.cursor;
+	return result.signal;
 }
 
 function place(
@@ -234,10 +239,10 @@ describe('deployment session', () => {
 		step(session, roster, { type: 'cursor', dx: -5, dz: -5 });
 		expect(session.cursor).toEqual({ x: 0, z: 2 });
 		// Each arrow edge is one grid step; repeated edges stop at the authored board edge.
-		stepDeploymentSession(
+		step(
 			session,
-			Array.from({ length: 10 }, () => ({ type: 'cursor', dx: 1, dz: 1 })),
-			roster
+			roster,
+			...Array.from({ length: 10 }, (): BattleIntent => ({ type: 'cursor', dx: 1, dz: 1 }))
 		);
 		expect(session.cursor).toEqual({ x: 7, z: 7 });
 	});
@@ -261,8 +266,14 @@ describe('deployment session', () => {
 	it('treats an explicit cancel exactly like Escape', () => {
 		const { session, roster } = setup();
 		place(session, roster, 'lu', { x: 2, z: 2 });
-		step(session, roster, { type: 'selectDisciple', discipleId: 'lu' }, { type: 'cancel' });
+		expect(
+			step(session, roster, { type: 'selectDisciple', discipleId: 'lu' }, { type: 'cancel' })
+		).toBeNull();
 		expect(session.selectedDiscipleId).toBeNull();
+		expect(session.placements.lu).toEqual({ x: 2, z: 2 });
+
+		// With nothing selected, explicit cancel requests the same pause Escape does.
+		expect(step(session, roster, { type: 'cancel' })).toEqual({ type: 'pause' });
 		expect(session.placements.lu).toEqual({ x: 2, z: 2 });
 	});
 
@@ -281,8 +292,30 @@ describe('deployment session', () => {
 			{ type: 'retry' },
 			{ type: 'pointerExit' }
 		];
-		expect(stepDeploymentSession(session, combatOnly, roster)).toBeNull();
+		expect(stepDeploymentSession(session, combatOnly, roster).signal).toBeNull();
 		expect(session).toEqual(before);
+	});
+
+	it('returns the next fields without mutating the session it was given', () => {
+		const { session, roster } = setup();
+		const before = structuredClone(session);
+
+		const result = stepDeploymentSession(
+			session,
+			[
+				{ type: 'selectDisciple', discipleId: 'lu' },
+				{ type: 'clickCell', cell: { x: 2, z: 2 } }
+			],
+			roster
+		);
+
+		expect(session).toEqual(before);
+		expect(result.session).not.toBe(session);
+		expect(result.session.placements.lu).toEqual({ x: 2, z: 2 });
+		expect(result.signal).toBeNull();
+
+		// An empty frame keeps the same object, so stepGame has nothing to apply.
+		expect(stepDeploymentSession(session, [], roster).session).toBe(session);
 	});
 
 	it('begins from committed placements and discards an uncommitted selection', () => {
