@@ -235,12 +235,25 @@ describe('battleLayout', () => {
 		expect(battleLayout(viewport).supported).toBe(true);
 	});
 
-	it('marks short windows unsupported while keeping narrow widths playable', () => {
+	it('marks short or narrow windows unsupported while keeping the supported floor playable', () => {
 		for (const height of [360, 400, 520]) {
 			expect(battleLayout({ width: 1280, height }).supported, `height ${height}`).toBe(false);
 		}
 		expect(battleLayout({ width: 1280, height: 540 }).supported).toBe(true);
-		expect(battleLayout({ width: 720, height: 640 }).supported).toBe(true);
+		// NARROW keeps the fighter plate and action bar exactly 752 px wide including insets.
+		expect(battleLayout({ width: 752, height: 640 }).supported).toBe(true);
+		for (const width of [375, 720, 751]) {
+			expect(battleLayout({ width, height: 640 }).supported, `width ${width}`).toBe(false);
+		}
+	});
+
+	it('keeps the lower panels disjoint at every supported width', () => {
+		for (const width of [752, 800, 960, 1180, 1600]) {
+			const { panels } = battleLayout({ width, height: 640 });
+			const fighterRight = panels.inset + panels.fighter.width;
+			const actionsLeft = width - panels.inset - panels.actions.width;
+			expect(actionsLeft, `width ${width}`).toBeGreaterThanOrEqual(fighterRight);
+		}
 	});
 
 	it('uses shorter panel bands on wide but short screens', () => {

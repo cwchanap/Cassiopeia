@@ -59,7 +59,7 @@ export type BattleLayout = {
 	insets: BattleCameraInsets;
 	clear: { left: number; top: number; right: number; bottom: number };
 	panels: BattlePanelSizing;
-	/** False when the clear band cannot keep board cells large enough to pick. */
+	/** False when the clear band or the lower panel band cannot stay usable. */
 	supported: boolean;
 	cssVars: Record<string, string>;
 };
@@ -196,7 +196,10 @@ export function battleLayout(viewport: WuxiaViewport): BattleLayout {
 		insets,
 		clear,
 		panels,
-		supported: usableHeight >= BATTLE_MIN_USABLE_HEIGHT,
+		// The fighter plate and action bar share one bottom band, so a narrower window overlaps them.
+		supported:
+			usableHeight >= BATTLE_MIN_USABLE_HEIGHT &&
+			viewport.width >= 2 * size.inset + size.fighterWidth + size.actionsWidth,
 		cssVars: {
 			'--battle-clear-left': `${clear.left}px`,
 			'--battle-clear-top': `${clear.top}px`,

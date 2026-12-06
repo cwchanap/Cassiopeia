@@ -101,7 +101,7 @@ describe('Wuxia MVP battle route', () => {
 		}
 	});
 
-	it.each([720, 900, 959])(
+	it.each([752, 900, 959])(
 		'keeps narrow battle feedback visible above the prompt at %i px',
 		async (width) => {
 			const viewport = { width: window.innerWidth, height: window.innerHeight };
