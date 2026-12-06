@@ -275,6 +275,16 @@ describe('deployment session', () => {
 		// With nothing selected, explicit cancel requests the same pause Escape does.
 		expect(step(session, roster, { type: 'cancel' })).toEqual({ type: 'pause' });
 		expect(session.placements.lu).toEqual({ x: 2, z: 2 });
+
+		// The pause stops at the cancel; later same-frame intents are left for the caller.
+		const paused = stepDeploymentSession(
+			session,
+			[{ type: 'cancel' }, { type: 'selectDisciple', discipleId: 'mei' }],
+			roster
+		);
+		expect(paused.signal).toEqual({ type: 'pause' });
+		expect(paused.processed).toBe(1);
+		expect(paused.session.selectedDiscipleId).toBeNull();
 	});
 
 	it('ignores combat-only intents during deployment', () => {

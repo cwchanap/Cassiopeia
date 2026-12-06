@@ -1421,6 +1421,27 @@ describe('practice deployment', () => {
 		expect(state.paused).toBe(false);
 	});
 
+	it('replays later same-frame intents after explicit cancel pauses', () => {
+		const state = createInitialGameState();
+		enterPracticeDeployment(state);
+
+		// No selection: explicit cancel pauses, and the later selection must survive for resume.
+		stepGame(
+			state,
+			battleInput([{ type: 'cancel' }, { type: 'selectDisciple', discipleId: 'lu' }]),
+			frame
+		);
+		expect(state.paused).toBe(true);
+		expect(deploymentState(state).selectedDiscipleId).toBeNull();
+		expect(toHudSnapshot(state).battle).toBeNull();
+
+		stepGame(state, { ...idleInput, pause: true }, frame);
+		expect(state.paused).toBe(false);
+		stepGame(state, idleInput, frame);
+		expect(deploymentState(state).selectedDiscipleId).toBe('lu');
+		expect(state.paused).toBe(false);
+	});
+
 	it('keeps the deployment session identity stable across placement edits', () => {
 		const state = createInitialGameState();
 		enterPracticeDeployment(state);
