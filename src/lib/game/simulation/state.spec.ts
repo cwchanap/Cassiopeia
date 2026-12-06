@@ -1560,6 +1560,21 @@ describe('hud snapshot contract', () => {
 		expect(toHudSnapshot(state).battle?.phase).toBe('busy');
 	});
 
+	it('shows the active fighter art moves read-only on an enemy turn', () => {
+		const state = manualBattle();
+		const lu = battleState(state).battle.fighters.find((fighter) => fighter.id === 'lu')!;
+		lu.externalArtId = 'stone_palm';
+		battleState(state).shown.activeId = 'lu';
+
+		const hud = toHudSnapshot(state).battle!;
+		expect(hud.moves.map((move) => move.name)).toEqual([
+			'Palm Strike',
+			'Mountain Palm',
+			'Stone Breaker'
+		]);
+		expect(hud.moves.every((move) => !move.enabled && move.reason === null)).toBe(true);
+	});
+
 	it('exposes battle stats, moves, selection and quick slots only in battle', () => {
 		const explore = toHudSnapshot(createInitialGameState());
 		expect(explore.battle).toBeNull();

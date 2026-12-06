@@ -4,7 +4,7 @@
 	import type { HudSnapshot, ItemId, QuickSlotNumber } from '$lib/game/simulation/types';
 	import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 	import { battleLayout, getBattleInsets, hudLayout } from '$lib/hud/layout';
-	import { ITEM_ART_INDEX } from '$lib/hud/labels';
+	import { ITEM_ART_INDEX, atlasBackgroundPosition } from '$lib/hud/labels';
 	import Vitals from '$lib/hud/Vitals.svelte';
 	import TechniqueBar from '$lib/hud/TechniqueBar.svelte';
 	import BattleHud from '$lib/hud/BattleHud.svelte';
@@ -204,7 +204,7 @@
 	<span
 		class="item-art"
 		aria-hidden="true"
-		style:background-position={`${((index % 4) * 100) / 3}% ${index < 4 ? 0 : 100}%`}
+		style:background-position={atlasBackgroundPosition(index)}
 	></span>
 {/snippet}
 

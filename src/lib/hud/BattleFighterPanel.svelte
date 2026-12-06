@@ -153,13 +153,14 @@
 		display: grid;
 		grid-template-rows: auto auto auto 1fr 1fr auto;
 		align-content: start;
-		gap: 3px;
+		gap: 2px;
 		min-width: 0;
 		flex: 1;
 	}
 	.eyebrow {
 		color: var(--cinnabar);
 		font-size: 8px;
+		line-height: 1;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		white-space: nowrap;
@@ -198,6 +199,7 @@
 	.resource-label {
 		color: var(--ink-soft);
 		font-size: 13px;
+		line-height: 1;
 		white-space: nowrap;
 	}
 	.resource .brush-bar {
@@ -222,6 +224,7 @@
 	}
 	.value {
 		font-size: 11px;
+		line-height: 1;
 		font-weight: 400;
 		font-variant-numeric: tabular-nums;
 		text-align: right;

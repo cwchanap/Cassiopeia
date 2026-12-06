@@ -936,6 +936,7 @@ describe('shown turn order', () => {
 		playEvent();
 		expect(session.pending).toHaveLength(1);
 		expect(session.shown.actedIds).not.toContain('hero');
+		expect(session.shown.fighters.hero.pose).toBe('defeated');
 	});
 
 	it('ignores non-exit intents once the result is final', () => {

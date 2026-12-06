@@ -345,6 +345,7 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 		fighters[fighter.id] = hudBattleFighter(session, fighter);
 	}
 	const activeFighter = activeId === '' ? null : fighters[activeId];
+	const displayFighter = activeFighter ?? fighters[hero.id];
 	const activeName = activeFighter ? (activeIsHero ? 'You' : activeFighter.name) : 'Complete';
 	const remainingFoes = battle.fighters.filter(
 		(fighter) => fighter.side === 'enemy' && (session.shown.fighters[fighter.id]?.health ?? 0) > 0
@@ -390,7 +391,7 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 		: undefined;
 
 	const moves: HudBattleMove[] = BATTLE_MOVE_SLOTS.map((slot) => {
-		const moveId = EXTERNAL_ARTS[hero.externalArtId].moves[slot];
+		const moveId = EXTERNAL_ARTS[displayFighter.externalArtId].moves[slot];
 		const move = MOVES[moveId];
 		const affordable = hero.qi >= move.qiCost;
 		const targets =

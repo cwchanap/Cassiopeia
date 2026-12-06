@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { GameModeKind, HudQuickSlot, ItemId } from '$lib/game/simulation/types';
-	import { HUD_HANZI_LABELS } from './labels';
+	import { HUD_HANZI_LABELS, atlasBackgroundPosition } from './labels';
 
 	let {
 		mode,
@@ -33,7 +33,7 @@
 	<span
 		class="item-art"
 		aria-hidden="true"
-		style:background-position={`${((index % 4) * 100) / 3}% ${index < 4 ? 0 : 100}%`}
+		style:background-position={atlasBackgroundPosition(index)}
 	></span>
 {/snippet}
 
