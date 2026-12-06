@@ -111,6 +111,27 @@ describe('game progress save adapter', () => {
 		expect(stored.roster).not.toContainEqual(expect.objectContaining({ cell: expect.anything() }));
 	});
 
+	it('ignores inherited toJSON when normalizing roster entries', () => {
+		const storage = createMemoryStorage();
+		const [hero, lu] = cloneRoster(FULL_ROSTER);
+		// JSON.stringify would call this inherited hook and strip Lu's arts before validation.
+		const tamperedLu = Object.assign(Object.create({ toJSON: () => ({ discipleId: 'lu' }) }), lu);
+
+		expect(
+			saveGameProgress(
+				{
+					items: createStarterItemProgress(),
+					quest: { stepIndex: 1, stepProgress: 0 },
+					roster: [hero, tamperedLu] as RosterEntry[]
+				},
+				storage
+			)
+		).toBe(true);
+
+		const stored = JSON.parse(storage.getItem(GAME_SAVE_KEY) ?? '{}');
+		expect(stored.roster).toEqual(cloneRoster(FULL_ROSTER).slice(0, 2));
+	});
+
 	it('loads and normalizes saved progress at a later step', () => {
 		const items = starterItemsJson();
 		items.inventory = { lesser_healing_pill: 1, not_real: 50 };
