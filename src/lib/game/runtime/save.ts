@@ -3,14 +3,21 @@ import {
 	createStarterItemProgress,
 	parseItemProgress
 } from '$lib/game/simulation/items';
+import {
+	DEFAULT_HERO_ROSTER,
+	cloneRoster,
+	parseRoster,
+	type RosterEntry
+} from '$lib/game/simulation/battle/squadContent';
 import { createInitialQuest, normalizeQuestProgress } from '$lib/game/simulation/quest';
 import type { ItemProgress, QuestProgress } from '$lib/game/simulation/types';
 
-export const GAME_SAVE_KEY = 'cassiopeia.gameProgress.v2';
+export const GAME_SAVE_KEY = 'cassiopeia.gameProgress.v3';
 
 export type GameProgress = {
 	items: ItemProgress;
 	quest: QuestProgress;
+	roster: RosterEntry[];
 };
 
 function getDefaultStorage(): Storage {
@@ -18,7 +25,11 @@ function getDefaultStorage(): Storage {
 }
 
 function createFreshGameProgress(): GameProgress {
-	return { items: createStarterItemProgress(), quest: createInitialQuest() };
+	return {
+		items: createStarterItemProgress(),
+		quest: createInitialQuest(),
+		roster: cloneRoster(DEFAULT_HERO_ROSTER)
+	};
 }
 
 export function loadGameProgress(storage?: Storage): GameProgress {
@@ -35,11 +46,12 @@ export function loadGameProgress(storage?: Storage): GameProgress {
 
 		const items = parseItemProgress(parsed.items);
 		const quest = normalizeQuestProgress(parsed.quest);
-		if (!items || !quest) {
+		const roster = parseRoster(parsed.roster);
+		if (!items || !quest || !roster) {
 			return createFreshGameProgress();
 		}
 
-		return { items, quest };
+		return { items, quest, roster };
 	} catch {
 		return createFreshGameProgress();
 	}
@@ -54,7 +66,8 @@ export function saveGameProgress(progress: GameProgress, storage?: Storage): boo
 				quest: {
 					stepIndex: progress.quest.stepIndex,
 					stepProgress: progress.quest.stepProgress
-				}
+				},
+				roster: cloneRoster(progress.roster)
 			})
 		);
 		return true;

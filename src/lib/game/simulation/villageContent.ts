@@ -17,6 +17,8 @@ export type VillagerContent = {
 	position: Vec2;
 	heading: number;
 	questLines: string[];
+	/** Offered at the village post once the first-day quest is complete. */
+	practiceLines?: string[];
 	ambientLines: string[];
 };
 
@@ -55,6 +57,10 @@ export const VILLAGERS: VillagerContent[] = [
 		questLines: [
 			'Elder Shen sent you? Then you can stand in the ring.',
 			'Enough talk — show me what those legs can do!'
+		],
+		practiceLines: [
+			'So the initiate can hold a blade. Good.',
+			'The training yard is yours now — bring the others and we will drill as a squad.'
 		],
 		ambientLines: ['Earn your introduction first, initiate.']
 	},

@@ -49,8 +49,16 @@ export type RuntimeOptions = {
 
 export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 	const savedProgress = loadGameProgress();
-	const state: GameState = createInitialGameState(savedProgress.items, savedProgress.quest);
-	let lastSavedProgress = JSON.stringify({ items: state.items, quest: state.quest });
+	const state: GameState = createInitialGameState(
+		savedProgress.items,
+		savedProgress.quest,
+		savedProgress.roster
+	);
+	let lastSavedProgress = JSON.stringify({
+		items: state.items,
+		quest: state.quest,
+		roster: state.roster
+	});
 	let input: InputController | null = null;
 	let scene: WuxiaScene | null = null;
 	let frameId: number | null = null;
@@ -76,12 +84,16 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 	}
 
 	function persistProgressIfChanged(): void {
-		const nextSavedProgress = JSON.stringify({ items: state.items, quest: state.quest });
+		const nextSavedProgress = JSON.stringify({
+			items: state.items,
+			quest: state.quest,
+			roster: state.roster
+		});
 		if (nextSavedProgress === lastSavedProgress) {
 			return;
 		}
 
-		if (saveGameProgress({ items: state.items, quest: state.quest })) {
+		if (saveGameProgress({ items: state.items, quest: state.quest, roster: state.roster })) {
 			lastSavedProgress = nextSavedProgress;
 		}
 	}

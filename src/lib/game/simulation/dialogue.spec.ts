@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialGameState } from './state';
-import { activeDialogueLine, advanceDialogue, dialogueLinesFor } from './dialogue';
+import {
+	activeDialogueLine,
+	advanceDialogue,
+	dialogueLinesFor,
+	practiceLinesFor
+} from './dialogue';
 import { getVillager, QUEST_STEPS } from './villageContent';
 import type { GameMode } from './types';
 
@@ -17,7 +22,32 @@ describe('dialogueLinesFor', () => {
 		expect(dialogueLinesFor({ stepIndex: 2, stepProgress: 0 }, lu)).toBe(lu.ambientLines);
 		expect(dialogueLinesFor({ stepIndex: 3, stepProgress: 0 }, lu)).toBe(lu.ambientLines);
 		expect(dialogueLinesFor({ stepIndex: 4, stepProgress: 0 }, lu)).toBe(lu.questLines);
-		expect(dialogueLinesFor({ stepIndex: 5, stepProgress: 0 }, lu)).toBe(lu.ambientLines);
+		expect(dialogueLinesFor({ stepIndex: 5, stepProgress: 0 }, lu)).toBe(lu.practiceLines);
+	});
+
+	it('offers Lu practice lines only once every quest step is complete', () => {
+		const lu = getVillager('senior_brother_lu');
+		const complete = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+
+		expect(lu.practiceLines?.length).toBeGreaterThan(0);
+		expect(practiceLinesFor(complete, lu)).toBe(lu.practiceLines);
+		for (let stepIndex = 0; stepIndex < QUEST_STEPS.length; stepIndex += 1) {
+			expect(practiceLinesFor({ stepIndex, stepProgress: 0 }, lu)).toBeNull();
+		}
+		expect(practiceLinesFor(complete, getVillager('elder_shen'))).toBeNull();
+	});
+
+	it('keeps every other villager on ambient lines after quest completion', () => {
+		const complete = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+
+		for (const villager of [
+			getVillager('elder_shen'),
+			getVillager('auntie_qin'),
+			getVillager('old_zhu'),
+			getVillager('peddler_wei')
+		]) {
+			expect(dialogueLinesFor(complete, villager)).toBe(villager.ambientLines);
+		}
 	});
 
 	it('gives Auntie Qin her errand lines until the grant, then ambient lines only', () => {

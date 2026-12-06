@@ -533,7 +533,8 @@ describe('scene lifecycle', () => {
 			kind: 'battle',
 			session: createBattleSession(
 				createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
-					.state
+					.state,
+				'first_day_spar'
 			)
 		};
 		const battleFrame = handle.render(state, 1 / 60);
@@ -569,7 +570,8 @@ describe('scene lifecycle', () => {
 			kind: 'battle',
 			session: createBattleSession(
 				createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
-					.state
+					.state,
+				'first_day_spar'
 			)
 		};
 
@@ -614,7 +616,8 @@ describe('scene lifecycle', () => {
 			kind: 'battle',
 			session: createBattleSession(
 				createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
-					.state
+					.state,
+				'first_day_spar'
 			)
 		};
 
@@ -651,7 +654,8 @@ describe('scene lifecycle', () => {
 			kind: 'battle',
 			session: createBattleSession(
 				createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
-					.state
+					.state,
+				'first_day_spar'
 			)
 		};
 
@@ -690,7 +694,8 @@ describe('scene lifecycle', () => {
 		const state = createInitialGameState();
 		const session = createBattleSession(
 			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
-				.state
+				.state,
+			'first_day_spar'
 		);
 		state.mode = { kind: 'battle', session };
 		handle.render(state, 1 / 60);
@@ -734,7 +739,8 @@ describe('scene lifecycle', () => {
 		const state = createInitialGameState();
 		const session = createBattleSession(
 			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
-				.state
+				.state,
+			'first_day_spar'
 		);
 		state.mode = { kind: 'battle', session };
 		session.selection = selectBattle(session.selection, session.battle, {
@@ -781,7 +787,8 @@ describe('scene lifecycle', () => {
 		const state = createInitialGameState();
 		const session = createBattleSession(
 			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
-				.state
+				.state,
+			'first_day_spar'
 		);
 		state.mode = { kind: 'battle', session };
 		handle.render(state, 0);
@@ -813,7 +820,8 @@ describe('scene lifecycle', () => {
 		const state = createInitialGameState();
 		const session = createBattleSession(
 			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
-				.state
+				.state,
+			'first_day_spar'
 		);
 		state.mode = { kind: 'battle', session };
 		handle.render(state, 0);
@@ -852,7 +860,8 @@ describe('scene lifecycle', () => {
 		const state = createInitialGameState();
 		const session = createBattleSession(
 			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
-				.state
+				.state,
+			'first_day_spar'
 		);
 		state.mode = { kind: 'battle', session };
 		handle.render(state, 0);
@@ -887,7 +896,8 @@ describe('scene lifecycle', () => {
 		const state = createInitialGameState();
 		const session = createBattleSession(
 			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
-				.state
+				.state,
+			'first_day_spar'
 		);
 		state.mode = { kind: 'battle', session };
 		handle.render(state, 0);
@@ -920,7 +930,7 @@ describe('scene lifecycle', () => {
 			createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items)
 		).state;
 		battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 4, z: 3 };
-		const session = createBattleSession(battle);
+		const session = createBattleSession(battle, 'first_day_spar');
 		state.mode = { kind: 'battle', session };
 		const selected = selectBattle(session.selection, battle, {
 			type: 'selectMove',
@@ -970,7 +980,8 @@ describe('scene lifecycle', () => {
 		const state = createInitialGameState();
 		const session = createBattleSession(
 			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
-				.state
+				.state,
+			'first_day_spar'
 		);
 		state.mode = { kind: 'battle', session };
 		handle.render(state, 1 / 60);
@@ -999,7 +1010,8 @@ describe('scene lifecycle', () => {
 			kind: 'battle',
 			session: createBattleSession(
 				createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
-					.state
+					.state,
+				'first_day_spar'
 			)
 		};
 		handle.render(state, 1 / 60);

@@ -40,7 +40,8 @@ function battleHarness(width = 1180, height = 720) {
 		kind: 'battle',
 		session: createBattleSession(
 			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
-				.state
+				.state,
+			'first_day_spar'
 		)
 	};
 	const snapshot = toHudSnapshot(state);

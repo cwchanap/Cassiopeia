@@ -16,7 +16,8 @@ export function createBattleHud(): HudBattle {
 		kind: 'battle',
 		session: createBattleSession(
 			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
-				.state
+				.state,
+			'first_day_spar'
 		)
 	};
 	return toHudSnapshot(state).battle!;
@@ -37,7 +38,7 @@ export function createBattleHudWithForecast(): HudBattle {
 	lu.facing = 'N';
 	state.mode = {
 		kind: 'battle',
-		session: createBattleSession(battle)
+		session: createBattleSession(battle, 'first_day_spar')
 	};
 	const session = state.mode.session;
 	stepBattleSession(

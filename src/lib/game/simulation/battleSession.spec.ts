@@ -28,7 +28,8 @@ function newSession(items = createStarterItemProgress()): {
 } {
 	return {
 		session: createBattleSession(
-			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, items)).state
+			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, items)).state,
+			'first_day_spar'
 		),
 		quickSlots: items.quickSlots
 	};
@@ -532,7 +533,7 @@ describe('stepBattleSession', () => {
 			createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, items)
 		).state;
 		battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 4, z: 3 };
-		const session = createBattleSession(battle);
+		const session = createBattleSession(battle, 'first_day_spar');
 
 		step(
 			session,
@@ -686,7 +687,7 @@ describe('stepBattleSession', () => {
 		hero.cell = { x: 4, z: 3 };
 		hero.health = 1;
 		battle.fighters.find((fighter) => fighter.id === 'lu')!.guarding = true;
-		const session = createBattleSession(battle);
+		const session = createBattleSession(battle, 'first_day_spar');
 		const nextEvent = () => {
 			const remaining = session.pending.length;
 			for (let tick = 0; tick < 4 && session.pending.length === remaining; tick++) {

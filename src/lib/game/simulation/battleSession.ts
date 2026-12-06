@@ -31,6 +31,7 @@ import type {
 	QuickSlotLoadout,
 	Vec2
 } from './types';
+import type { EncounterId } from './battle/squadContent';
 
 export const BATTLE_EVENT_DURATION = 0.14;
 export const BATTLE_EFFECT_DURATION = 0.65;
@@ -71,8 +72,9 @@ type AppliedCommand =
 	| { ok: false; message: string };
 
 /** Initializes presentation from the already-created state; startup events are not replayed. */
-export function createBattleSession(battle: BattleState): BattleSession {
+export function createBattleSession(battle: BattleState, encounterId: EncounterId): BattleSession {
 	const session: BattleSession = {
+		encounterId,
 		battle,
 		shown: shownFromBattle(battle),
 		pending: [],

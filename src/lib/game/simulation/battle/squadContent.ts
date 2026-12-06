@@ -2,6 +2,8 @@ import { derivePlayerItemStats } from '../items';
 import type { ItemProgress } from '../types';
 import {
 	deepFreeze,
+	EXTERNAL_ARTS,
+	INTERNAL_ARTS,
 	LU_PROFILE,
 	SECT_HERO_TEMPLATE,
 	SECT_TRAINING_YARD_TERRAIN,
@@ -162,6 +164,79 @@ export const DEFAULT_HERO_ROSTER: readonly RosterEntry[] = deepFreeze([
 		internalArtId: DISCIPLES.hero.template.internalArtId
 	}
 ]);
+
+/** Every catalog disciple with their starting arts, granted once when the quest ends. */
+export const FULL_ROSTER: readonly RosterEntry[] = deepFreeze(
+	Object.values(DISCIPLES).map((disciple) => ({
+		discipleId: disciple.id,
+		externalArtId: disciple.template.externalArtId,
+		internalArtId: disciple.template.internalArtId
+	}))
+);
+
+/** Copies a roster for the mutable simulation state; entries stay plain JSON. */
+export function cloneRoster(roster: readonly RosterEntry[]): RosterEntry[] {
+	return roster.map((entry) => ({ ...entry }));
+}
+
+/**
+ * Save-boundary parser: known unique disciple IDs in catalog order, known arts in their own
+ * category, and the hero always present. Any violation rejects the whole roster.
+ */
+export function parseRoster(raw: unknown): RosterEntry[] | null {
+	if (!Array.isArray(raw) || raw.length === 0) {
+		return null;
+	}
+
+	const parsed = new Map<DiscipleId, RosterEntry>();
+	for (const slot of raw) {
+		if (!isRecord(slot)) {
+			return null;
+		}
+		const { discipleId, externalArtId, internalArtId } = slot;
+		if (
+			!isDiscipleId(discipleId) ||
+			!isExternalArtId(externalArtId) ||
+			!isInternalArtId(internalArtId) ||
+			parsed.has(discipleId)
+		) {
+			return null;
+		}
+		parsed.set(discipleId, { discipleId, externalArtId, internalArtId });
+	}
+
+	if (!parsed.has('hero')) {
+		return null;
+	}
+	const ordered: RosterEntry[] = [];
+	for (const disciple of Object.values(DISCIPLES)) {
+		const entry = parsed.get(disciple.id);
+		if (entry) {
+			ordered.push(entry);
+		}
+	}
+	return ordered;
+}
+
+function isDiscipleId(value: unknown): value is DiscipleId {
+	return typeof value === 'string' && hasOwn(DISCIPLES, value);
+}
+
+function isExternalArtId(value: unknown): value is ExternalArtId {
+	return typeof value === 'string' && hasOwn(EXTERNAL_ARTS, value);
+}
+
+function isInternalArtId(value: unknown): value is InternalArtId {
+	return typeof value === 'string' && hasOwn(INTERNAL_ARTS, value);
+}
+
+function hasOwn(catalog: object, key: string): boolean {
+	return Object.prototype.hasOwnProperty.call(catalog, key);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 
 const PRACTICE_STARTING_CELLS: readonly Readonly<Cell>[] = [
 	{ x: 1, z: 2 },

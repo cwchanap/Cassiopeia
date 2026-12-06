@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
+import {
+	DEFAULT_HERO_ROSTER,
+	FULL_ROSTER,
+	cloneRoster
+} from '$lib/game/simulation/battle/squadContent';
 import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import type { GameProgress } from './save';
 import { createGameRuntime } from './createGameRuntime';
@@ -39,7 +44,8 @@ vi.mock('$lib/game/render/createWuxiaScene', () => ({
 function freshProgress(): GameProgress {
 	return {
 		items: createStarterItemProgress(),
-		quest: { stepIndex: 0, stepProgress: 0 }
+		quest: { stepIndex: 0, stepProgress: 0 },
+		roster: cloneRoster(DEFAULT_HERO_ROSTER)
 	};
 }
 
@@ -121,6 +127,26 @@ describe('game runtime progress persistence', () => {
 		frame(2000);
 
 		expect(saveAdapter.saveGameProgress).not.toHaveBeenCalled();
+	});
+
+	it('loads the saved roster and writes it with changed progress', () => {
+		const roster = cloneRoster(FULL_ROSTER);
+		roster[1] = { ...roster[1], externalArtId: 'willow_darts' };
+		saveAdapter.loadGameProgress.mockReturnValue({
+			items: createStarterItemProgress(),
+			quest: { stepIndex: QUEST_STEPS.length, stepProgress: 0 },
+			roster
+		});
+		const runtime = createRuntime();
+
+		runtime.assignQuickSlot(3, 'lesser_qi_pill');
+		frame();
+
+		expect(saveAdapter.saveGameProgress).toHaveBeenCalledTimes(1);
+		const saved = saveAdapter.saveGameProgress.mock.calls[0][0];
+		expect(Object.keys(saved).sort()).toEqual(['items', 'quest', 'roster']);
+		expect(saved.roster).toEqual(roster);
+		expect(saved.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 	});
 
 	it('retries changed item progress after a failed save', () => {

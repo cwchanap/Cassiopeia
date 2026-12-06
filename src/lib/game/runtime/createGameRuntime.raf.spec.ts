@@ -6,6 +6,7 @@ import {
 	createBattle,
 	createEncounterSetup,
 	DEFAULT_HERO_ROSTER,
+	cloneRoster,
 	sectTrainingYardCellCentre
 } from '$lib/game/simulation/battle';
 import { createBattleSession } from '$lib/game/simulation/battleSession';
@@ -86,7 +87,8 @@ function freshProgress(): GameProgress {
 			rewardSeed: 7,
 			lastReward: null
 		},
-		quest: { stepIndex: 0, stepProgress: 0 }
+		quest: { stepIndex: 0, stepProgress: 0 },
+		roster: cloneRoster(DEFAULT_HERO_ROSTER)
 	};
 }
 
@@ -264,7 +266,8 @@ describe('game runtime frame ordering', () => {
 		const session = createBattleSession(
 			createBattle(
 				createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, createStarterItemProgress())
-			).state
+			).state,
+			'first_day_spar'
 		);
 		const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
 		hero.cell = { x: 3, z: 3 };
@@ -307,7 +310,8 @@ describe('game runtime frame ordering', () => {
 		const session = createBattleSession(
 			createBattle(
 				createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, createStarterItemProgress())
-			).state
+			).state,
+			'first_day_spar'
 		);
 		const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
 		hero.cell = { x: 3, z: 3 };
