@@ -175,12 +175,12 @@ export const FULL_ROSTER: readonly RosterEntry[] = deepFreeze(
 );
 
 /**
- * Copies a roster through the same parser as the save boundary: catalog order, known fields
- * only. Invalid in-memory data falls back to the fresh hero roster like item progress does.
+ * Copies a roster through the same parser as the save boundary: catalog order, fresh entries
+ * with known fields only. Invalid in-memory data falls back to the fresh hero roster like item
+ * progress does. Parsing runs on the live objects, so no serialization hook can alter an entry.
  */
 export function cloneRoster(roster: readonly RosterEntry[]): RosterEntry[] {
-	const parsed = parseRoster(JSON.parse(JSON.stringify(roster)));
-	return parsed ?? copyRoster(DEFAULT_HERO_ROSTER);
+	return parseRoster(roster) ?? copyRoster(DEFAULT_HERO_ROSTER);
 }
 
 function copyRoster(roster: readonly RosterEntry[]): RosterEntry[] {
