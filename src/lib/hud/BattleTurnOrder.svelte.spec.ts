@@ -183,29 +183,54 @@ describe('BattleTurnOrder', () => {
 		}
 	});
 
-	it('keeps the active token scrolled into view inside a bounded lane', async () => {
+	it('keeps the active token scrolled into view from last to first and back', async () => {
 		const squad = createSquadBattleHud();
 		const lastId = squad.order.at(-1)!;
-		const battle = {
+		const firstId = squad.order[0];
+		const withActive = (id: string) => ({
 			...squad,
-			activeId: lastId,
-			activeName: squad.fighters[lastId].name
-		};
+			activeId: id,
+			activeName: squad.fighters[id].name
+		});
 		const host = createHudHost(600, 640);
-		const view = render(BattleTurnOrder, { target: host, props: { battle } });
+		const view = render(BattleTurnOrder, { target: host, props: { battle: withActive(lastId) } });
 		try {
-			await new Promise((resolve) => requestAnimationFrame(resolve));
-			const list = host.querySelector<HTMLElement>('.initiative.current')!;
-			const strip = host.querySelector<HTMLElement>('[data-testid="battle-turn-order"]')!;
-			expect(getComputedStyle(list).overflowX).toBe('auto');
-			expect(list.scrollWidth).toBeGreaterThan(list.clientWidth);
-			const active = list.querySelector<HTMLElement>('[data-active="true"]')!;
-			const activeRect = active.getBoundingClientRect();
-			const listRect = list.getBoundingClientRect();
-			expect(activeRect.left).toBeGreaterThanOrEqual(listRect.left - 1);
-			expect(activeRect.right).toBeLessThanOrEqual(listRect.right + 1);
-			expect(list.scrollLeft).toBeGreaterThan(0);
-			expect(strip.getBoundingClientRect().right).toBeLessThanOrEqual(600);
+			const settle = () => new Promise((resolve) => requestAnimationFrame(resolve));
+			const visible = () => {
+				const list = host.querySelector<HTMLElement>('.initiative.current')!;
+				const active = list.querySelector<HTMLElement>('[data-active="true"]')!;
+				const activeRect = active.getBoundingClientRect();
+				const listRect = list.getBoundingClientRect();
+				return {
+					list,
+					inside: activeRect.left >= listRect.left - 1 && activeRect.right <= listRect.right + 1
+				};
+			};
+
+			await settle();
+			let state = visible();
+			expect(getComputedStyle(state.list).overflowX).toBe('auto');
+			expect(state.list.scrollWidth).toBeGreaterThan(state.list.clientWidth);
+			expect(state.inside).toBe(true);
+			expect(state.list.scrollLeft).toBeGreaterThan(0);
+
+			// Advancing back to the first token must not leave it clipped by the previous scroll.
+			await view.rerender({ battle: withActive(firstId) });
+			await settle();
+			state = visible();
+			expect(state.inside).toBe(true);
+			expect(state.list.scrollLeft).toBe(0);
+
+			await view.rerender({ battle: withActive(lastId) });
+			await settle();
+			state = visible();
+			expect(state.inside).toBe(true);
+			expect(state.list.scrollLeft).toBeGreaterThan(0);
+			expect(
+				host
+					.querySelector<HTMLElement>('[data-testid="battle-turn-order"]')!
+					.getBoundingClientRect().right
+			).toBeLessThanOrEqual(600);
 		} finally {
 			await view.unmount();
 			host.remove();

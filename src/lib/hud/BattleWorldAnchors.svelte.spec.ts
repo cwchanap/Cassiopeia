@@ -718,6 +718,8 @@ describe('BattleWorldAnchors', () => {
 			expect(slim.classList.contains('squad-slim')).toBe(true);
 			expect(slim.querySelector('.hp-value')).toBeNull();
 			expect(slim.querySelector('meter')).not.toBeNull();
+			// Squad-mode enemy plates carry the same qi bar as allies; solo Lu still does not.
+			expect(host.querySelector('[data-testid="battle-plate-qi-practice_palm_1"]')).not.toBeNull();
 
 			// The aimed target gets full detail even while another fighter acts.
 			const forecast = createBattleHudWithForecast().forecast!;
@@ -743,6 +745,44 @@ describe('BattleWorldAnchors', () => {
 			});
 			expect(host.querySelector('[data-testid="battle-plate-card-mei"]')).toBeNull();
 			expect(host.querySelectorAll('[data-testid^="battle-plate-card-"]')).toHaveLength(9);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('anchors a spread squad formation at each fighter head', async () => {
+		const base = createSquadBattleHud();
+		const placed = (id: string, cell: { x: number; z: number }) => ({
+			...base.fighters[id],
+			cell,
+			position: sectTrainingYardCellCentre(cell)
+		});
+		const hero = placed('hero', { x: 0, z: 0 });
+		const mei = placed('mei', { x: 3, z: 4 });
+		const palm = placed('practice_palm_2', { x: 6, z: 7 });
+		const battle = {
+			...base,
+			activeId: 'hero',
+			activeName: 'You',
+			order: ['hero', 'mei', 'practice_palm_2'],
+			actedIds: [],
+			nextRound: [],
+			forecast: null,
+			fighters: { hero, mei, practice_palm_2: palm }
+		};
+		const frame = frameFor(battle, 1600, 900);
+		const host = createHudHost(1600, 900);
+		const view = render(BattleWorldAnchors, { target: host, props: { battle, frame } });
+		try {
+			for (const id of ['hero', 'mei', 'practice_palm_2']) {
+				const card = host.querySelector<HTMLElement>(`[data-testid="battle-plate-card-${id}"]`)!;
+				const box = card.getBoundingClientRect();
+				const screen = headScreen(battle, frame, id);
+				expect(screen.inView).toBe(true);
+				expect(Math.abs(box.left + box.width / 2 - screen.x)).toBeLessThan(1);
+				expect(Math.abs(box.bottom - screen.y)).toBeLessThan(1);
+			}
 		} finally {
 			await view.unmount();
 			host.remove();

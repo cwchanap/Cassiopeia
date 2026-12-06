@@ -1241,10 +1241,32 @@ describe('squad combat session', () => {
 		});
 	});
 
+	it('ignores squad commands when the shown actor does not own the authoritative turn', () => {
+		const { session, quickSlots } = newSquadSession();
+		const battle = session.battle;
+		battle.turnOrder = ['mei', 'hero'];
+		battle.turnIndex = 0;
+		battle.hasMoved = false;
+		battle.hasActed = false;
+		session.shown.activeId = 'hero';
+		const battleBefore = structuredClone(battle);
+		const selectionBefore = structuredClone(session.selection);
+
+		expect(battleActorCanAct(session)).toBe(false);
+		expect(stepBattleSession(session, [{ type: 'guard' }], frame, true, quickSlots)).toBeNull();
+		expect(session.battle).toEqual(battleBefore);
+		expect(session.selection).toEqual(selectionBefore);
+
+		// The same intent lands once the presentation shows the authoritative actor.
+		session.shown.activeId = 'mei';
+		expect(battleActorCanAct(session)).toBe(true);
+		stepBattleSession(session, [{ type: 'guard' }], frame, true, quickSlots);
+		expect(session.battle.fighters.find((fighter) => fighter.id === 'mei')!.guarding).toBe(true);
+	});
+
 	it('discards allied input during playback and exposes the next ally before any command', () => {
 		const { session, quickSlots } = newSquadSession();
 		isolateAgainstOneEnemy(session, 'mei');
-		const enemy = session.battle.fighters.find((fighter) => fighter.id === 'practice_palm_2')!;
 
 		stepBattleSession(
 			session,
@@ -1253,10 +1275,17 @@ describe('squad combat session', () => {
 			false,
 			quickSlots
 		);
+		expect(session.pending.length).toBeGreaterThan(1);
+		const selectionBefore = structuredClone(session.selection);
+		const battleBefore = session.battle;
+
+		// Face mode would be legal on the first settled (hasActed) frame; during playback it must
+		// neither change the selection nor issue a command for the ally.
+		stepBattleSession(session, [{ type: 'faceMode' }], frame, false, quickSlots);
 		expect(session.pending.length).toBeGreaterThan(0);
-		const health = enemy.health;
-		stepBattleSession(session, [{ type: 'guard' }], frame, false, quickSlots);
-		expect(enemy.health).toBe(health);
+		expect(session.selection).toEqual(selectionBefore);
+		expect(session.battle).toBe(battleBefore);
+
 		drainAnimated(session, quickSlots);
 		expect(session.selection.mode).toBe('facing');
 	});

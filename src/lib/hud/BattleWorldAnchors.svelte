@@ -79,57 +79,72 @@
 		}
 		return sides;
 	});
-	// Dense squads resolve real overlaps instead of pair-only offsets: each side becomes one
-	// compact column of plates near its fighters, ordered by each head's screen position.
+	// Ten actual fighters keep every plate at its own projected head when it fits; only a plate
+	// that would collide steps to a nearby free slot and stays compact.
 	const squadPositions = $derived.by(() => {
 		const positions: Record<string, { left: number; top: number }> = {};
 		if (!squad || !layout) return positions;
-		const groups = [
-			plates.filter((entry) => entry.fighter.side === 'squad'),
-			plates.filter((entry) => entry.fighter.side === 'enemy')
-		].filter((group) => group.length > 0);
-		const columns = groups.map((group) => {
-			const width = Math.max(...group.map((entry) => plateMetrics[entry.fighter.id].width));
-			const height =
-				group.reduce((total, entry) => total + plateMetrics[entry.fighter.id].height, 0) +
-				8 * (group.length - 1);
-			const averageX = group.reduce((total, entry) => total + entry.screen.x, 0) / group.length;
-			const averageY = group.reduce((total, entry) => total + entry.screen.y, 0) / group.length;
-			const left = Math.min(
-				Math.max(averageX - width / 2, layout.clear.left),
+		const placed: { left: number; right: number; top: number; bottom: number }[] = [];
+		const priority = (fighter: HudBattleFighter) =>
+			fighter.id === battle.activeId ? 0 : aimedIds.has(fighter.id) ? 1 : 2;
+		const ordered = [...plates].sort(
+			(left, right) =>
+				priority(left.fighter) - priority(right.fighter) ||
+				left.screen.y - right.screen.y ||
+				left.screen.x - right.screen.x
+		);
+		for (const { fighter, screen } of ordered) {
+			const { width, height } = plateMetrics[fighter.id];
+			const baseLeft = Math.min(
+				Math.max(screen.x - width / 2, layout.clear.left),
 				layout.clear.right - width
 			);
-			const top = Math.min(
-				Math.max(averageY - height / 2, layout.clear.top),
-				layout.clear.bottom - height
+			const baseBottom = Math.min(
+				Math.max(screen.y, layout.clear.top + height),
+				layout.clear.bottom
 			);
-			return { group, width, height, left, top };
-		});
-		if (columns.length === 2 && columns[0].left > columns[1].left) columns.reverse();
-		if (columns.length === 2) {
-			const [leftColumn, rightColumn] = columns;
-			const overlapX = leftColumn.left + leftColumn.width + 8 - rightColumn.left;
-			if (overlapX > 0) {
-				rightColumn.left = Math.min(
-					leftColumn.left + leftColumn.width + 8,
-					layout.clear.right - rightColumn.width
-				);
-				leftColumn.left = Math.max(layout.clear.left, rightColumn.left - 8 - leftColumn.width);
+			let chosen: { left: number; right: number; top: number; bottom: number } | null = null;
+			for (let ring = 0; ring < 12 && !chosen; ring += 1) {
+				const up = ring * (height + 6);
+				const side = ring * (width + 6);
+				for (const [dx, dy] of [
+					[0, 0],
+					[0, -up],
+					[0, up],
+					[-side, 0],
+					[side, 0],
+					[-side, -up],
+					[side, -up],
+					[-side, up],
+					[side, up]
+				]) {
+					if (ring === 0 && (dx !== 0 || dy !== 0)) continue;
+					const left = baseLeft + dx;
+					const bottom = baseBottom + dy;
+					const top = bottom - height;
+					if (
+						left < layout.clear.left ||
+						left + width > layout.clear.right ||
+						top < layout.clear.top ||
+						bottom > layout.clear.bottom
+					) {
+						continue;
+					}
+					const candidate = { left, right: left + width, top, bottom };
+					if (!placed.some((other) => intersects(candidate, other))) {
+						chosen = candidate;
+						break;
+					}
+				}
 			}
-		}
-		for (const column of columns) {
-			let top = column.top;
-			const ordered = [...column.group].sort(
-				(left, right) => left.screen.y - right.screen.y || left.screen.x - right.screen.x
-			);
-			for (const { fighter } of ordered) {
-				const metric = plateMetrics[fighter.id];
-				positions[fighter.id] = {
-					left: column.left + column.width / 2,
-					top: top + metric.height
-				};
-				top += metric.height + 8;
-			}
+			chosen ??= {
+				left: baseLeft,
+				right: baseLeft + width,
+				top: baseBottom - height,
+				bottom: baseBottom
+			};
+			placed.push(chosen);
+			positions[fighter.id] = { left: chosen.left + width / 2, top: chosen.bottom };
 		}
 		return positions;
 	});
@@ -158,6 +173,18 @@
 	const movementPreview = $derived(
 		battle.moveEnabled && (battle.selection.mode === 'move' || battle.selection.mode === 'idle')
 	);
+
+	function intersects(
+		first: { left: number; right: number; top: number; bottom: number },
+		second: { left: number; right: number; top: number; bottom: number }
+	): boolean {
+		return (
+			first.left < second.right &&
+			second.left < first.right &&
+			first.top < second.bottom &&
+			second.top < first.bottom
+		);
+	}
 
 	function headsClose(first: PlateEntry, second: PlateEntry): boolean {
 		return (
@@ -288,7 +315,7 @@
 						<strong class="hp-value">{fighter.health}/{fighter.maxHealth}</strong>
 					{/if}
 				</div>
-				{#if fighter.side === 'squad'}
+				{#if fighter.side === 'squad' || squad}
 					<div class="qi-row" data-testid={`battle-plate-qi-${fighter.id}`}>
 						<span class="bar brush-bar">
 							<span
