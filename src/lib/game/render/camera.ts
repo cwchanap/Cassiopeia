@@ -1,5 +1,19 @@
 import type { GameModeKind, Vec2 } from '$lib/game/simulation/types';
 
+/** The deployment and combat phases reserve different HUD bands around the same board. */
+export type BattlePhase = 'deployment' | 'combat';
+
+/**
+ * A battle phase switch replaces the whole HUD reservation, so the next battle pose must be
+ * seeded instead of eased through an unsafe clear rectangle.
+ */
+export function battlePhaseNeedsSeed(
+	previous: BattlePhase | null,
+	next: BattlePhase | null
+): boolean {
+	return previous !== null && next !== null && previous !== next;
+}
+
 /** CSS-pixel HUD bands the battle board must clear, plus plate/marker headroom. */
 export type BattleCameraInsets = {
 	left: number;

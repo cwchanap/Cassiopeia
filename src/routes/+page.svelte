@@ -3,7 +3,12 @@
 	import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
 	import type { HudSnapshot, ItemId, QuickSlotNumber } from '$lib/game/simulation/types';
 	import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
-	import { battleLayout, getBattleInsets, hudLayout } from '$lib/hud/layout';
+	import {
+		battleLayout,
+		getBattleInsets,
+		hudLayout,
+		isBattleViewportSupported
+	} from '$lib/hud/layout';
 	import { ITEM_ART_INDEX, atlasBackgroundPosition } from '$lib/hud/labels';
 	import Vitals from '$lib/hud/Vitals.svelte';
 	import TechniqueBar from '$lib/hud/TechniqueBar.svelte';
@@ -38,9 +43,11 @@
 		hud.battle?.result && hud.inventory.feedbackIsRejection ? hud.inventory.feedback : null
 	);
 
+	const battlePhase = $derived(hud.deployment ? 'deployment' : 'combat');
+
 	const battleStyles = $derived(
 		hud.mode === 'battle' && frame
-			? Object.entries(battleLayout(frame.viewport).cssVars)
+			? Object.entries(battleLayout(frame.viewport, battlePhase).cssVars)
 					.map(([name, value]) => `${name}: ${value}`)
 					.join('; ')
 			: ''
@@ -61,7 +68,7 @@
 		runtime = createGameRuntime({
 			host: node,
 			getBattleInsets,
-			isBattleViewportSupported: (viewport) => battleLayout(viewport).supported,
+			isBattleViewportSupported,
 			onHudUpdate(snapshot, nextFrame) {
 				// Capture focus before the HUD becomes inert when the bag opens.
 				if (snapshot.inventory.isOpen && !hud.inventory.isOpen) {

@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { battleLayout } from './layout';
+import { battleLayout, getBattleInsets } from './layout';
 import {
 	BATTLE_FOCUS_LIMIT,
 	BATTLE_HEAD_ANCHOR_HEIGHT,
 	battleCameraFocus,
+	battlePhaseNeedsSeed,
 	computeWuxiaCameraPose,
+	followCameraPose,
 	projectWorldToScreen,
 	screenDirectionToWorld,
 	unprojectToGround,
@@ -141,4 +143,84 @@ describe('battle clear-field framing', () => {
 			expect(offsetX * right.x + offsetZ * right.z).toBeCloseTo(0, 8);
 		}
 	});
+
+	function deploymentPose(viewport: WuxiaViewport) {
+		return computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: { x: 0, z: 0 },
+			viewport,
+			battle: {
+				centre: { x: 0, z: 0 },
+				// Deployment frames the board centre with no turn focus.
+				active: { x: 0, z: 0 },
+				width: 8 * SECT_TRAINING_YARD_CELL_SIZE,
+				depth: 8 * SECT_TRAINING_YARD_CELL_SIZE,
+				insets: getBattleInsets(viewport, 'deployment')
+			}
+		});
+	}
+
+	test.each(viewports)(
+		'keeps the deployment board in the deployment clear field at $width x $height',
+		(viewport) => {
+			const layout = battleLayout(viewport, 'deployment');
+			const pose = deploymentPose(viewport);
+			expect(pose.viewHeight).toBeGreaterThanOrEqual(22);
+
+			const outermost = corners.map((cell) => boardCorner(cell));
+			for (const cell of [
+				...Array.from({ length: 8 }, (_, x) =>
+					Array.from({ length: 8 }, (_, z) => boardPoint({ x, z }))
+				).flat(),
+				...outermost
+			]) {
+				const ground = projectWorldToScreen({ ...cell, y: 0 }, pose, viewport);
+				expect(ground.inView).toBe(true);
+				expect(ground.x).toBeGreaterThanOrEqual(layout.clear.left - 1e-6);
+				expect(ground.x).toBeLessThanOrEqual(layout.clear.right + 1e-6);
+				expect(ground.y).toBeGreaterThanOrEqual(layout.clear.top - 1e-6);
+				expect(ground.y).toBeLessThanOrEqual(
+					layout.clear.bottom - layout.insets.markerMargin + 1e-6
+				);
+
+				const head = projectWorldToScreen(
+					{ ...cell, y: BATTLE_HEAD_ANCHOR_HEIGHT },
+					pose,
+					viewport
+				);
+				expect(head.x).toBeGreaterThanOrEqual(layout.clear.left - 1e-6);
+				expect(head.x).toBeLessThanOrEqual(layout.clear.right + 1e-6);
+				expect(head.y).toBeGreaterThanOrEqual(layout.clear.top + layout.insets.headroom - 1e-6);
+				expect(head.y).toBeLessThanOrEqual(layout.clear.bottom + 1e-6);
+			}
+		}
+	);
+
+	test.each(viewports)(
+		'Begin must seed the combat pose instead of easing from deployment framing at $width x $height',
+		(viewport) => {
+			expect(battlePhaseNeedsSeed('deployment', 'combat')).toBe(true);
+			expect(battlePhaseNeedsSeed('combat', 'deployment')).toBe(true);
+			expect(battlePhaseNeedsSeed('combat', 'combat')).toBe(false);
+			expect(battlePhaseNeedsSeed(null, 'combat')).toBe(false);
+
+			const deployment = deploymentPose(viewport);
+			const combat = computeWuxiaCameraPose({
+				mode: 'battle',
+				playerPosition: { x: 0, z: 0 },
+				viewport,
+				battle: {
+					centre: { x: 0, z: 0 },
+					active: sectTrainingYardCellCentre({ x: 1, z: 3 }),
+					width: 8 * SECT_TRAINING_YARD_CELL_SIZE,
+					depth: 8 * SECT_TRAINING_YARD_CELL_SIZE,
+					insets: getBattleInsets(viewport, 'combat')
+				}
+			});
+			// The bands differ, so the deferred frame is not the combat pose: Begin must seed.
+			expect(combat.viewHeight).not.toBeCloseTo(deployment.viewHeight, 6);
+			const eased = followCameraPose(deployment, combat, 0.12);
+			expect(eased.viewHeight).not.toBeCloseTo(combat.viewHeight, 6);
+		}
+	);
 });

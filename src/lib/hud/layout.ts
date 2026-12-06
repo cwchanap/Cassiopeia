@@ -1,4 +1,4 @@
-import type { BattleCameraInsets, WuxiaViewport } from '$lib/game/render/camera';
+import type { BattleCameraInsets, BattlePhase, WuxiaViewport } from '$lib/game/render/camera';
 import type { GameModeKind } from '$lib/game/simulation/types';
 
 export type HudLayoutInput = {
@@ -57,14 +57,43 @@ export type BattlePanelSizing = {
 	objective: { width: number };
 };
 
-export type BattleLayout = {
+/** Deployment chrome reservations: top banner/opponents card and the bottom roster tray. */
+export type DeploymentPanelSizing = {
+	inset: number;
+	banner: { width: number; height: number };
+	opponents: { width: number; height: number };
+	tray: {
+		width: number;
+		height: number;
+		card: { width: number; height: number; columns: 3 | 6; rows: 1 | 2 };
+		begin: { width: number };
+		gap: number;
+	};
+};
+
+export type BattleClear = { left: number; top: number; right: number; bottom: number };
+
+export type CombatBattleLayout = {
+	phase: 'combat';
 	insets: BattleCameraInsets;
-	clear: { left: number; top: number; right: number; bottom: number };
+	clear: BattleClear;
 	panels: BattlePanelSizing;
 	/** False when the clear band or the lower panel band cannot stay usable. */
 	supported: boolean;
 	cssVars: Record<string, string>;
 };
+
+export type DeploymentBattleLayout = {
+	phase: 'deployment';
+	insets: BattleCameraInsets;
+	clear: BattleClear;
+	panels: DeploymentPanelSizing;
+	/** False when the clear band or the roster tray cannot fit. */
+	supported: boolean;
+	cssVars: Record<string, string>;
+};
+
+export type BattleLayout = CombatBattleLayout | DeploymentBattleLayout;
 
 /** Below this usable clear-field height the 8x8 board's cells shrink under ~27 px. */
 const BATTLE_MIN_USABLE_HEIGHT = 160;
@@ -138,20 +167,99 @@ const NARROW: BattleBreakpoint = {
 	markerMargin: 10
 };
 
-function rank(size: BattleBreakpoint): number {
-	return size === WIDE ? 2 : size === COMPACT ? 1 : 0;
-}
+type DeploymentBreakpoint = {
+	inset: number;
+	topBand: number;
+	bottomBand: number;
+	bannerWidth: number;
+	bannerHeight: number;
+	opponentsWidth: number;
+	opponentsHeight: number;
+	trayHeight: number;
+	cardWidth: number;
+	cardHeight: number;
+	cardColumns: 3 | 6;
+	cardRows: 1 | 2;
+	beginWidth: number;
+	gap: number;
+};
+
+// Deployment reserves the top banner/opponents card and the bottom roster tray. The wide tray
+// keeps six cards in one row; the narrow tray wraps them into two rows of three.
+const DEPLOY_WIDE: DeploymentBreakpoint = {
+	inset: 26,
+	// Inset plus the opponents card height; the bottom tray is shorter than the combat panels.
+	topBand: 174,
+	bottomBand: 238,
+	bannerWidth: 380,
+	bannerHeight: 68,
+	opponentsWidth: 320,
+	opponentsHeight: 148,
+	trayHeight: 212,
+	cardWidth: 186,
+	cardHeight: 104,
+	cardColumns: 6,
+	cardRows: 1,
+	beginWidth: 224,
+	gap: 10
+};
+
+const DEPLOY_COMPACT: DeploymentBreakpoint = {
+	inset: 18,
+	topBand: 150,
+	bottomBand: 214,
+	bannerWidth: 340,
+	bannerHeight: 58,
+	opponentsWidth: 288,
+	opponentsHeight: 132,
+	trayHeight: 196,
+	cardWidth: 150,
+	cardHeight: 96,
+	cardColumns: 6,
+	cardRows: 1,
+	beginWidth: 190,
+	gap: 8
+};
+
+const DEPLOY_NARROW: DeploymentBreakpoint = {
+	inset: 14,
+	topBand: 128,
+	bottomBand: 196,
+	bannerWidth: 300,
+	bannerHeight: 48,
+	opponentsWidth: 252,
+	opponentsHeight: 112,
+	trayHeight: 182,
+	cardWidth: 150,
+	cardHeight: 68,
+	cardColumns: 3,
+	cardRows: 2,
+	beginWidth: 180,
+	gap: 8
+};
 
 function byRank(value: number): BattleBreakpoint {
 	return value === 2 ? WIDE : value === 1 ? COMPACT : NARROW;
 }
 
-function battleBreakpoint(width: number, height: number): BattleBreakpoint {
+function deployByRank(value: number): DeploymentBreakpoint {
+	return value === 2 ? DEPLOY_WIDE : value === 1 ? DEPLOY_COMPACT : DEPLOY_NARROW;
+}
+
+function breakpointRank(width: number, height: number): number {
 	// Compact panels leave too little room for the feedback slot below 1100 px, so that range
 	// keeps the narrow table instead of squeezing the toast into the action band.
-	const horizontal = width >= 1400 ? WIDE : width >= 1100 ? COMPACT : NARROW;
-	const vertical = height >= 800 ? WIDE : height >= 680 ? COMPACT : NARROW;
-	return byRank(Math.min(rank(horizontal), rank(vertical)));
+	const horizontal = width >= 1400 ? 2 : width >= 1100 ? 1 : 0;
+	const vertical = height >= 800 ? 2 : height >= 680 ? 1 : 0;
+	return Math.min(horizontal, vertical);
+}
+
+function battleBreakpoint(width: number, height: number): BattleBreakpoint {
+	return byRank(breakpointRank(width, height));
+}
+
+function deploymentBreakpoint(width: number, height: number): DeploymentBreakpoint {
+	return deployByRank(breakpointRank(width, height));
 }
 
 function battleInsets(size: BattleBreakpoint): BattleCameraInsets {
@@ -165,15 +273,112 @@ function battleInsets(size: BattleBreakpoint): BattleCameraInsets {
 	};
 }
 
-export function battleLayout(viewport: WuxiaViewport): BattleLayout {
-	const size = battleBreakpoint(viewport.width, viewport.height);
-	const insets = battleInsets(size);
-	const clear = {
+function deploymentInsets(size: DeploymentBreakpoint): BattleCameraInsets {
+	return {
+		left: 0,
+		top: size.topBand,
+		right: 0,
+		bottom: size.bottomBand,
+		headroom: size.cardRows === 2 ? 56 : 64,
+		markerMargin: size.inset
+	};
+}
+
+/** The roster tray plus its Begin region must fit inside the viewport width. */
+function deploymentTrayWidth(size: DeploymentBreakpoint): number {
+	const cardGaps = (size.cardColumns - 1) * size.gap;
+	return 2 * size.inset + size.cardColumns * size.cardWidth + cardGaps + size.gap + size.beginWidth;
+}
+
+function clearRect(viewport: WuxiaViewport, insets: BattleCameraInsets): BattleClear {
+	return {
 		left: insets.left,
 		top: insets.top,
 		right: Math.max(0, viewport.width - insets.right),
 		bottom: Math.max(0, viewport.height - insets.bottom)
 	};
+}
+
+function clearVars(clear: BattleClear): Record<string, string> {
+	return {
+		'--battle-clear-left': `${clear.left}px`,
+		'--battle-clear-top': `${clear.top}px`,
+		'--battle-clear-right': `${clear.right}px`,
+		'--battle-clear-bottom': `${clear.bottom}px`
+	};
+}
+
+export function battleLayout(viewport: WuxiaViewport): CombatBattleLayout;
+export function battleLayout(viewport: WuxiaViewport, phase: 'deployment'): DeploymentBattleLayout;
+export function battleLayout(viewport: WuxiaViewport, phase: 'combat'): CombatBattleLayout;
+export function battleLayout(
+	viewport: WuxiaViewport,
+	phase: BattlePhase
+): CombatBattleLayout | DeploymentBattleLayout;
+export function battleLayout(
+	viewport: WuxiaViewport,
+	phase: BattlePhase = 'combat'
+): CombatBattleLayout | DeploymentBattleLayout {
+	return phase === 'deployment' ? deploymentLayout(viewport) : combatLayout(viewport);
+}
+
+function deploymentLayout(viewport: WuxiaViewport): DeploymentBattleLayout {
+	const size = deploymentBreakpoint(viewport.width, viewport.height);
+	const insets = deploymentInsets(size);
+	const clear = clearRect(viewport, insets);
+	const usableHeight =
+		viewport.height - insets.top - insets.bottom - insets.headroom - insets.markerMargin;
+	const panels: DeploymentPanelSizing = {
+		inset: size.inset,
+		banner: { width: size.bannerWidth, height: size.bannerHeight },
+		opponents: { width: size.opponentsWidth, height: size.opponentsHeight },
+		tray: {
+			width: Math.max(0, viewport.width - 2 * size.inset),
+			height: size.trayHeight,
+			card: {
+				width: size.cardWidth,
+				height: size.cardHeight,
+				columns: size.cardColumns,
+				rows: size.cardRows
+			},
+			begin: { width: size.beginWidth },
+			gap: size.gap
+		}
+	};
+
+	return {
+		phase: 'deployment',
+		insets,
+		clear,
+		panels,
+		// Begin must never hand a supported deployment to an unsupported combat layout.
+		supported:
+			usableHeight >= BATTLE_MIN_USABLE_HEIGHT &&
+			viewport.width >= deploymentTrayWidth(size) &&
+			viewport.width >= 2 * NARROW.inset + NARROW.fighterWidth + NARROW.actionsWidth,
+		cssVars: {
+			...clearVars(clear),
+			'--deployment-inset': `${panels.inset}px`,
+			'--deployment-banner-width': `${panels.banner.width}px`,
+			'--deployment-banner-height': `${panels.banner.height}px`,
+			'--deployment-opponents-width': `${panels.opponents.width}px`,
+			'--deployment-opponents-height': `${panels.opponents.height}px`,
+			'--deployment-tray-width': `${panels.tray.width}px`,
+			'--deployment-tray-height': `${panels.tray.height}px`,
+			'--deployment-card-width': `${panels.tray.card.width}px`,
+			'--deployment-card-height': `${panels.tray.card.height}px`,
+			'--deployment-card-columns': `${panels.tray.card.columns}`,
+			'--deployment-card-rows': `${panels.tray.card.rows}`,
+			'--deployment-begin-width': `${panels.tray.begin.width}px`,
+			'--deployment-gap': `${panels.tray.gap}px`
+		}
+	};
+}
+
+function combatLayout(viewport: WuxiaViewport): CombatBattleLayout {
+	const size = battleBreakpoint(viewport.width, viewport.height);
+	const insets = battleInsets(size);
+	const clear = clearRect(viewport, insets);
 	const usableHeight =
 		viewport.height - insets.top - insets.bottom - insets.headroom - insets.markerMargin;
 	const panelGap = viewport.width - 2 * size.inset - size.fighterWidth - size.actionsWidth;
@@ -199,6 +404,7 @@ export function battleLayout(viewport: WuxiaViewport): BattleLayout {
 	};
 
 	return {
+		phase: 'combat',
 		insets,
 		clear,
 		panels,
@@ -207,10 +413,7 @@ export function battleLayout(viewport: WuxiaViewport): BattleLayout {
 			usableHeight >= BATTLE_MIN_USABLE_HEIGHT &&
 			viewport.width >= 2 * size.inset + size.fighterWidth + size.actionsWidth,
 		cssVars: {
-			'--battle-clear-left': `${clear.left}px`,
-			'--battle-clear-top': `${clear.top}px`,
-			'--battle-clear-right': `${clear.right}px`,
-			'--battle-clear-bottom': `${clear.bottom}px`,
+			...clearVars(clear),
 			'--battle-panel-inset': `${panels.inset}px`,
 			'--battle-forecast-width': `${panels.forecast.width}px`,
 			'--battle-forecast-lane': `${panels.forecast.lane}px`,
@@ -229,6 +432,19 @@ export function battleLayout(viewport: WuxiaViewport): BattleLayout {
 }
 
 /** Renderer-side inset contract; game code stays independent of the HUD implementation. */
-export function getBattleInsets(viewport: WuxiaViewport): BattleCameraInsets {
-	return battleInsets(battleBreakpoint(viewport.width, viewport.height));
+export function getBattleInsets(
+	viewport: WuxiaViewport,
+	phase: BattlePhase = 'combat'
+): BattleCameraInsets {
+	return phase === 'deployment'
+		? deploymentInsets(deploymentBreakpoint(viewport.width, viewport.height))
+		: battleInsets(battleBreakpoint(viewport.width, viewport.height));
+}
+
+/** Route CSS, focus/input gates and the scene camera share one supported-viewport decision. */
+export function isBattleViewportSupported(
+	viewport: WuxiaViewport,
+	phase: BattlePhase = 'combat'
+): boolean {
+	return battleLayout(viewport, phase).supported;
 }

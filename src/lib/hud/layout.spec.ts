@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { battleLayout, hudLayout, type HudLayoutInput } from './layout';
+import {
+	battleLayout,
+	getBattleInsets,
+	hudLayout,
+	isBattleViewportSupported,
+	type HudLayoutInput
+} from './layout';
 import type { GameModeKind } from '$lib/game/simulation/types';
 import type { WuxiaViewport } from '$lib/game/render/camera';
 
@@ -274,5 +280,93 @@ describe('battleLayout', () => {
 		expect(narrow.panels.fighter.width).toBeLessThan(compact.panels.fighter.width);
 		expect(compact.panels.inset).toBeLessThan(wide.panels.inset);
 		expect(narrow.panels.inset).toBeLessThan(compact.panels.inset);
+	});
+
+	it('defaults to combat and keeps the solo layout unchanged', () => {
+		for (const viewport of viewports) {
+			expect(battleLayout(viewport)).toEqual(battleLayout(viewport, 'combat'));
+			expect(getBattleInsets(viewport)).toEqual(getBattleInsets(viewport, 'combat'));
+			expect(isBattleViewportSupported(viewport)).toBe(true);
+		}
+	});
+});
+
+describe('deployment layout', () => {
+	const viewports: WuxiaViewport[] = [
+		{ width: 960, height: 640 },
+		{ width: 1180, height: 720 },
+		{ width: 1600, height: 900 }
+	];
+
+	it.each(viewports)('reserves the tray and top cards at $width x $height', (viewport) => {
+		const layout = battleLayout(viewport, 'deployment');
+		expect(layout.phase).toBe('deployment');
+		const { insets, clear, panels } = layout;
+
+		expect(clear.top).toBe(insets.top);
+		expect(clear.bottom).toBe(viewport.height - insets.bottom);
+		expect(clear.right).toBe(viewport.width);
+		expect(panels.inset + panels.opponents.height).toBeLessThanOrEqual(insets.top);
+		expect(panels.inset + panels.tray.height).toBeLessThanOrEqual(insets.bottom);
+		expect(layout.supported).toBe(true);
+		expect(layout.cssVars['--deployment-tray-height']).toBe(`${panels.tray.height}px`);
+		expect(layout.cssVars['--battle-clear-top']).toBe(`${clear.top}px`);
+	});
+
+	it.each(viewports)(
+		'fits every roster card and Begin inside the tray at $width x $height',
+		(viewport) => {
+			const { panels } = battleLayout(viewport, 'deployment');
+			const { card, begin, gap } = panels.tray;
+			const needed =
+				2 * panels.inset + card.columns * card.width + (card.columns - 1) * gap + gap + begin.width;
+
+			expect(needed).toBeLessThanOrEqual(viewport.width);
+			expect(panels.tray.width).toBe(viewport.width - 2 * panels.inset);
+			expect(card.rows * card.height + (card.rows - 1) * gap).toBeLessThanOrEqual(
+				panels.tray.height
+			);
+		}
+	);
+
+	it('keeps the compact tray single-row with the reference card and Begin widths', () => {
+		const { panels } = battleLayout({ width: 1180, height: 720 }, 'deployment');
+
+		expect(panels.tray.card.columns).toBe(6);
+		expect(panels.tray.card.rows).toBe(1);
+		expect(panels.tray.card.width).toBe(150);
+		expect(panels.tray.begin.width).toBe(190);
+	});
+
+	it('wraps the narrow tray into two rows of three cards', () => {
+		const { panels, insets } = battleLayout({ width: 960, height: 640 }, 'deployment');
+
+		expect(panels.tray.card.columns).toBe(3);
+		expect(panels.tray.card.rows).toBe(2);
+		expect(insets.bottom).toBeGreaterThanOrEqual(panels.tray.height);
+	});
+
+	it('shares the supported floor with combat so Begin never lands in a resized fallback', () => {
+		for (const width of [375, 720, 751]) {
+			expect(isBattleViewportSupported({ width, height: 640 }, 'deployment')).toBe(false);
+			expect(isBattleViewportSupported({ width, height: 640 }, 'combat')).toBe(false);
+		}
+		for (const height of [360, 400, 520]) {
+			expect(isBattleViewportSupported({ width: 1280, height }, 'deployment')).toBe(false);
+		}
+		expect(isBattleViewportSupported({ width: 752, height: 640 }, 'deployment')).toBe(true);
+		expect(isBattleViewportSupported({ width: 752, height: 640 }, 'combat')).toBe(true);
+	});
+
+	it('uses different clear bands for deployment and combat', () => {
+		for (const viewport of viewports) {
+			const deployment = battleLayout(viewport, 'deployment');
+			const combat = battleLayout(viewport, 'combat');
+			expect(deployment.phase).toBe('deployment');
+			expect(combat.phase).toBe('combat');
+			expect(deployment.insets).not.toEqual(combat.insets);
+			expect(deployment.insets.bottom).not.toBe(combat.insets.bottom);
+			expect(getBattleInsets(viewport, 'deployment')).toEqual(deployment.insets);
+		}
 	});
 });

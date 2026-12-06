@@ -1,15 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameState, HudSnapshot } from '$lib/game/simulation/types';
-import { computeWuxiaCameraPose, projectWorldToScreen } from '$lib/game/render/camera';
+import {
+	computeWuxiaCameraPose,
+	projectWorldToScreen,
+	unprojectToGround
+} from '$lib/game/render/camera';
 import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 import {
 	createBattle,
 	createEncounterSetup,
 	DEFAULT_HERO_ROSTER,
+	FULL_ROSTER,
 	cloneRoster,
+	sectTrainingYardCellAt,
 	sectTrainingYardCellCentre
 } from '$lib/game/simulation/battle';
 import { createBattleSession } from '$lib/game/simulation/battleSession';
+import { createDeploymentSession } from '$lib/game/simulation/deployment';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
 import type { GameProgress } from './save';
 
@@ -150,7 +157,7 @@ describe('game runtime frame ordering', () => {
 		const screen = projectWorldToScreen({ x: 0.75, y: 0, z: -0.75 }, pose, viewport);
 		pointer('click', 25 + screen.x, 40 + screen.y);
 		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
-			state.mode = { kind: 'battle', session: {} as never };
+			state.mode = { kind: 'battle', session: { phase: 'deployment' } as never };
 		});
 		runtimeMocks.render.mockReturnValue({ pose, viewport });
 		frame(1000);
@@ -189,7 +196,7 @@ describe('game runtime frame ordering', () => {
 		} as HTMLElement;
 		const runtime = createRuntime(vi.fn(), host);
 		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
-			state.mode = { kind: 'battle', session: {} as never };
+			state.mode = { kind: 'battle', session: { phase: 'deployment' } as never };
 		});
 		runtimeMocks.render.mockReturnValue({ pose, viewport });
 		frame(1000);
@@ -237,7 +244,7 @@ describe('game runtime frame ordering', () => {
 		} as HTMLElement;
 		const runtime = createRuntime(vi.fn(), host);
 		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
-			state.mode = { kind: 'battle', session: {} as never };
+			state.mode = { kind: 'battle', session: { phase: 'deployment' } as never };
 		});
 		runtimeMocks.render.mockReturnValue({ pose, viewport });
 		frame();
@@ -332,6 +339,219 @@ describe('game runtime frame ordering', () => {
 		runtime.dispose();
 	});
 
+	// A squad practice fixture where the hero acts first from (1,3), Lu is an ally directly in
+	// front at (2,3) and one enemy waits behind him at (3,3).
+	function createCrowdedAimSession() {
+		const battle = createBattle(
+			createEncounterSetup(
+				'practice_spar',
+				{ hero: { x: 1, z: 3 }, lu: { x: 2, z: 3 } },
+				FULL_ROSTER,
+				createStarterItemProgress()
+			)
+		).state;
+		const senior = battle.fighters.find((fighter) => fighter.id === 'practice_senior')!;
+		senior.cell = { x: 3, z: 3 };
+		battle.turnOrder = ['hero', ...battle.turnOrder.filter((id) => id !== 'hero')];
+		battle.turnIndex = 0;
+		battle.hasMoved = false;
+		battle.hasActed = false;
+		const session = createBattleSession(battle, 'practice_spar');
+		session.selection = {
+			...session.selection,
+			mode: 'aim',
+			cursor: { x: 2, z: 3 },
+			moveId: 'piercing_thrust',
+			aim: { x: 2, z: 3 }
+		};
+		return session;
+	}
+
+	function battleHost(viewport: { width: number; height: number }) {
+		return {
+			clientWidth: viewport.width,
+			clientHeight: viewport.height,
+			getBoundingClientRect: () => ({ left: 0, top: 0, ...viewport })
+		} as HTMLElement;
+	}
+
+	it('snaps past a nearer ineligible ally to the legal aim that includes the enemy', () => {
+		const viewport = { width: 960, height: 640 };
+		const pose = computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: { x: 0, z: 0 },
+			battle: { centre: { x: 0, z: 0 }, active: { x: 0, z: 0 }, width: 12, depth: 12 }
+		});
+		const runtime = createRuntime(vi.fn(), battleHost(viewport));
+		const session = createCrowdedAimSession();
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			state.mode = { kind: 'battle', session };
+		});
+		runtimeMocks.render.mockReturnValue({ pose, viewport });
+		frame();
+
+		const ally = session.battle.fighters.find((fighter) => fighter.id === 'lu')!;
+		const enemy = session.battle.fighters.find((fighter) => fighter.id === 'practice_senior')!;
+		const allyBody = projectWorldToScreen(
+			{ ...sectTrainingYardCellCentre(ally.cell), y: 1.1 },
+			pose,
+			viewport
+		);
+		const enemyBody = projectWorldToScreen(
+			{ ...sectTrainingYardCellCentre(enemy.cell), y: 1.1 },
+			pose,
+			viewport
+		);
+		// The click sits between the two bodies, so the nearer ally would consume the closest
+		// body budget if it were measured before its legal aim lookup.
+		const click = { x: (allyBody.x + enemyBody.x) / 2, y: (allyBody.y + enemyBody.y) / 2 };
+		const ground = unprojectToGround(click, pose, viewport)!;
+		expect(sectTrainingYardCellAt(ground)).not.toEqual({ x: 2, z: 3 });
+		runtimeMocks.pointer!('click', click.x, click.y);
+		frame(2000);
+		expect(runtimeMocks.stepGame.mock.calls[1][3]).toEqual([
+			{ type: 'battleIntent', intent: { type: 'clickCell', cell: { x: 2, z: 3 } }, sequence: 1 }
+		]);
+		runtime.dispose();
+	});
+
+	it('ignores an ally body with no legal aim and falls back to the ground cell', () => {
+		const viewport = { width: 960, height: 640 };
+		const pose = computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: { x: 0, z: 0 },
+			battle: { centre: { x: 0, z: 0 }, active: { x: 0, z: 0 }, width: 12, depth: 12 }
+		});
+		const runtime = createRuntime(vi.fn(), battleHost(viewport));
+		const session = createCrowdedAimSession();
+		// Move the sole line target out of every aim so the clicked ally matches nothing.
+		session.battle.fighters.find((fighter) => fighter.id === 'practice_senior')!.cell = {
+			x: 7,
+			z: 7
+		};
+		const ally = session.battle.fighters.find((fighter) => fighter.id === 'lu')!;
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			state.mode = { kind: 'battle', session };
+		});
+		runtimeMocks.render.mockReturnValue({ pose, viewport });
+		frame();
+
+		const allyBody = projectWorldToScreen(
+			{ ...sectTrainingYardCellCentre(ally.cell), y: 1.1 },
+			pose,
+			viewport
+		);
+		const ground = unprojectToGround(allyBody, pose, viewport)!;
+		const groundCell = sectTrainingYardCellAt(ground);
+		runtimeMocks.pointer!('click', allyBody.x, allyBody.y);
+		frame(2000);
+		expect(groundCell).not.toBeNull();
+		expect(runtimeMocks.stepGame.mock.calls[1][3]).toEqual([
+			{
+				type: 'battleIntent',
+				intent: { type: 'clickCell', cell: groundCell! },
+				sequence: 1
+			}
+		]);
+		runtime.dispose();
+	});
+
+	it('picks deployment cells from the last rendered frame', () => {
+		const viewport = { width: 960, height: 640 };
+		const pose = computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: { x: 0, z: 0 },
+			battle: { centre: { x: 0, z: 0 }, active: { x: 0, z: 0 }, width: 12, depth: 12 }
+		});
+		const runtime = createRuntime(vi.fn(), battleHost(viewport));
+		const session = createDeploymentSession('practice_spar');
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			state.mode = { kind: 'battle', session };
+		});
+		runtimeMocks.render.mockReturnValue({ pose, viewport });
+		frame();
+
+		const target = projectWorldToScreen(
+			{ ...sectTrainingYardCellCentre({ x: 2, z: 2 }), y: 0 },
+			pose,
+			viewport
+		);
+		runtimeMocks.pointer!('hover', target.x, target.y);
+		frame(2000);
+		expect(runtimeMocks.stepGame.mock.calls[1][3]).toEqual([
+			{ type: 'battleIntent', intent: { type: 'hoverCell', cell: { x: 2, z: 2 } }, sequence: 1 }
+		]);
+		runtime.dispose();
+	});
+
+	it('drops pointer picks once the last battle frame is stale or missing', () => {
+		const viewport = { width: 960, height: 640 };
+		const pose = computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: { x: 0, z: 0 },
+			battle: { centre: { x: 0, z: 0 }, active: { x: 0, z: 0 }, width: 12, depth: 12 }
+		});
+		const runtime = createRuntime(vi.fn(), battleHost(viewport));
+		const deployment = createDeploymentSession('practice_spar');
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			state.mode = { kind: 'battle', session: deployment };
+		});
+		runtimeMocks.render.mockReturnValue({ pose, viewport });
+		frame();
+
+		// Return clears the battle frame; a pointer event between frames must not replay it.
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			state.mode = { kind: 'explore' };
+		});
+		runtimeMocks.render.mockReturnValue(null);
+		frame(2000);
+
+		const target = projectWorldToScreen(
+			{ ...sectTrainingYardCellCentre({ x: 2, z: 2 }), y: 0 },
+			pose,
+			viewport
+		);
+		runtimeMocks.pointer!('click', target.x, target.y);
+		frame(3000);
+		expect(runtimeMocks.stepGame.mock.calls[2][3]).toEqual([]);
+		runtime.dispose();
+	});
+
+	it('drops pointer picks while the battle viewport is unsupported', () => {
+		const viewport = { width: 960, height: 640 };
+		const pose = computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: { x: 0, z: 0 },
+			battle: { centre: { x: 0, z: 0 }, active: { x: 0, z: 0 }, width: 12, depth: 12 }
+		});
+		const isBattleViewportSupported = vi.fn(() => false);
+		const host = battleHost(viewport);
+		const runtime = createGameRuntime({
+			host,
+			onHudUpdate: vi.fn(),
+			onError: vi.fn(),
+			isBattleViewportSupported
+		});
+		runtime.start();
+		const session = createDeploymentSession('practice_spar');
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			state.mode = { kind: 'battle', session };
+		});
+		runtimeMocks.render.mockReturnValue({ pose, viewport });
+		frame();
+
+		const target = projectWorldToScreen(
+			{ ...sectTrainingYardCellCentre({ x: 2, z: 2 }), y: 0 },
+			pose,
+			viewport
+		);
+		runtimeMocks.pointer!('click', target.x, target.y);
+		frame(2000);
+		expect(runtimeMocks.stepGame.mock.calls[1][3]).toEqual([]);
+		expect(isBattleViewportSupported).toHaveBeenCalledWith(viewport, 'deployment');
+		runtime.dispose();
+	});
+
 	it('queues HUD commands into the same RAF step with a shared arrival sequence', () => {
 		const runtime = createRuntime();
 		const snapshot = {
@@ -361,8 +581,8 @@ describe('game runtime frame ordering', () => {
 
 	it('clears input on battle enter, Retry and Return', () => {
 		const runtime = createRuntime();
-		const sessionA = { battle: {}, shown: {} } as never;
-		const sessionB = { battle: {}, shown: {} } as never;
+		const sessionA = { phase: 'combat', battle: {}, shown: {} } as never;
+		const sessionB = { phase: 'combat', battle: {}, shown: {} } as never;
 
 		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
 			state.mode = { kind: 'battle', session: sessionA };
@@ -387,7 +607,7 @@ describe('game runtime frame ordering', () => {
 
 	it('does not clear input on an ordinary battle frame', () => {
 		const runtime = createRuntime();
-		const session = { battle: {}, shown: {} } as never;
+		const session = { phase: 'combat', battle: {}, shown: {} } as never;
 		runtimeMocks.stepGame.mockImplementation((state: GameState) => {
 			if (state.mode.kind !== 'battle') state.mode = { kind: 'battle', session };
 		});
@@ -416,7 +636,7 @@ describe('game runtime frame ordering', () => {
 		});
 		runtime.start();
 		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
-			state.mode = { kind: 'battle', session: {} as never };
+			state.mode = { kind: 'battle', session: { phase: 'combat' } as never };
 		});
 		frame(1000);
 		expect(isBattleViewportSupported).not.toHaveBeenCalled();
@@ -430,14 +650,24 @@ describe('game runtime frame ordering', () => {
 		runtimeMocks.getSnapshot.mockReturnValue(snapshot);
 		frame(2000);
 
-		const [, input] = runtimeMocks.stepGame.mock.calls[1] as [GameState, typeof snapshot, number];
-		expect(isBattleViewportSupported).toHaveBeenCalledWith(viewport);
+		const [, input] = runtimeMocks.stepGame.mock.calls[1] as [
+			GameState,
+			typeof snapshot,
+			number,
+			unknown[]
+		];
+		expect(isBattleViewportSupported).toHaveBeenCalledWith(viewport, 'combat');
 		expect(input).toEqual({ ...snapshot, pause: false, battleIntents: [] });
 		expect(input.toggleInventory).toBe(true);
 
-		isBattleViewportSupported.mockReturnValue(true);
+		// HUD gameplay commands are shared with keyboard edges and must be dropped too.
+		runtime.battleIntent({ type: 'guard' });
 		frame(3000);
-		expect(runtimeMocks.stepGame.mock.calls[2][1]).toBe(snapshot);
+		expect(runtimeMocks.stepGame.mock.calls[2][3]).toEqual([]);
+
+		isBattleViewportSupported.mockReturnValue(true);
+		frame(4000);
+		expect(runtimeMocks.stepGame.mock.calls[3][1]).toBe(snapshot);
 		expect(snapshot.pause).toBe(true);
 		expect(snapshot.battleIntents).toHaveLength(1);
 		runtime.dispose();
