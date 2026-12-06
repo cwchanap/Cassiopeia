@@ -742,6 +742,42 @@ describe('BattleWorldAnchors', () => {
 				host.querySelector('[data-testid="battle-plate-link-practice_palm_2"]')
 			).not.toBeNull();
 
+			// Visibility, not just coordinates: no other plate may cover a fighter's head, and
+			// every displaced endpoint paints above the plates (so a crossed thread still ends
+			// in an identifiable dot at the fighter).
+			const plateBoxes = cards.map((card) => ({
+				id: card.dataset.fighterId!,
+				box: card.getBoundingClientRect()
+			}));
+			for (const head of plateBoxes) {
+				const screen = headScreen(battle, frame, head.id);
+				for (const other of plateBoxes) {
+					if (other.id === head.id) continue;
+					const covered =
+						screen.x >= other.box.left - 2 &&
+						screen.x <= other.box.right + 2 &&
+						screen.y >= other.box.top - 2 &&
+						screen.y <= other.box.bottom + 2;
+					expect(covered, `${other.id} covers ${head.id}'s head`).toBe(false);
+				}
+				const link = host.querySelector<HTMLElement>(
+					`[data-testid="battle-plate-link-${head.id}"]`
+				);
+				if (!link) continue;
+				const end = host.querySelector<HTMLElement>(
+					`[data-testid="battle-plate-link-end-${head.id}"]`
+				);
+				expect(end).not.toBeNull();
+				expect(Math.abs(parseFloat(end!.style.left) - screen.x)).toBeLessThan(1);
+				expect(Math.abs(parseFloat(end!.style.top) - screen.y)).toBeLessThan(1);
+				expect(Number(getComputedStyle(end!).zIndex)).toBeGreaterThan(
+					Number(getComputedStyle(link).zIndex)
+				);
+				expect(Number(getComputedStyle(end!).zIndex)).toBeGreaterThan(
+					Number(getComputedStyle(cards[0]).zIndex)
+				);
+			}
+
 			const active = host.querySelector<HTMLElement>('[data-fighter-id="hero"]')!;
 			expect(active.classList.contains('squad-detail')).toBe(true);
 			expect(active.querySelector('.hp-value')).not.toBeNull();
