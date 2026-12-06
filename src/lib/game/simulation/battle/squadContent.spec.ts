@@ -21,12 +21,16 @@ import type { BattleAiProfile, BattleSetup, Cell, FighterTemplate } from './type
 
 const DISCIPLE_IDS: DiscipleId[] = ['hero', 'lu', 'mei', 'shi', 'lan', 'tao'];
 
-const COMPANION_CELLS: readonly Cell[] = [
+const PRACTICE_CELLS: readonly Cell[] = [
 	{ x: 1, z: 2 },
+	{ x: 1, z: 3 },
 	{ x: 1, z: 4 },
 	{ x: 2, z: 2 },
-	{ x: 2, z: 3 }
+	{ x: 2, z: 3 },
+	{ x: 2, z: 4 }
 ];
+
+const DEFAULT_HERO_CELL: Cell = { x: 1, z: 3 };
 
 function fullRoster(): RosterEntry[] {
 	return DISCIPLE_IDS.map((discipleId) => {
@@ -39,23 +43,23 @@ function fullRoster(): RosterEntry[] {
 	});
 }
 
-function placementsFor(size: number): EncounterPlacements {
-	const placements: EncounterPlacements = {};
+function placementsFor(size: number, heroCell: Cell = DEFAULT_HERO_CELL): EncounterPlacements {
+	const placements: EncounterPlacements = { hero: { ...heroCell } };
+	const companionCells = PRACTICE_CELLS.filter((cell) => cellKey(cell) !== cellKey(heroCell));
 	fullRoster()
 		.slice(1, size)
 		.forEach((entry, index) => {
-			placements[entry.discipleId] = { ...COMPANION_CELLS[index] };
+			placements[entry.discipleId] = { ...companionCells[index] };
 		});
 	return placements;
 }
 
-function practiceSetup(size: number, items = createStarterItemProgress()): BattleSetup {
-	return createEncounterSetup(
-		'practice_spar',
-		placementsFor(size),
-		fullRoster().slice(0, size),
-		items
-	);
+function practiceSetup(
+	size: number,
+	items = createStarterItemProgress(),
+	heroCell?: Cell
+): BattleSetup {
+	return createEncounterSetup('practice_spar', placementsFor(size, heroCell), fullRoster(), items);
 }
 
 function soloSetup(items = createStarterItemProgress()): BattleSetup {
@@ -332,6 +336,8 @@ describe('authored encounters', () => {
 
 		expect(practice.terrain).toBe(SECT_TRAINING_YARD_TERRAIN);
 		expect(practice.enemies).toHaveLength(expected.length);
+		const engineProfiles: BattleAiProfile[] = practice.enemies.map((enemy) => enemy.profile);
+		expect(engineProfiles).toHaveLength(expected.length);
 		expected.forEach((row, index) => {
 			expect(practice.enemies[index]).toMatchObject({ ...row, facing: 'W' });
 		});
@@ -384,10 +390,19 @@ describe('authored encounters', () => {
 			DISCIPLES.hero.name = 'Someone Else';
 		}).toThrow(TypeError);
 		expect(() => {
+			// @ts-expect-error catalog cells are readonly
 			ENCOUNTERS.practice_spar.defaultHeroCell.x = 0;
 		}).toThrow(TypeError);
 		expect(() => {
+			// @ts-expect-error enemy spawn cells are readonly
 			ENCOUNTERS.practice_spar.enemies[0].cell.x = 0;
+		}).toThrow(TypeError);
+		expect(() => {
+			const guardian = ENCOUNTERS.practice_spar.enemies[0];
+			if (guardian.profile.archetype === 'guardian') {
+				// @ts-expect-error guardian posts are readonly
+				guardian.profile.post.x = 0;
+			}
 		}).toThrow(TypeError);
 		expect(() => {
 			// @ts-expect-error encounter slots are readonly
@@ -476,28 +491,33 @@ describe('encounter setup builder', () => {
 		const solo = createBattle(soloSetup()).state;
 		expect(solo.fighters).toHaveLength(2);
 
+		const startingCells = ENCOUNTERS.practice_spar.startingCells.map(cellKey);
+		expect(startingCells).toEqual(['1,2', '1,3', '1,4', '2,2', '2,3', '2,4']);
+		const roster = fullRoster();
+
 		for (let size = 1; size <= 5; size += 1) {
-			const setup = practiceSetup(size);
+			// One size commits the hero away from its default; the rest keep the default slot.
+			const heroCell = size === 4 ? { x: 2, z: 4 } : DEFAULT_HERO_CELL;
+			const setup = practiceSetup(size, createStarterItemProgress(), heroCell);
 			const battle = createBattle(setup).state;
-			const allyIds = setup.fighters
-				.filter((fighter) => fighter.side === 'squad')
-				.map((fighter) => fighter.id);
+			const allies = setup.fighters.filter((fighter) => fighter.side === 'squad');
 			const enemyIds = setup.fighters
 				.filter((fighter) => fighter.side === 'enemy')
 				.map((fighter) => fighter.id);
+			const expectedIds = roster.slice(0, size).map((entry) => entry.discipleId);
+			const placedCells = allies.map((fighter) => cellKey(fighter.cell));
 
-			expect(allyIds).toEqual(
-				fullRoster()
-					.slice(0, size)
-					.map((entry) => entry.discipleId)
-			);
+			expect(allies.map((fighter) => fighter.id)).toEqual(expectedIds);
+			for (const reserve of roster.slice(size)) {
+				expect(allies.some((fighter) => fighter.id === reserve.discipleId)).toBe(false);
+			}
 			expect(enemyIds).toEqual(ENCOUNTERS.practice_spar.enemies.map((enemy) => enemy.id));
-			expect(setup.fighters[0]).toMatchObject({ id: 'hero', cell: { x: 1, z: 3 }, facing: 'E' });
-			expect(
-				setup.fighters
-					.filter((fighter) => fighter.side === 'squad')
-					.every((fighter) => fighter.facing === 'E')
-			).toBe(true);
+			expect(allies[0]).toMatchObject({ id: 'hero', cell: heroCell, facing: 'E' });
+			expect(new Set(placedCells).size).toBe(size);
+			for (const cell of placedCells) {
+				expect(startingCells).toContain(cell);
+			}
+			expect(allies.every((fighter) => fighter.facing === 'E')).toBe(true);
 			expect(
 				setup.fighters
 					.filter((fighter) => fighter.side === 'enemy')
