@@ -26,17 +26,20 @@ export function createBattleHud(): HudBattle {
 	return toHudSnapshot(state).battle!;
 }
 
+const DEFAULT_SQUAD_PLACEMENTS: EncounterPlacements = {
+	hero: { x: 1, z: 3 },
+	lu: { x: 2, z: 2 },
+	mei: { x: 1, z: 2 },
+	shi: { x: 2, z: 3 },
+	lan: { x: 1, z: 4 }
+};
+
 /** Five squad fighters against the authored five practice enemies: the actual ten-fighter HUD. */
-export function createSquadBattleHud(): HudBattle {
+export function createSquadBattleHud(
+	placements: EncounterPlacements = DEFAULT_SQUAD_PLACEMENTS
+): HudBattle {
 	const state = createInitialGameState(createStarterItemProgress());
 	state.roster = cloneRoster(FULL_ROSTER);
-	const placements: EncounterPlacements = {
-		hero: { x: 1, z: 3 },
-		lu: { x: 2, z: 2 },
-		mei: { x: 1, z: 2 },
-		shi: { x: 2, z: 3 },
-		lan: { x: 1, z: 4 }
-	};
 	state.mode = {
 		kind: 'battle',
 		session: createBattleSession(

@@ -710,6 +710,38 @@ describe('BattleWorldAnchors', () => {
 					).toBe(false);
 				}
 			}
+			// A displaced plate keeps a visible link back to its own head; in this dense start at
+			// least the second palm must be displaced because both palms share one name.
+			for (const card of cards) {
+				const id = card.dataset.fighterId!;
+				const box = card.getBoundingClientRect();
+				const screen = headScreen(battle, frame, id);
+				const displaced =
+					Math.abs(box.left + box.width / 2 - screen.x) > 1 || Math.abs(box.bottom - screen.y) > 1;
+				const link = host.querySelector<HTMLElement>(`[data-testid="battle-plate-link-${id}"]`);
+				expect(link !== null, `${id} link`).toBe(displaced);
+				if (!link) continue;
+				const left = parseFloat(link.style.left);
+				const top = parseFloat(link.style.top);
+				const length = parseFloat(link.style.width);
+				const angle = parseFloat(link.style.transform.match(/rotate\(([-\d.]+)deg\)/)![1]);
+				const radians = (angle * Math.PI) / 180;
+				expect(Math.abs(left - (box.left + box.width / 2))).toBeLessThan(1);
+				expect(Math.abs(top - box.bottom)).toBeLessThan(1);
+				expect(
+					Math.hypot(
+						left + Math.cos(radians) * length - screen.x,
+						top + Math.sin(radians) * length - screen.y
+					)
+				).toBeLessThan(2);
+			}
+			expect(host.querySelectorAll('[data-testid^="battle-plate-link-"]').length).toBeGreaterThan(
+				0
+			);
+			expect(
+				host.querySelector('[data-testid="battle-plate-link-practice_palm_2"]')
+			).not.toBeNull();
+
 			const active = host.querySelector<HTMLElement>('[data-fighter-id="hero"]')!;
 			expect(active.classList.contains('squad-detail')).toBe(true);
 			expect(active.querySelector('.hp-value')).not.toBeNull();
@@ -782,6 +814,53 @@ describe('BattleWorldAnchors', () => {
 				expect(screen.inView).toBe(true);
 				expect(Math.abs(box.left + box.width / 2 - screen.x)).toBeLessThan(1);
 				expect(Math.abs(box.bottom - screen.y)).toBeLessThan(1);
+			}
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('keeps the supported 752x528 grip formation free of plate overlaps', async () => {
+		const battle = createSquadBattleHud({
+			hero: { x: 2, z: 4 },
+			lu: { x: 1, z: 2 },
+			mei: { x: 1, z: 3 },
+			shi: { x: 1, z: 4 },
+			lan: { x: 2, z: 2 }
+		});
+		const viewport = { width: 752, height: 528 };
+		const layout = battleLayout(viewport);
+		expect(layout.supported).toBe(true);
+		const frame = frameFor(battle, viewport.width, viewport.height);
+		const host = createHudHost(viewport.width, viewport.height);
+		const view = render(BattleWorldAnchors, { target: host, props: { battle, frame } });
+		try {
+			const cards = [...host.querySelectorAll<HTMLElement>('[data-testid^="battle-plate-card-"]')];
+			expect(cards).toHaveLength(10);
+			for (let index = 0; index < cards.length; index += 1) {
+				const box = cards[index].getBoundingClientRect();
+				expect(box.left).toBeGreaterThanOrEqual(layout.clear.left - 0.5);
+				expect(box.right).toBeLessThanOrEqual(layout.clear.right + 0.5);
+				expect(box.top).toBeGreaterThanOrEqual(layout.clear.top - 0.5);
+				expect(box.bottom).toBeLessThanOrEqual(layout.clear.bottom + 0.5);
+				for (let other = index + 1; other < cards.length; other += 1) {
+					expect(
+						overlaps(box, cards[other].getBoundingClientRect()),
+						`${cards[index].dataset.fighterId} overlaps ${cards[other].dataset.fighterId}`
+					).toBe(false);
+				}
+			}
+			for (const card of cards) {
+				const id = card.dataset.fighterId!;
+				const box = card.getBoundingClientRect();
+				const screen = headScreen(battle, frame, id);
+				const displaced =
+					Math.abs(box.left + box.width / 2 - screen.x) > 1 || Math.abs(box.bottom - screen.y) > 1;
+				expect(
+					host.querySelector(`[data-testid="battle-plate-link-${id}"]`) !== null,
+					`${id} link`
+				).toBe(displaced);
 			}
 		} finally {
 			await view.unmount();

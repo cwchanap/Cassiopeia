@@ -79,36 +79,44 @@
 		}
 		return sides;
 	});
-	// Ten actual fighters keep every plate at its own projected head when it fits; only a plate
-	// that would collide steps to a nearby free slot and stays compact.
-	const squadPositions = $derived.by(() => {
-		const positions: Record<string, { left: number; top: number }> = {};
-		if (!squad || !layout) return positions;
-		const placed: { left: number; right: number; top: number; bottom: number }[] = [];
-		const priority = (fighter: HudBattleFighter) =>
-			fighter.id === battle.activeId ? 0 : aimedIds.has(fighter.id) ? 1 : 2;
-		const ordered = [...plates].sort(
-			(left, right) =>
-				priority(left.fighter) - priority(right.fighter) ||
-				left.screen.y - right.screen.y ||
-				left.screen.x - right.screen.x
-		);
-		for (const { fighter, screen } of ordered) {
-			const { width, height } = plateMetrics[fighter.id];
-			const baseLeft = Math.min(
-				Math.max(screen.x - width / 2, layout.clear.left),
-				layout.clear.right - width
+	// Ten actual fighters keep every plate at its own projected head when it fits. A colliding
+	// plate is compacted first, then steps to a nearby free slot; only a displaced plate draws a
+	// link back to its fighter so shared names cannot be confused.
+	const squadPlates = $derived.by(() => {
+		const layouts: Record<
+			string,
+			{
+				left: number;
+				top: number;
+				detailed: boolean;
+				link: { left: number; top: number; length: number; angle: number } | null;
+			}
+		> = {};
+		if (!squad || !layout) return layouts;
+		type PlateSize = { width: number; height: number; detailed: boolean };
+		type PlateRect = { left: number; right: number; top: number; bottom: number };
+		type Attempt = { size: PlateSize; strategy: 'head' | 'local' | 'free' };
+		const clear = layout.clear;
+		const placed: PlateRect[] = [];
+		const free = (rect: PlateRect) =>
+			rect.left >= clear.left &&
+			rect.right <= clear.right &&
+			rect.top >= clear.top &&
+			rect.bottom <= clear.bottom &&
+			!placed.some((other) => intersects(rect, other));
+		const headRect = (screen: WuxiaScreenPoint, size: PlateSize): PlateRect => {
+			const left = Math.min(
+				Math.max(screen.x - size.width / 2, clear.left),
+				clear.right - size.width
 			);
-			const baseBottom = Math.min(
-				Math.max(screen.y, layout.clear.top + height),
-				layout.clear.bottom
-			);
-			let chosen: { left: number; right: number; top: number; bottom: number } | null = null;
-			for (let ring = 0; ring < 12 && !chosen; ring += 1) {
-				const up = ring * (height + 6);
-				const side = ring * (width + 6);
+			const bottom = Math.min(Math.max(screen.y, clear.top + size.height), clear.bottom);
+			return { left, right: left + size.width, top: bottom - size.height, bottom };
+		};
+		const localRect = (base: PlateRect, size: PlateSize): PlateRect | null => {
+			for (let ring = 1; ring < 12; ring += 1) {
+				const up = ring * (size.height + 6);
+				const side = ring * (size.width + 6);
 				for (const [dx, dy] of [
-					[0, 0],
 					[0, -up],
 					[0, up],
 					[-side, 0],
@@ -118,35 +126,114 @@
 					[-side, up],
 					[side, up]
 				]) {
-					if (ring === 0 && (dx !== 0 || dy !== 0)) continue;
-					const left = baseLeft + dx;
-					const bottom = baseBottom + dy;
-					const top = bottom - height;
-					if (
-						left < layout.clear.left ||
-						left + width > layout.clear.right ||
-						top < layout.clear.top ||
-						bottom > layout.clear.bottom
-					) {
-						continue;
-					}
-					const candidate = { left, right: left + width, top, bottom };
-					if (!placed.some((other) => intersects(candidate, other))) {
-						chosen = candidate;
-						break;
+					const rect = {
+						left: base.left + dx,
+						right: base.right + dx,
+						top: base.top + dy,
+						bottom: base.bottom + dy
+					};
+					if (free(rect)) return rect;
+				}
+			}
+			return null;
+		};
+		// Free space beyond the local rings: every placement edge is a candidate column/bottom.
+		const freeRect = (screen: WuxiaScreenPoint, size: PlateSize): PlateRect | null => {
+			const xs = [clear.left, clear.right - size.width];
+			const bottoms = [clear.top + size.height, clear.bottom];
+			for (const box of placed) {
+				xs.push(box.right + 2, box.left - size.width - 2);
+				bottoms.push(box.bottom + size.height + 2, box.top - 2);
+			}
+			let best: PlateRect | null = null;
+			let bestScore = Number.POSITIVE_INFINITY;
+			for (const bottom of bottoms) {
+				for (const left of xs) {
+					const rect = {
+						left,
+						right: left + size.width,
+						top: bottom - size.height,
+						bottom
+					};
+					if (!free(rect)) continue;
+					const score = (left + size.width / 2 - screen.x) ** 2 + (bottom - screen.y) ** 2;
+					if (score < bestScore) {
+						best = rect;
+						bestScore = score;
 					}
 				}
 			}
-			chosen ??= {
-				left: baseLeft,
-				right: baseLeft + width,
-				top: baseBottom - height,
-				bottom: baseBottom
+			return best;
+		};
+		const attempts = (size: PlateSize): Attempt[] => {
+			const slim = { width: 108, height: 26, detailed: false };
+			// Compact before displacing: preferred head, slim head, preferred local, slim local,
+			// preferred free space, slim free space.
+			return size.detailed
+				? [
+						{ size, strategy: 'head' },
+						{ size: slim, strategy: 'head' },
+						{ size, strategy: 'local' },
+						{ size: slim, strategy: 'local' },
+						{ size, strategy: 'free' },
+						{ size: slim, strategy: 'free' }
+					]
+				: [
+						{ size: slim, strategy: 'head' },
+						{ size: slim, strategy: 'local' },
+						{ size: slim, strategy: 'free' }
+					];
+		};
+		const priority = (fighter: HudBattleFighter) =>
+			fighter.id === battle.activeId ? 0 : aimedIds.has(fighter.id) ? 1 : 2;
+		const ordered = [...plates].sort(
+			(left, right) =>
+				priority(left.fighter) - priority(right.fighter) ||
+				left.screen.y - right.screen.y ||
+				left.screen.x - right.screen.x
+		);
+		for (const { fighter, screen } of ordered) {
+			const preferred = plateMetrics[fighter.id];
+			let chosen: { rect: PlateRect; size: PlateSize } | null = null;
+			for (const attempt of attempts(preferred)) {
+				const base = headRect(screen, attempt.size);
+				const rect =
+					attempt.strategy === 'head'
+						? free(base)
+							? base
+							: null
+						: attempt.strategy === 'local'
+							? localRect(base, attempt.size)
+							: freeRect(screen, attempt.size);
+				if (rect) {
+					chosen = { rect, size: attempt.size };
+					break;
+				}
+			}
+			chosen ??= { rect: headRect(screen, preferred), size: preferred };
+			placed.push(chosen.rect);
+			const centerX = chosen.rect.left + chosen.size.width / 2;
+			const dx = screen.x - centerX;
+			const dy = screen.y - chosen.rect.bottom;
+			const length = Math.hypot(dx, dy);
+			const displaced =
+				Math.abs(centerX - screen.x) > 0.5 || Math.abs(chosen.rect.bottom - screen.y) > 0.5;
+			layouts[fighter.id] = {
+				left: centerX,
+				top: chosen.rect.bottom,
+				detailed: chosen.size.detailed,
+				link:
+					displaced && length > 2
+						? {
+								left: centerX,
+								top: chosen.rect.bottom,
+								length,
+								angle: (Math.atan2(dy, dx) * 180) / Math.PI
+							}
+						: null
 			};
-			placed.push(chosen);
-			positions[fighter.id] = { left: chosen.left + width / 2, top: chosen.bottom };
 		}
-		return positions;
+		return layouts;
 	});
 	const cellTag = $derived<{ tag: HudBattleCellTag; screen: WuxiaScreenPoint } | null>(
 		!battle.result && battle.cellTag
@@ -257,9 +344,26 @@
 
 {#if frame && !battle.result}
 	<div class="world-anchors" data-testid="battle-world-anchors">
+		{#each plates as { fighter } (fighter.id)}
+			{@const plate = squadPlates[fighter.id]}
+			{#if plate?.link}
+				<span
+					class="plate-link"
+					data-testid={`battle-plate-link-${fighter.id}`}
+					style:left={`${plate.link.left}px`}
+					style:top={`${plate.link.top}px`}
+					style:width={`${plate.link.length}px`}
+					style:transform={`rotate(${plate.link.angle}deg)`}
+					aria-hidden="true"
+				></span>
+			{/if}
+		{/each}
+
 		{#each plates as { fighter, screen } (fighter.id)}
 			{@const flank = flanks[fighter.id]}
 			{@const metrics = plateMetrics[fighter.id]}
+			{@const plate = squadPlates[fighter.id]}
+			{@const detailed = !squad || (plate?.detailed ?? metrics.detailed)}
 			<div
 				class={[
 					'plate ink-panel',
@@ -268,15 +372,15 @@
 						compact: anchors[fighter.id] !== undefined,
 						'anchor-left': anchors[fighter.id] === 'left',
 						'anchor-right': anchors[fighter.id] === 'right',
-						'squad-detail': squad && metrics.detailed,
-						'squad-slim': squad && !metrics.detailed
+						'squad-detail': squad && detailed,
+						'squad-slim': squad && !detailed
 					}
 				]}
 				data-testid={`battle-plate-card-${fighter.id}`}
 				data-fighter-id={fighter.id}
 				data-side={fighter.side}
-				style:left={`${squad ? (squadPositions[fighter.id]?.left ?? screen.x) : (plateLefts[fighter.id] ?? screen.x)}px`}
-				style:top={`${squad ? (squadPositions[fighter.id]?.top ?? screen.y) : screen.y}px`}
+				style:left={`${squad ? (plate?.left ?? screen.x) : (plateLefts[fighter.id] ?? screen.x)}px`}
+				style:top={`${squad ? (plate?.top ?? screen.y) : screen.y}px`}
 			>
 				{#if fighter.id === battle.activeId}
 					<span class="active-marker" data-testid="battle-active-marker" aria-hidden="true">◆</span>
@@ -290,7 +394,7 @@
 				{/if}
 				<div class="plate-head">
 					<strong>{fighter.name}</strong>
-					{#if !squad || metrics.detailed}
+					{#if detailed}
 						<span class="plate-meta"
 							>{fighter.facing}{#if fighter.guarding}<span class="meta-separator" aria-hidden="true"
 									>·</span
@@ -311,7 +415,7 @@
 							value={fighter.health}
 						></meter>
 					</span>
-					{#if !squad || metrics.detailed}
+					{#if detailed}
 						<strong class="hp-value">{fighter.health}/{fighter.maxHealth}</strong>
 					{/if}
 				</div>
@@ -323,7 +427,7 @@
 								style:width={`${fighter.maxQi > 0 ? (fighter.qi / fighter.maxQi) * 100 : 0}%`}
 							></span>
 						</span>
-						{#if !squad || metrics.detailed}
+						{#if detailed}
 							<span class="qi-value">{fighter.qi}/{fighter.maxQi}</span>
 						{/if}
 					</div>
@@ -358,8 +462,19 @@
 		overflow: hidden;
 		pointer-events: none;
 	}
+	/* A displaced plate keeps a visible thread to the fighter it belongs to. */
+	.plate-link {
+		position: absolute;
+		z-index: 0;
+		height: 1px;
+		background: color-mix(in srgb, var(--paper) 55%, transparent);
+		box-shadow: 0 0 4px rgb(0 0 0 / 55%);
+		transform-origin: 0 0;
+		pointer-events: none;
+	}
 	.plate {
 		position: absolute;
+		z-index: 1;
 		display: grid;
 		gap: 2px;
 		min-width: 108px;

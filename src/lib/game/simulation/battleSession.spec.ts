@@ -16,6 +16,7 @@ import {
 } from './battle';
 import {
 	BATTLE_EFFECT_DURATION,
+	BATTLE_EVENT_DURATION,
 	battleActorCanAct,
 	cancelBattleSelection,
 	createBattleSession,
@@ -1264,7 +1265,7 @@ describe('squad combat session', () => {
 		expect(session.battle.fighters.find((fighter) => fighter.id === 'mei')!.guarding).toBe(true);
 	});
 
-	it('discards allied input during playback and exposes the next ally before any command', () => {
+	it('discards allied input on the final drain tick before the same confirm advances', () => {
 		const { session, quickSlots } = newSquadSession();
 		isolateAgainstOneEnemy(session, 'mei');
 
@@ -1275,19 +1276,28 @@ describe('squad combat session', () => {
 			false,
 			quickSlots
 		);
-		expect(session.pending.length).toBeGreaterThan(1);
-		const selectionBefore = structuredClone(session.selection);
+		expect(session.pending.length).toBeGreaterThan(0);
+		// Advance to the synthetic holdHit beat: draining it is the tick that reaches afterDrain.
+		while (session.pending.length > 1 || session.pending[0]?.type !== 'holdHit') {
+			stepBattleSession(session, [], 0.05, false, quickSlots);
+		}
+		expect(session.pending).toEqual([{ type: 'holdHit' }]);
+		// Make the next frame the one that drains the final event into afterDrain.
+		session.eventElapsed = BATTLE_EVENT_DURATION;
+		const turnBefore = getTurnOrder(session.battle).activeId;
 		const battleBefore = session.battle;
 
-		// Face mode would be legal on the first settled (hasActed) frame; during playback it must
-		// neither change the selection nor issue a command for the ally.
-		stepBattleSession(session, [{ type: 'faceMode' }], frame, false, quickSlots);
-		expect(session.pending.length).toBeGreaterThan(0);
-		expect(session.selection).toEqual(selectionBefore);
+		// Confirm is legal once the turn settles and would end the turn; on the final drain tick it
+		// must be discarded, not applied.
+		expect(stepBattleSession(session, [{ type: 'confirm' }], frame, false, quickSlots)).toBeNull();
+		expect(session.pending).toHaveLength(0);
+		expect(getTurnOrder(session.battle).activeId).toBe(turnBefore);
 		expect(session.battle).toBe(battleBefore);
-
-		drainAnimated(session, quickSlots);
 		expect(session.selection.mode).toBe('facing');
+
+		// The same input lands after settling.
+		stepBattleSession(session, [{ type: 'confirm' }], frame, false, quickSlots);
+		expect(getTurnOrder(session.battle).activeId).not.toBe(turnBefore);
 	});
 
 	it('lets surviving allies win after a companion falls without a premature result', () => {
