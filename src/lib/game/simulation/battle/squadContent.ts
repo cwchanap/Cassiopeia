@@ -174,8 +174,16 @@ export const FULL_ROSTER: readonly RosterEntry[] = deepFreeze(
 	}))
 );
 
-/** Copies a roster for the mutable simulation state; entries stay plain JSON. */
+/**
+ * Copies a roster through the same parser as the save boundary: catalog order, known fields
+ * only. Invalid in-memory data falls back to the fresh hero roster like item progress does.
+ */
 export function cloneRoster(roster: readonly RosterEntry[]): RosterEntry[] {
+	const parsed = parseRoster(JSON.parse(JSON.stringify(roster)));
+	return parsed ?? copyRoster(DEFAULT_HERO_ROSTER);
+}
+
+function copyRoster(roster: readonly RosterEntry[]): RosterEntry[] {
 	return roster.map((entry) => ({ ...entry }));
 }
 

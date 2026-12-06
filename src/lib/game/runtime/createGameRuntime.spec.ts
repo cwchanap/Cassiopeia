@@ -5,7 +5,8 @@ import {
 	FULL_ROSTER,
 	cloneRoster
 } from '$lib/game/simulation/battle/squadContent';
-import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
+import { getVillager, QUEST_STEPS } from '$lib/game/simulation/villageContent';
+import type { BattleIntent } from '$lib/game/simulation/types';
 import type { GameProgress } from './save';
 import { createGameRuntime } from './createGameRuntime';
 
@@ -147,6 +148,106 @@ describe('game runtime progress persistence', () => {
 		expect(Object.keys(saved).sort()).toEqual(['items', 'quest', 'roster']);
 		expect(saved.roster).toEqual(roster);
 		expect(saved.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+	});
+
+	it('writes the won quest and roster from an active battle frame without session data', () => {
+		saveAdapter.loadGameProgress.mockReturnValue({
+			items: createStarterItemProgress(),
+			quest: { stepIndex: 4, stepProgress: 0 },
+			roster: cloneRoster(DEFAULT_HERO_ROSTER)
+		});
+		const onHudUpdate = vi.fn();
+		const runtime = createRuntime(onHudUpdate);
+		const latest = () => onHudUpdate.mock.calls.at(-1)![0];
+		const input = {
+			moveX: 0,
+			moveZ: 0,
+			dash: false,
+			interact: false,
+			pause: false,
+			toggleInventory: false,
+			battleIntents: [],
+			reducedMotion: true
+		};
+		browserMocks.getSnapshot.mockImplementation(() => ({ ...input }));
+		let now = 1000;
+		const stepFrame = () => {
+			now += 16;
+			frame(now);
+		};
+
+		// Walk from spawn to Lu's post, then start the spar through his dialogue.
+		const lu = getVillager('senior_brother_lu');
+		for (let tick = 0; tick < 2000 && latest().interactTarget?.id !== 'senior_brother_lu'; tick++) {
+			const position = latest().playerPosition;
+			input.moveX = Math.sign(lu.position.x - position.x);
+			input.moveZ = Math.sign(lu.position.z - position.z);
+			stepFrame();
+		}
+		expect(latest().interactTarget?.id).toBe('senior_brother_lu');
+		input.moveX = 0;
+		input.moveZ = 0;
+		input.interact = true;
+		for (let line = 0; line < lu.questLines.length + 1; line++) {
+			stepFrame();
+		}
+		input.interact = false;
+		expect(latest().mode).toBe('battle');
+
+		const battle = () => latest().battle;
+		const waitForHero = () => {
+			for (let tick = 0; tick < 300; tick++) {
+				if (battle()?.activeId === 'hero' && battle()?.phase !== 'result') return;
+				stepFrame();
+			}
+			throw new Error('hero never became active');
+		};
+		const send = (intents: BattleIntent[]) => {
+			for (const intent of intents) runtime.battleIntent(intent);
+			stepFrame();
+		};
+		const heroTurn = (groups: BattleIntent[][]) => {
+			waitForHero();
+			for (const group of groups) send(group);
+		};
+		const cursor = (dx: number, dz: number): BattleIntent => ({ type: 'cursor', dx, dz });
+
+		// The recorded victory line from state.spec, driven only through runtime intents.
+		heroTurn([
+			[{ type: 'moveMode' }, cursor(1, 0), cursor(1, 0), cursor(1, 0), { type: 'confirm' }],
+			[{ type: 'selectMove', slot: 'finisher' }, { type: 'confirm' }],
+			[{ type: 'confirm' }]
+		]);
+		heroTurn([
+			[{ type: 'selectMove', slot: 'finisher' }, { type: 'confirm' }],
+			[cursor(0, -1), { type: 'confirm' }]
+		]);
+		heroTurn([
+			[{ type: 'selectMove', slot: 'technique' }, { type: 'confirm' }],
+			[cursor(1, 0), { type: 'confirm' }]
+		]);
+		heroTurn([
+			[{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }],
+			[cursor(0, -1), { type: 'confirm' }]
+		]);
+		heroTurn([[{ type: 'selectMove', slot: 'technique' }, { type: 'confirm' }]]);
+
+		for (let tick = 0; tick < 300 && battle()?.result === null; tick++) {
+			stepFrame();
+		}
+		expect(battle()?.result?.outcome).toBe('victory');
+		expect(saveAdapter.saveGameProgress).toHaveBeenCalledTimes(1);
+
+		const firstWrite = saveAdapter.saveGameProgress.mock.calls[0][0];
+		expect(Object.keys(firstWrite).sort()).toEqual(['items', 'quest', 'roster']);
+		expect(firstWrite.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+		expect(firstWrite.roster).toEqual(cloneRoster(FULL_ROSTER));
+		const reward = firstWrite.items.lastReward;
+		expect(reward).not.toBeNull();
+		expect(firstWrite.items.inventory[reward.itemId]).toBeGreaterThanOrEqual(reward.count);
+		for (const key of ['battle', 'session', 'mode', 'player', 'deployment', 'formation']) {
+			expect(firstWrite).not.toHaveProperty(key);
+		}
 	});
 
 	it('retries changed item progress after a failed save', () => {

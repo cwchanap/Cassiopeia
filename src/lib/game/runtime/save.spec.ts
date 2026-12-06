@@ -84,6 +84,33 @@ describe('game progress save adapter', () => {
 		expect(loaded.roster).toEqual(roster);
 	});
 
+	it('normalizes roster order and drops non-roster fields on write', () => {
+		const storage = createMemoryStorage();
+		const reversedWithExtras = [...cloneRoster(FULL_ROSTER)]
+			.reverse()
+			.map((entry, index) =>
+				index === 0 ? { ...entry, cell: { x: 1, z: 1 }, health: 99 } : entry
+			) as RosterEntry[];
+
+		expect(
+			saveGameProgress(
+				{
+					items: createStarterItemProgress(),
+					quest: { stepIndex: 1, stepProgress: 0 },
+					roster: reversedWithExtras
+				},
+				storage
+			)
+		).toBe(true);
+
+		const stored = JSON.parse(storage.getItem(GAME_SAVE_KEY) ?? '{}');
+		expect(stored.roster).toEqual(cloneRoster(FULL_ROSTER));
+		for (const entry of stored.roster) {
+			expect(Object.keys(entry).sort()).toEqual(['discipleId', 'externalArtId', 'internalArtId']);
+		}
+		expect(stored.roster).not.toContainEqual(expect.objectContaining({ cell: expect.anything() }));
+	});
+
 	it('loads and normalizes saved progress at a later step', () => {
 		const items = starterItemsJson();
 		items.inventory = { lesser_healing_pill: 1, not_real: 50 };
