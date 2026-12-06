@@ -32,14 +32,14 @@ save joined entries with ID, externalArtId and internalArtId, in catalog order. 
 stats or HP in saves. Starting templates below are proposed balance values (tune within this PR
 using a deterministic winning journey, not new progression systems).
 
-| ID | Name | External art | Internal art | HP / power / agility |
-| --- | --- | --- | --- | --- |
-| hero | Initiate | Sect Sword Form | Sect Breathing Method | 100 / 10 / 20 |
-| lu | Senior Brother Lu | Sect Sword Form | Iron Body | 100 / 9 / 10 |
-| mei | Junior Sister Mei | Willow Darts | Flowing Cloud Steps | 80 / 9 / 18 |
-| shi | Brother Shi | Monk Staff | Iron Body | 115 / 10 / 9 |
-| lan | Sister Lan | Sect Sword Form | Flowing Cloud Steps | 90 / 10 / 16 |
-| tao | Brother Tao | Willow Darts | Sect Breathing Method | 85 / 9 / 14 |
+| ID   | Name              | External art    | Internal art          | HP / power / agility |
+| ---- | ----------------- | --------------- | --------------------- | -------------------- |
+| hero | Initiate          | Sect Sword Form | Sect Breathing Method | 100 / 10 / 20        |
+| lu   | Senior Brother Lu | Sect Sword Form | Iron Body             | 100 / 9 / 10         |
+| mei  | Junior Sister Mei | Willow Darts    | Flowing Cloud Steps   | 80 / 9 / 18          |
+| shi  | Brother Shi       | Monk Staff      | Iron Body             | 115 / 10 / 9         |
+| lan  | Sister Lan        | Sect Sword Form | Flowing Cloud Steps   | 90 / 10 / 16         |
+| tao  | Brother Tao       | Willow Darts    | Sect Breathing Method | 85 / 9 / 14          |
 
 The existing solo Lu opponent remains unchanged (Sect Breathing Method and LU_PROFILE).
 Hero equipment still adds health/power as createSparSetup does; qi derives from internal art.
@@ -49,13 +49,13 @@ Practice encounter ID: practice_spar. Keep SECT_TRAINING_YARD_TERRAIN and its ex
 Proposed starting cells (x,z): (1,2), (1,3), (1,4), (2,2), (2,3), (2,4).
 Default hero (1,3), east-facing. Enemy placements are fixed, west-facing.
 
-| ID | Name | Profile | Art / internal | Cell | HP / power / agility |
-| --- | --- | --- | --- | --- | --- |
-| practice_senior | Senior Disciple | guardian, post = spawn | staff / iron body | (6,3) | 100 / 9 / 10 |
-| practice_palm_1 | Sparring Disciple | aggressor | palm / sect breathing | (5,2) | 75 / 8 / 12 |
-| practice_palm_2 | Sparring Disciple | aggressor | palm / sect breathing | (5,3) | 75 / 8 / 12 |
-| practice_palm_3 | Sparring Disciple | aggressor | palm / sect breathing | (5,4) | 75 / 8 / 12 |
-| practice_darts | Dart Thrower | marksman | darts / flowing cloud steps | (6,4) | 70 / 8 / 15 |
+| ID              | Name              | Profile                | Art / internal              | Cell  | HP / power / agility |
+| --------------- | ----------------- | ---------------------- | --------------------------- | ----- | -------------------- |
+| practice_senior | Senior Disciple   | guardian, post = spawn | staff / iron body           | (6,3) | 100 / 9 / 10         |
+| practice_palm_1 | Sparring Disciple | aggressor              | palm / sect breathing       | (5,2) | 75 / 8 / 12          |
+| practice_palm_2 | Sparring Disciple | aggressor              | palm / sect breathing       | (5,3) | 75 / 8 / 12          |
+| practice_palm_3 | Sparring Disciple | aggressor              | palm / sect breathing       | (5,4) | 75 / 8 / 12          |
+| practice_darts  | Dart Thrower      | marksman               | darts / flowing cloud steps | (6,4) | 70 / 8 / 15          |
 
 Use existing art IDs (monk_staff, stone_palm, willow_darts, iron_body, sect_breathing,
 flowing_cloud_steps); no move redesign. Opponent names and individual IDs stay distinct.
@@ -176,7 +176,7 @@ logic and unreadable overlaps. Keep existing 960x640 resize fallback and input g
   profiles, companion death, hero death, and all-enemy victory (including 7-enemy fixture).
 - Existing first-day solo journey still works, grants reward once, and completes quest. New
   deterministic journey builds authored practice setup and wins with five deployed disciples;
-  verify four reserves/hero rules, deployment rejection, defeat/retry, full reset and save.
+  verify the one remaining reserve at full deployment, hero rules, rejection, defeat/retry and save.
 - Playwright browser E2E uses normal UI to unlock/enter practice, place/reposition five,
   start, control multiple allies and win, replay, and reload to verify roster. No direct
   mutation of live battle state or automatic victory shortcuts. A valid v3 completed-quest
