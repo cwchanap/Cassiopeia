@@ -126,7 +126,7 @@ describe('BattleActionBar', () => {
 		}
 	});
 
-	it('keeps the art label aligned with the hero moves shown on Lu’s turn', async () => {
+	it('shows the active fighter art on Lu’s turn', async () => {
 		const battle = createBattleHud();
 		battle.activeId = 'lu';
 		battle.activeName = 'Senior Brother Lu';
@@ -135,8 +135,8 @@ describe('BattleActionBar', () => {
 		const { host, view } = renderBar(battle);
 		try {
 			const label = host.querySelector('.arts-label')!;
-			expect(label.textContent).toContain('Sect Sword Form');
-			expect(label.textContent).not.toContain('Stone Palm');
+			expect(label.textContent).toContain('Stone Palm');
+			expect(label.textContent).not.toContain('Sect Sword Form');
 		} finally {
 			await view.unmount();
 			host.remove();

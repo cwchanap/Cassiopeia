@@ -12,6 +12,10 @@
 
 	let { battle, frame }: { battle: HudBattle; frame: WuxiaProjectionFrame | null } = $props();
 
+	type PlateEntry = { fighter: HudBattleFighter; screen: WuxiaScreenPoint };
+
+	const layout = $derived(frame ? battleLayout(frame.viewport) : null);
+
 	function project(point: { x: number; z: number }, height: number): WuxiaScreenPoint | null {
 		if (!frame) return null;
 		const world: WuxiaCameraPoint = { x: point.x, y: height, z: point.z };
@@ -49,8 +53,7 @@
 			for (let other = index + 1; other < plates.length; other += 1) {
 				const first = plates[index];
 				const second = plates[other];
-				if (Math.abs(first.screen.x - second.screen.x) >= 140) continue;
-				if (Math.abs(first.screen.y - second.screen.y) >= 90) continue;
+				if (!headsClose(first, second)) continue;
 				const [left, right] = first.screen.x <= second.screen.x ? [first, second] : [second, first];
 				sides[left.fighter.id] = 'left';
 				sides[right.fighter.id] = 'right';
@@ -83,21 +86,62 @@
 		battle.moveEnabled && (battle.selection.mode === 'move' || battle.selection.mode === 'idle')
 	);
 
-	function plateX(fighter: HudBattleFighter, screen: WuxiaScreenPoint): number {
-		if (!frame) return screen.x;
-		const layout = battleLayout(frame.viewport);
+	function headsClose(first: PlateEntry, second: PlateEntry): boolean {
+		return (
+			Math.abs(first.screen.x - second.screen.x) < 140 &&
+			Math.abs(first.screen.y - second.screen.y) < 90
+		);
+	}
+
+	function plateSpan(fighter: HudBattleFighter): { left: number; right: number } {
 		const anchor = anchors[fighter.id];
 		const width = anchor ? 132 : 168;
-		const flankOverhang = flanks[fighter.id] && anchor !== 'left' ? 18 : 0;
-		const rightOverhang =
-			(anchor === 'left' ? -8 : anchor === 'right' ? width + 8 : width / 2) + flankOverhang;
+		const flank = flanks[fighter.id] ? 18 : 0;
+		if (anchor === 'left') return { left: -width - 8 - flank, right: -8 };
+		if (anchor === 'right') return { left: 8, right: width + 8 + flank };
+		return { left: -width / 2, right: width / 2 + flank };
+	}
+
+	function forecastShift(fighter: HudBattleFighter, screen: WuxiaScreenPoint): number {
+		if (!frame || !layout) return 0;
 		const forecastLeft = frame.viewport.width - layout.panels.inset - layout.panels.forecast.width;
 		const forecastBottom =
 			frame.viewport.height - layout.panels.inset - layout.panels.actions.height - 8;
 		const plateTop = screen.y - 60;
-		if (screen.y <= layout.clear.top || plateTop >= forecastBottom) return screen.x;
-		return Math.min(screen.x, forecastLeft - 6 - rightOverhang);
+		if (screen.y <= layout.clear.top || plateTop >= forecastBottom) return 0;
+		return Math.max(0, screen.x + plateSpan(fighter).right - (forecastLeft - 6));
 	}
+
+	// Adjacent plates keep their separation when the forecast lane pushes the outer plate inward.
+	const plateLefts = $derived.by(() => {
+		const positions: Record<string, number> = {};
+		if (!frame || !layout) return positions;
+		const shifts: Record<string, number> = {};
+		for (const { fighter, screen } of plates) {
+			shifts[fighter.id] = forecastShift(fighter, screen);
+		}
+		for (let index = 0; index < plates.length; index += 1) {
+			for (let other = index + 1; other < plates.length; other += 1) {
+				const first = plates[index];
+				const second = plates[other];
+				if (!headsClose(first, second)) continue;
+				const [left, right] = first.screen.x <= second.screen.x ? [first, second] : [second, first];
+				const maxShiftDifference =
+					right.screen.x -
+					left.screen.x +
+					plateSpan(right.fighter).left -
+					plateSpan(left.fighter).right -
+					4;
+				const rightShift = shifts[right.fighter.id] ?? 0;
+				const leftShift = shifts[left.fighter.id] ?? 0;
+				shifts[left.fighter.id] = Math.max(leftShift, rightShift - maxShiftDifference);
+			}
+		}
+		for (const { fighter, screen } of plates) {
+			positions[fighter.id] = Math.max(0, screen.x - (shifts[fighter.id] ?? 0));
+		}
+		return positions;
+	});
 
 	function costLabel(tag: HudBattleCellTag): string {
 		if (tag.cost !== null) return `${tag.cost}/${tag.budget}`;
@@ -126,7 +170,7 @@
 				data-testid={`battle-plate-card-${fighter.id}`}
 				data-fighter-id={fighter.id}
 				data-side={fighter.side}
-				style:left={`${plateX(fighter, screen)}px`}
+				style:left={`${plateLefts[fighter.id] ?? screen.x}px`}
 				style:top={`${screen.y}px`}
 			>
 				{#if fighter.id === battle.activeId}
@@ -142,7 +186,9 @@
 				<div class="plate-head">
 					<strong>{fighter.name}</strong>
 					<span class="plate-meta"
-						>{fighter.facing}{fighter.guarding ? ` · ${BATTLE_HANZI_LABELS.guard}` : ''}
+						>{fighter.facing}{#if fighter.guarding}<span class="meta-separator" aria-hidden="true"
+								>·</span
+							>{BATTLE_HANZI_LABELS.guard}{/if}
 						{#if fighter.side === 'squad'}
 							· <span class="hanzi-small" aria-hidden="true">{BATTLE_HANZI_LABELS.qi}</span>
 						{/if}
@@ -247,6 +293,9 @@
 		color: color-mix(in srgb, var(--paper) 62%, transparent);
 		font-size: 8px;
 		white-space: nowrap;
+	}
+	.meta-separator {
+		margin: 0 2px;
 	}
 	.plate-meta .hanzi-small {
 		color: var(--qi);

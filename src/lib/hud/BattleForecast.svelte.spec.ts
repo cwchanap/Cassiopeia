@@ -183,12 +183,23 @@ describe('BattleForecast', () => {
 		document.body.append(scene);
 		const input = createInputController(scene);
 		input.setBattleActive(true);
+		const hud = createBattleHudWithForecast();
+		const hit = hud.forecast!.hits[0];
+		const battle = {
+			...hud,
+			forecast: {
+				...hud.forecast!,
+				hits: Array.from({ length: 8 }, (_, index) => ({ ...hit, targetId: `target_${index}` })),
+				counters: []
+			}
+		};
 		const view = render(BattleForecast, {
 			target: host,
-			props: { battle: createBattleHudWithForecast() }
+			props: { battle }
 		});
 		try {
 			const card = host.querySelector<HTMLElement>('[data-testid="battle-forecast"]')!;
+			expect(card.scrollHeight).toBeGreaterThan(card.clientHeight);
 			card.focus();
 			expect(document.activeElement).toBe(card);
 			for (const key of ['ArrowUp', 'ArrowDown', ' ']) {

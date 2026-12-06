@@ -21,7 +21,11 @@
 		onPointerActivate?: () => void;
 	} = $props();
 
-	const artName = $derived(battle.fighters[battle.heroId]?.externalArtName ?? '');
+	const artName = $derived(
+		(battle.activeId ? battle.fighters[battle.activeId]?.externalArtName : undefined) ??
+			battle.fighters[battle.heroId]?.externalArtName ??
+			''
+	);
 	// Escape cancels an optional selection before it pauses; advertise it only on the real target.
 	const cancelShortcut = $derived(!isPaused && battle.cancelEnabled);
 	const pauseShortcut = $derived(isPaused || !battle.cancelEnabled);

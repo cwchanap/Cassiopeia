@@ -144,6 +144,27 @@ describe('BattleFighterPanel', () => {
 		}
 	});
 
+	it('keeps health and qi rows legible at the narrow supported size', async () => {
+		const host = createHudHost(960, 640);
+		const view = render(BattleFighterPanel, {
+			target: host,
+			props: { battle: createBattleHud() }
+		});
+		try {
+			const panel = host.querySelector<HTMLElement>('[data-testid="battle-fighter-panel"]')!;
+			const health = panel.querySelector<HTMLElement>('.resource.health')!;
+			const qi = panel.querySelector<HTMLElement>('.resource.qi')!;
+			for (const selector of ['.resource-label', '.brush-bar', '.value']) {
+				const first = health.querySelector<HTMLElement>(selector)!.getBoundingClientRect();
+				const second = qi.querySelector<HTMLElement>(selector)!.getBoundingClientRect();
+				expect(first.bottom).toBeLessThanOrEqual(second.top + 0.5);
+			}
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it.each([
 		[960, 640],
 		[1180, 720],

@@ -658,7 +658,7 @@ function applyBattleEvent(session: BattleSession, event: BattleSession['pending'
 			const actor = session.shown.fighters[event.actorId];
 			if (actor) {
 				actor.facing = event.facingAfter;
-				actor.pose = actor.guarding ? 'guard' : 'idle';
+				if (actor.pose !== 'defeated') actor.pose = actor.guarding ? 'guard' : 'idle';
 			}
 			if (
 				session.shown.order.includes(event.actorId) &&

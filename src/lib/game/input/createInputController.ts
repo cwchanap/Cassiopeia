@@ -56,7 +56,12 @@ export function createInputController(
 		const focused = event.target instanceof HTMLElement ? event.target : null;
 		const editing = focused?.matches(TEXT_INPUT) ?? false;
 		const regionOwnsFocus = focused?.matches('[role="region"][tabindex]') ?? false;
-		const regionScrollKey = regionOwnsFocus && (key.startsWith('arrow') || key === ' ');
+		const verticalOverflow = focused !== null && focused.scrollHeight > focused.clientHeight + 1;
+		const horizontalOverflow = focused !== null && focused.scrollWidth > focused.clientWidth + 1;
+		const regionScrollKey =
+			regionOwnsFocus &&
+			((verticalOverflow && (key === 'arrowup' || key === 'arrowdown' || key === ' ')) ||
+				(horizontalOverflow && (key === 'arrowleft' || key === 'arrowright')));
 		const interactive = focused?.closest(INTERACTIVE) != null;
 		const inDialog = focused?.closest('[role="dialog"]') != null;
 		const explorationKey = key === 'e' || ['w', 'a', 's', 'd'].includes(key);

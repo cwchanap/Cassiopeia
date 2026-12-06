@@ -1,15 +1,18 @@
 <script lang="ts">
 	import type { HudDialogue, HudQuestStep } from '$lib/game/simulation/types';
-	import { HUD_HANZI_LABELS, VILLAGER_PORTRAIT_INDEX, VILLAGER_TITLES } from './labels';
+	import {
+		HUD_HANZI_LABELS,
+		VILLAGER_PORTRAIT_INDEX,
+		VILLAGER_TITLES,
+		atlasBackgroundPosition
+	} from './labels';
 
 	let { dialogue, quest = null }: { dialogue: HudDialogue; quest?: HudQuestStep | null } = $props();
 
 	const portraitIndex = $derived(VILLAGER_PORTRAIT_INDEX[dialogue.villagerId]);
 	const speakerTitle = $derived(VILLAGER_TITLES[dialogue.villagerId]);
 	const lineIndices = $derived(Array.from({ length: dialogue.lineCount }, (_, i) => i));
-	const portraitPosition = $derived(
-		`${((portraitIndex % 4) * 100) / 3}% ${portraitIndex < 4 ? 0 : 100}%`
-	);
+	const portraitPosition = $derived(atlasBackgroundPosition(portraitIndex));
 </script>
 
 {#if quest}

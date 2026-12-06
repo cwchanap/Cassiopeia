@@ -306,6 +306,42 @@ describe('BattleWorldAnchors', () => {
 		}
 	});
 
+	it('keeps adjacent east-edge plates disjoint while clearing the forecast lane at 960 x 640', async () => {
+		const battle = createBattleHudWithForecast();
+		battle.fighters.hero = {
+			...battle.fighters.hero,
+			cell: { x: 6, z: 0 },
+			position: sectTrainingYardCellCentre({ x: 6, z: 0 })
+		};
+		battle.fighters.lu = {
+			...battle.fighters.lu,
+			cell: { x: 7, z: 0 },
+			position: sectTrainingYardCellCentre({ x: 7, z: 0 })
+		};
+		const frame = frameFor(battle, 960, 640);
+		expect(
+			Math.abs(headScreen(battle, frame, 'hero').x - headScreen(battle, frame, 'lu').x)
+		).toBeLessThan(140);
+		const host = createHudHost(960, 640);
+		const view = render(BattleWorldAnchors, { target: host, props: { battle, frame } });
+		try {
+			const layout = battleLayout({ width: 960, height: 640 });
+			const heroCard = host.querySelector<HTMLElement>('[data-testid="battle-plate-card-hero"]')!;
+			const luCard = host.querySelector<HTMLElement>('[data-testid="battle-plate-card-lu"]')!;
+			expect(heroCard.classList.contains('anchor-left')).toBe(true);
+			expect(luCard.classList.contains('anchor-right')).toBe(true);
+			expect(overlaps(heroCard.getBoundingClientRect(), luCard.getBoundingClientRect())).toBe(
+				false
+			);
+			expect(luCard.getBoundingClientRect().right).toBeLessThanOrEqual(layout.clear.right);
+			const seal = host.querySelector<HTMLElement>('[data-testid="battle-flank-lu"]')!;
+			expect(seal.getBoundingClientRect().right).toBeLessThanOrEqual(layout.clear.right);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('renders a visible squad qi fill whose width follows qi', async () => {
 		const battle = createBattleHud();
 		const frame = frameFor(battle, 1180, 720);
@@ -592,6 +628,8 @@ describe('BattleWorldAnchors', () => {
 		try {
 			const luCard = host.querySelector<HTMLElement>('[data-testid="battle-plate-card-lu"]')!;
 			expect(luCard.querySelector('.plate-meta')?.textContent).toContain('守');
+			const separator = luCard.querySelector('.plate-meta [aria-hidden="true"]');
+			expect(separator?.textContent).toBe('·');
 			await view.rerender({
 				battle: {
 					...battle,
