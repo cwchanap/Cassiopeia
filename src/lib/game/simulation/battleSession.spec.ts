@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import * as battleApi from './battle';
 import {
 	createBattle,
-	createSparSetup,
+	createEncounterSetup,
+	DEFAULT_HERO_ROSTER,
 	getMoveTargets,
 	getReachableCells,
 	getTurnOrder
@@ -26,7 +27,9 @@ function newSession(items = createStarterItemProgress()): {
 	quickSlots: QuickSlotLoadout;
 } {
 	return {
-		session: createBattleSession(createBattle(createSparSetup(items)).state),
+		session: createBattleSession(
+			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, items)).state
+		),
 		quickSlots: items.quickSlots
 	};
 }
@@ -525,7 +528,9 @@ describe('stepBattleSession', () => {
 
 	it('shows a nonlethal last hit for a playback beat before entering facing', () => {
 		const items = createStarterItemProgress();
-		const battle = createBattle(createSparSetup(items)).state;
+		const battle = createBattle(
+			createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, items)
+		).state;
 		battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 4, z: 3 };
 		const session = createBattleSession(battle);
 
@@ -674,7 +679,9 @@ describe('stepBattleSession', () => {
 
 	it('plays a lethal counter in order and leaves no facing phase to confirm', () => {
 		const items = createStarterItemProgress();
-		const battle = createBattle(createSparSetup(items)).state;
+		const battle = createBattle(
+			createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, items)
+		).state;
 		const hero = battle.fighters.find((fighter) => fighter.id === 'hero')!;
 		hero.cell = { x: 4, z: 3 };
 		hero.health = 1;

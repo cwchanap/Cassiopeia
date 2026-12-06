@@ -5,7 +5,8 @@ import type { HudBattle } from '$lib/game/simulation/types';
 import { createInputController } from '$lib/game/input/createInputController';
 import {
 	createBattle,
-	createSparSetup,
+	createEncounterSetup,
+	DEFAULT_HERO_ROSTER,
 	getTurnOrder,
 	sectTrainingYardCellCentre
 } from '$lib/game/simulation/battle';
@@ -120,7 +121,10 @@ describe('BattleHud', () => {
 		const state = createInitialGameState();
 		state.mode = {
 			kind: 'battle',
-			session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+			session: createBattleSession(
+				createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+					.state
+			)
 		};
 		const session = state.mode.session;
 		stepBattleSession(session, [{ type: 'guard' }], 0.05, true, state.items.quickSlots);
@@ -300,7 +304,11 @@ describe('BattleHud', () => {
 		const sparState = createInitialGameState();
 		sparState.mode = {
 			kind: 'battle',
-			session: createBattleSession(createBattle(createSparSetup(sparState.items)).state)
+			session: createBattleSession(
+				createBattle(
+					createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, sparState.items)
+				).state
+			)
 		};
 		const session = sparState.mode.session;
 		const tick = () => stepGame(sparState, { ...input.getSnapshot(), reducedMotion: true }, 1 / 60);

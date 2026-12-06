@@ -1,11 +1,7 @@
-import { derivePlayerItemStats } from '../items';
-import type { ItemProgress } from '../types';
 import type {
 	AiArchetypeId,
 	AiArchetypeWeights,
 	BattleAiProfile,
-	BattlePillId,
-	BattleSetup,
 	Cell,
 	ExternalArtDefinition,
 	ExternalArtId,
@@ -17,7 +13,7 @@ import type {
 } from './types';
 
 /** Freezes a rules catalog through every nested definition so consumers cannot rewrite rules. */
-function deepFreeze<T>(value: T): T {
+export function deepFreeze<T>(value: T): T {
 	if (typeof value === 'object' && value !== null) {
 		for (const nested of Object.values(value)) {
 			deepFreeze(nested);
@@ -370,47 +366,3 @@ export function sectTrainingYardCellAt(
 
 /** Senior Brother Lu fights as the authored Aggressor; the AI profile stays caller-owned. */
 export const LU_PROFILE: BattleAiProfile = deepFreeze({ archetype: 'aggressor' });
-
-/**
- * Fresh spar setup from the village loadout. The battle template owns the base stats; equipment
- * adds its bonuses. The charm's max qi stays out of battle until a later battle can make use of
- * it, so battle qi comes only from the internal art.
- */
-export function createSparSetup(items: ItemProgress): BattleSetup {
-	const stats = derivePlayerItemStats(items);
-	const squadBag: Partial<Record<BattlePillId, number>> = {
-		lesser_healing_pill: safePillCount(items.inventory.lesser_healing_pill),
-		lesser_qi_pill: safePillCount(items.inventory.lesser_qi_pill)
-	};
-
-	return {
-		terrain: SECT_TRAINING_YARD_TERRAIN,
-		fighters: [
-			{
-				id: 'hero',
-				side: 'squad',
-				template: {
-					...SECT_HERO_TEMPLATE,
-					maxHealth: SECT_HERO_TEMPLATE.maxHealth + stats.maxHealthBonus,
-					power: SECT_HERO_TEMPLATE.power + stats.powerBonus
-				},
-				cell: { x: 1, z: 3 },
-				facing: 'E'
-			},
-			{
-				id: 'lu',
-				side: 'enemy',
-				template: SENIOR_BROTHER_LU_TEMPLATE,
-				cell: { x: 5, z: 3 },
-				facing: 'W'
-			}
-		],
-		heroId: 'hero',
-		squadBag
-	};
-}
-
-/** A malformed in-memory count must not crash live battle entry; the save boundary drops it too. */
-function safePillCount(count: number | undefined): number {
-	return typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? count : 0;
-}

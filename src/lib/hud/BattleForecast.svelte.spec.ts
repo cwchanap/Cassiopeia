@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { createBattle, createSparSetup } from '$lib/game/simulation/battle';
+import {
+	createBattle,
+	createEncounterSetup,
+	DEFAULT_HERO_ROSTER
+} from '$lib/game/simulation/battle';
 import { createBattleSession } from '$lib/game/simulation/battleSession';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
@@ -106,7 +110,11 @@ describe('BattleForecast', () => {
 				const state = createInitialGameState(createStarterItemProgress());
 				state.mode = {
 					kind: 'battle',
-					session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+					session: createBattleSession(
+						createBattle(
+							createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items)
+						).state
+					)
 				};
 				return state;
 			})()

@@ -3,7 +3,8 @@ import { createStarterItemProgress } from '../items';
 import {
 	applyBattleCommand,
 	createBattle,
-	createSparSetup,
+	createEncounterSetup,
+	DEFAULT_HERO_ROSTER,
 	getMoveTargets,
 	getReachableCells,
 	getTurnOrder,
@@ -59,7 +60,9 @@ function accept(result: BattleCommandResult): Accepted {
  * replans a complete turn at every idle command boundary and reduces only the first command.
  */
 function playSpar(heroCommands: readonly BattleCommand[]): SparJourney {
-	let state = createBattle(createSparSetup(createStarterItemProgress())).state;
+	let state = createBattle(
+		createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, createStarterItemProgress())
+	).state;
 	const commands: BattleCommand[] = [];
 	let heroCommandsUsed = 0;
 
@@ -107,7 +110,9 @@ function walkableCells(state: BattleState): Set<string> {
 
 describe('first-day spar encounter', () => {
 	it('spawns both fighters on standable ground with a legal first-turn reachable attack', () => {
-		const state = createBattle(createSparSetup(createStarterItemProgress())).state;
+		const state = createBattle(
+			createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, createStarterItemProgress())
+		).state;
 		const hero = fighter(state, 'hero');
 		const lu = fighter(state, 'lu');
 
@@ -128,7 +133,9 @@ describe('first-day spar encounter', () => {
 	});
 
 	it('keeps every walkable cell connected to the hero spawn', () => {
-		const state = createBattle(createSparSetup(createStarterItemProgress())).state;
+		const state = createBattle(
+			createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, createStarterItemProgress())
+		).state;
 		const walkable = walkableCells(state);
 		const reached = new Set<string>();
 		const queue: Cell[] = [fighter(state, 'hero').cell];

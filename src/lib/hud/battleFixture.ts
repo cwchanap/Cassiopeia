@@ -1,4 +1,8 @@
-import { createBattle, createSparSetup } from '$lib/game/simulation/battle';
+import {
+	createBattle,
+	createEncounterSetup,
+	DEFAULT_HERO_ROSTER
+} from '$lib/game/simulation/battle';
 import { createBattleSession, stepBattleSession } from '$lib/game/simulation/battleSession';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
@@ -10,7 +14,10 @@ export function createBattleHud(): HudBattle {
 	const state = createInitialGameState(createStarterItemProgress());
 	state.mode = {
 		kind: 'battle',
-		session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+		session: createBattleSession(
+			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+				.state
+		)
 	};
 	return toHudSnapshot(state).battle!;
 }
@@ -18,7 +25,9 @@ export function createBattleHud(): HudBattle {
 /** The real 1v1 spar aimed at Lu with an engine-accepted forecast and a guarding counter. */
 export function createBattleHudWithForecast(): HudBattle {
 	const state = createInitialGameState(createStarterItemProgress());
-	const battle = createBattle(createSparSetup(state.items)).state;
+	const battle = createBattle(
+		createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items)
+	).state;
 	const hero = battle.fighters.find((fighter) => fighter.id === 'hero')!;
 	hero.cell = { x: 4, z: 3 };
 	hero.health = 40;

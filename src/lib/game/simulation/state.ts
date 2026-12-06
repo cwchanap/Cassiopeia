@@ -1,9 +1,10 @@
 import {
+	DEFAULT_HERO_ROSTER,
 	EXTERNAL_ARTS,
 	INTERNAL_ARTS,
 	MOVES,
 	createBattle,
-	createSparSetup,
+	createEncounterSetup,
 	forecastMove,
 	getMoveTargets,
 	movementBudget,
@@ -661,7 +662,9 @@ function finishDialogue(state: GameState, villagerId: VillagerId): void {
 }
 
 function beginSpar(state: GameState): void {
-	const creation = createBattle(createSparSetup(state.items));
+	const creation = createBattle(
+		createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items)
+	);
 	state.mode = { kind: 'battle', session: createBattleSession(creation.state) };
 	state.interactTarget = null;
 }

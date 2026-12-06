@@ -4,7 +4,8 @@ import { computeWuxiaCameraPose, projectWorldToScreen } from '$lib/game/render/c
 import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 import {
 	createBattle,
-	createSparSetup,
+	createEncounterSetup,
+	DEFAULT_HERO_ROSTER,
 	sectTrainingYardCellCentre
 } from '$lib/game/simulation/battle';
 import { createBattleSession } from '$lib/game/simulation/battleSession';
@@ -261,7 +262,9 @@ describe('game runtime frame ordering', () => {
 		} as HTMLElement;
 		const runtime = createRuntime(vi.fn(), host);
 		const session = createBattleSession(
-			createBattle(createSparSetup(createStarterItemProgress())).state
+			createBattle(
+				createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, createStarterItemProgress())
+			).state
 		);
 		const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
 		hero.cell = { x: 3, z: 3 };
@@ -302,7 +305,9 @@ describe('game runtime frame ordering', () => {
 		} as HTMLElement;
 		const runtime = createRuntime(vi.fn(), host);
 		const session = createBattleSession(
-			createBattle(createSparSetup(createStarterItemProgress())).state
+			createBattle(
+				createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, createStarterItemProgress())
+			).state
 		);
 		const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
 		hero.cell = { x: 3, z: 3 };

@@ -4,7 +4,8 @@ import { createInitialGameState } from '$lib/game/simulation/state';
 import type { DashEffect } from '$lib/game/simulation/types';
 import {
 	createBattle,
-	createSparSetup,
+	createEncounterSetup,
+	DEFAULT_HERO_ROSTER,
 	getMoveTargets,
 	getReachableCells,
 	sectTrainingYardCellAt,
@@ -530,7 +531,10 @@ describe('scene lifecycle', () => {
 
 		state.mode = {
 			kind: 'battle',
-			session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+			session: createBattleSession(
+				createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+					.state
+			)
 		};
 		const battleFrame = handle.render(state, 1 / 60);
 		const follow = battleCameraFocus({ x: 0, z: 0 }, sectTrainingYardCellCentre({ x: 1, z: 3 }));
@@ -563,7 +567,10 @@ describe('scene lifecycle', () => {
 		const state = createInitialGameState();
 		state.mode = {
 			kind: 'battle',
-			session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+			session: createBattleSession(
+				createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+					.state
+			)
 		};
 
 		const first = handle.render(state, 1 / 60)!;
@@ -605,7 +612,10 @@ describe('scene lifecycle', () => {
 		const state = createInitialGameState();
 		state.mode = {
 			kind: 'battle',
-			session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+			session: createBattleSession(
+				createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+					.state
+			)
 		};
 
 		const frame = handle.render(state, 1 / 60);
@@ -639,7 +649,10 @@ describe('scene lifecycle', () => {
 		state.quest = { stepIndex: 4, stepProgress: 0 };
 		state.mode = {
 			kind: 'battle',
-			session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+			session: createBattleSession(
+				createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+					.state
+			)
 		};
 
 		handle.render(state, 1 / 60);
@@ -675,7 +688,10 @@ describe('scene lifecycle', () => {
 		const { handle, scene } = createScene();
 
 		const state = createInitialGameState();
-		const session = createBattleSession(createBattle(createSparSetup(state.items)).state);
+		const session = createBattleSession(
+			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+				.state
+		);
 		state.mode = { kind: 'battle', session };
 		handle.render(state, 1 / 60);
 
@@ -716,7 +732,10 @@ describe('scene lifecycle', () => {
 		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
 		const { handle, scene } = createScene();
 		const state = createInitialGameState();
-		const session = createBattleSession(createBattle(createSparSetup(state.items)).state);
+		const session = createBattleSession(
+			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+				.state
+		);
 		state.mode = { kind: 'battle', session };
 		session.selection = selectBattle(session.selection, session.battle, {
 			type: 'hoverCell',
@@ -760,7 +779,10 @@ describe('scene lifecycle', () => {
 		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
 		const { handle, scene } = createScene();
 		const state = createInitialGameState();
-		const session = createBattleSession(createBattle(createSparSetup(state.items)).state);
+		const session = createBattleSession(
+			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+				.state
+		);
 		state.mode = { kind: 'battle', session };
 		handle.render(state, 0);
 		const hero = actorAt(scene, sectTrainingYardCellCentre({ x: 1, z: 3 }))!;
@@ -789,7 +811,10 @@ describe('scene lifecycle', () => {
 		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
 		const { handle, scene } = createScene();
 		const state = createInitialGameState();
-		const session = createBattleSession(createBattle(createSparSetup(state.items)).state);
+		const session = createBattleSession(
+			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+				.state
+		);
 		state.mode = { kind: 'battle', session };
 		handle.render(state, 0);
 		const hero = actorAt(scene, sectTrainingYardCellCentre({ x: 1, z: 3 }))!;
@@ -825,7 +850,10 @@ describe('scene lifecycle', () => {
 		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
 		const { handle, scene } = createScene();
 		const state = createInitialGameState();
-		const session = createBattleSession(createBattle(createSparSetup(state.items)).state);
+		const session = createBattleSession(
+			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+				.state
+		);
 		state.mode = { kind: 'battle', session };
 		handle.render(state, 0);
 		const hero = actorAt(scene, sectTrainingYardCellCentre({ x: 1, z: 3 }))!;
@@ -857,7 +885,10 @@ describe('scene lifecycle', () => {
 		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
 		const { handle, scene } = createScene();
 		const state = createInitialGameState();
-		const session = createBattleSession(createBattle(createSparSetup(state.items)).state);
+		const session = createBattleSession(
+			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+				.state
+		);
 		state.mode = { kind: 'battle', session };
 		handle.render(state, 0);
 		const hero = actorAt(scene, sectTrainingYardCellCentre({ x: 1, z: 3 }))!;
@@ -885,7 +916,9 @@ describe('scene lifecycle', () => {
 		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
 		const { handle, scene } = createScene();
 		const state = createInitialGameState();
-		const battle = createBattle(createSparSetup(state.items)).state;
+		const battle = createBattle(
+			createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items)
+		).state;
 		battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 4, z: 3 };
 		const session = createBattleSession(battle);
 		state.mode = { kind: 'battle', session };
@@ -935,7 +968,10 @@ describe('scene lifecycle', () => {
 		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
 		const { handle, scene } = createScene();
 		const state = createInitialGameState();
-		const session = createBattleSession(createBattle(createSparSetup(state.items)).state);
+		const session = createBattleSession(
+			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+				.state
+		);
 		state.mode = { kind: 'battle', session };
 		handle.render(state, 1 / 60);
 		const ring = scene.getObjectByName('battle-hero-ring')!;
@@ -961,7 +997,10 @@ describe('scene lifecycle', () => {
 		const state = createInitialGameState();
 		state.mode = {
 			kind: 'battle',
-			session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+			session: createBattleSession(
+				createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+					.state
+			)
 		};
 		handle.render(state, 1 / 60);
 		const mist = scene.getObjectByName('battle-edge-mist') as THREE.Mesh;
