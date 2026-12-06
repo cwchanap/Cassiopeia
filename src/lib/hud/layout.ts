@@ -59,8 +59,13 @@ export type BattleLayout = {
 	insets: BattleCameraInsets;
 	clear: { left: number; top: number; right: number; bottom: number };
 	panels: BattlePanelSizing;
+	/** False when the clear band cannot keep board cells large enough to pick. */
+	supported: boolean;
 	cssVars: Record<string, string>;
 };
+
+/** Below this usable clear-field height the 8x8 board's cells shrink under ~27 px. */
+const BATTLE_MIN_USABLE_HEIGHT = 160;
 
 type BattleBreakpoint = {
 	inset: number;
@@ -164,6 +169,8 @@ export function battleLayout(viewport: WuxiaViewport): BattleLayout {
 		right: Math.max(0, viewport.width - insets.right),
 		bottom: Math.max(0, viewport.height - insets.bottom)
 	};
+	const usableHeight =
+		viewport.height - insets.top - insets.bottom - insets.headroom - insets.markerMargin;
 	const panelGap = viewport.width - 2 * size.inset - size.fighterWidth - size.actionsWidth;
 	// Keep 12 px between the toast and both lower panels at every supported width. The slot is
 	// allowed to narrow rather than overlap the action panel.
@@ -189,6 +196,7 @@ export function battleLayout(viewport: WuxiaViewport): BattleLayout {
 		insets,
 		clear,
 		panels,
+		supported: usableHeight >= BATTLE_MIN_USABLE_HEIGHT,
 		cssVars: {
 			'--battle-clear-left': `${clear.left}px`,
 			'--battle-clear-top': `${clear.top}px`,

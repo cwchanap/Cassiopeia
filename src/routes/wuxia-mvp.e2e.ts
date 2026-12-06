@@ -1357,6 +1357,15 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	// using fresh canvas bounds and no stale pointer mapping.
 	await resizeBattleViewport(1180, 720);
 
+	// A short desktop window cannot fit the board; the explicit fallback must replace the panels
+	// and must clear again after resizing back.
+	await resizeBattleViewport(1280, 360);
+	await expect(page.getByTestId('battle-viewport-fallback')).toBeVisible();
+	await expect(page.getByTestId('battle-fighter-panel')).toHaveCount(0);
+	await resizeBattleViewport(1180, 720);
+	await expect(page.getByTestId('battle-viewport-fallback')).toHaveCount(0);
+	await expect(page.getByTestId('battle-fighter-panel')).toBeVisible();
+
 	const frontCorner = pointAt({ x: 7, z: 7 });
 	await page.mouse.move(frontCorner.x, frontCorner.y);
 	await advanceFrame();
