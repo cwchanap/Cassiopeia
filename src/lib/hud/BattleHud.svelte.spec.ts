@@ -436,10 +436,11 @@ describe('BattleHud', () => {
 		}
 	);
 
-	it('shows a resize fallback for short battles and restores the panels when resized back', async () => {
+	it('shows a resize fallback for short or narrow battles and restores the panels when resized back', async () => {
 		const battle = createBattleHud();
 		const wide = frameFor(battle, 1600, 900);
 		const short = frameFor(battle, 1280, 360);
+		const narrow = frameFor(battle, 375, 640);
 		const host = createHudHost(1600, 900);
 		const view = render(BattleHud, {
 			target: host,
@@ -462,6 +463,10 @@ describe('BattleHud', () => {
 			expect(getComputedStyle(fallback).pointerEvents).toBe('auto');
 			expect(host.querySelector('[data-testid="battle-fighter-panel"]')).toBeNull();
 
+			await view.rerender({ frame: narrow });
+			expect(host.querySelector('[data-testid="battle-viewport-fallback"]')).not.toBeNull();
+			expect(host.querySelector('[data-testid="battle-fighter-panel"]')).toBeNull();
+
 			await view.rerender({ frame: wide });
 			expect(host.querySelector('[data-testid="battle-viewport-fallback"]')).toBeNull();
 			expect(host.querySelector('[data-testid="battle-fighter-panel"]')).not.toBeNull();
@@ -471,7 +476,7 @@ describe('BattleHud', () => {
 		}
 	});
 
-	it.each([720, 900, 959])(
+	it.each([752, 900, 959])(
 		'keeps the prompt readable above the narrow-screen panels at %i px',
 		async (width) => {
 			const viewport = { width: window.innerWidth, height: window.innerHeight };
