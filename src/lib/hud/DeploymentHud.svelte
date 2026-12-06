@@ -1,0 +1,543 @@
+<script lang="ts">
+	import type {
+		BattleIntent,
+		HudDeployment,
+		HudDeploymentCard,
+		HudDeploymentEnemy
+	} from '$lib/game/simulation/types';
+	import {
+		BATTLE_FIGHTER_FALLBACK_HANZI,
+		BATTLE_PORTRAIT_INDEX,
+		DEPLOYMENT_HANZI_LABELS,
+		atlasBackgroundPosition
+	} from './labels';
+
+	let {
+		deployment,
+		isPaused,
+		onIntent,
+		onSceneFocus
+	}: {
+		deployment: HudDeployment;
+		isPaused: boolean;
+		onIntent: (intent: BattleIntent) => void;
+		/** Focus the board host so arrows/WASD/Enter reach the placement cursor. */
+		onSceneFocus: () => void;
+	} = $props();
+
+	type OpponentGroup = {
+		key: string;
+		name: string;
+		archetype: HudDeploymentEnemy['archetype'];
+		count: number;
+		externalArtName: string;
+		internalArtName: string;
+	};
+
+	// Opponents share an authored name, archetype and arts; group those fixed rows for reading.
+	const opponents = $derived.by(() => {
+		const groups: OpponentGroup[] = [];
+		for (const enemy of deployment.enemies) {
+			const key = `${enemy.name}|${enemy.archetype}|${enemy.externalArtId}|${enemy.internalArtId}`;
+			const group = groups.find((entry) => entry.key === key);
+			if (group) {
+				group.count += 1;
+			} else {
+				groups.push({
+					key,
+					name: enemy.name,
+					archetype: enemy.archetype,
+					count: 1,
+					externalArtName: enemy.externalArtName,
+					internalArtName: enemy.internalArtName
+				});
+			}
+		}
+		return groups;
+	});
+
+	function cardState(card: HudDeploymentCard): string {
+		if (card.selected) return 'Placing';
+		if (card.discipleId === 'hero') return 'Always fights';
+		return card.placed ? 'Placed' : 'Reserve';
+	}
+
+	function archetypeLabel(archetype: HudDeploymentEnemy['archetype']): string {
+		return archetype === 'aggressor'
+			? 'Aggressor'
+			: archetype === 'marksman'
+				? 'Marksman'
+				: 'Guardian';
+	}
+
+	function select(card: HudDeploymentCard): void {
+		onIntent({ type: 'selectDisciple', discipleId: card.discipleId });
+		// Keyboard Tab activation must hand arrows/WASD/Enter to the board just like a click.
+		onSceneFocus();
+	}
+</script>
+
+<section
+	class="deployment-hud"
+	aria-label="Squad deployment"
+	data-testid="deployment-hud"
+	data-count={deployment.count}
+	data-selected={deployment.selectedDiscipleId ?? ''}
+	data-cursor={`${deployment.cursor.x},${deployment.cursor.z}`}
+	data-paused={isPaused}
+>
+	<header class="banner ink-panel" data-testid="deployment-banner">
+		<span class="banner-hanzi hanzi" aria-hidden="true">{DEPLOYMENT_HANZI_LABELS.deployment}</span>
+		<div class="banner-copy">
+			<strong>Deployment</strong>
+			<span>{deployment.objective}</span>
+		</div>
+	</header>
+
+	<aside class="opponents paper-panel" data-testid="deployment-opponents" aria-label="Opponents">
+		<span class="eyebrow">Opponents · {deployment.enemies.length}</span>
+		<ul>
+			{#each opponents as group (group.key)}
+				<li data-testid="deployment-opponent-group">
+					<span class="group-count">{group.count}×</span>
+					<span class="group-copy">
+						<strong>{group.name}</strong>
+						<span
+							>{archetypeLabel(group.archetype)} · {group.externalArtName} · {group.internalArtName}</span
+						>
+					</span>
+				</li>
+			{/each}
+		</ul>
+	</aside>
+
+	<p class="prompt" data-testid="deployment-prompt" role="status">{deployment.prompt}</p>
+
+	<footer class="tray ink-panel" data-testid="deployment-tray" aria-label="Squad roster">
+		<ol class="roster">
+			{#each deployment.roster as card (card.discipleId)}
+				{@const portrait = BATTLE_PORTRAIT_INDEX[card.discipleId]}
+				{@const state = cardState(card)}
+				<li
+					class={['card', { selected: card.selected, placed: card.placed }]}
+					data-testid={`deployment-card-${card.discipleId}`}
+					data-disciple={card.discipleId}
+					data-placed={card.placed}
+					data-selected={card.selected}
+					data-cell={card.cell ? `${card.cell.x},${card.cell.z}` : ''}
+				>
+					<button
+						type="button"
+						class="card-select"
+						data-testid={`deployment-select-${card.discipleId}`}
+						aria-label={`${card.name}, ${state}, ${card.externalArtName}, ${card.internalArtName}`}
+						aria-pressed={card.selected}
+						disabled={isPaused || !card.canSelect}
+						onclick={() => select(card)}
+					>
+						<span class="portrait-frame" aria-hidden="true">
+							{#if portrait !== undefined}
+								<span class="portrait" style:background-position={atlasBackgroundPosition(portrait)}
+								></span>
+							{:else}
+								<span class="fallback hanzi">{BATTLE_FIGHTER_FALLBACK_HANZI[card.discipleId]}</span>
+							{/if}
+						</span>
+						<span class="card-copy">
+							<strong>{card.name}</strong>
+							<span class="art">{card.externalArtName}</span>
+							<span class="art">{card.internalArtName}</span>
+						</span>
+					</button>
+					<div class="card-foot">
+						<span class="state" data-testid={`deployment-state-${card.discipleId}`}>{state}</span>
+						{#if card.discipleId !== 'hero'}
+							<button
+								type="button"
+								class="reserve"
+								data-testid={`deployment-reserve-${card.discipleId}`}
+								aria-label={`Reserve ${card.name}`}
+								disabled={isPaused || !card.canReserve}
+								onclick={() => onIntent({ type: 'reserveDisciple', discipleId: card.discipleId })}
+								>Reserve</button
+							>
+						{/if}
+					</div>
+				</li>
+			{/each}
+		</ol>
+
+		<div class="actions">
+			<span class="count" data-testid="deployment-count"
+				><strong>{deployment.count}</strong> / {deployment.maxCount} <span>fighters</span></span
+			>
+			<button
+				type="button"
+				class="begin"
+				data-testid="deployment-begin"
+				aria-label="Begin battle"
+				disabled={isPaused || !deployment.beginEnabled}
+				onclick={() => onIntent({ type: 'beginBattle' })}>Begin battle</button
+			>
+			<button
+				type="button"
+				data-testid="deployment-return"
+				aria-label="Return to the village"
+				disabled={isPaused}
+				onclick={() => onIntent({ type: 'return' })}>Return</button
+			>
+		</div>
+	</footer>
+</section>
+
+<style>
+	.deployment-hud {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		color: #f5ead5;
+	}
+
+	.banner {
+		position: absolute;
+		z-index: 1;
+		top: var(--deployment-inset, 18px);
+		left: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 10px;
+		box-sizing: border-box;
+		width: min(
+			var(--deployment-banner-width, 340px),
+			calc(100% - 2 * var(--deployment-inset, 18px))
+		);
+		height: var(--deployment-banner-height, 58px);
+		padding: 6px 14px;
+		transform: translateX(-50%);
+		overflow: hidden;
+	}
+	.banner-hanzi {
+		color: var(--gold);
+		font-size: 26px;
+		line-height: 1;
+		white-space: nowrap;
+	}
+	.banner-copy {
+		display: grid;
+		gap: 1px;
+		min-width: 0;
+	}
+	.banner-copy strong {
+		font: 600 16px/1.1 var(--font-latin);
+		letter-spacing: 0.06em;
+	}
+	.banner-copy span {
+		color: color-mix(in srgb, var(--paper) 65%, transparent);
+		font-size: 9px;
+		line-height: 1.2;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.opponents {
+		position: absolute;
+		z-index: 1;
+		top: var(--deployment-inset, 18px);
+		right: var(--deployment-inset, 18px);
+		box-sizing: border-box;
+		width: min(
+			var(--deployment-opponents-width, 288px),
+			calc(100% - 2 * var(--deployment-inset, 18px))
+		);
+		height: var(--deployment-opponents-height, 132px);
+		padding: 5px 10px;
+		overflow: auto;
+		color: var(--ink);
+	}
+	.opponents .eyebrow {
+		color: var(--cinnabar);
+		font-size: 9px;
+		line-height: 1;
+	}
+	.opponents ul {
+		display: grid;
+		gap: 2px;
+		margin: 4px 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	.opponents li {
+		display: flex;
+		align-items: baseline;
+		gap: 5px;
+		min-width: 0;
+	}
+	.group-count {
+		flex: 0 0 auto;
+		color: var(--cinnabar);
+		font: 600 11px/1.2 var(--font-latin);
+	}
+	.group-copy {
+		display: grid;
+		min-width: 0;
+	}
+	.group-copy strong {
+		font: 600 10px/1.2 var(--font-latin);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.group-copy span {
+		color: var(--ink-soft);
+		font-size: 8px;
+		line-height: 1.2;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.prompt {
+		position: absolute;
+		z-index: 1;
+		bottom: calc(var(--deployment-tray-height, 212px) + var(--deployment-inset, 18px) + 6px);
+		left: 50%;
+		width: max-content;
+		max-width: calc(100% - 2 * var(--deployment-inset, 18px));
+		margin: 0;
+		transform: translateX(-50%);
+		color: var(--paper);
+		font-size: 10px;
+		line-height: 1.3;
+		text-align: center;
+		text-shadow: 0 1px 4px rgb(0 0 0 / 80%);
+	}
+
+	.tray {
+		position: absolute;
+		z-index: 2;
+		bottom: var(--deployment-inset, 18px);
+		left: var(--deployment-inset, 18px);
+		display: flex;
+		align-items: stretch;
+		gap: var(--deployment-gap, 8px);
+		box-sizing: border-box;
+		width: var(--deployment-tray-width, calc(100% - 2 * var(--deployment-inset, 18px)));
+		height: var(--deployment-tray-height, 196px);
+		padding: 0;
+		pointer-events: auto;
+	}
+
+	.roster {
+		display: grid;
+		grid-template-columns: repeat(
+			var(--deployment-card-columns, 6),
+			minmax(0, var(--deployment-card-width, 150px))
+		);
+		grid-auto-rows: var(--deployment-card-height, 96px);
+		align-content: center;
+		flex: 1 1 auto;
+		gap: var(--deployment-gap, 8px);
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.card {
+		position: relative;
+		display: grid;
+		grid-template-rows: minmax(0, 1fr) auto;
+		min-width: 0;
+		overflow: hidden;
+		border: 1px solid rgb(236 226 204 / 22%);
+		border-radius: 3px 7px 3px 8px / 8px 3px 7px 3px;
+		background: rgb(236 226 204 / 6%);
+	}
+	.card.selected {
+		border-color: var(--gold);
+		box-shadow:
+			0 0 0 1px var(--gold),
+			0 0 12px color-mix(in srgb, var(--gold) 45%, transparent);
+	}
+	.card.placed:not(.selected) {
+		border-color: color-mix(in srgb, var(--qi) 55%, transparent);
+	}
+	.card-select {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: center;
+		gap: 5px;
+		min-width: 0;
+		padding: 4px 5px 1px;
+		border: 0;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.card-select:not(:disabled):hover {
+		background: rgb(236 226 204 / 8%);
+	}
+	.card-select:disabled {
+		cursor: default;
+	}
+	.card-select:disabled .card-copy {
+		opacity: 0.6;
+	}
+	.card-select:focus-visible,
+	.reserve:focus-visible,
+	.actions button:focus-visible {
+		outline: 2px solid var(--gold);
+		outline-offset: 1px;
+	}
+	.portrait-frame {
+		display: grid;
+		place-items: center;
+		width: calc(var(--deployment-card-height, 96px) * 0.38);
+		height: calc(var(--deployment-card-height, 96px) * 0.38);
+		max-width: 42px;
+		max-height: 42px;
+		min-width: 24px;
+		min-height: 24px;
+		border-radius: 50%;
+		overflow: hidden;
+		background: radial-gradient(circle at 35% 30%, #2a241d, var(--ink) 72%);
+		box-shadow: inset 0 0 0 1px rgb(236 226 204 / 35%);
+	}
+	.portrait {
+		width: 100%;
+		height: 100%;
+	}
+	.fallback {
+		color: var(--paper);
+		font-size: 18px;
+		line-height: 1;
+	}
+	.card.selected .portrait-frame {
+		box-shadow:
+			inset 0 0 0 1px rgb(236 226 204 / 35%),
+			0 0 0 2px var(--gold);
+	}
+	.card-copy {
+		display: grid;
+		min-width: 0;
+	}
+	.card-copy strong {
+		font: 600 11px/1.15 var(--font-latin);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.card-copy .art {
+		color: color-mix(in srgb, var(--paper) 62%, transparent);
+		font-size: 8px;
+		line-height: 1.2;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.card-foot {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 4px;
+		min-width: 0;
+		height: 17px;
+		padding: 0 5px 3px;
+	}
+	.state {
+		min-width: 0;
+		overflow: hidden;
+		color: color-mix(in srgb, var(--paper) 70%, transparent);
+		font-size: 8px;
+		line-height: 1;
+		letter-spacing: 0.04em;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.card.selected .state {
+		color: var(--gold);
+	}
+	.card.placed:not(.selected) .state {
+		color: color-mix(in srgb, var(--qi) 80%, var(--paper));
+	}
+	.reserve {
+		flex: 0 0 auto;
+		padding: 1px 5px;
+		border: 1px solid rgb(236 226 204 / 30%);
+		border-radius: 2px;
+		background: rgb(236 226 204 / 8%);
+		color: var(--paper);
+		font-size: 8px;
+		line-height: 1.2;
+		cursor: pointer;
+	}
+	.reserve:not(:disabled):hover {
+		border-color: var(--gold);
+		color: var(--gold);
+	}
+	.reserve:disabled {
+		opacity: 0.35;
+		cursor: default;
+	}
+
+	.actions {
+		display: grid;
+		grid-template-rows: repeat(3, auto);
+		align-content: center;
+		align-self: center;
+		gap: 6px;
+		height: calc(
+			var(--deployment-card-rows, 1) * var(--deployment-card-height, 96px) +
+				(var(--deployment-card-rows, 1) - 1) * var(--deployment-gap, 8px)
+		);
+		flex: 0 0 var(--deployment-begin-width, 190px);
+		min-width: 0;
+		padding: 6px 8px;
+	}
+	.count {
+		color: color-mix(in srgb, var(--paper) 70%, transparent);
+		font-size: 9px;
+		line-height: 1.2;
+		text-align: right;
+		white-space: nowrap;
+	}
+	.count strong {
+		color: var(--gold);
+		font: 600 15px/1 var(--font-latin);
+	}
+	.count span {
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+	.actions button {
+		min-width: 0;
+		padding: 4px 8px;
+		border: 1px solid rgb(236 226 204 / 30%);
+		border-radius: 3px;
+		background: rgb(236 226 204 / 8%);
+		color: var(--paper);
+		font: inherit;
+		font-size: 10px;
+		line-height: 1.2;
+		cursor: pointer;
+	}
+	.actions .begin {
+		border-color: color-mix(in srgb, var(--gold) 65%, transparent);
+		background: color-mix(in srgb, var(--gold) 18%, transparent);
+		color: var(--gold);
+		font: 600 13px/1.2 var(--font-latin);
+		padding: 7px 8px;
+	}
+	.actions button:not(:disabled):hover {
+		border-color: var(--gold);
+		background: color-mix(in srgb, var(--gold) 22%, transparent);
+	}
+	.actions button:disabled {
+		opacity: 0.42;
+		cursor: default;
+	}
+</style>

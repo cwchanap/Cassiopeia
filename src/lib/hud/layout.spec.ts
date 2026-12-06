@@ -7,7 +7,7 @@ import {
 	type HudLayoutInput
 } from './layout';
 import type { GameModeKind } from '$lib/game/simulation/types';
-import type { WuxiaViewport } from '$lib/game/render/camera';
+import type { BattlePhase, WuxiaViewport } from '$lib/game/render/camera';
 
 const cases: {
 	mode: GameModeKind;
@@ -37,14 +37,16 @@ function layout(
 	isPaused = false,
 	bagOpen = false,
 	feedbackIsRejection = false,
-	battleResultOpen = false
+	battleResultOpen = false,
+	battlePhase: BattlePhase = 'combat'
 ) {
 	return hudLayout({
 		mode,
 		isPaused,
 		bagOpen,
 		feedbackIsRejection,
-		battleResultOpen
+		battleResultOpen,
+		battlePhase
 	} satisfies HudLayoutInput);
 }
 
@@ -58,6 +60,7 @@ describe('hudLayout', () => {
 			anchors: true,
 			techniques: true,
 			battle: false,
+			deployment: false,
 			dialogue: false,
 			banner: true,
 			damageNumbers: true,
@@ -83,6 +86,7 @@ describe('hudLayout', () => {
 		const l = layout('battle');
 		expect(l.vitals).toBe(false);
 		expect(l.battle).toBe(true);
+		expect(l.deployment).toBe(false);
 		expect(l.quest).toBeNull();
 		expect(l.map).toBe(false);
 		expect(l.anchors).toBe(false);
@@ -90,6 +94,25 @@ describe('hudLayout', () => {
 		expect(l.dialogue).toBe(false);
 		expect(l.banner).toBe(false);
 		expect(l.damageNumbers).toBe(true);
+	});
+
+	it('routes the deployment phase to its own HUD instead of combat chrome', () => {
+		const deployment = layout('battle', false, false, false, false, 'deployment');
+		expect(deployment.deployment).toBe(true);
+		expect(deployment.battle).toBe(false);
+		// The village HUD, technique bar and turn-order/action bar stay hidden in either phase.
+		expect(deployment.vitals).toBe(false);
+		expect(deployment.techniques).toBe(false);
+		expect(deployment.map).toBe(false);
+		expect(deployment.quest).toBeNull();
+		expect(deployment.dialogue).toBe(false);
+		expect(deployment.banner).toBe(false);
+
+		// Village modes never render the deployment HUD, whatever phase is supplied.
+		expect(layout('explore', false, false, false, false, 'deployment').deployment).toBe(false);
+		expect(layout('dialogue', false, false, false, false, 'deployment').deployment).toBe(false);
+		// The bag hides either phase's HUD.
+		expect(layout('battle', false, true, false, false, 'deployment').deployment).toBe(false);
 	});
 
 	it('keeps the battle HUD visible while paused, without detail numbers or quest chrome', () => {
@@ -167,10 +190,12 @@ describe('hudLayout', () => {
 			}
 			if (input.mode === 'battle' && !input.isPaused && !input.bagOpen) {
 				expect(l.battle).toBe(true);
+				expect(l.deployment).toBe(false);
 				expect(l.quest).toBeNull();
 				expect(l.techniques).toBe(false);
 				expect(l.vitals).toBe(false);
 			}
+			expect(l.battle && l.deployment).toBe(false);
 		}
 	});
 });

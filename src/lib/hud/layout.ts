@@ -7,6 +7,8 @@ export type HudLayoutInput = {
 	bagOpen: boolean;
 	feedbackIsRejection: boolean;
 	battleResultOpen: boolean;
+	/** Which battle-phase HUD owns the screen; village modes ignore it. */
+	battlePhase?: BattlePhase;
 };
 
 export type QuestScrollMode = 'full' | 'line' | null;
@@ -17,7 +19,10 @@ export type HudLayout = {
 	map: boolean;
 	anchors: boolean;
 	techniques: boolean;
+	/** Combat HUD; mutually exclusive with deployment. */
 	battle: boolean;
+	/** Deployment HUD during the placement phase. */
+	deployment: boolean;
 	dialogue: boolean;
 	banner: boolean;
 	damageNumbers: boolean;
@@ -29,16 +34,19 @@ export function hudLayout({
 	isPaused,
 	bagOpen,
 	feedbackIsRejection,
-	battleResultOpen
+	battleResultOpen,
+	battlePhase = 'combat'
 }: HudLayoutInput): HudLayout {
 	const overlay = isPaused || bagOpen;
+	const battleKind = mode === 'battle' && !bagOpen;
 	return {
 		vitals: mode === 'explore' && !bagOpen,
 		quest: mode === 'explore' && !overlay ? 'full' : null,
 		map: mode === 'explore' && !overlay,
 		anchors: mode === 'explore' && !overlay,
 		techniques: mode === 'explore',
-		battle: mode === 'battle' && !bagOpen,
+		battle: battleKind && battlePhase === 'combat',
+		deployment: battleKind && battlePhase === 'deployment',
 		dialogue: mode === 'dialogue' && !overlay,
 		banner: mode === 'explore' && !overlay,
 		damageNumbers: mode !== 'dialogue' && !overlay && !battleResultOpen,

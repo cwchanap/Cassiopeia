@@ -3,16 +3,23 @@
 	import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
 	import type { HudSnapshot, ItemId, QuickSlotNumber } from '$lib/game/simulation/types';
 	import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
+	import type { BattlePhase } from '$lib/game/render/camera';
 	import {
 		battleLayout,
 		getBattleInsets,
 		hudLayout,
 		isBattleViewportSupported
 	} from '$lib/hud/layout';
-	import { ITEM_ART_INDEX, atlasBackgroundPosition } from '$lib/hud/labels';
+	import {
+		BATTLE_HANZI_LABELS,
+		DEPLOYMENT_HANZI_LABELS,
+		ITEM_ART_INDEX,
+		atlasBackgroundPosition
+	} from '$lib/hud/labels';
 	import Vitals from '$lib/hud/Vitals.svelte';
 	import TechniqueBar from '$lib/hud/TechniqueBar.svelte';
 	import BattleHud from '$lib/hud/BattleHud.svelte';
+	import DeploymentHud from '$lib/hud/DeploymentHud.svelte';
 	import QuestScroll from '$lib/hud/QuestScroll.svelte';
 	import MiniMap from '$lib/hud/MiniMap.svelte';
 	import WorldAnchors from '$lib/hud/WorldAnchors.svelte';
@@ -29,13 +36,16 @@
 	let hud = $state<HudSnapshot>(toHudSnapshot(createInitialGameState()));
 	let frame = $state<WuxiaProjectionFrame | null>(null);
 
+	const battlePhase = $derived<BattlePhase>(hud.deployment ? 'deployment' : 'combat');
+
 	const layout = $derived(
 		hudLayout({
 			mode: hud.mode,
 			isPaused: hud.isPaused,
 			bagOpen: hud.inventory.isOpen,
 			feedbackIsRejection: hud.inventory.feedbackIsRejection,
-			battleResultOpen: Boolean(hud.battle?.result)
+			battleResultOpen: Boolean(hud.battle?.result),
+			battlePhase
 		})
 	);
 
@@ -43,7 +53,10 @@
 		hud.battle?.result && hud.inventory.feedbackIsRejection ? hud.inventory.feedback : null
 	);
 
-	const battlePhase = $derived(hud.deployment ? 'deployment' : 'combat');
+	// One fallback gates both phases; the runtime applies the same support decision to input.
+	const battleSupported = $derived(
+		hud.mode === 'battle' && frame ? battleLayout(frame.viewport, battlePhase).supported : true
+	);
 
 	const battleStyles = $derived(
 		hud.mode === 'battle' && frame
@@ -228,6 +241,7 @@
 		class={['hud-layer', { 'inventory-open': hud.inventory.isOpen }]}
 		style={battleStyles}
 		data-mode={hud.mode}
+		data-battle-phase={hud.mode === 'battle' ? battlePhase : undefined}
 	>
 		{#if layout.map}
 			<MiniMap playerPosition={hud.playerPosition} target={hud.questTarget} />
@@ -263,7 +277,27 @@
 			/>
 		{/if}
 
-		{#if layout.battle && hud.battle}
+		{#if hud.mode === 'battle' && frame && !battleSupported}
+			<div class="viewport-fallback" data-testid="battle-viewport-fallback" role="alert">
+				<div class="paper-panel">
+					<span class="eyebrow hanzi-small" aria-hidden="true"
+						>{battlePhase === 'deployment'
+							? DEPLOYMENT_HANZI_LABELS.deployment
+							: BATTLE_HANZI_LABELS.spar}</span
+					>
+					<strong>{battlePhase === 'deployment' ? 'Deployment' : 'The spar'} needs more room</strong
+					>
+					<span>Resize the window to at least 960 × 640 to bring the board back.</span>
+				</div>
+			</div>
+		{:else if layout.deployment && hud.deployment}
+			<DeploymentHud
+				deployment={hud.deployment}
+				isPaused={hud.isPaused}
+				onIntent={(intent) => runtime?.battleIntent(intent)}
+				onSceneFocus={() => sceneHost?.focus({ preventScroll: true })}
+			/>
+		{:else if layout.battle && hud.battle}
 			<BattleHud
 				battle={hud.battle}
 				{frame}
@@ -558,6 +592,12 @@
 		pointer-events: auto;
 		line-height: 1.3;
 	}
+	/* Deployment has no lower combat panels; the toast clears the actual roster tray band. */
+	.hud-layer[data-battle-phase='deployment'] .item-feedback {
+		left: 50%;
+		bottom: calc(var(--deployment-tray-height, 196px) + var(--deployment-inset, 18px) + 8px);
+		max-width: calc(100% - 2 * var(--deployment-inset, 18px));
+	}
 	@media (max-width: 959px) {
 		.hud-layer[data-mode='battle'] .item-feedback {
 			left: 50%;
@@ -709,6 +749,38 @@
 		transform: translate(-50%, -50%);
 		pointer-events: auto;
 		text-align: center;
+	}
+	/* One viewport fallback for deployment and combat; route-level like the pause panel. */
+	.viewport-fallback {
+		position: absolute;
+		inset: 0;
+		z-index: 4;
+		display: grid;
+		place-items: center;
+		padding: 20px;
+		pointer-events: auto;
+		background: rgb(20 16 12 / 62%);
+	}
+	.viewport-fallback .paper-panel {
+		display: grid;
+		gap: 8px;
+		width: min(380px, 100%);
+		padding: 24px;
+		color: var(--ink, #1b1815);
+		text-align: center;
+	}
+	.viewport-fallback .eyebrow {
+		color: var(--cinnabar);
+		font-size: 11px;
+		line-height: 1;
+	}
+	.viewport-fallback strong {
+		font: 600 24px/1.15 var(--font-latin);
+	}
+	.viewport-fallback span:last-child {
+		color: var(--ink-soft);
+		font-size: 12px;
+		line-height: 1.6;
 	}
 	.pause-panel > strong,
 	.fallback-panel > strong {

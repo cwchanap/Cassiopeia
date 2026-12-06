@@ -25,8 +25,11 @@ def subset_font(source: Path, dest: Path, unicodes: str) -> TTFont:
 
 
 def main() -> None:
-    if len(sys.argv) != 3:
-        sys.exit('usage: build_wuxia_fonts.py <MaShanZheng.ttf> <CormorantGaramond.ttf>')
+    if len(sys.argv) not in (2, 3):
+        sys.exit(
+            'usage: build_wuxia_fonts.py <MaShanZheng.ttf> [CormorantGaramond.ttf]\n'
+            'Omit the Latin TTF to rebuild only the Hanzi subset.'
+        )
     hanzi = ''.join(ch for ch in GLYPHS_FILE.read_text(encoding='utf-8') if not ch.isspace())
     hanzi = ''.join(dict.fromkeys(hanzi))
 
@@ -41,8 +44,9 @@ def main() -> None:
         hashlib.sha256(dest.read_bytes()).hexdigest() + '\n', encoding='utf-8'
     )
 
-    latin = ''.join(chr(cp) for cp in range(0x20, 0x7F)) + '’‘“”–—…·'
-    subset_font(Path(sys.argv[2]), OUT / 'CormorantGaramond.woff2', latin)
+    if len(sys.argv) == 3:
+        latin = ''.join(chr(cp) for cp in range(0x20, 0x7F)) + '’‘“”–—…·'
+        subset_font(Path(sys.argv[2]), OUT / 'CormorantGaramond.woff2', latin)
 
 
 if __name__ == '__main__':

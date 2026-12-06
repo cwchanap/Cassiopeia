@@ -1,0 +1,199 @@
+import { page, userEvent } from 'vitest/browser';
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
+import { computeWuxiaCameraPose, type BattlePhase } from '$lib/game/render/camera';
+import { getBattleInsets } from '$lib/hud/layout';
+import { createDeploymentSnapshot, createSquadBattleSnapshot } from '$lib/hud/battleFixture';
+import type { HudSnapshot } from '$lib/game/simulation/types';
+import Page from './+page.svelte';
+import '$lib/hud/hud.css';
+
+const holder = vi.hoisted(() => ({
+	snapshot: null as HudSnapshot | null,
+	frame: null as WuxiaProjectionFrame | null,
+	publish: null as null | ((snapshot: HudSnapshot, frame?: WuxiaProjectionFrame) => void),
+	battleIntent: vi.fn(),
+	togglePause: vi.fn()
+}));
+
+vi.mock('$lib/game/runtime/createGameRuntime', () => ({
+	createGameRuntime: (options: {
+		onHudUpdate: (snapshot: HudSnapshot, frame?: WuxiaProjectionFrame) => void;
+	}) => {
+		holder.publish = (snapshot, frame) => options.onHudUpdate(snapshot, frame);
+		return {
+			start: () => options.onHudUpdate(holder.snapshot!, holder.frame!),
+			dispose: () => {},
+			battleIntent: holder.battleIntent,
+			togglePause: holder.togglePause,
+			toggleInventory: () => {},
+			closeInventory: () => {},
+			equipItem: () => {},
+			assignQuickSlot: () => {}
+		};
+	}
+}));
+
+function frameAt(width: number, height: number, phase: BattlePhase): WuxiaProjectionFrame {
+	const viewport = { width, height };
+	const pose = computeWuxiaCameraPose({
+		mode: 'battle',
+		playerPosition: { x: 0, z: 0 },
+		viewport,
+		battle: {
+			centre: { x: 0, z: 0 },
+			active: { x: 0, z: 0 },
+			width: 12,
+			depth: 12,
+			insets: getBattleInsets(viewport, phase)
+		}
+	});
+	return { pose, viewport };
+}
+
+function publish(
+	snapshot: HudSnapshot,
+	width: number,
+	height: number,
+	phase: BattlePhase = snapshot.deployment ? 'deployment' : 'combat'
+): void {
+	holder.snapshot = snapshot;
+	holder.frame = frameAt(width, height, phase);
+	holder.publish?.(snapshot, holder.frame);
+}
+
+function deployedSnapshot(): HudSnapshot {
+	return createDeploymentSnapshot((session) => {
+		session.placements.lu = { x: 2, z: 2 };
+		session.selectedDiscipleId = 'lu';
+	});
+}
+
+describe('Wuxia MVP deployment route', () => {
+	it('routes the deployment phase to its own HUD and hides village and combat chrome', async () => {
+		holder.battleIntent.mockClear();
+		publish(deployedSnapshot(), 1180, 720);
+		const view = render(Page);
+		try {
+			await expect.element(page.getByTestId('deployment-hud')).toBeInTheDocument();
+			expect(page.getByTestId('battle-hud').all()).toHaveLength(0);
+			expect(page.getByTestId('battle-turn-order').all()).toHaveLength(0);
+			expect(page.getByTestId('battle-controls').all()).toHaveLength(0);
+			expect(page.getByTestId('status-cluster').all()).toHaveLength(0);
+			expect(page.getByTestId('quick-slots').all()).toHaveLength(0);
+			expect(page.getByTestId('objective-chip').all()).toHaveLength(0);
+			expect(page.getByTestId('mini-map').all()).toHaveLength(0);
+
+			const hud = document.querySelector<HTMLElement>('.hud-layer')!;
+			expect(hud.dataset.battlePhase).toBe('deployment');
+			expect(hud.getAttribute('style')).toContain('--deployment-tray-height');
+			expect(hud.getAttribute('style')).toContain('--battle-clear-top');
+			expect(hud.getAttribute('style')).not.toContain('--battle-forecast-lane');
+
+			await expect.element(page.getByTestId('deployment-state-lu')).toHaveTextContent('Placing');
+			await expect.element(page.getByTestId('deployment-begin')).not.toBeDisabled();
+			await page.getByTestId('deployment-begin').click();
+			expect(holder.battleIntent).toHaveBeenLastCalledWith({ type: 'beginBattle' });
+			await page.getByTestId('deployment-reserve-lu').click();
+			expect(holder.battleIntent).toHaveBeenLastCalledWith({
+				type: 'reserveDisciple',
+				discipleId: 'lu'
+			});
+			await page.getByTestId('deployment-return').click();
+			expect(holder.battleIntent).toHaveBeenLastCalledWith({ type: 'return' });
+		} finally {
+			await view.unmount();
+		}
+	});
+
+	it('focuses the scene host from pointer and keyboard card activation', async () => {
+		publish(createDeploymentSnapshot(), 1180, 720);
+		const view = render(Page);
+		try {
+			await expect.element(page.getByTestId('deployment-hud')).toBeInTheDocument();
+			const sceneHost = document.querySelector<HTMLElement>('[data-testid="scene-host"]')!;
+			// The real runtime gives the host tabIndex when it creates the input controller.
+			sceneHost.tabIndex = 0;
+			await page.getByTestId('deployment-select-mei').click();
+			expect(document.activeElement).toBe(sceneHost);
+
+			(page.getByTestId('deployment-select-lu').element() as HTMLButtonElement).focus();
+			await userEvent.keyboard('{Enter}');
+			expect(document.activeElement).toBe(sceneHost);
+		} finally {
+			await view.unmount();
+		}
+	});
+
+	it('switches between deployment and the ten-fighter combat HUD', async () => {
+		publish(createDeploymentSnapshot(), 1180, 720);
+		const view = render(Page);
+		try {
+			await expect.element(page.getByTestId('deployment-hud')).toBeInTheDocument();
+
+			publish(createSquadBattleSnapshot(), 1180, 720, 'combat');
+			await expect.element(page.getByTestId('battle-hud')).toBeInTheDocument();
+			await expect
+				.poll(() => document.querySelectorAll('[data-testid="deployment-hud"]').length)
+				.toBe(0);
+			expect(
+				document.querySelectorAll(
+					'[data-testid="battle-turn-order"] .initiative.current [data-fighter-id]'
+				)
+			).toHaveLength(10);
+			expect(document.querySelector<HTMLElement>('.hud-layer')!.dataset.battlePhase).toBe('combat');
+
+			publish(createDeploymentSnapshot(), 1180, 720);
+			await expect.element(page.getByTestId('deployment-hud')).toBeInTheDocument();
+			await expect
+				.poll(() => document.querySelectorAll('[data-testid="battle-hud"]').length)
+				.toBe(0);
+		} finally {
+			await view.unmount();
+		}
+	});
+
+	it('shows exactly one viewport fallback for either phase below the supported size', async () => {
+		const deployment = createDeploymentSnapshot();
+		publish(deployment, 375, 640, 'deployment');
+		const view = render(Page);
+		try {
+			await expect.element(page.getByTestId('battle-viewport-fallback')).toBeInTheDocument();
+			expect(document.querySelectorAll('[data-testid="battle-viewport-fallback"]')).toHaveLength(1);
+			expect(page.getByTestId('deployment-hud').all()).toHaveLength(0);
+			expect(page.getByTestId('battle-hud').all()).toHaveLength(0);
+			const fallback = document.querySelector<HTMLElement>(
+				'[data-testid="battle-viewport-fallback"]'
+			)!;
+			expect(fallback.getAttribute('role')).toBe('alert');
+			expect(fallback.textContent).toContain('960 × 640');
+
+			publish(createSquadBattleSnapshot(), 375, 640, 'combat');
+			await expect.element(page.getByTestId('battle-viewport-fallback')).toBeInTheDocument();
+			expect(document.querySelectorAll('[data-testid="battle-viewport-fallback"]')).toHaveLength(1);
+			expect(page.getByTestId('battle-hud').all()).toHaveLength(0);
+
+			publish(deployment, 960, 640, 'deployment');
+			await expect.element(page.getByTestId('deployment-hud')).toBeInTheDocument();
+			await expect
+				.poll(() => document.querySelectorAll('[data-testid="battle-viewport-fallback"]').length)
+				.toBe(0);
+		} finally {
+			await view.unmount();
+		}
+	});
+
+	it('keeps the pause panel over deployment and disables its controls', async () => {
+		publish({ ...createDeploymentSnapshot(), isPaused: true }, 1180, 720);
+		const view = render(Page);
+		try {
+			await expect.element(page.getByTestId('pause-panel')).toBeInTheDocument();
+			await expect.element(page.getByTestId('deployment-hud')).toBeInTheDocument();
+			await expect.element(page.getByTestId('deployment-begin')).toBeDisabled();
+			await expect.element(page.getByTestId('deployment-return')).toBeDisabled();
+		} finally {
+			await view.unmount();
+		}
+	});
+});

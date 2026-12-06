@@ -7,9 +7,17 @@ import {
 	type EncounterPlacements
 } from '$lib/game/simulation/battle';
 import { createBattleSession, stepBattleSession } from '$lib/game/simulation/battleSession';
+import { createDeploymentSession } from '$lib/game/simulation/deployment';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
+import { createInitialQuest } from '$lib/game/simulation/quest';
 import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
-import type { HudBattle } from '$lib/game/simulation/types';
+import type { BattlePhase } from '$lib/game/render/camera';
+import type {
+	DeploymentSession,
+	HudBattle,
+	HudDeployment,
+	HudSnapshot
+} from '$lib/game/simulation/types';
 import { battleLayout } from './layout';
 
 /** The real authored 1v1 spar snapshot used by every battle component test. */
@@ -35,9 +43,9 @@ const DEFAULT_SQUAD_PLACEMENTS: EncounterPlacements = {
 };
 
 /** Five squad fighters against the authored five practice enemies: the actual ten-fighter HUD. */
-export function createSquadBattleHud(
+export function createSquadBattleSnapshot(
 	placements: EncounterPlacements = DEFAULT_SQUAD_PLACEMENTS
-): HudBattle {
+): HudSnapshot {
 	const state = createInitialGameState(createStarterItemProgress());
 	state.roster = cloneRoster(FULL_ROSTER);
 	state.mode = {
@@ -48,7 +56,36 @@ export function createSquadBattleHud(
 			'practice_spar'
 		)
 	};
-	return toHudSnapshot(state).battle!;
+	return toHudSnapshot(state);
+}
+
+/** The ten-fighter combat HUD, derived from the real authored practice encounter. */
+export function createSquadBattleHud(
+	placements: EncounterPlacements = DEFAULT_SQUAD_PLACEMENTS
+): HudBattle {
+	return createSquadBattleSnapshot(placements).battle!;
+}
+
+/** The real authored practice deployment as a full route snapshot, optionally edited. */
+export function createDeploymentSnapshot(
+	edit: (session: DeploymentSession) => void = () => {}
+): HudSnapshot {
+	const state = createInitialGameState(
+		createStarterItemProgress(),
+		createInitialQuest(),
+		FULL_ROSTER
+	);
+	const session = createDeploymentSession('practice_spar');
+	edit(session);
+	state.mode = { kind: 'battle', session };
+	return toHudSnapshot(state);
+}
+
+/** The real authored practice deployment with the full roster, optionally edited. */
+export function createDeploymentHud(
+	edit: (session: DeploymentSession) => void = () => {}
+): HudDeployment {
+	return createDeploymentSnapshot(edit).deployment!;
 }
 
 /** The real 1v1 spar aimed at Lu with an engine-accepted forecast and a guarding counter. */
@@ -81,7 +118,11 @@ export function createBattleHudWithForecast(): HudBattle {
 }
 
 /** An absolutely positioned HUD host with the shared battle CSS variables applied. */
-export function createHudHost(width: number, height: number): HTMLDivElement {
+export function createHudHost(
+	width: number,
+	height: number,
+	phase: BattlePhase = 'combat'
+): HTMLDivElement {
 	const host = document.createElement('div');
 	host.className = 'hud-layer battle-test-host';
 	host.style.cssText = `position:fixed;inset:0;width:${width}px;height:${height}px;line-height:1.5`;
@@ -89,7 +130,7 @@ export function createHudHost(width: number, height: number): HTMLDivElement {
 	base.textContent =
 		'.battle-test-host * { box-sizing: border-box } .battle-test-host button { font: inherit }';
 	host.append(base);
-	for (const [name, value] of Object.entries(battleLayout({ width, height }).cssVars)) {
+	for (const [name, value] of Object.entries(battleLayout({ width, height }, phase).cssVars)) {
 		host.style.setProperty(name, value);
 	}
 	document.body.append(host);
