@@ -225,9 +225,11 @@ const DEPLOY_NARROW: DeploymentBreakpoint = {
 	inset: 14,
 	topBand: 128,
 	bottomBand: 196,
-	bannerWidth: 300,
+	// A centered 240 px banner clears the 220 px right-aligned opponents card by 22 px at the
+	// 752 px floor: 240 <= 752 - 2 * 14 - 2 * 220 - 2 * 12.
+	bannerWidth: 240,
 	bannerHeight: 48,
-	opponentsWidth: 252,
+	opponentsWidth: 220,
 	opponentsHeight: 112,
 	trayHeight: 182,
 	cardWidth: 150,
@@ -258,8 +260,17 @@ function battleBreakpoint(width: number, height: number): BattleBreakpoint {
 	return byRank(breakpointRank(width, height));
 }
 
+/**
+ * Pick the richest deployment tier whose roster tray actually fits. Stepping down instead of
+ * choosing by rank alone keeps support monotonic across breakpoints: at 1100 px the compact
+ * tray needs 1174 px, so the narrow tier stays in use until compact truly fits.
+ */
 function deploymentBreakpoint(width: number, height: number): DeploymentBreakpoint {
-	return deployByRank(breakpointRank(width, height));
+	for (let rank = breakpointRank(width, height); rank >= 0; rank -= 1) {
+		const size = deployByRank(rank);
+		if (width >= deploymentTrayWidth(size)) return size;
+	}
+	return DEPLOY_NARROW;
 }
 
 function battleInsets(size: BattleBreakpoint): BattleCameraInsets {
