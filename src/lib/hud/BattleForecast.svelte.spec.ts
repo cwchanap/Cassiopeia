@@ -4,6 +4,7 @@ import { createBattle, createSparSetup } from '$lib/game/simulation/battle';
 import { createBattleSession } from '$lib/game/simulation/battleSession';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
+import { createInputController } from '$lib/game/input/createInputController';
 import { battleLayout } from './layout';
 import { createBattleHudWithForecast, createHudHost } from './battleFixture';
 import BattleForecast from './BattleForecast.svelte';
@@ -171,6 +172,35 @@ describe('BattleForecast', () => {
 			expect(getComputedStyle(card).pointerEvents).toBe('auto');
 			expect(card.tabIndex).toBe(0);
 		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('leaves scrolling keys with the focused card when the input controller is mounted', async () => {
+		const host = createHudHost(960, 640);
+		const scene = document.createElement('div');
+		document.body.append(scene);
+		const input = createInputController(scene);
+		input.setBattleActive(true);
+		const view = render(BattleForecast, {
+			target: host,
+			props: { battle: createBattleHudWithForecast() }
+		});
+		try {
+			const card = host.querySelector<HTMLElement>('[data-testid="battle-forecast"]')!;
+			card.focus();
+			expect(document.activeElement).toBe(card);
+			for (const key of ['ArrowUp', 'ArrowDown', ' ']) {
+				input.clear();
+				const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+				card.dispatchEvent(event);
+				expect(event.defaultPrevented, key).toBe(false);
+				expect(input.getSnapshot().battleIntents, key).toEqual([]);
+			}
+		} finally {
+			input.dispose();
+			scene.remove();
 			await view.unmount();
 			host.remove();
 		}

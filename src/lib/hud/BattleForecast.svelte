@@ -39,6 +39,7 @@
 		data-testid="battle-forecast"
 		data-move-id={forecast.moveId}
 		data-aim={`${forecast.aim.x},${forecast.aim.z}`}
+		role="region"
 		aria-label="Attack forecast"
 		tabindex="0"
 	>
