@@ -24,6 +24,7 @@ import type {
 import { ITEM_CATALOG, isBattlePill } from './items';
 import type {
 	BattleIntent,
+	BattleModeSession,
 	BattleSelection,
 	BattleSession,
 	BattleShown,
@@ -32,6 +33,7 @@ import type {
 	Vec2
 } from './types';
 import type { EncounterId } from './battle/squadContent';
+import { cancelDeploymentSelection } from './deployment';
 
 export const BATTLE_EVENT_DURATION = 0.14;
 export const BATTLE_EFFECT_DURATION = 0.65;
@@ -64,7 +66,12 @@ type ResolvedIntent = { ok: true; intent: BattleSelectionIntent } | { ok: false;
 
 type CombatIntent = Exclude<
 	BattleIntent,
-	{ type: 'retry' } | { type: 'return' } | { type: 'cancel' }
+	| { type: 'retry' }
+	| { type: 'return' }
+	| { type: 'cancel' }
+	| { type: 'selectDisciple' }
+	| { type: 'reserveDisciple' }
+	| { type: 'beginBattle' }
 >;
 
 type AppliedCommand =
@@ -74,6 +81,7 @@ type AppliedCommand =
 /** Initializes presentation from the already-created state; startup events are not replayed. */
 export function createBattleSession(battle: BattleState, encounterId: EncounterId): BattleSession {
 	const session: BattleSession = {
+		phase: 'combat',
 		encounterId,
 		battle,
 		shown: shownFromBattle(battle),
@@ -463,6 +471,14 @@ function stepBattleSessionFrame(
 	let feedback: string | null = null;
 	for (const intent of intents) {
 		if (intent.type === 'retry' || intent.type === 'return') continue;
+		// Deployment-only intents never reach the combat reducer.
+		if (
+			intent.type === 'selectDisciple' ||
+			intent.type === 'reserveDisciple' ||
+			intent.type === 'beginBattle'
+		) {
+			continue;
+		}
 		if (intent.type === 'cancel') {
 			cancelBattleSelection(session);
 			continue;
@@ -499,8 +515,9 @@ function stepBattleSessionFrame(
 	return null;
 }
 
-/** Escape cancels only an optional movement or aim selection. */
-export function cancelBattleSelection(session: BattleSession): boolean {
+/** Escape cancels a phase-local selection; else it falls through to pause/resume. */
+export function cancelBattleSelection(session: BattleModeSession): boolean {
+	if (session.phase === 'deployment') return cancelDeploymentSelection(session);
 	if (session.pending.length > 0 || session.result) return false;
 	if (session.selection.mode !== 'move' && session.selection.mode !== 'aim') return false;
 	session.selection = idleSelection(session.battle);

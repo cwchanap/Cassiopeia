@@ -22,6 +22,12 @@ import {
 } from './battleSession';
 import { activeDialogueLine, advanceDialogue, practiceLinesFor } from './dialogue';
 import {
+	createDeploymentSession,
+	deploymentPrompt,
+	stepDeploymentSession,
+	toHudDeployment
+} from './deployment';
+import {
 	assignQuickSlot,
 	cloneItemProgress,
 	createHudInventorySnapshot,
@@ -56,6 +62,7 @@ import type {
 	BattleMoveTarget,
 	Cell,
 	EncounterId,
+	EncounterPlacements,
 	ReachableCell,
 	RosterEntry
 } from './battle';
@@ -151,9 +158,11 @@ export function stepGame(
 		)
 	].sort((left, right) => left.sequence - right.sequence);
 	const queueBattleEvents = () => {
-		if (state.mode.kind === 'battle' && state.mode.session.pending.length === 0) {
-			state.mode.session.queuedIntents.push(...battleEvents);
-		}
+		if (state.mode.kind !== 'battle') return;
+		const session = state.mode.session;
+		// Combat replays edges only at a presentation boundary; deployment is always immediate.
+		if (session.phase === 'combat' && session.pending.length > 0) return;
+		session.queuedIntents.push(...battleEvents);
 	};
 
 	// Loadout commands are independent of battle playback and must not be lost to a pause edge.
@@ -220,16 +229,35 @@ export function stepGame(
 
 	if (state.mode.kind === 'battle') {
 		state.elapsed += dt;
+		const session = state.mode.session;
 		// Keyboard and HUD edges share one monotonic arrival sequence; reduce in that order, not in
 		// channel order. Pause commands still run before this branch and keep their priority.
-		const queuedEvents = state.mode.session.queuedIntents;
-		state.mode.session.queuedIntents = [];
+		const queuedEvents = session.queuedIntents;
+		session.queuedIntents = [];
 		const intents = [...queuedEvents, ...battleEvents]
 			.sort((left, right) => left.sequence - right.sequence)
 			.map((event) => event.intent);
 
+		if (session.phase === 'deployment') {
+			const signal = stepDeploymentSession(session, intents, state.roster);
+			if (signal?.type === 'return') {
+				state.mode = { kind: 'explore' };
+				updatePrompt(state);
+				return;
+			}
+			if (signal?.type === 'begin') {
+				// Begin switches session identity; the runtime clears input and projected frames.
+				// Remaining same-frame edges are intentionally discarded with the deployment session.
+				startCombat(state, session.encounterId, session.placements);
+			} else if (signal?.type === 'feedback') {
+				setItemFeedback(state, signal.message, true);
+			}
+			updatePrompt(state);
+			return;
+		}
+
 		const signal = stepBattleSession(
-			state.mode.session,
+			session,
 			intents,
 			dt,
 			input.reducedMotion,
@@ -238,7 +266,7 @@ export function stepGame(
 		if (signal?.type === 'feedback') {
 			setItemFeedback(state, signal.message, true);
 		} else if (signal?.type === 'retry') {
-			beginEncounter(state, state.mode.session.encounterId);
+			beginEncounter(state, session.encounterId);
 			setItemFeedback(state, 'Spar restarted');
 		} else if (signal?.type === 'return') {
 			state.mode = { kind: 'explore' };
@@ -265,7 +293,10 @@ export function stepGame(
 
 export function toHudSnapshot(state: GameState): HudSnapshot {
 	const step = activeQuestStep(state.quest);
-	const battle = state.mode.kind === 'battle' ? hudBattle(state, state.mode.session) : null;
+	const session = state.mode.kind === 'battle' ? state.mode.session : null;
+	const battle = session?.phase === 'combat' ? hudBattle(state, session) : null;
+	const deployment =
+		session?.phase === 'deployment' ? toHudDeployment(session, state.roster) : null;
 	return {
 		mode: state.mode.kind,
 		quest: step
@@ -281,8 +312,8 @@ export function toHudSnapshot(state: GameState): HudSnapshot {
 		prompt: state.prompt,
 		dialogue: activeDialogueLine(state),
 		damageNumbers:
-			state.mode.kind === 'battle'
-				? state.mode.session.effects.map((effect) => ({
+			session?.phase === 'combat'
+				? session.effects.map((effect) => ({
 						id: effect.id,
 						position: { ...effect.position },
 						age: effect.age,
@@ -301,6 +332,7 @@ export function toHudSnapshot(state: GameState): HudSnapshot {
 		dashCooldown: state.player.dashCooldown,
 		dashCooldownMax: DASH_COOLDOWN,
 		battle,
+		deployment,
 		isPaused: state.paused,
 		inventory: createHudInventorySnapshot(
 			state.items,
@@ -681,7 +713,24 @@ function finishDialogue(state: GameState, villagerId: VillagerId): void {
 }
 
 function beginEncounter(state: GameState, encounterId: EncounterId): void {
-	const creation = createBattle(createEncounterSetup(encounterId, {}, state.roster, state.items));
+	if (ENCOUNTERS[encounterId].deploy) {
+		// Deployable encounters open on the roster screen; no engine state exists until Begin.
+		state.mode = { kind: 'battle', session: createDeploymentSession(encounterId) };
+		state.interactTarget = null;
+		return;
+	}
+	startCombat(state, encounterId, {});
+}
+
+/** Creates the one authoritative battle from reducer-committed placements. */
+function startCombat(
+	state: GameState,
+	encounterId: EncounterId,
+	placements: EncounterPlacements
+): void {
+	const creation = createBattle(
+		createEncounterSetup(encounterId, placements, state.roster, state.items)
+	);
 	state.mode = {
 		kind: 'battle',
 		session: createBattleSession(creation.state, encounterId)
@@ -694,7 +743,7 @@ function finalizeBattleIfNeeded(state: GameState): void {
 		return;
 	}
 	const session = state.mode.session;
-	if (!session.result || session.finalized) {
+	if (session.phase !== 'combat' || !session.result || session.finalized) {
 		return;
 	}
 	session.finalized = true;
@@ -843,7 +892,8 @@ function updatePrompt(state: GameState): void {
 	}
 
 	if (state.mode.kind === 'battle') {
-		state.prompt = null;
+		state.prompt =
+			state.mode.session.phase === 'deployment' ? deploymentPrompt(state.mode.session) : null;
 		return;
 	}
 

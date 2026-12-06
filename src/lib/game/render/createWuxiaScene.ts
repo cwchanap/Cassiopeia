@@ -211,9 +211,10 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 	function render(snapshot: GameState, deltaTime: number): WuxiaProjectionFrame | null {
 		if (disposed) return null;
 		const viewport = resize();
-		const session = snapshot.mode.kind === 'battle' ? snapshot.mode.session : null;
-		const inBattle = session !== null;
-		let activePosition: Vec2 | null = null;
+		const battleSession = snapshot.mode.kind === 'battle' ? snapshot.mode.session : null;
+		const session = battleSession?.phase === 'combat' ? battleSession : null;
+		const inBattle = battleSession !== null;
+		let activePosition: Vec2 | null = battleSession?.phase === 'deployment' ? BOARD_CENTRE : null;
 
 		mentor.visible = !inBattle;
 		qin.visible = !inBattle;

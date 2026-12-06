@@ -16,11 +16,19 @@ import {
 	FULL_ROSTER,
 	cloneRoster,
 	forecastMove,
-	getTurnOrder
+	getTurnOrder,
+	type DiscipleId
 } from './battle';
 import { createBattleSession } from './battleSession';
 import { loadGameProgress, saveGameProgress } from '$lib/game/runtime/save';
-import type { BattleIntent, GameState, InputSnapshot, Vec2 } from './types';
+import type {
+	BattleIntent,
+	BattleSession,
+	DeploymentSession,
+	GameState,
+	InputSnapshot,
+	Vec2
+} from './types';
 import {
 	canStandAt,
 	DASH_COOLDOWN,
@@ -71,8 +79,17 @@ function finishDialogue(state: GameState, lineCount: number): void {
 	}
 }
 
-function battleState(state: GameState) {
-	if (state.mode.kind !== 'battle') throw new Error('expected battle mode');
+function battleState(state: GameState): BattleSession {
+	if (state.mode.kind !== 'battle' || state.mode.session.phase !== 'combat') {
+		throw new Error('expected a combat session');
+	}
+	return state.mode.session;
+}
+
+function deploymentState(state: GameState): DeploymentSession {
+	if (state.mode.kind !== 'battle' || state.mode.session.phase !== 'deployment') {
+		throw new Error('expected a deployment session');
+	}
 	return state.mode.session;
 }
 
@@ -580,10 +597,12 @@ describe('wuxia simulation state', () => {
 		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 		expect(state.roster).toEqual(rosterBefore);
 
-		// Retry keeps the same encounter; practice never becomes the first-day spar.
+		// Retry keeps the same encounter and reopens deployment with only the default hero.
 		stepGame(state, battleInput([{ type: 'retry' }]), frame);
-		expect(battleState(state).encounterId).toBe('practice_spar');
-		expect(battleState(state).result).toBeNull();
+		const deployment = deploymentState(state);
+		expect(deployment.encounterId).toBe('practice_spar');
+		expect(deployment.placements).toEqual({ hero: { x: 1, z: 3 } });
+		expect(deployment.selectedDiscipleId).toBeNull();
 	});
 
 	it('replays a solo win solo without rejoining or rewarding the roster again', () => {
@@ -616,6 +635,7 @@ describe('wuxia simulation state', () => {
 	it('starts practice from Lu only after the first-day quest is complete', () => {
 		const state = createInitialGameState();
 		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		state.roster = cloneRoster(FULL_ROSTER);
 		state.player.position = { x: lu.position.x - 0.5, z: lu.position.z };
 		const rosterBefore = structuredClone(state.roster);
 
@@ -629,9 +649,15 @@ describe('wuxia simulation state', () => {
 		finishDialogue(state, lu.practiceLines!.length);
 
 		expect(state.mode.kind).toBe('battle');
-		expect(battleState(state).encounterId).toBe('practice_spar');
-		expect(battleState(state).result).toBeNull();
-		expect(getTurnOrder(battleState(state).battle)).toMatchObject({ round: 1, activeId: 'hero' });
+		const deployment = deploymentState(state);
+		expect(deployment.encounterId).toBe('practice_spar');
+		expect(deployment.placements).toEqual({ hero: { x: 1, z: 3 } });
+		expect(deployment.selectedDiscipleId).toBeNull();
+		// All five companions are reserves; the hero is the only committed fighter.
+		expect(toHudSnapshot(state).deployment?.count).toBe(1);
+		expect(toHudSnapshot(state).deployment?.roster.filter((card) => !card.placed)).toHaveLength(5);
+		// Practice starts on the roster screen: no engine state, turn or AI before Begin.
+		expect(toHudSnapshot(state).battle).toBeNull();
 		expect(state.roster).toEqual(rosterBefore);
 	});
 
@@ -1181,6 +1207,194 @@ describe('wuxia simulation state', () => {
 	});
 });
 
+describe('practice deployment', () => {
+	function enterPracticeDeployment(state: GameState): void {
+		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		state.roster = cloneRoster(FULL_ROSTER);
+		state.player.position = { x: lu.position.x - 0.5, z: lu.position.z };
+		stepGame(state, { ...idleInput, interact: true }, frame);
+		finishDialogue(state, lu.practiceLines!.length);
+		expect(state.mode.kind).toBe('battle');
+	}
+
+	function placeThroughStepGame(state: GameState, discipleId: DiscipleId, cell: Vec2): void {
+		stepGame(
+			state,
+			battleInput([
+				{ type: 'selectDisciple', discipleId },
+				{ type: 'clickCell', cell: { x: cell.x, z: cell.z } }
+			]),
+			frame
+		);
+	}
+
+	it('holds practice on the deployment screen with no movement, turn or AI', () => {
+		const state = createInitialGameState();
+		enterPracticeDeployment(state);
+		const session = deploymentState(state);
+		expect(session.encounterId).toBe('practice_spar');
+		expect(toHudSnapshot(state).battle).toBeNull();
+		expect(toHudSnapshot(state).deployment?.count).toBe(1);
+
+		const position = { ...state.player.position };
+		for (let frameIndex = 0; frameIndex < 30; frameIndex++) {
+			stepGame(
+				state,
+				{
+					...idleInput,
+					moveX: 1,
+					moveZ: 1,
+					battleIntents: [
+						{ sequence: 1, intent: { type: 'moveMode' } },
+						{ sequence: 2, intent: { type: 'guard' } },
+						{ sequence: 3, intent: { type: 'selectMove', slot: 'basic' } }
+					]
+				},
+				frame
+			);
+		}
+
+		expect(state.mode.kind).toBe('battle');
+		expect(state.mode.kind === 'battle' && state.mode.session).toBe(session);
+		expect(state.player.position).toEqual(position);
+		expect(deploymentState(state).placements).toEqual({ hero: { x: 1, z: 3 } });
+		expect(toHudSnapshot(state).battle).toBeNull();
+	});
+
+	it('places with the scene confirm, then begins with the committed squad', () => {
+		const state = createInitialGameState();
+		enterPracticeDeployment(state);
+		stepGame(
+			state,
+			battleInput([
+				{ type: 'selectDisciple', discipleId: 'lu' },
+				{ type: 'hoverCell', cell: { x: 2, z: 2 } },
+				{ type: 'confirm' }
+			]),
+			frame
+		);
+		expect(deploymentState(state).placements.lu).toEqual({ x: 2, z: 2 });
+		expect(deploymentState(state).selectedDiscipleId).toBeNull();
+
+		const deployment = deploymentState(state);
+		stepGame(state, battleInput([{ type: 'confirm' }]), frame);
+		const session = battleState(state);
+		expect(state.mode.kind === 'battle' && state.mode.session).not.toBe(deployment);
+		expect(session.battle.fighters.filter((fighter) => fighter.side === 'squad')).toHaveLength(2);
+		expect(session.battle.fighters.find((fighter) => fighter.id === 'lu')?.cell).toEqual({
+			x: 2,
+			z: 2
+		});
+		expect(session.selection.mode).toBe('idle');
+		expect(toHudSnapshot(state).deployment).toBeNull();
+	});
+
+	it('begins from committed placements and discards same-frame combat edges', () => {
+		const state = createInitialGameState();
+		enterPracticeDeployment(state);
+		placeThroughStepGame(state, 'lu', { x: 2, z: 2 });
+		placeThroughStepGame(state, 'mei', { x: 2, z: 3 });
+		// An uncommitted third selection is discarded by Begin, and the trailing combat edge
+		// must not act for the freshly created session in the same frame.
+		stepGame(state, battleInput([{ type: 'selectDisciple', discipleId: 'shi' }]), frame);
+		stepGame(
+			state,
+			battleInput([{ type: 'beginBattle' }, { type: 'selectMove', slot: 'basic' }]),
+			frame
+		);
+
+		const session = battleState(state);
+		expect(session.battle.fighters.filter((fighter) => fighter.side === 'squad')).toHaveLength(3);
+		expect(session.battle.fighters.map((fighter) => fighter.side)).toEqual([
+			'squad',
+			'squad',
+			'squad',
+			'enemy',
+			'enemy',
+			'enemy',
+			'enemy',
+			'enemy'
+		]);
+		expect(session.selection.mode).toBe('idle');
+		expect(session.battle.hasActed).toBe(false);
+		expect(session.pending).toEqual([]);
+	});
+
+	it('cancels selection on Escape before pausing and drops Begin while paused', () => {
+		const state = createInitialGameState();
+		enterPracticeDeployment(state);
+		stepGame(state, battleInput([{ type: 'selectDisciple', discipleId: 'lu' }]), frame);
+
+		// Escape clears the uncommitted selection instead of pausing.
+		stepGame(state, { ...idleInput, pause: true }, frame);
+		expect(state.paused).toBe(false);
+		expect(deploymentState(state).selectedDiscipleId).toBeNull();
+		expect(deploymentState(state).placements).toEqual({ hero: { x: 1, z: 3 } });
+
+		// With nothing selected Escape pauses; Begin edges are dropped until resumed.
+		stepGame(state, { ...idleInput, pause: true }, frame);
+		expect(state.paused).toBe(true);
+		stepGame(state, battleInput([{ type: 'beginBattle' }]), frame);
+		expect(state.mode.kind).toBe('battle');
+		expect(deploymentState(state).placements).toEqual({ hero: { x: 1, z: 3 } });
+
+		stepGame(state, { ...idleInput, pause: true }, frame);
+		expect(state.paused).toBe(false);
+		stepGame(state, battleInput([{ type: 'beginBattle' }]), frame);
+		expect(
+			battleState(state).battle.fighters.filter((fighter) => fighter.side === 'squad')
+		).toHaveLength(1);
+	});
+
+	it('replays deployment edges queued with a pause edge after resume', () => {
+		const state = createInitialGameState();
+		enterPracticeDeployment(state);
+		stepGame(
+			state,
+			battleInput([
+				{ type: 'selectDisciple', discipleId: 'lu' },
+				{ type: 'clickCell', cell: { x: 2, z: 2 } }
+			]),
+			frame,
+			[{ type: 'togglePause' }]
+		);
+		expect(state.paused).toBe(true);
+		expect(deploymentState(state).placements.lu).toBeUndefined();
+
+		stepGame(state, { ...idleInput, pause: true }, frame);
+		expect(state.paused).toBe(false);
+		stepGame(state, idleInput, frame);
+		expect(deploymentState(state).placements.lu).toEqual({ x: 2, z: 2 });
+	});
+
+	it('returns to the village from deployment without starting a battle', () => {
+		const state = createInitialGameState();
+		enterPracticeDeployment(state);
+		stepGame(state, battleInput([{ type: 'return' }]), frame);
+		expect(state.mode).toEqual({ kind: 'explore' });
+		expect(toHudSnapshot(state).battle).toBeNull();
+		expect(toHudSnapshot(state).deployment).toBeNull();
+	});
+
+	it('reopens a fresh hero-only deployment on retry', () => {
+		const state = createInitialGameState();
+		enterPracticeDeployment(state);
+		placeThroughStepGame(state, 'lu', { x: 2, z: 2 });
+		stepGame(state, battleInput([{ type: 'beginBattle' }]), frame);
+		const session = battleState(state);
+		expect(session.battle.fighters.filter((fighter) => fighter.side === 'squad')).toHaveLength(2);
+
+		session.result = { outcome: 'defeat', reward: null, questAdvanced: false, rounds: 1 };
+		stepGame(state, battleInput([{ type: 'retry' }]), frame);
+		const fresh = deploymentState(state);
+		expect(fresh.encounterId).toBe('practice_spar');
+		expect(fresh.placements).toEqual({ hero: { x: 1, z: 3 } });
+		expect(fresh.selectedDiscipleId).toBeNull();
+		expect(toHudSnapshot(state).battle).toBeNull();
+		expect(toHudSnapshot(state).deployment?.count).toBe(1);
+	});
+});
+
 describe('qinggong dash markers', () => {
 	function setupMarkers(stepProgress = 0): GameState {
 		const state = createInitialGameState();
@@ -1622,7 +1836,9 @@ describe('first-day journey', () => {
 		expect(state.prompt).toBe(`${lu.name}: ${lu.practiceLines![0]} (E)`);
 		finishDialogue(state, lu.practiceLines!.length);
 		expect(state.mode.kind).toBe('battle');
-		expect(battleState(state).encounterId).toBe('practice_spar');
+		const deployment = deploymentState(state);
+		expect(deployment.encounterId).toBe('practice_spar');
+		expect(deployment.placements).toEqual({ hero: { x: 1, z: 3 } });
 		expect(state.items.inventory).toEqual(inventoryAfterVictory);
 		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 	});
