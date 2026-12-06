@@ -1,8 +1,11 @@
 import {
 	DEFAULT_HERO_ROSTER,
+	ENCOUNTERS,
 	EXTERNAL_ARTS,
+	FULL_ROSTER,
 	INTERNAL_ARTS,
 	MOVES,
+	cloneRoster,
 	createBattle,
 	createEncounterSetup,
 	forecastMove,
@@ -17,7 +20,7 @@ import {
 	createBattleSession,
 	stepBattleSession
 } from './battleSession';
-import { activeDialogueLine, advanceDialogue } from './dialogue';
+import { activeDialogueLine, advanceDialogue, practiceLinesFor } from './dialogue';
 import {
 	assignQuickSlot,
 	cloneItemProgress,
@@ -48,7 +51,14 @@ import {
 	PLAYER_SPEED,
 	regionAt
 } from './world';
-import type { BattleFighter, BattleMoveTarget, Cell, ReachableCell } from './battle';
+import type {
+	BattleFighter,
+	BattleMoveTarget,
+	Cell,
+	EncounterId,
+	ReachableCell,
+	RosterEntry
+} from './battle';
 import type {
 	BattleSession,
 	GameCommand,
@@ -85,9 +95,11 @@ function battleFighterName(fighterId: string): { name: string; shortName: string
 
 export function createInitialGameState(
 	itemProgress = createStarterItemProgress(),
-	questProgress = createInitialQuest()
+	questProgress = createInitialQuest(),
+	rosterProgress: readonly RosterEntry[] = DEFAULT_HERO_ROSTER
 ): GameState {
 	const items = cloneItemProgress(itemProgress);
+	const roster = cloneRoster(rosterProgress);
 	const stats = derivePlayerItemStats(items);
 	const maxHealth = PLAYER_BASE_HEALTH + stats.maxHealthBonus;
 	const maxQi = PLAYER_BASE_QI + stats.maxQiBonus;
@@ -109,6 +121,7 @@ export function createInitialGameState(
 		elapsed: 0,
 		nextEffectId: 1,
 		items,
+		roster,
 		inventoryOpen: false,
 		itemFeedback: null,
 		itemFeedbackRemaining: 0,
@@ -225,7 +238,7 @@ export function stepGame(
 		if (signal?.type === 'feedback') {
 			setItemFeedback(state, signal.message, true);
 		} else if (signal?.type === 'retry') {
-			beginSpar(state);
+			beginEncounter(state, state.mode.session.encounterId);
 			setItemFeedback(state, 'Spar restarted');
 		} else if (signal?.type === 'return') {
 			state.mode = { kind: 'explore' };
@@ -638,7 +651,13 @@ function handleInteract(state: GameState, input: InputSnapshot): void {
 
 function finishDialogue(state: GameState, villagerId: VillagerId): void {
 	const step = activeQuestStep(state.quest);
-	if (!step || step.targetId !== villagerId) {
+	if (!step) {
+		if (practiceLinesFor(state.quest, getVillager(villagerId))) {
+			beginEncounter(state, 'practice_spar');
+		}
+		return;
+	}
+	if (step.targetId !== villagerId) {
 		return;
 	}
 
@@ -656,16 +675,17 @@ function finishDialogue(state: GameState, villagerId: VillagerId): void {
 			break;
 		}
 		case 'battle':
-			beginSpar(state);
+			beginEncounter(state, 'first_day_spar');
 			break;
 	}
 }
 
-function beginSpar(state: GameState): void {
-	const creation = createBattle(
-		createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items)
-	);
-	state.mode = { kind: 'battle', session: createBattleSession(creation.state) };
+function beginEncounter(state: GameState, encounterId: EncounterId): void {
+	const creation = createBattle(createEncounterSetup(encounterId, {}, state.roster, state.items));
+	state.mode = {
+		kind: 'battle',
+		session: createBattleSession(creation.state, encounterId)
+	};
 	state.interactTarget = null;
 }
 
@@ -682,9 +702,14 @@ function finalizeBattleIfNeeded(state: GameState): void {
 		return;
 	}
 
-	// Every victory returns spent pills to the village; only the first-day battle step pays out.
+	// Every victory returns spent pills to the village bag; only a rewarding encounter that
+	// matches the active quest step pays out and unlocks the squad.
 	reconcileBattlePills(state.items, session.battle.squadBag);
-	if (activeQuestStep(state.quest)?.kind !== 'battle') {
+	const encounter = ENCOUNTERS[session.encounterId];
+	if (
+		!encounter.outcomePolicy.grantsQuestReward ||
+		activeQuestStep(state.quest)?.kind !== 'battle'
+	) {
 		return;
 	}
 
@@ -692,6 +717,7 @@ function finalizeBattleIfNeeded(state: GameState): void {
 	session.result.reward = reward;
 	session.result.questAdvanced = true;
 	state.quest = advanceQuest(state.quest, { type: 'battleWon' });
+	state.roster = cloneRoster(FULL_ROSTER);
 	setItemFeedback(state, `Won: ${formatReward(reward)}`);
 }
 

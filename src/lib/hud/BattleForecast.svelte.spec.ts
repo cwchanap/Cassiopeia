@@ -113,7 +113,8 @@ describe('BattleForecast', () => {
 					session: createBattleSession(
 						createBattle(
 							createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items)
-						).state
+						).state,
+						'first_day_spar'
 					)
 				};
 				return state;

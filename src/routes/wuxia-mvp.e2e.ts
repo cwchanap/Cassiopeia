@@ -686,7 +686,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 
 	await page.evaluate(() => {
 		localStorage.setItem(
-			'cassiopeia.gameProgress.v2',
+			'cassiopeia.gameProgress.v3',
 			JSON.stringify({
 				items: {
 					version: 1,
@@ -709,7 +709,14 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 					rewardSeed: 7,
 					lastReward: null
 				},
-				quest: { stepIndex: 4, stepProgress: 0 }
+				quest: { stepIndex: 4, stepProgress: 0 },
+				roster: [
+					{
+						discipleId: 'hero',
+						externalArtId: 'sect_sword_form',
+						internalArtId: 'sect_breathing'
+					}
+				]
 			})
 		);
 	});
@@ -870,7 +877,7 @@ test('restores the starter village from an invalid save and fits the HUD', async
 	test.setTimeout(120_000);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.addInitScript(() => {
-		localStorage.setItem('cassiopeia.gameProgress.v2', '{');
+		localStorage.setItem('cassiopeia.gameProgress.v3', '{');
 		localStorage.setItem(
 			'cassiopeia.itemProgress.v1',
 			JSON.stringify({
@@ -960,9 +967,19 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	items.quickSlots[3] = 'lesser_qi_pill';
 	await page.addInitScript(
 		(progress) => {
-			localStorage.setItem('cassiopeia.gameProgress.v2', JSON.stringify(progress));
+			localStorage.setItem('cassiopeia.gameProgress.v3', JSON.stringify(progress));
 		},
-		{ items, quest: { stepIndex: 4, stepProgress: 0 } }
+		{
+			items,
+			quest: { stepIndex: 4, stepProgress: 0 },
+			roster: [
+				{
+					discipleId: 'hero',
+					externalArtId: 'sect_sword_form',
+					internalArtId: 'sect_breathing'
+				}
+			]
+		}
 	);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.clock.install();

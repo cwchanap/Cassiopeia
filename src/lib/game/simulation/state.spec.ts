@@ -13,6 +13,8 @@ import {
 	createBattle,
 	createEncounterSetup,
 	DEFAULT_HERO_ROSTER,
+	FULL_ROSTER,
+	cloneRoster,
 	forecastMove,
 	getTurnOrder
 } from './battle';
@@ -156,7 +158,22 @@ function manualBattle(): GameState {
 		kind: 'battle',
 		session: createBattleSession(
 			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
-				.state
+				.state,
+			'first_day_spar'
+		)
+	};
+	return state;
+}
+
+/** A practice session with the full saved roster but only the hero deployed. */
+function manualPracticeBattle(): GameState {
+	const state = createInitialGameState();
+	state.roster = cloneRoster(FULL_ROSTER);
+	state.mode = {
+		kind: 'battle',
+		session: createBattleSession(
+			createBattle(createEncounterSetup('practice_spar', {}, state.roster, state.items)).state,
+			'practice_spar'
 		)
 	};
 	return state;
@@ -420,6 +437,17 @@ describe('wuxia simulation state', () => {
 		expect(session.battle.hasMoved).toBe(false);
 	});
 
+	it('starts with the hero-only roster and keeps an explicitly restored roster', () => {
+		const fresh = createInitialGameState();
+		expect(fresh.roster).toEqual(cloneRoster(DEFAULT_HERO_ROSTER));
+		expect(fresh.roster).not.toBe(DEFAULT_HERO_ROSTER);
+
+		const saved = cloneRoster(FULL_ROSTER);
+		const state = createInitialGameState(undefined, undefined, saved);
+		expect(state.roster).toEqual(saved);
+		expect(state.roster).not.toBe(saved);
+	});
+
 	it('wins with the recorded real-AI line, finalizes once and returns without a second reward', () => {
 		const state = atSpar();
 		enterSpar(state);
@@ -444,6 +472,7 @@ describe('wuxia simulation state', () => {
 		});
 		expect(toHudSnapshot(state).battle?.fighters.lu).toMatchObject({ health: 0, maxHealth: 100 });
 		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+		expect(state.roster).toEqual(cloneRoster(FULL_ROSTER));
 		expect(state.itemFeedback).toMatch(/^Won: /);
 		expect(state.items.inventory.lesser_healing_pill).toBe(
 			itemsBefore.inventory.lesser_healing_pill
@@ -476,13 +505,6 @@ describe('wuxia simulation state', () => {
 		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 		expect(state.items.lastReward).toEqual(rewardItem);
 		expect(toHudSnapshot(state).battle).toBeNull();
-
-		// Lu's post-victory dialogue is ambient and cannot start another spar.
-		stepGame(state, { ...idleInput, interact: true }, frame);
-		expect(state.mode.kind).toBe('dialogue');
-		finishDialogue(state, lu.ambientLines.length);
-		expect(state.mode).toEqual({ kind: 'explore' });
-		expect(state.items.lastReward).toEqual(rewardItem);
 	});
 
 	it('grants once across two wins, reconciles replay pills and starts one fresh replay', () => {
@@ -506,6 +528,7 @@ describe('wuxia simulation state', () => {
 		expect(replay).not.toBe(firstSession);
 		expect(replay.result).toBeNull();
 		expect(replay.pending).toEqual([]);
+		expect(replay.encounterId).toBe('first_day_spar');
 		expect(getTurnOrder(replay.battle)).toMatchObject({ round: 1, activeId: 'hero' });
 		expect(replay.shown.fighters.hero).toMatchObject({ health: 110, qi: 100 });
 
@@ -525,6 +548,91 @@ describe('wuxia simulation state', () => {
 		expect(state.items.inventory.lesser_qi_pill).toBe(inventoryAfterFirstWin.lesser_qi_pill);
 		expect(state.items.lastReward).toEqual(firstReward);
 		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+	});
+
+	it('pays practice victories pills only and never joins or advances the quest', () => {
+		const state = manualPracticeBattle();
+		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		const rosterBefore = structuredClone(state.roster);
+		const rewardBefore = structuredClone(state.items.lastReward);
+		const session = battleState(state);
+		const enemies = session.battle.fighters.filter((fighter) => fighter.side === 'enemy');
+		// Leave one adjacent foe to finish; the rest already fell in earlier rounds.
+		for (const enemy of enemies.slice(1)) {
+			enemy.health = 0;
+		}
+		enemies[0].cell = { x: 2, z: 3 };
+		enemies[0].health = 1;
+		session.battle.squadBag = { lesser_healing_pill: 1, lesser_qi_pill: 2 };
+		state.items.inventory.lesser_healing_pill = 3;
+		state.items.inventory.lesser_qi_pill = 2;
+
+		heroTurn(state, [[{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }]]);
+
+		expect(battleState(state).result).toMatchObject({
+			outcome: 'victory',
+			reward: null,
+			questAdvanced: false
+		});
+		expect(state.items.inventory.lesser_healing_pill).toBe(1);
+		expect(state.items.inventory.lesser_qi_pill).toBe(2);
+		expect(state.items.lastReward).toEqual(rewardBefore);
+		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+		expect(state.roster).toEqual(rosterBefore);
+
+		// Retry keeps the same encounter; practice never becomes the first-day spar.
+		stepGame(state, battleInput([{ type: 'retry' }]), frame);
+		expect(battleState(state).encounterId).toBe('practice_spar');
+		expect(battleState(state).result).toBeNull();
+	});
+
+	it('replays a solo win solo without rejoining or rewarding the roster again', () => {
+		const state = atSpar();
+		enterSpar(state);
+		winSpar(state);
+		const fullRoster = cloneRoster(FULL_ROSTER);
+		expect(state.roster).toEqual(fullRoster);
+		const reward = structuredClone(state.items.lastReward);
+
+		stepGame(state, battleInput([{ type: 'retry' }]), frame);
+		expect(battleState(state).encounterId).toBe('first_day_spar');
+		expect(battleState(state).battle.fighters.map((fighter) => fighter.id)).toEqual(['hero', 'lu']);
+
+		// Persisted arts are never overwritten by a replay win.
+		state.roster = [{ ...fullRoster[0], externalArtId: 'willow_darts' }];
+		const persistedRoster = structuredClone(state.roster);
+		winSpar(state);
+
+		expect(battleState(state).result).toMatchObject({
+			outcome: 'victory',
+			reward: null,
+			questAdvanced: false
+		});
+		expect(state.roster).toEqual(persistedRoster);
+		expect(state.items.lastReward).toEqual(reward);
+		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+	});
+
+	it('starts practice from Lu only after the first-day quest is complete', () => {
+		const state = createInitialGameState();
+		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		state.player.position = { x: lu.position.x - 0.5, z: lu.position.z };
+		const rosterBefore = structuredClone(state.roster);
+
+		stepGame(state, { ...idleInput, interact: true }, frame);
+		expect(state.mode).toEqual({
+			kind: 'dialogue',
+			villagerId: 'senior_brother_lu',
+			lineIndex: 0
+		});
+		expect(state.prompt).toBe(`${lu.name}: ${lu.practiceLines![0]} (E)`);
+		finishDialogue(state, lu.practiceLines!.length);
+
+		expect(state.mode.kind).toBe('battle');
+		expect(battleState(state).encounterId).toBe('practice_spar');
+		expect(battleState(state).result).toBeNull();
+		expect(getTurnOrder(battleState(state).battle)).toMatchObject({ round: 1, activeId: 'hero' });
+		expect(state.roster).toEqual(rosterBefore);
 	});
 
 	it('reconciles spent battle pills and depleted slots exactly on victory', () => {
@@ -557,6 +665,7 @@ describe('wuxia simulation state', () => {
 		state.player.heading = 0.6;
 		enterSpar(state);
 		const itemsBefore = structuredClone(state.items);
+		const rosterBefore = structuredClone(state.roster);
 		const questBefore = { ...state.quest };
 		const lose = () => {
 			for (let tick = 0; tick < 80 && !battleState(state).result; tick++) {
@@ -583,6 +692,7 @@ describe('wuxia simulation state', () => {
 			expect(battleState(state).battle.squadBag.lesser_healing_pill).toBe(2);
 			expect(state.items).toEqual(itemsBefore);
 			expect(state.quest).toEqual(questBefore);
+			expect(state.roster).toEqual(rosterBefore);
 		};
 
 		lose();
@@ -590,6 +700,7 @@ describe('wuxia simulation state', () => {
 		stepGame(state, battleInput([{ type: 'retry' }, { type: 'retry' }]), frame);
 		const retried = battleState(state);
 		expect(retried).not.toBe(defeatedSession);
+		expect(retried.encounterId).toBe('first_day_spar');
 		expect(retried.result).toBeNull();
 		expect(retried.pending).toEqual([]);
 		expect(retried.effects).toEqual([]);
@@ -1507,8 +1618,11 @@ describe('first-day journey', () => {
 			villagerId: 'senior_brother_lu',
 			lineIndex: 0
 		});
-		finishDialogue(state, lu.ambientLines.length);
-		expect(state.mode).toEqual({ kind: 'explore' });
+		// The completed quest turns Lu's post into the practice offer; no reward is paid again.
+		expect(state.prompt).toBe(`${lu.name}: ${lu.practiceLines![0]} (E)`);
+		finishDialogue(state, lu.practiceLines!.length);
+		expect(state.mode.kind).toBe('battle');
+		expect(battleState(state).encounterId).toBe('practice_spar');
 		expect(state.items.inventory).toEqual(inventoryAfterVictory);
 		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 	});
@@ -1918,9 +2032,11 @@ describe('partial-progress reload', () => {
 
 	function reloadFrom(state: GameState): GameState {
 		const storage = createMemoryStorage();
-		expect(saveGameProgress({ items: state.items, quest: state.quest }, storage)).toBe(true);
+		expect(
+			saveGameProgress({ items: state.items, quest: state.quest, roster: state.roster }, storage)
+		).toBe(true);
 		const progress = loadGameProgress(storage);
-		return createInitialGameState(progress.items, progress.quest);
+		return createInitialGameState(progress.items, progress.quest, progress.roster);
 	}
 
 	it('resumes saved marker substeps without losing their ordering', () => {
@@ -2000,12 +2116,14 @@ describe('partial-progress reload', () => {
 		expect(reloaded.mode).toEqual({ kind: 'explore' });
 		expect(reloaded.quest).toEqual({ stepIndex: 4, stepProgress: 0 });
 		expect(reloaded.items.lastReward).toBeNull();
+		expect(reloaded.roster).toEqual(cloneRoster(DEFAULT_HERO_ROSTER));
 
 		winSpar(state);
 		stepGame(state, battleInput([{ type: 'return' }]), frame);
 		const afterWin = reloadFrom(state);
 		expect(afterWin.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 		expect(afterWin.items.lastReward).toEqual(state.items.lastReward);
+		expect(afterWin.roster).toEqual(cloneRoster(FULL_ROSTER));
 	});
 
 	it('matches the reloaded vitals preview after equipping the victory robe', () => {

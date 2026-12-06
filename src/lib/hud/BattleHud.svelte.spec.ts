@@ -123,7 +123,8 @@ describe('BattleHud', () => {
 			kind: 'battle',
 			session: createBattleSession(
 				createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
-					.state
+					.state,
+				'first_day_spar'
 			)
 		};
 		const session = state.mode.session;
@@ -307,7 +308,8 @@ describe('BattleHud', () => {
 			session: createBattleSession(
 				createBattle(
 					createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, sparState.items)
-				).state
+				).state,
+				'first_day_spar'
 			)
 		};
 		const session = sparState.mode.session;

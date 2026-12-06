@@ -16,6 +16,7 @@ import type {
 	ReachableCell,
 	Terrain
 } from './battle/types';
+import type { EncounterId, RosterEntry } from './battle/squadContent';
 
 export type VillagerId =
 	| 'elder_shen'
@@ -257,6 +258,8 @@ export type BattleOverlayState = {
 
 /** One battle-mode owner: authoritative state, presentation, playback and selection. */
 export type BattleSession = {
+	/** The authored encounter this session started from; Retry restarts the same one. */
+	encounterId: EncounterId;
 	battle: BattleState;
 	shown: BattleShown;
 	pending: (BattleEvent | { type: 'holdHit' })[];
@@ -408,6 +411,8 @@ export type GameState = {
 	elapsed: number;
 	nextEffectId: number;
 	items: ItemProgress;
+	/** Persistent membership and equipped arts; never derived from quest progress on load. */
+	roster: RosterEntry[];
 	inventoryOpen: boolean;
 	itemFeedback: string | null;
 	itemFeedbackRemaining: number;
