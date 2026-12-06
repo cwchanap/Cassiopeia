@@ -231,6 +231,18 @@ describe('battleLayout', () => {
 		expect(tiny.centre + tiny.width / 2).toBeLessThanOrEqual(320);
 	});
 
+	it.each(viewports)('marks $width x $height as a supported battle viewport', (viewport) => {
+		expect(battleLayout(viewport).supported).toBe(true);
+	});
+
+	it('marks short windows unsupported while keeping narrow widths playable', () => {
+		for (const height of [360, 400, 520]) {
+			expect(battleLayout({ width: 1280, height }).supported, `height ${height}`).toBe(false);
+		}
+		expect(battleLayout({ width: 1280, height: 540 }).supported).toBe(true);
+		expect(battleLayout({ width: 720, height: 640 }).supported).toBe(true);
+	});
+
 	it('uses shorter panel bands on wide but short screens', () => {
 		const short = battleLayout({ width: 1536, height: 730 });
 		const tall = battleLayout({ width: 1536, height: 900 });
