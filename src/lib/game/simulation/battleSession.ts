@@ -454,6 +454,10 @@ function stepBattleSessionFrame(
 		return null;
 	}
 
+	// The HUD and overlay disable controls unless the shown actor owns the authoritative turn.
+	// Gate commands on that same predicate so a stale shown ID cannot command the incoming ally.
+	if (!battleActorCanAct(session)) return null;
+
 	if (session.battle.hasActed && session.selection.mode !== 'facing') {
 		session.selection = facingSelection(session.battle);
 	} else if (!session.battle.hasActed && session.selection.mode === 'facing') {

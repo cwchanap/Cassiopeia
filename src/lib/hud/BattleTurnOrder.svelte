@@ -16,8 +16,11 @@
 			if (!activeId) return;
 			const active = node.querySelector<HTMLElement>('[data-active="true"]');
 			if (!active) return;
-			const left = active.offsetLeft;
-			const right = left + active.offsetWidth;
+			// scrollLeft is list-relative; offsetLeft is relative to the positioned strip.
+			const lane = node.getBoundingClientRect();
+			const token = active.getBoundingClientRect();
+			const left = token.left - lane.left + node.scrollLeft;
+			const right = left + token.width;
 			if (left < node.scrollLeft) {
 				node.scrollLeft = left;
 			} else if (right > node.scrollLeft + node.clientWidth) {
