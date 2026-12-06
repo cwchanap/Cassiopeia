@@ -4,7 +4,11 @@ import { render } from 'vitest-browser-svelte';
 import { computeWuxiaCameraPose } from '$lib/game/render/camera';
 import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 import { getBattleInsets } from '$lib/hud/layout';
-import { createBattle, createSparSetup } from '$lib/game/simulation/battle';
+import {
+	createBattle,
+	createEncounterSetup,
+	DEFAULT_HERO_ROSTER
+} from '$lib/game/simulation/battle';
 import { createBattleSession } from '$lib/game/simulation/battleSession';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
@@ -34,7 +38,10 @@ function battleHarness(width = 1180, height = 720) {
 	const state = createInitialGameState(createStarterItemProgress());
 	state.mode = {
 		kind: 'battle',
-		session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+		session: createBattleSession(
+			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+				.state
+		)
 	};
 	const snapshot = toHudSnapshot(state);
 	const viewport = { width, height };

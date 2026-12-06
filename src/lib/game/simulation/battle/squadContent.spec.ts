@@ -1,0 +1,653 @@
+import { describe, expect, it } from 'vitest';
+import { createStarterItemProgress, normalizeItemProgress } from '../items';
+import type { ItemProgress } from '../types';
+import {
+	LU_PROFILE,
+	SECT_HERO_TEMPLATE,
+	SECT_TRAINING_YARD_TERRAIN,
+	SENIOR_BROTHER_LU_TEMPLATE
+} from './content';
+import { createBattle, getTurnOrder } from './rules';
+import {
+	DEFAULT_HERO_ROSTER,
+	DISCIPLES,
+	ENCOUNTERS,
+	createEncounterSetup,
+	type DiscipleId,
+	type EncounterPlacements,
+	type RosterEntry
+} from './squadContent';
+import type { BattleAiProfile, BattleSetup, Cell, FighterTemplate } from './types';
+
+const DISCIPLE_IDS: DiscipleId[] = ['hero', 'lu', 'mei', 'shi', 'lan', 'tao'];
+
+const COMPANION_CELLS: readonly Cell[] = [
+	{ x: 1, z: 2 },
+	{ x: 1, z: 4 },
+	{ x: 2, z: 2 },
+	{ x: 2, z: 3 }
+];
+
+function fullRoster(): RosterEntry[] {
+	return DISCIPLE_IDS.map((discipleId) => {
+		const { template } = DISCIPLES[discipleId];
+		return {
+			discipleId,
+			externalArtId: template.externalArtId,
+			internalArtId: template.internalArtId
+		};
+	});
+}
+
+function placementsFor(size: number): EncounterPlacements {
+	const placements: EncounterPlacements = {};
+	fullRoster()
+		.slice(1, size)
+		.forEach((entry, index) => {
+			placements[entry.discipleId] = { ...COMPANION_CELLS[index] };
+		});
+	return placements;
+}
+
+function practiceSetup(size: number, items = createStarterItemProgress()): BattleSetup {
+	return createEncounterSetup(
+		'practice_spar',
+		placementsFor(size),
+		fullRoster().slice(0, size),
+		items
+	);
+}
+
+function soloSetup(items = createStarterItemProgress()): BattleSetup {
+	return createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, items);
+}
+
+function bareItemProgress(): ItemProgress {
+	return {
+		version: 1,
+		inventory: {},
+		equipment: { weapon: null, robe: null, accessory: null },
+		quickSlots: { 1: null, 2: null, 3: null },
+		rewardSeed: 1,
+		lastReward: null
+	};
+}
+
+function cellKey(cell: Cell): string {
+	return `${cell.x},${cell.z}`;
+}
+
+function yardChar(cell: Cell): string | undefined {
+	return SECT_TRAINING_YARD_TERRAIN[cell.z]?.[cell.x];
+}
+
+const EXPECTED_DISCIPLES: Array<{
+	id: DiscipleId;
+	name: string;
+	shortName: string;
+	template: FighterTemplate;
+}> = [
+	{
+		id: 'hero',
+		name: 'Initiate',
+		shortName: 'You',
+		template: {
+			maxHealth: 100,
+			power: 10,
+			agility: 20,
+			externalArtId: 'sect_sword_form',
+			internalArtId: 'sect_breathing'
+		}
+	},
+	{
+		id: 'lu',
+		name: 'Senior Brother Lu',
+		shortName: 'Lu',
+		template: {
+			maxHealth: 100,
+			power: 9,
+			agility: 10,
+			externalArtId: 'sect_sword_form',
+			internalArtId: 'iron_body'
+		}
+	},
+	{
+		id: 'mei',
+		name: 'Junior Sister Mei',
+		shortName: 'Mei',
+		template: {
+			maxHealth: 80,
+			power: 9,
+			agility: 18,
+			externalArtId: 'willow_darts',
+			internalArtId: 'flowing_cloud_steps'
+		}
+	},
+	{
+		id: 'shi',
+		name: 'Brother Shi',
+		shortName: 'Shi',
+		template: {
+			maxHealth: 115,
+			power: 10,
+			agility: 9,
+			externalArtId: 'monk_staff',
+			internalArtId: 'iron_body'
+		}
+	},
+	{
+		id: 'lan',
+		name: 'Sister Lan',
+		shortName: 'Lan',
+		template: {
+			maxHealth: 90,
+			power: 10,
+			agility: 16,
+			externalArtId: 'sect_sword_form',
+			internalArtId: 'flowing_cloud_steps'
+		}
+	},
+	{
+		id: 'tao',
+		name: 'Brother Tao',
+		shortName: 'Tao',
+		template: {
+			maxHealth: 85,
+			power: 9,
+			agility: 14,
+			externalArtId: 'willow_darts',
+			internalArtId: 'sect_breathing'
+		}
+	}
+];
+
+describe('disciple roster catalog', () => {
+	it('authors exactly the six distinct closed disciple IDs', () => {
+		expect(Object.keys(DISCIPLES)).toEqual(DISCIPLE_IDS);
+		expect(new Set(DISCIPLE_IDS).size).toBe(6);
+		expect(Object.values(DISCIPLES).map((disciple) => disciple.id)).toEqual(DISCIPLE_IDS);
+
+		for (const disciple of Object.values(DISCIPLES)) {
+			expect(Number.isInteger(disciple.tint)).toBe(true);
+			expect(disciple.tint).toBeGreaterThan(0);
+		}
+		expect(new Set(Object.values(DISCIPLES).map((disciple) => disciple.tint)).size).toBe(6);
+	});
+
+	it('starts every disciple with the expected name, arts and base stats', () => {
+		for (const expected of EXPECTED_DISCIPLES) {
+			expect(DISCIPLES[expected.id]).toMatchObject({
+				id: expected.id,
+				name: expected.name,
+				shortName: expected.shortName,
+				template: expected.template
+			});
+		}
+	});
+
+	it('never grants a disciple Stone Palm as a starting art', () => {
+		for (const disciple of Object.values(DISCIPLES)) {
+			expect(disciple.template.externalArtId).not.toBe('stone_palm');
+		}
+	});
+
+	it('starts a fresh roster with just the hero and its catalog arts', () => {
+		expect(DEFAULT_HERO_ROSTER).toEqual([
+			{
+				discipleId: 'hero',
+				externalArtId: 'sect_sword_form',
+				internalArtId: 'sect_breathing'
+			}
+		]);
+		expect(Object.isFrozen(DEFAULT_HERO_ROSTER)).toBe(true);
+		expect(Object.isFrozen(DEFAULT_HERO_ROSTER[0])).toBe(true);
+	});
+});
+
+describe('authored encounters', () => {
+	it('authors exactly the first-day and practice encounters with their policies', () => {
+		expect(Object.keys(ENCOUNTERS)).toEqual(['first_day_spar', 'practice_spar']);
+
+		expect(ENCOUNTERS.first_day_spar).toMatchObject({
+			id: 'first_day_spar',
+			deploy: false,
+			name: 'First-Day Spar',
+			objective: 'Win the spar',
+			retryLabel: 'Retry',
+			replayLabel: 'Spar again',
+			outcomePolicy: { grantsQuestReward: true }
+		});
+		expect(ENCOUNTERS.practice_spar).toMatchObject({
+			id: 'practice_spar',
+			deploy: true,
+			name: 'Squad Practice',
+			retryLabel: 'Retry',
+			replayLabel: 'Practice again',
+			outcomePolicy: { grantsQuestReward: false }
+		});
+		expect(ENCOUNTERS.first_day_spar.objective).not.toBe(ENCOUNTERS.practice_spar.objective);
+	});
+
+	it('keeps the solo Lu opponent and its exact original stats and order', () => {
+		const solo = ENCOUNTERS.first_day_spar;
+
+		expect(solo.terrain).toBe(SECT_TRAINING_YARD_TERRAIN);
+		expect(solo.startingCells).toEqual([{ x: 1, z: 3 }]);
+		expect(solo.defaultHeroCell).toEqual({ x: 1, z: 3 });
+		expect(solo.enemies).toHaveLength(1);
+		expect(solo.enemies[0]).toEqual({
+			id: 'lu',
+			name: 'Senior Brother Lu',
+			shortName: 'Lu',
+			template: SENIOR_BROTHER_LU_TEMPLATE,
+			cell: { x: 5, z: 3 },
+			facing: 'W',
+			profile: LU_PROFILE,
+			tint: 0x33413b
+		});
+		expect(solo.enemies[0].template.internalArtId).toBe('sect_breathing');
+	});
+
+	it('authors the five practice enemies with the expected arts, spawns and profiles', () => {
+		const practice = ENCOUNTERS.practice_spar;
+		const expected: Array<{
+			id: string;
+			name: string;
+			shortName: string;
+			template: FighterTemplate;
+			cell: Cell;
+			profile: BattleAiProfile;
+		}> = [
+			{
+				id: 'practice_senior',
+				name: 'Senior Disciple',
+				shortName: 'Senior',
+				template: {
+					maxHealth: 100,
+					power: 9,
+					agility: 10,
+					externalArtId: 'monk_staff',
+					internalArtId: 'iron_body'
+				},
+				cell: { x: 6, z: 3 },
+				profile: { archetype: 'guardian', post: { x: 6, z: 3 } }
+			},
+			{
+				id: 'practice_palm_1',
+				name: 'Sparring Disciple',
+				shortName: 'Palm 1',
+				template: {
+					maxHealth: 75,
+					power: 8,
+					agility: 12,
+					externalArtId: 'stone_palm',
+					internalArtId: 'sect_breathing'
+				},
+				cell: { x: 5, z: 2 },
+				profile: { archetype: 'aggressor' }
+			},
+			{
+				id: 'practice_palm_2',
+				name: 'Sparring Disciple',
+				shortName: 'Palm 2',
+				template: {
+					maxHealth: 75,
+					power: 8,
+					agility: 12,
+					externalArtId: 'stone_palm',
+					internalArtId: 'sect_breathing'
+				},
+				cell: { x: 5, z: 3 },
+				profile: { archetype: 'aggressor' }
+			},
+			{
+				id: 'practice_palm_3',
+				name: 'Sparring Disciple',
+				shortName: 'Palm 3',
+				template: {
+					maxHealth: 75,
+					power: 8,
+					agility: 12,
+					externalArtId: 'stone_palm',
+					internalArtId: 'sect_breathing'
+				},
+				cell: { x: 5, z: 4 },
+				profile: { archetype: 'aggressor' }
+			},
+			{
+				id: 'practice_darts',
+				name: 'Dart Thrower',
+				shortName: 'Darts',
+				template: {
+					maxHealth: 70,
+					power: 8,
+					agility: 15,
+					externalArtId: 'willow_darts',
+					internalArtId: 'flowing_cloud_steps'
+				},
+				cell: { x: 6, z: 4 },
+				profile: { archetype: 'marksman' }
+			}
+		];
+
+		expect(practice.terrain).toBe(SECT_TRAINING_YARD_TERRAIN);
+		expect(practice.enemies).toHaveLength(expected.length);
+		expected.forEach((row, index) => {
+			expect(practice.enemies[index]).toMatchObject({ ...row, facing: 'W' });
+		});
+	});
+
+	it('keeps unique standable spawns and pins the guardian to its spawn cell', () => {
+		const practice = ENCOUNTERS.practice_spar;
+		const cells = practice.startingCells.map(cellKey);
+		const enemyCells = practice.enemies.map((enemy) => cellKey(enemy.cell));
+
+		expect(practice.startingCells).toHaveLength(6);
+		expect(new Set(cells).size).toBe(cells.length);
+		expect(new Set(enemyCells).size).toBe(enemyCells.length);
+		expect(practice.defaultHeroCell).toEqual({ x: 1, z: 3 });
+		expect(cells).toContain(cellKey(practice.defaultHeroCell));
+		expect(enemyCells.some((cell) => cells.includes(cell))).toBe(false);
+
+		for (const cell of [
+			...practice.startingCells,
+			...practice.enemies.map((enemy) => enemy.cell)
+		]) {
+			expect(yardChar(cell)).toBe('.');
+		}
+
+		const guardian = practice.enemies.find((enemy) => enemy.profile.archetype === 'guardian');
+		expect(guardian?.id).toBe('practice_senior');
+		expect(guardian?.profile).toEqual({
+			archetype: 'guardian',
+			post: { ...guardian!.cell }
+		});
+	});
+
+	it('freezes the roster, encounters and every nested authored value', () => {
+		expect(Object.isFrozen(DISCIPLES)).toBe(true);
+		expect(Object.isFrozen(DISCIPLES.hero)).toBe(true);
+		expect(Object.isFrozen(DISCIPLES.hero.template)).toBe(true);
+		expect(Object.isFrozen(ENCOUNTERS)).toBe(true);
+		expect(Object.isFrozen(ENCOUNTERS.first_day_spar)).toBe(true);
+		expect(Object.isFrozen(ENCOUNTERS.first_day_spar.terrain)).toBe(true);
+		expect(Object.isFrozen(ENCOUNTERS.first_day_spar.startingCells)).toBe(true);
+		expect(Object.isFrozen(ENCOUNTERS.first_day_spar.startingCells[0])).toBe(true);
+		expect(Object.isFrozen(ENCOUNTERS.first_day_spar.enemies)).toBe(true);
+		expect(Object.isFrozen(ENCOUNTERS.first_day_spar.enemies[0])).toBe(true);
+		expect(Object.isFrozen(ENCOUNTERS.first_day_spar.enemies[0].profile)).toBe(true);
+		expect(Object.isFrozen(ENCOUNTERS.practice_spar.enemies[0].profile)).toBe(true);
+		expect(Object.isFrozen(ENCOUNTERS.practice_spar.outcomePolicy)).toBe(true);
+
+		expect(() => {
+			// @ts-expect-error catalog identities are readonly
+			DISCIPLES.hero.name = 'Someone Else';
+		}).toThrow(TypeError);
+		expect(() => {
+			ENCOUNTERS.practice_spar.defaultHeroCell.x = 0;
+		}).toThrow(TypeError);
+		expect(() => {
+			ENCOUNTERS.practice_spar.enemies[0].cell.x = 0;
+		}).toThrow(TypeError);
+		expect(() => {
+			// @ts-expect-error encounter slots are readonly
+			ENCOUNTERS.practice_spar.startingCells.push({ x: 0, z: 0 });
+		}).toThrow(TypeError);
+		expect(() => {
+			// @ts-expect-error the default roster is readonly
+			DEFAULT_HERO_ROSTER.push(DEFAULT_HERO_ROSTER[0]);
+		}).toThrow(TypeError);
+	});
+});
+
+describe('encounter setup builder', () => {
+	it('builds the exact original solo setup in the original fighter order', () => {
+		const setup = soloSetup();
+
+		expect(setup).toEqual({
+			terrain: SECT_TRAINING_YARD_TERRAIN,
+			fighters: [
+				{
+					id: 'hero',
+					side: 'squad',
+					template: {
+						...SECT_HERO_TEMPLATE,
+						maxHealth: SECT_HERO_TEMPLATE.maxHealth + 10,
+						power: SECT_HERO_TEMPLATE.power + 2
+					},
+					cell: { x: 1, z: 3 },
+					facing: 'E'
+				},
+				{
+					id: 'lu',
+					side: 'enemy',
+					template: SENIOR_BROTHER_LU_TEMPLATE,
+					cell: { x: 5, z: 3 },
+					facing: 'W'
+				}
+			],
+			heroId: 'hero',
+			squadBag: { lesser_healing_pill: 3, lesser_qi_pill: 2 }
+		});
+		expect(setup.fighters.map((fighter) => fighter.id)).toEqual(['hero', 'lu']);
+	});
+
+	it('ignores placements and extra roster members for the non-deployable solo spar', () => {
+		const setup = createEncounterSetup(
+			'first_day_spar',
+			{ hero: { x: 4, z: 4 }, lu: { x: 1, z: 2 }, mei: { x: 2, z: 2 } },
+			fullRoster(),
+			createStarterItemProgress()
+		);
+
+		expect(setup.fighters.map((fighter) => fighter.id)).toEqual(['hero', 'lu']);
+		expect(setup.fighters[0].cell).toEqual({ x: 1, z: 3 });
+	});
+
+	it('starts the solo battle with the original resources and turn order', () => {
+		const battle = createBattle(soloSetup()).state;
+		const hero = battle.fighters.find((fighter) => fighter.id === 'hero');
+		const lu = battle.fighters.find((fighter) => fighter.id === 'lu');
+
+		expect(hero).toMatchObject({
+			side: 'squad',
+			maxHealth: 110,
+			health: 110,
+			maxQi: 100,
+			qi: 100,
+			cell: { x: 1, z: 3 },
+			facing: 'E'
+		});
+		expect(lu).toMatchObject({
+			side: 'enemy',
+			maxHealth: 100,
+			health: 100,
+			maxQi: 100,
+			qi: 100,
+			cell: { x: 5, z: 3 },
+			facing: 'W'
+		});
+		expect(getTurnOrder(battle)).toMatchObject({ round: 1, activeId: 'hero' });
+		expect(battle.map).toMatchObject({ width: 8, height: 8 });
+		expect(battle.squadBag).toEqual({ lesser_healing_pill: 3, lesser_qi_pill: 2 });
+	});
+
+	it('creates a battle for every authored encounter at every legal squad size', () => {
+		const solo = createBattle(soloSetup()).state;
+		expect(solo.fighters).toHaveLength(2);
+
+		for (let size = 1; size <= 5; size += 1) {
+			const setup = practiceSetup(size);
+			const battle = createBattle(setup).state;
+			const allyIds = setup.fighters
+				.filter((fighter) => fighter.side === 'squad')
+				.map((fighter) => fighter.id);
+			const enemyIds = setup.fighters
+				.filter((fighter) => fighter.side === 'enemy')
+				.map((fighter) => fighter.id);
+
+			expect(allyIds).toEqual(
+				fullRoster()
+					.slice(0, size)
+					.map((entry) => entry.discipleId)
+			);
+			expect(enemyIds).toEqual(ENCOUNTERS.practice_spar.enemies.map((enemy) => enemy.id));
+			expect(setup.fighters[0]).toMatchObject({ id: 'hero', cell: { x: 1, z: 3 }, facing: 'E' });
+			expect(
+				setup.fighters
+					.filter((fighter) => fighter.side === 'squad')
+					.every((fighter) => fighter.facing === 'E')
+			).toBe(true);
+			expect(
+				setup.fighters
+					.filter((fighter) => fighter.side === 'enemy')
+					.every((fighter) => fighter.facing === 'W')
+			).toBe(true);
+			expect(battle.fighters).toHaveLength(size + 5);
+			expect(getTurnOrder(battle).order).toHaveLength(size + 5);
+		}
+	});
+
+	it('applies hero equipment bonuses only to the hero and derives qi from the arts', () => {
+		const items = createStarterItemProgress();
+		items.inventory.jade_breathing_charm = 1;
+		items.equipment.accessory = 'jade_breathing_charm';
+
+		const setup = practiceSetup(5, items);
+		const hero = setup.fighters.find((fighter) => fighter.id === 'hero')!;
+		expect(hero.template).toMatchObject({ maxHealth: 110, power: 12, agility: 20 });
+
+		for (const entry of fullRoster().slice(1, 5)) {
+			const fighter = setup.fighters.find((setupFighter) => setupFighter.id === entry.discipleId);
+			expect(fighter?.template).toEqual(DISCIPLES[entry.discipleId].template);
+		}
+
+		const battle = createBattle(setup).state;
+		const battleHero = battle.fighters.find((fighter) => fighter.id === 'hero');
+		const mei = battle.fighters.find((fighter) => fighter.id === 'mei');
+		const lu = battle.fighters.find((fighter) => fighter.id === 'lu');
+
+		expect(battleHero).toMatchObject({ maxHealth: 110, health: 110, maxQi: 100, qi: 100 });
+		expect(mei).toMatchObject({ maxHealth: 80, health: 80, maxQi: 90, qi: 90 });
+		expect(lu).toMatchObject({ maxHealth: 100, health: 100, maxQi: 70, qi: 70 });
+	});
+
+	it('keeps base hero stats without equipment and never leaks bonuses to companions', () => {
+		const setup = practiceSetup(5, bareItemProgress());
+		const hero = setup.fighters.find((fighter) => fighter.id === 'hero');
+		const mei = setup.fighters.find((fighter) => fighter.id === 'mei');
+
+		expect(hero?.template).toMatchObject({ maxHealth: 100, power: 10 });
+		expect(mei?.template).toMatchObject({ maxHealth: 80, power: 9 });
+		expect(setup.squadBag).toEqual({ lesser_healing_pill: 0, lesser_qi_pill: 0 });
+	});
+
+	it('fields the arts the roster entry owns rather than re-reading catalog defaults', () => {
+		const roster: RosterEntry[] = [
+			{
+				discipleId: 'hero',
+				externalArtId: 'willow_darts',
+				internalArtId: 'flowing_cloud_steps'
+			}
+		];
+
+		const setup = createEncounterSetup('first_day_spar', {}, roster, createStarterItemProgress());
+		expect(setup.fighters[0].template).toMatchObject({
+			externalArtId: 'willow_darts',
+			internalArtId: 'flowing_cloud_steps'
+		});
+		expect(createBattle(setup).state.fighters[0]).toMatchObject({ maxQi: 90, qi: 90 });
+	});
+
+	it('copies starting pills instead of aliasing the inventory', () => {
+		const items = createStarterItemProgress();
+		const setup = practiceSetup(5, items);
+
+		items.inventory.lesser_healing_pill = 0;
+		expect(setup.squadBag?.lesser_healing_pill).toBe(3);
+	});
+
+	it('turns non-safe in-memory pill counts into an empty bag instead of throwing at entry', () => {
+		const items = createStarterItemProgress();
+		items.inventory.lesser_healing_pill = 9007199254740992;
+		items.inventory.lesser_qi_pill = 2.5;
+
+		const setup = practiceSetup(5, items);
+		expect(setup.squadBag).toEqual({ lesser_healing_pill: 0, lesser_qi_pill: 0 });
+		expect(createBattle(setup).state.squadBag).toEqual({});
+	});
+
+	it('creates a battle from a normalized malformed save', () => {
+		const saved = normalizeItemProgress({
+			version: 1,
+			inventory: {
+				lesser_healing_pill: 9007199254740992,
+				lesser_qi_pill: 1,
+				training_sword: 1,
+				linen_training_robe: 1
+			},
+			equipment: { weapon: 'training_sword', robe: 'linen_training_robe', accessory: null },
+			quickSlots: { 1: 'lesser_healing_pill', 2: 'lesser_qi_pill', 3: null },
+			rewardSeed: 7,
+			lastReward: null
+		});
+
+		const creation = createBattle(soloSetup(saved));
+		expect(creation.state.squadBag).toEqual({ lesser_qi_pill: 1 });
+		expect(creation.state.fighters.find((fighter) => fighter.id === 'hero')?.health).toBe(110);
+	});
+
+	it('does not carry resources or spawn cells between setups', () => {
+		const items = createStarterItemProgress();
+		const first = createBattle(practiceSetup(5, items)).state;
+		first.fighters[0].health = 1;
+		first.fighters[0].qi = 0;
+		first.fighters[0].cell = { x: 7, z: 7 };
+
+		const second = createBattle(practiceSetup(5, items)).state;
+		expect(second.fighters[0]).toMatchObject({
+			health: second.fighters[0].maxHealth,
+			qi: second.fighters[0].maxQi,
+			cell: { x: 1, z: 3 }
+		});
+
+		const setup = practiceSetup(5, items);
+		setup.fighters[0].cell.x = 7;
+		setup.fighters.find((fighter) => fighter.id === 'practice_senior')!.cell.x = 0;
+		expect(ENCOUNTERS.practice_spar.defaultHeroCell).toEqual({ x: 1, z: 3 });
+		expect(ENCOUNTERS.practice_spar.enemies[0].cell).toEqual({ x: 6, z: 3 });
+	});
+});
+
+describe('headless enemy-count coverage', () => {
+	it.each([4, 5, 6, 7])('creates a legal battle with %i enemies', (enemyCount) => {
+		const base = practiceSetup(1);
+		const enemyCells: readonly Cell[] = [
+			{ x: 5, z: 2 },
+			{ x: 5, z: 3 },
+			{ x: 5, z: 4 },
+			{ x: 6, z: 2 },
+			{ x: 6, z: 3 },
+			{ x: 6, z: 4 },
+			{ x: 4, z: 3 }
+		];
+		const template = ENCOUNTERS.practice_spar.enemies[0].template;
+		const setup: BattleSetup = {
+			...base,
+			fighters: [
+				...base.fighters.filter((fighter) => fighter.side === 'squad'),
+				...enemyCells.slice(0, enemyCount).map((cell, index) => ({
+					id: `fixture_enemy_${index + 1}`,
+					side: 'enemy' as const,
+					template,
+					cell: { ...cell },
+					facing: 'W' as const
+				}))
+			]
+		};
+
+		const battle = createBattle(setup).state;
+		expect(battle.fighters.filter((fighter) => fighter.side === 'enemy')).toHaveLength(enemyCount);
+		expect(getTurnOrder(battle).order).toHaveLength(enemyCount + 1);
+	});
+});

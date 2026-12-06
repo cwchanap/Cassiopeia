@@ -9,7 +9,13 @@ import {
 	SHRINE_BELL,
 	VILLAGERS
 } from './villageContent';
-import { createBattle, createSparSetup, forecastMove, getTurnOrder } from './battle';
+import {
+	createBattle,
+	createEncounterSetup,
+	DEFAULT_HERO_ROSTER,
+	forecastMove,
+	getTurnOrder
+} from './battle';
 import { createBattleSession } from './battleSession';
 import { loadGameProgress, saveGameProgress } from '$lib/game/runtime/save';
 import type { BattleIntent, GameState, InputSnapshot, Vec2 } from './types';
@@ -148,7 +154,10 @@ function manualBattle(): GameState {
 	const state = createInitialGameState();
 	state.mode = {
 		kind: 'battle',
-		session: createBattleSession(createBattle(createSparSetup(state.items)).state)
+		session: createBattleSession(
+			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+				.state
+		)
 	};
 	return state;
 }
@@ -1007,7 +1016,9 @@ describe('wuxia simulation state', () => {
 		expect(fresh.player.maxQi).toBe(120);
 		expect(fresh.player.qi).toBe(120);
 
-		const creation = createBattle(createSparSetup(state.items));
+		const creation = createBattle(
+			createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items)
+		);
 		const hero = creation.state.fighters.find((fighter) => fighter.id === 'hero')!;
 		expect(hero.maxQi).toBe(100);
 		expect(hero.qi).toBe(100);
