@@ -239,9 +239,10 @@ export function stepGame(
 		// channel order. Pause commands still run before this branch and keep their priority.
 		const queuedEvents = session.queuedIntents;
 		session.queuedIntents = [];
-		const intents = [...queuedEvents, ...battleEvents]
-			.sort((left, right) => left.sequence - right.sequence)
-			.map((event) => event.intent);
+		const orderedEvents = [...queuedEvents, ...battleEvents].sort(
+			(left, right) => left.sequence - right.sequence
+		);
+		const intents = orderedEvents.map((event) => event.intent);
 
 		if (session.phase === 'deployment') {
 			const step = stepDeploymentSession(session, intents, state.roster);
@@ -261,6 +262,8 @@ export function stepGame(
 				// Remaining same-frame edges are intentionally discarded with the deployment session.
 				startCombat(state, session.encounterId, session.placements);
 			} else if (signal?.type === 'pause') {
+				// Mirror Escape's pause-edge queue: later ordered edges replay after resume.
+				session.queuedIntents.push(...orderedEvents.slice(step.processed));
 				pauseBattle(state);
 				return;
 			} else if (signal?.type === 'feedback') {

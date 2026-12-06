@@ -25,6 +25,8 @@ export type DeploymentSignal =
 export type DeploymentStepResult = {
 	session: DeploymentSession;
 	signal: DeploymentSignal;
+	/** Ordered intents consumed, including the one that raised a lifecycle signal. */
+	processed: number;
 };
 
 /** A fresh deployment: only the hero is placed, at the encounter's authored default cell. */
@@ -51,27 +53,30 @@ export function stepDeploymentSession(
 	intents: readonly BattleIntent[],
 	roster: readonly RosterEntry[]
 ): DeploymentStepResult {
-	if (intents.length === 0) return { session, signal: null };
+	if (intents.length === 0) return { session, signal: null, processed: 0 };
 	const next = copyDeploymentSession(session);
 	let feedback: string | null = null;
 
-	for (const intent of intents) {
+	for (const [index, intent] of intents.entries()) {
+		const processed = index + 1;
 		switch (intent.type) {
 			case 'return':
-				return { session: next, signal: { type: 'return' } };
+				return { session: next, signal: { type: 'return' }, processed };
 			case 'beginBattle':
 				// Begin always starts from committed placements, discarding uncommitted selection.
 				next.selectedDiscipleId = null;
-				return { session: next, signal: { type: 'begin' } };
+				return { session: next, signal: { type: 'begin' }, processed };
 			case 'confirm':
 				// The scene's confirm places while selecting and otherwise enters the battle.
-				if (!next.selectedDiscipleId) return { session: next, signal: { type: 'begin' } };
+				if (!next.selectedDiscipleId) {
+					return { session: next, signal: { type: 'begin' }, processed };
+				}
 				feedback = commitSelection(next) ?? feedback;
 				break;
 			case 'cancel':
 				// Same cancel-or-pause rule as Escape: clear a selection, otherwise pause.
 				if (!cancelDeploymentSelection(next)) {
-					return { session: next, signal: { type: 'pause' } };
+					return { session: next, signal: { type: 'pause' }, processed };
 				}
 				break;
 			case 'selectDisciple':
@@ -97,7 +102,11 @@ export function stepDeploymentSession(
 		}
 	}
 
-	return { session: next, signal: feedback ? { type: 'feedback', message: feedback } : null };
+	return {
+		session: next,
+		signal: feedback ? { type: 'feedback', message: feedback } : null,
+		processed: intents.length
+	};
 }
 
 /**
