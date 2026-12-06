@@ -61,6 +61,7 @@
 		runtime = createGameRuntime({
 			host: node,
 			getBattleInsets,
+			isBattleViewportSupported: (viewport) => battleLayout(viewport).supported,
 			onHudUpdate(snapshot, nextFrame) {
 				// Capture focus before the HUD becomes inert when the bag opens.
 				if (snapshot.inventory.isOpen && !hud.inventory.isOpen) {
