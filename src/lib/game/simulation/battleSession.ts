@@ -3,6 +3,7 @@ import {
 	LU_PROFILE,
 	MOVES,
 	applyBattleCommand,
+	cellWithin,
 	getMoveTargets,
 	getReachableCells,
 	getTurnOrder,
@@ -212,14 +213,7 @@ export function selectBattle(
 		case 'hoverCell':
 		case 'clickCell': {
 			const cell = intent.cell;
-			if (
-				!Number.isInteger(cell.x) ||
-				!Number.isInteger(cell.z) ||
-				cell.x < 0 ||
-				cell.z < 0 ||
-				cell.x >= battle.map.width ||
-				cell.z >= battle.map.height
-			) {
+			if (!cellWithin(battle.map.width, battle.map.height, cell)) {
 				return { selection, command: null, rejection: null };
 			}
 			if (selection.mode === 'facing') {

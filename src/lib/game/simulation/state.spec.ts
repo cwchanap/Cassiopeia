@@ -1367,6 +1367,76 @@ describe('practice deployment', () => {
 		expect(deploymentState(state).placements.lu).toEqual({ x: 2, z: 2 });
 	});
 
+	it('does not turn a placement confirm into Begin when Escape cancels it', () => {
+		const state = createInitialGameState();
+		enterPracticeDeployment(state);
+		stepGame(
+			state,
+			battleInput([
+				{ type: 'selectDisciple', discipleId: 'lu' },
+				{ type: 'hoverCell', cell: { x: 2, z: 2 } }
+			]),
+			frame
+		);
+
+		// Enter and Escape arrive in the same frame: Escape clears the selection first, and the
+		// pending contextual confirm must be discarded instead of starting combat.
+		stepGame(
+			state,
+			{
+				...idleInput,
+				pause: true,
+				battleIntents: [{ sequence: 1, intent: { type: 'confirm' } }]
+			},
+			frame
+		);
+
+		expect(state.paused).toBe(false);
+		expect(state.mode.kind).toBe('battle');
+		expect(deploymentState(state).selectedDiscipleId).toBeNull();
+		expect(deploymentState(state).placements.lu).toBeUndefined();
+		expect(toHudSnapshot(state).battle).toBeNull();
+
+		// A later Enter with no selection still begins normally.
+		stepGame(state, battleInput([{ type: 'confirm' }]), frame);
+		expect(
+			battleState(state).battle.fighters.filter((fighter) => fighter.side === 'squad')
+		).toHaveLength(1);
+	});
+
+	it('pauses on explicit cancel with no selection, matching Escape', () => {
+		const state = createInitialGameState();
+		enterPracticeDeployment(state);
+		stepGame(state, battleInput([{ type: 'selectDisciple', discipleId: 'lu' }]), frame);
+
+		// With a selection, explicit cancel clears it and keeps the frame running.
+		stepGame(state, battleInput([{ type: 'cancel' }]), frame);
+		expect(state.paused).toBe(false);
+		expect(deploymentState(state).selectedDiscipleId).toBeNull();
+
+		// With nothing selected, explicit cancel pauses exactly like Escape.
+		stepGame(state, battleInput([{ type: 'cancel' }]), frame);
+		expect(state.paused).toBe(true);
+		stepGame(state, { ...idleInput, pause: true }, frame);
+		expect(state.paused).toBe(false);
+	});
+
+	it('keeps the deployment session identity stable across placement edits', () => {
+		const state = createInitialGameState();
+		enterPracticeDeployment(state);
+		const session = deploymentState(state);
+
+		placeThroughStepGame(state, 'lu', { x: 2, z: 2 });
+		expect(state.mode.kind === 'battle' && state.mode.session).toBe(session);
+		stepGame(state, battleInput([{ type: 'reserveDisciple', discipleId: 'lu' }]), frame);
+		expect(state.mode.kind === 'battle' && state.mode.session).toBe(session);
+		expect(session.placements.lu).toBeUndefined();
+
+		// Begin is the transition that replaces the session object.
+		stepGame(state, battleInput([{ type: 'beginBattle' }]), frame);
+		expect(state.mode.kind === 'battle' && state.mode.session).not.toBe(session);
+	});
+
 	it('returns to the village from deployment without starting a battle', () => {
 		const state = createInitialGameState();
 		enterPracticeDeployment(state);

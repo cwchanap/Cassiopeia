@@ -149,7 +149,7 @@ export function stepGame(
 ): void {
 	const dt = Math.min(Math.max(deltaTime, 0), 0.05);
 	const explicitPause = commands.some((command) => command.type === 'togglePause');
-	const battleEvents = [
+	let battleEvents = [
 		...input.battleIntents,
 		...commands.flatMap((command) =>
 			command.type === 'battleIntent'
@@ -188,11 +188,16 @@ export function stepGame(
 			updatePrompt(state);
 			return;
 		}
-		if (!(state.mode.kind === 'battle' && cancelBattleSelection(state.mode.session))) {
+		const battleSession = state.mode.kind === 'battle' ? state.mode.session : null;
+		if (!battleSession || !cancelBattleSelection(battleSession)) {
 			queueBattleEvents();
-			state.paused = true;
-			updatePrompt(state);
+			pauseBattle(state);
 			return;
+		}
+		if (battleSession.phase === 'deployment') {
+			// Escape only cancels the uncommitted placement. A same-frame Enter was a placement
+			// confirm, so it must not be reinterpreted as Begin on the cleared selection.
+			battleEvents = battleEvents.filter((event) => event.intent.type !== 'confirm');
 		}
 		// Escape cancelled the selection instead of pausing, so the rest of the frame still runs.
 	}
@@ -239,7 +244,13 @@ export function stepGame(
 			.map((event) => event.intent);
 
 		if (session.phase === 'deployment') {
-			const signal = stepDeploymentSession(session, intents, state.roster);
+			const step = stepDeploymentSession(session, intents, state.roster);
+			// Apply the reducer's next fields in place so the runtime's session identity stays
+			// stable across placement edits; only Begin/Retry/Return replace the session.
+			session.placements = step.session.placements;
+			session.selectedDiscipleId = step.session.selectedDiscipleId;
+			session.cursor = step.session.cursor;
+			const signal = step.signal;
 			if (signal?.type === 'return') {
 				state.mode = { kind: 'explore' };
 				updatePrompt(state);
@@ -249,6 +260,9 @@ export function stepGame(
 				// Begin switches session identity; the runtime clears input and projected frames.
 				// Remaining same-frame edges are intentionally discarded with the deployment session.
 				startCombat(state, session.encounterId, session.placements);
+			} else if (signal?.type === 'pause') {
+				pauseBattle(state);
+				return;
 			} else if (signal?.type === 'feedback') {
 				setItemFeedback(state, signal.message, true);
 			}
@@ -768,6 +782,12 @@ function finalizeBattleIfNeeded(state: GameState): void {
 	state.quest = advanceQuest(state.quest, { type: 'battleWon' });
 	state.roster = cloneRoster(FULL_ROSTER);
 	setItemFeedback(state, `Won: ${formatReward(reward)}`);
+}
+
+/** Shared pause action for the Escape fallback and the deployment cancel-or-pause rule. */
+function pauseBattle(state: GameState): void {
+	state.paused = true;
+	updatePrompt(state);
 }
 
 function setItemFeedback(state: GameState, feedback: string | null, isRejection = false): void {

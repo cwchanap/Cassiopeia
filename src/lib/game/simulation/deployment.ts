@@ -3,6 +3,7 @@ import {
 	ENCOUNTERS,
 	EXTERNAL_ARTS,
 	INTERNAL_ARTS,
+	cellWithin,
 	sectTrainingYardCellCentre,
 	sectTrainingYardDimensions
 } from './battle';
@@ -16,8 +17,15 @@ export const DEPLOYMENT_SQUAD_LIMIT = 5;
 export type DeploymentSignal =
 	| { type: 'feedback'; message: string }
 	| { type: 'begin' }
+	| { type: 'pause' }
 	| { type: 'return' }
 	| null;
+
+/** The next deployment fields; `stepGame` applies them so the session identity stays stable. */
+export type DeploymentStepResult = {
+	session: DeploymentSession;
+	signal: DeploymentSignal;
+};
 
 /** A fresh deployment: only the hero is placed, at the encounter's authored default cell. */
 export function createDeploymentSession(encounterId: EncounterId): DeploymentSession {
@@ -33,48 +41,55 @@ export function createDeploymentSession(encounterId: EncounterId): DeploymentSes
 }
 
 /**
- * Pure deployment reducer. It owns every placement rule; HUD input is raw intents only. Combat
- * intents are ignored, and Begin/Return end the frame so no later edge starts combat early.
+ * Pure deployment reducer: it owns every placement rule and never mutates its input. HUD input
+ * is raw intents only. Combat intents are ignored; Begin/Return/Pause end the frame so no later
+ * edge starts combat early. The caller applies the returned fields to the live session so its
+ * identity stays stable until a phase transition.
  */
 export function stepDeploymentSession(
 	session: DeploymentSession,
 	intents: readonly BattleIntent[],
 	roster: readonly RosterEntry[]
-): DeploymentSignal {
+): DeploymentStepResult {
+	if (intents.length === 0) return { session, signal: null };
+	const next = copyDeploymentSession(session);
 	let feedback: string | null = null;
 
 	for (const intent of intents) {
 		switch (intent.type) {
 			case 'return':
-				return { type: 'return' };
+				return { session: next, signal: { type: 'return' } };
 			case 'beginBattle':
 				// Begin always starts from committed placements, discarding uncommitted selection.
-				session.selectedDiscipleId = null;
-				return { type: 'begin' };
+				next.selectedDiscipleId = null;
+				return { session: next, signal: { type: 'begin' } };
 			case 'confirm':
 				// The scene's confirm places while selecting and otherwise enters the battle.
-				if (!session.selectedDiscipleId) return { type: 'begin' };
-				feedback = commitSelection(session) ?? feedback;
+				if (!next.selectedDiscipleId) return { session: next, signal: { type: 'begin' } };
+				feedback = commitSelection(next) ?? feedback;
 				break;
 			case 'cancel':
-				cancelDeploymentSelection(session);
+				// Same cancel-or-pause rule as Escape: clear a selection, otherwise pause.
+				if (!cancelDeploymentSelection(next)) {
+					return { session: next, signal: { type: 'pause' } };
+				}
 				break;
 			case 'selectDisciple':
-				feedback = selectDisciple(session, intent.discipleId, roster) ?? feedback;
+				feedback = selectDisciple(next, intent.discipleId, roster) ?? feedback;
 				break;
 			case 'reserveDisciple':
-				feedback = reserveDisciple(session, intent.discipleId) ?? feedback;
+				feedback = reserveDisciple(next, intent.discipleId) ?? feedback;
 				break;
 			case 'cursor':
-				moveCursor(session, intent.dx, intent.dz);
+				moveCursor(next, intent.dx, intent.dz);
 				break;
 			case 'hoverCell':
-				if (isBoardCell(session, intent.cell)) session.cursor = { ...intent.cell };
+				if (isBoardCell(next, intent.cell)) next.cursor = { ...intent.cell };
 				break;
 			case 'clickCell':
-				if (!isBoardCell(session, intent.cell)) break;
-				session.cursor = { ...intent.cell };
-				if (session.selectedDiscipleId) feedback = commitSelection(session) ?? feedback;
+				if (!isBoardCell(next, intent.cell)) break;
+				next.cursor = { ...intent.cell };
+				if (next.selectedDiscipleId) feedback = commitSelection(next) ?? feedback;
 				break;
 			default:
 				// pointerExit and every combat-only intent is ignored during deployment.
@@ -82,14 +97,32 @@ export function stepDeploymentSession(
 		}
 	}
 
-	return feedback ? { type: 'feedback', message: feedback } : null;
+	return { session: next, signal: feedback ? { type: 'feedback', message: feedback } : null };
 }
 
-/** Escape clears the uncommitted selection; committed placements never move. */
+/**
+ * The one cancel decision shared by Escape and explicit cancel: clear the uncommitted selection,
+ * otherwise the caller requests pause.
+ */
 export function cancelDeploymentSelection(session: DeploymentSession): boolean {
 	if (session.selectedDiscipleId === null) return false;
 	session.selectedDiscipleId = null;
 	return true;
+}
+
+function copyDeploymentSession(session: DeploymentSession): DeploymentSession {
+	const placements: DeploymentSession['placements'] = {};
+	for (const [discipleId, cell] of Object.entries(session.placements)) {
+		if (cell) placements[discipleId as DiscipleId] = { ...cell };
+	}
+	return {
+		phase: 'deployment',
+		encounterId: session.encounterId,
+		placements,
+		selectedDiscipleId: session.selectedDiscipleId,
+		cursor: { ...session.cursor },
+		queuedIntents: [...session.queuedIntents]
+	};
 }
 
 /** The deployment banner line for the current selection and the shared HUD prompt. */
@@ -253,14 +286,7 @@ function moveCursor(session: DeploymentSession, dx: number, dz: number): void {
 
 function isBoardCell(session: DeploymentSession, cell: Cell): boolean {
 	const { columns, rows } = boardDimensions(session);
-	return (
-		Number.isInteger(cell.x) &&
-		Number.isInteger(cell.z) &&
-		cell.x >= 0 &&
-		cell.z >= 0 &&
-		cell.x < columns &&
-		cell.z < rows
-	);
+	return cellWithin(columns, rows, cell);
 }
 
 function boardDimensions(session: DeploymentSession): { columns: number; rows: number } {
