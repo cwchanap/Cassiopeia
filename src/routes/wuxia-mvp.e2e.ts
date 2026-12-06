@@ -1357,14 +1357,35 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	// using fresh canvas bounds and no stale pointer mapping.
 	await resizeBattleViewport(1180, 720);
 
-	// A short desktop window cannot fit the board; the explicit fallback must replace the panels
-	// and must clear again after resizing back.
+	// A short desktop window cannot fit the board; the explicit fallback must replace the panels,
+	// ignore combat keys, and clear again after resizing back.
+	const battleState = async () => ({
+		phase: await hud.getAttribute('data-phase'),
+		active: await hud.getAttribute('data-active'),
+		step: await hud.getAttribute('data-step'),
+		selection: await hud.getAttribute('data-selection-mode'),
+		hero: await hud.getAttribute('data-hero-cell'),
+		cursor: await hud.getAttribute('data-cursor'),
+		round: await round.textContent(),
+		turn: await page.getByTestId('battle-turn').textContent(),
+		health: await page.getByTestId('battle-active-health').textContent(),
+		qi: await page.getByTestId('battle-active-qi').textContent()
+	});
+	const stateBeforeFallback = await battleState();
 	await resizeBattleViewport(1280, 360);
 	await expect(page.getByTestId('battle-viewport-fallback')).toBeVisible();
 	await expect(page.getByTestId('battle-fighter-panel')).toHaveCount(0);
+	// Guard and confirm must not reach the hidden board. Blur first so the window-level battle
+	// shortcuts, rather than a focused HUD control, receive the keys.
+	await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+	await page.keyboard.press('g');
+	await page.keyboard.press('Enter');
+	await advanceFrame();
+	await advanceFrame();
 	await resizeBattleViewport(1180, 720);
 	await expect(page.getByTestId('battle-viewport-fallback')).toHaveCount(0);
 	await expect(page.getByTestId('battle-fighter-panel')).toBeVisible();
+	await expect(await battleState()).toEqual(stateBeforeFallback);
 
 	const frontCorner = pointAt({ x: 7, z: 7 });
 	await page.mouse.move(frontCorner.x, frontCorner.y);

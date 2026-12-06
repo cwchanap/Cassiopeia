@@ -390,4 +390,47 @@ describe('game runtime frame ordering', () => {
 
 		runtime.dispose();
 	});
+
+	it('drops battle pause and keyboard edges while the HUD viewport is unsupported', () => {
+		const viewport = { width: 1280, height: 360 };
+		const host = {
+			clientWidth: viewport.width,
+			clientHeight: viewport.height,
+			getBoundingClientRect: () => ({ left: 0, top: 0, ...viewport })
+		} as HTMLElement;
+		const isBattleViewportSupported = vi.fn(() => false);
+		const runtime = createGameRuntime({
+			host,
+			onHudUpdate: vi.fn(),
+			onError: vi.fn(),
+			isBattleViewportSupported
+		});
+		runtime.start();
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			state.mode = { kind: 'battle', session: {} as never };
+		});
+		frame(1000);
+		expect(isBattleViewportSupported).not.toHaveBeenCalled();
+
+		const snapshot = {
+			...idleInput,
+			pause: true,
+			toggleInventory: true,
+			battleIntents: [{ sequence: 4, intent: { type: 'guard' as const } }]
+		};
+		runtimeMocks.getSnapshot.mockReturnValue(snapshot);
+		frame(2000);
+
+		const [, input] = runtimeMocks.stepGame.mock.calls[1] as [GameState, typeof snapshot, number];
+		expect(isBattleViewportSupported).toHaveBeenCalledWith(viewport);
+		expect(input).toEqual({ ...snapshot, pause: false, battleIntents: [] });
+		expect(input.toggleInventory).toBe(true);
+
+		isBattleViewportSupported.mockReturnValue(true);
+		frame(3000);
+		expect(runtimeMocks.stepGame.mock.calls[2][1]).toBe(snapshot);
+		expect(snapshot.pause).toBe(true);
+		expect(snapshot.battleIntents).toHaveLength(1);
+		runtime.dispose();
+	});
 });

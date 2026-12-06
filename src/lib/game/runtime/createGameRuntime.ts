@@ -43,6 +43,8 @@ export type RuntimeOptions = {
 	onError: (message: string) => void;
 	/** HUD-owned battle clear-field insets, resolved against the renderer's actual viewport. */
 	getBattleInsets?: (viewport: WuxiaViewport) => BattleCameraInsets;
+	/** False while the HUD replaces the battle controls with its resize fallback. */
+	isBattleViewportSupported?: (viewport: WuxiaViewport) => boolean;
 };
 
 export function createGameRuntime(options: RuntimeOptions): GameRuntime {
@@ -96,7 +98,19 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		const previousSession = state.mode.kind === 'battle' ? state.mode.session : null;
 		const commands = pendingCommands;
 		pendingCommands = [];
-		stepGame(state, input.getSnapshot(), deltaTime, commands);
+		const snapshot = input.getSnapshot();
+		// The HUD hides the battle panels below the supported size, so gameplay keys must not
+		// spend the hidden turn. Commands and inventory feedback stay available.
+		const battleBlocked =
+			state.mode.kind === 'battle' &&
+			options.isBattleViewportSupported?.({
+				width: Math.max(options.host.clientWidth || 0, 1),
+				height: Math.max(options.host.clientHeight || 0, 1)
+			}) === false;
+		const inputSnapshot = battleBlocked
+			? { ...snapshot, pause: false, battleIntents: [] }
+			: snapshot;
+		stepGame(state, inputSnapshot, deltaTime, commands);
 
 		const session = state.mode.kind === 'battle' ? state.mode.session : null;
 		if (state.mode.kind !== previousMode || session !== previousSession) {
