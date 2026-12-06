@@ -3,6 +3,7 @@ import {
 	projectWorldToScreen,
 	unprojectToGround,
 	type BattleCameraInsets,
+	type BattlePhase,
 	type WuxiaViewport
 } from '$lib/game/render/camera';
 import {
@@ -41,10 +42,10 @@ export type RuntimeOptions = {
 	host: HTMLElement;
 	onHudUpdate: (snapshot: HudSnapshot, frame?: WuxiaProjectionFrame) => void;
 	onError: (message: string) => void;
-	/** HUD-owned battle clear-field insets, resolved against the renderer's actual viewport. */
-	getBattleInsets?: (viewport: WuxiaViewport) => BattleCameraInsets;
-	/** False while the HUD replaces the battle controls with its resize fallback. */
-	isBattleViewportSupported?: (viewport: WuxiaViewport) => boolean;
+	/** HUD-owned battle clear-field insets, resolved against the renderer's viewport and phase. */
+	getBattleInsets?: (viewport: WuxiaViewport, phase: BattlePhase) => BattleCameraInsets;
+	/** False while the HUD replaces either phase's controls with its resize fallback. */
+	isBattleViewportSupported?: (viewport: WuxiaViewport, phase: BattlePhase) => boolean;
 };
 
 export function createGameRuntime(options: RuntimeOptions): GameRuntime {
@@ -67,7 +68,11 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 	let started = false;
 	let pendingCommands: GameCommand[] = [];
 	let battleSequence = 0;
-	let lastBattleFrame: { frame: WuxiaProjectionFrame; session: object } | null = null;
+	let lastBattleFrame: {
+		frame: WuxiaProjectionFrame;
+		session: object;
+		phase: BattlePhase;
+	} | null = null;
 	let pointerOnBoard = false;
 
 	function nextBattleSequence(): number {
@@ -108,17 +113,24 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 
 		const previousMode = state.mode.kind;
 		const previousSession = state.mode.kind === 'battle' ? state.mode.session : null;
-		const commands = pendingCommands;
+		const queued = pendingCommands;
 		pendingCommands = [];
 		const snapshot = input.getSnapshot();
-		// The HUD hides the battle panels below the supported size, so gameplay keys must not
-		// spend the hidden turn. Commands and inventory feedback stay available.
+		// The HUD hides either phase's controls below the supported size, so neither keyboard nor
+		// HUD gameplay intents may spend the hidden turn. Inventory commands stay available.
+		const battlePhase = state.mode.kind === 'battle' ? state.mode.session.phase : null;
 		const battleBlocked =
-			state.mode.kind === 'battle' &&
-			options.isBattleViewportSupported?.({
-				width: Math.max(options.host.clientWidth || 0, 1),
-				height: Math.max(options.host.clientHeight || 0, 1)
-			}) === false;
+			battlePhase !== null &&
+			options.isBattleViewportSupported?.(
+				{
+					width: Math.max(options.host.clientWidth || 0, 1),
+					height: Math.max(options.host.clientHeight || 0, 1)
+				},
+				battlePhase
+			) === false;
+		const commands = battleBlocked
+			? queued.filter((command) => command.type !== 'battleIntent')
+			: queued;
 		const inputSnapshot = battleBlocked
 			? { ...snapshot, pause: false, battleIntents: [] }
 			: snapshot;
@@ -135,7 +147,9 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 
 		const frame = scene.render(state, deltaTime);
 		lastBattleFrame =
-			frame && state.mode.kind === 'battle' ? { frame, session: state.mode.session } : null;
+			frame && state.mode.kind === 'battle'
+				? { frame, session: state.mode.session, phase: state.mode.session.phase }
+				: null;
 		publish(frame ?? undefined);
 		persistProgressIfChanged();
 
@@ -162,14 +176,17 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 	}
 
 	function onPointer(kind: 'hover' | 'click' | 'exit', x: number, y: number): void {
+		if (disposed || state.mode.kind !== 'battle' || !lastBattleFrame) return;
+		const { frame, phase } = lastBattleFrame;
+		// A frame from the previous session, phase or viewport must never pick a cell.
 		if (
-			disposed ||
-			state.mode.kind !== 'battle' ||
-			!lastBattleFrame ||
-			lastBattleFrame.session !== state.mode.session
-		)
+			lastBattleFrame.session !== state.mode.session ||
+			phase !== state.mode.session.phase ||
+			options.isBattleViewportSupported?.(frame.viewport, state.mode.session.phase) === false
+		) {
+			pointerOnBoard = false;
 			return;
-		const { frame } = lastBattleFrame;
+		}
 		if (kind === 'exit') {
 			if (pointerOnBoard) battleIntent({ type: 'pointerExit' });
 			pointerOnBoard = false;
@@ -201,13 +218,17 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 				const targets = getMoveTargets(session.battle, selection.moveId);
 				let closest = (0.65 * frame.viewport.height) / frame.pose.viewHeight;
 				for (const [fighterId, fighter] of Object.entries(session.shown.fighters)) {
-					if (fighterId === session.battle.heroId || fighter.health <= 0) continue;
+					if (fighter.health <= 0) continue;
+					// Resolve the fighter's legal aim first: allies and out-of-range enemies have no
+					// entry, so they must not consume the closest-body budget.
+					const aim = targets.find((target) => target.targetIds.includes(fighterId))?.aim;
+					if (!aim) continue;
 					const position = sectTrainingYardCellCentre(fighter.cell);
 					const body = projectWorldToScreen({ ...position, y: 1.1 }, frame.pose, frame.viewport);
 					const distance = Math.hypot(point.x - body.x, point.y - body.y);
 					if (body.inView && distance < closest) {
 						closest = distance;
-						cell = targets.find((target) => target.targetIds.includes(fighterId))?.aim ?? cell;
+						cell = aim;
 					}
 				}
 			}

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { createInitialGameState } from '$lib/game/simulation/state';
 import {
+	DISCIPLES,
+	ENCOUNTERS,
 	SECT_TRAINING_YARD_CELL_SIZE,
 	SECT_TRAINING_YARD_ORIGIN,
 	SECT_TRAINING_YARD_POST_CELLS,
@@ -14,20 +16,23 @@ import {
 	SHRINE_BELL,
 	type VillagerContent
 } from '$lib/game/simulation/villageContent';
-import type { Cell, Facing } from '$lib/game/simulation/battle';
+import type { Cell, EncounterId, Facing } from '$lib/game/simulation/battle';
 import type {
 	BattlePose,
 	BattleSession,
 	DashEffect,
+	DeploymentSession,
 	GameState,
 	Vec2
 } from '$lib/game/simulation/types';
 import {
+	battlePhaseNeedsSeed,
 	cameraFollowFactor,
 	computeWuxiaCameraPose,
 	followCameraPose,
 	orthoFrustum,
 	type BattleCameraInsets,
+	type BattlePhase,
 	type WuxiaCameraPose,
 	type WuxiaViewport
 } from './camera';
@@ -53,8 +58,8 @@ export type WuxiaScene = {
 };
 
 export type WuxiaSceneOptions = {
-	/** HUD-owned clear-field insets; the renderer supplies its actual viewport. */
-	getBattleInsets?: (viewport: WuxiaViewport) => BattleCameraInsets;
+	/** HUD-owned clear-field insets; the renderer supplies its actual viewport and phase. */
+	getBattleInsets?: (viewport: WuxiaViewport, phase: BattlePhase) => BattleCameraInsets;
 };
 
 type SceneResources = {
@@ -74,8 +79,11 @@ type BattleOverlay = {
 	tints: Record<'range' | 'aim' | 'affected' | 'hit', THREE.MeshBasicMaterial>;
 	path: THREE.InstancedMesh;
 	cursor: THREE.Mesh;
-	heroRing: THREE.Group;
-	rivalRing: THREE.Group;
+	/** Side/selection facing rings keyed by the same actor IDs as the actor map. */
+	rings: Map<string, THREE.Group>;
+	ringMaterials: Record<'squad' | 'enemy' | 'selected', THREE.MeshBasicMaterial>;
+	/** Dashed jade starting cells, one static group per authored encounter. */
+	jade: Map<EncounterId, THREE.LineSegments>;
 };
 
 const YARD_DIMENSIONS = sectTrainingYardDimensions();
@@ -120,6 +128,7 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 	let cameraPose: WuxiaCameraPose | null = null;
 	let renderedMode: GameState['mode']['kind'] | null = null;
 	let renderedViewport: WuxiaViewport | null = null;
+	let renderedBattlePhase: BattlePhase | null = null;
 
 	const sunlight = addLighting(scene);
 	const player = createDisciple(playerColor, resources);
@@ -135,7 +144,27 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 	const zhu = createVillagerActor(oldZhu, zhuColor, resources);
 	const peddlerWei = getVillager('peddler_wei');
 	const wei = createVillagerActor(peddlerWei, weiColor, resources);
-	const glbVillagers: THREE.Object3D[] = [];
+	// One keyed actor per authored fighter ID: the hero uses the player, Lu the village rival on
+	// either side, and every other disciple/enemy a tinted procedural actor built once here.
+	const actors = new Map<string, THREE.Group>([
+		['hero', player],
+		['lu', rival]
+	]);
+	const actorTints = new Map<string, number>();
+	for (const disciple of Object.values(DISCIPLES)) {
+		if (actors.has(disciple.id)) continue;
+		actors.set(disciple.id, createBattleActor(disciple.tint, resources));
+		actorTints.set(disciple.id, disciple.tint);
+	}
+	for (const encounter of Object.values(ENCOUNTERS)) {
+		for (const enemy of encounter.enemies) {
+			if (actors.has(enemy.id)) continue;
+			actors.set(enemy.id, createBattleActor(enemy.tint, resources));
+			actorTints.set(enemy.id, enemy.tint);
+		}
+	}
+	for (const [id, actor] of actors) actor.name = `actor-${id}`;
+	const glbClones: THREE.Object3D[] = [];
 	const effects = new Map<number, THREE.Mesh>();
 	let disposed = false;
 
@@ -153,6 +182,9 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 	scene.add(qin);
 	scene.add(zhu);
 	scene.add(wei);
+	for (const [id, actor] of actors) {
+		if (id !== 'hero' && id !== 'lu') scene.add(actor);
+	}
 	scene.add(createShrineBell(resources));
 	const markerIdleMaterial = material(
 		new THREE.MeshStandardMaterial({ color: 0x8fa89b, roughness: 0.7 }),
@@ -171,7 +203,7 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 	for (const markerMesh of dashMarkers) {
 		scene.add(markerMesh);
 	}
-	const battleOverlay = createBattleOverlay(resources);
+	const battleOverlay = createBattleOverlay(resources, actors.keys());
 	battleOverlay.group.visible = false;
 	scene.add(battleOverlay.group);
 	renderer.domElement.dataset.assets = 'loading';
@@ -181,8 +213,9 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 			renderer.domElement.dataset.assets = status;
 			// Newly attached GLB meshes need their own ink; already-inked procedural meshes are skipped.
 			if (status === 'ready') {
+				// Clones the un-inked Player model before the hero's own ink children exist.
+				attachGlbClones();
 				addInkSilhouette(player, inkMaterial);
-				attachGlbVillagers();
 				for (const actor of [rival, mentor, qin, zhu, wei]) {
 					setMeshRenderOrder(actor, PLAYER_RENDER_ORDER);
 				}
@@ -190,20 +223,37 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 		}
 	);
 
-	function attachGlbVillagers(): void {
+	function attachGlbClones(): void {
 		const mentorModel = mentor.getObjectByName('Mentor');
-		if (!mentorModel) return;
-		for (const { group, color } of [
-			{ group: qin, color: qinColor },
-			{ group: zhu, color: zhuColor },
-			{ group: wei, color: weiColor }
-		]) {
-			for (const child of group.children) child.visible = false;
-			const clone = cloneVillagerModel(mentorModel, color, resources);
-			group.add(clone);
-			glbVillagers.push(clone);
+		if (mentorModel) {
+			for (const { group, color } of [
+				{ group: qin, color: qinColor },
+				{ group: zhu, color: zhuColor },
+				{ group: wei, color: weiColor }
+			]) {
+				for (const child of group.children) child.visible = false;
+				const clone = cloneVillagerModel(mentorModel, color, resources);
+				group.add(clone);
+				glbClones.push(clone);
+				for (const joint of ['Arm_L', 'Arm_R', 'Leg_L', 'Leg_R']) {
+					group.userData[joint] = clone.getObjectByName(`${mentorModel.name}_${joint}`);
+				}
+			}
+		}
+
+		const playerModel = player.getObjectByName('Player');
+		if (!playerModel) return;
+		for (const [id, actor] of actors) {
+			if (id === 'hero' || id === 'lu') continue;
+			const color = actorTints.get(id);
+			if (color === undefined) continue;
+			for (const child of actor.children) child.visible = false;
+			const clone = cloneVillagerModel(playerModel, color, resources);
+			setMeshRenderOrder(clone, PLAYER_RENDER_ORDER);
+			actor.add(clone);
+			glbClones.push(clone);
 			for (const joint of ['Arm_L', 'Arm_R', 'Leg_L', 'Leg_R']) {
-				group.userData[joint] = clone.getObjectByName(`${mentorModel.name}_${joint}`);
+				actor.userData[joint] = clone.getObjectByName(`${playerModel.name}_${joint}`);
 			}
 		}
 	}
@@ -212,60 +262,31 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 		if (disposed) return null;
 		const viewport = resize();
 		const battleSession = snapshot.mode.kind === 'battle' ? snapshot.mode.session : null;
-		const session = battleSession?.phase === 'combat' ? battleSession : null;
 		const inBattle = battleSession !== null;
-		let activePosition: Vec2 | null = battleSession?.phase === 'deployment' ? BOARD_CENTRE : null;
+		const phase: BattlePhase | null = battleSession?.phase ?? null;
+		let activePosition: Vec2 | null = null;
 
 		mentor.visible = !inBattle;
 		qin.visible = !inBattle;
 		zhu.visible = !inBattle;
 		wei.visible = !inBattle;
 		for (const markerMesh of dashMarkers) markerMesh.visible = !inBattle;
+		for (const [id, actor] of actors) {
+			if (id !== 'hero') actor.visible = false;
+		}
+		for (const ring of battleOverlay.rings.values()) ring.visible = false;
+		for (const jade of battleOverlay.jade.values()) jade.visible = false;
+		for (const tile of battleOverlay.tiles) tile.visible = false;
+		battleOverlay.path.visible = false;
+		battleOverlay.cursor.visible = false;
 		battleOverlay.group.visible = inBattle;
 
-		if (session) {
-			const heroId = session.battle.heroId;
-			const rivalId = session.battle.fighters.find((fighter) => fighter.side === 'enemy')!.id;
-			const shownHero = session.shown.fighters[heroId];
-			const shownRival = session.shown.fighters[rivalId];
-			const heroPosition = battleShownPosition(session, heroId);
-			const rivalPosition = battleShownPosition(session, rivalId);
-			const movingActorId =
-				session.pending[0]?.type === 'moved' ? session.pending[0].actorId : null;
-			activePosition = session.shown.activeId === rivalId ? rivalPosition : heroPosition;
-			applyFighter(
-				player,
-				heroPosition,
-				FACING_HEADINGS[shownHero.facing],
-				shownHero.pose,
-				snapshot.elapsed,
-				movingActorId === heroId
-			);
-			applyFighter(
-				rival,
-				rivalPosition,
-				FACING_HEADINGS[shownRival.facing],
-				shownRival.pose,
-				snapshot.elapsed,
-				movingActorId === rivalId
-			);
-			updateBattleOverlay(battleOverlay, session, heroPosition, rivalPosition);
-			syncEffects([], effects, resources, scene);
+		if (battleSession?.phase === 'deployment') {
+			activePosition = renderDeployment(snapshot, battleSession);
+		} else if (battleSession?.phase === 'combat') {
+			activePosition = renderCombat(snapshot, battleSession);
 		} else {
-			applyFighter(
-				player,
-				snapshot.player.position,
-				snapshot.player.heading,
-				'idle',
-				snapshot.elapsed
-			);
-			const lu = getVillager('senior_brother_lu');
-			applyFighter(rival, lu.position, lu.heading, 'idle');
-			applyFighter(mentor, elderShen.position, elderShen.heading, 'idle');
-			applyFighter(qin, auntieQin.position, auntieQin.heading, 'idle');
-			applyFighter(zhu, oldZhu.position, oldZhu.heading, 'idle');
-			applyFighter(wei, peddlerWei.position, peddlerWei.heading, 'idle');
-			syncEffects(snapshot.effects, effects, resources, scene);
+			renderVillage(snapshot);
 		}
 		syncMarkers(
 			inBattle ? -1 : (snapshot.markerProgress?.current ?? -1),
@@ -278,19 +299,20 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 			mode: snapshot.mode.kind,
 			playerPosition: snapshot.player.position,
 			viewport,
-			battle: activePosition
-				? {
-						centre: BOARD_CENTRE,
-						active: activePosition,
-						width: BOARD_WIDTH,
-						depth: BOARD_DEPTH,
-						insets: options.getBattleInsets?.(viewport)
-					}
-				: null
+			battle:
+				inBattle && activePosition
+					? {
+							centre: BOARD_CENTRE,
+							active: activePosition,
+							width: BOARD_WIDTH,
+							depth: BOARD_DEPTH,
+							insets: phase ? options.getBattleInsets?.(viewport, phase) : undefined
+						}
+					: null
 		});
-		// Entering or leaving battle changes both the focus basis and the view height. Resizing the
-		// battle frame can change the clear rect, so seed both instead of easing through an unsafe
-		// rectangle; ordinary battle follow and exploration resizing stay smoothed.
+		// Entering or leaving battle changes the focus basis and view height. A phase switch swaps
+		// the whole clear rectangle (deployment bands vs combat panels), and resizing changes it
+		// too, so seed those frames instead of easing through an unsafe rectangle.
 		const mode = snapshot.mode.kind;
 		const battleTransition =
 			(mode === 'battle') !== (renderedMode === 'battle') && renderedMode !== null;
@@ -298,11 +320,14 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 			renderedViewport !== null &&
 			(renderedViewport.width !== viewport.width || renderedViewport.height !== viewport.height);
 		cameraPose =
-			battleTransition || (mode === 'battle' && viewportChanged)
+			battleTransition ||
+			battlePhaseNeedsSeed(renderedBattlePhase, phase) ||
+			(mode === 'battle' && viewportChanged)
 				? desiredPose
 				: followCameraPose(cameraPose, desiredPose, cameraFollowFactor(deltaTime));
 		renderedMode = mode;
 		renderedViewport = viewport;
+		renderedBattlePhase = phase;
 		camera.position.set(cameraPose.position.x, cameraPose.position.y, cameraPose.position.z);
 		cameraTarget.set(cameraPose.target.x, cameraPose.target.y, cameraPose.target.z);
 		camera.lookAt(cameraTarget);
@@ -327,6 +352,117 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 		return { pose: cameraPose, viewport };
 	}
 
+	function renderVillage(snapshot: GameState): void {
+		player.visible = true;
+		rival.visible = true;
+		applyFighter(
+			player,
+			snapshot.player.position,
+			snapshot.player.heading,
+			'idle',
+			snapshot.elapsed
+		);
+		const lu = getVillager('senior_brother_lu');
+		applyFighter(rival, lu.position, lu.heading, 'idle');
+		applyFighter(mentor, elderShen.position, elderShen.heading, 'idle');
+		applyFighter(qin, auntieQin.position, auntieQin.heading, 'idle');
+		applyFighter(zhu, oldZhu.position, oldZhu.heading, 'idle');
+		applyFighter(wei, peddlerWei.position, peddlerWei.heading, 'idle');
+		syncEffects(snapshot.effects, effects, resources, scene);
+	}
+
+	function renderDeployment(snapshot: GameState, session: DeploymentSession): Vec2 {
+		for (const [discipleId, cell] of Object.entries(session.placements)) {
+			if (!cell) continue;
+			const actor = actors.get(discipleId);
+			if (!actor) continue;
+			const position = sectTrainingYardCellCentre(cell);
+			actor.visible = true;
+			applyFighter(actor, position, FACING_HEADINGS.E, 'idle', snapshot.elapsed);
+			showRing(
+				discipleId,
+				position,
+				'E',
+				true,
+				session.selectedDiscipleId === discipleId
+					? battleOverlay.ringMaterials.selected
+					: battleOverlay.ringMaterials.squad
+			);
+		}
+		for (const enemy of ENCOUNTERS[session.encounterId].enemies) {
+			const actor = actors.get(enemy.id);
+			if (!actor) continue;
+			const position = sectTrainingYardCellCentre(enemy.cell);
+			actor.visible = true;
+			applyFighter(actor, position, FACING_HEADINGS[enemy.facing], 'idle', snapshot.elapsed);
+			showRing(enemy.id, position, enemy.facing, true, battleOverlay.ringMaterials.enemy);
+		}
+		const jade = battleOverlay.jade.get(session.encounterId);
+		if (jade) jade.visible = true;
+		const cursorCell = sectTrainingYardCellCentre(session.cursor);
+		battleOverlay.cursor.position.set(cursorCell.x, 0.07, cursorCell.z);
+		battleOverlay.cursor.visible = true;
+		syncEffects([], effects, resources, scene);
+		return BOARD_CENTRE;
+	}
+
+	function renderCombat(snapshot: GameState, session: BattleSession): Vec2 {
+		const movingActorId = session.pending[0]?.type === 'moved' ? session.pending[0].actorId : null;
+		const shownActiveId = session.shown.activeId;
+		let activePosition: Vec2 = BOARD_CENTRE;
+		for (const fighter of session.battle.fighters) {
+			const actor = actors.get(fighter.id);
+			const shown = session.shown.fighters[fighter.id];
+			if (!actor || !shown) continue;
+			const position = battleShownPosition(session, fighter.id);
+			if (fighter.id === shownActiveId) activePosition = position;
+			actor.visible = true;
+			applyFighter(
+				actor,
+				position,
+				FACING_HEADINGS[shown.facing],
+				shown.pose,
+				snapshot.elapsed,
+				movingActorId === fighter.id
+			);
+			const facing =
+				fighter.side === 'squad' &&
+				shownActiveId === fighter.id &&
+				session.selection.mode === 'facing'
+					? session.selection.facing
+					: shown.facing;
+			showRing(
+				fighter.id,
+				position,
+				facing,
+				shown.health > 0,
+				fighter.side === 'squad'
+					? battleOverlay.ringMaterials.squad
+					: battleOverlay.ringMaterials.enemy
+			);
+		}
+		updateCombatOverlay(battleOverlay, session);
+		syncEffects([], effects, resources, scene);
+		return activePosition;
+	}
+
+	function showRing(
+		actorId: string,
+		position: Vec2,
+		facing: Facing,
+		visible: boolean,
+		ringMaterial: THREE.MeshBasicMaterial
+	): void {
+		const ring = battleOverlay.rings.get(actorId);
+		if (!ring) return;
+		ring.position.set(position.x, 0.055, position.z);
+		ring.rotation.y = FACING_HEADINGS[facing];
+		for (const child of ring.children) {
+			if (child instanceof THREE.Mesh) child.material = ringMaterial;
+		}
+		ring.visible = visible;
+	}
+
 	function resize(): WuxiaViewport {
 		const width = Math.max(host.clientWidth, 1);
 		const height = Math.max(host.clientHeight, 1);
@@ -345,7 +481,7 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 	function dispose(): void {
 		if (disposed) return;
 		disposed = true;
-		for (const clone of glbVillagers) clone.removeFromParent();
+		for (const clone of glbClones) clone.removeFromParent();
 		disposeAssets();
 		battleOverlay.path.dispose();
 		for (const mesh of effects.values()) {
@@ -426,7 +562,7 @@ function createCourtyard(resources: SceneResources): THREE.Group {
 	return group;
 }
 
-function createBattleOverlay(resources: SceneResources): BattleOverlay {
+function createBattleOverlay(resources: SceneResources, actorIds: Iterable<string>): BattleOverlay {
 	const group = new THREE.Group();
 	const cell = SECT_TRAINING_YARD_CELL_SIZE;
 	const width = YARD_DIMENSIONS.columns * cell;
@@ -511,6 +647,7 @@ function createBattleOverlay(resources: SceneResources): BattleOverlay {
 		resources
 	);
 	const cursor = new THREE.Mesh(cursorGeometry, gold);
+	cursor.name = 'battle-cursor';
 	group.add(cursor);
 
 	const pathWidth = 0.13;
@@ -541,21 +678,101 @@ function createBattleOverlay(resources: SceneResources): BattleOverlay {
 			3
 		)
 	);
-	const fighterRing = (name: string, color: number) => {
-		const ring = new THREE.Group();
-		ring.name = `battle-${name}-ring`;
-		const ringMaterial = material(
-			new THREE.MeshBasicMaterial({ color, toneMapped: false }),
-			resources
-		);
-		ring.add(new THREE.Mesh(ringGeometry, ringMaterial), new THREE.Mesh(marker, ringMaterial));
-		group.add(ring);
-		return ring;
+	// Three shared ring materials: squad jade, enemy crimson and the gold deployment selection.
+	// Lu renders with whichever material his current side (or placement) requires.
+	const ringMaterial = (name: string, color: number) => {
+		const value = material(new THREE.MeshBasicMaterial({ color, toneMapped: false }), resources);
+		value.name = `battle-ring-${name}`;
+		return value;
 	};
-	const heroRing = fighterRing('hero', 0xe9c46a);
-	const rivalRing = fighterRing('rival', 0xb94a38);
+	const ringMaterials = {
+		squad: ringMaterial('squad', 0x74b79a),
+		enemy: ringMaterial('enemy', 0xb94a38),
+		selected: ringMaterial('selected', 0xe9c46a)
+	};
+	const rings = new Map<string, THREE.Group>();
+	for (const id of actorIds) {
+		const ring = new THREE.Group();
+		ring.name = `battle-${id}-ring`;
+		ring.add(
+			new THREE.Mesh(ringGeometry, ringMaterials.squad),
+			new THREE.Mesh(marker, ringMaterials.squad)
+		);
+		ring.visible = false;
+		group.add(ring);
+		rings.set(id, ring);
+	}
 
-	return { group, tiles, tints, path, cursor, heroRing, rivalRing };
+	return {
+		group,
+		tiles,
+		tints,
+		path,
+		cursor,
+		rings,
+		ringMaterials,
+		jade: createDeploymentTiles(group, resources)
+	};
+}
+
+/** Dashed jade outlines around every authored starting cell, one static line set per encounter. */
+function createDeploymentTiles(
+	group: THREE.Group,
+	resources: SceneResources
+): Map<EncounterId, THREE.LineSegments> {
+	const jade = new Map<EncounterId, THREE.LineSegments>();
+	const dashMaterial = material(
+		new THREE.LineDashedMaterial({
+			color: 0x8fd6b4,
+			dashSize: 0.22,
+			gapSize: 0.16,
+			transparent: true,
+			opacity: 0.95
+		}),
+		resources
+	);
+	const cell = SECT_TRAINING_YARD_CELL_SIZE;
+	const half = cell * 0.42;
+	const corners: Array<[number, number]> = [
+		[-half, -half],
+		[half, -half],
+		[half, half],
+		[-half, half]
+	];
+	for (const encounter of Object.values(ENCOUNTERS)) {
+		const positions: number[] = [];
+		for (const start of encounter.startingCells) {
+			const centre = sectTrainingYardCellCentre(start);
+			for (let index = 0; index < corners.length; index += 1) {
+				const [fromX, fromZ] = corners[index];
+				const [toX, toZ] = corners[(index + 1) % corners.length];
+				positions.push(
+					centre.x + fromX,
+					0.036,
+					centre.z + fromZ,
+					centre.x + toX,
+					0.036,
+					centre.z + toZ
+				);
+			}
+		}
+		const lineGeometry = geometry(new THREE.BufferGeometry(), resources);
+		lineGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+		const lines = new THREE.LineSegments(lineGeometry, dashMaterial);
+		lines.name = `battle-deployment-cells-${encounter.id}`;
+		lines.computeLineDistances();
+		lines.visible = false;
+		group.add(lines);
+		jade.set(encounter.id, lines);
+	}
+	return jade;
+}
+
+function createBattleActor(color: number, resources: SceneResources): THREE.Group {
+	const actor = createDisciple(color, resources);
+	actor.visible = false;
+	setMeshRenderOrder(actor, PLAYER_RENDER_ORDER);
+	return actor;
 }
 
 function createBattleEdgeMist(width: number, depth: number, resources: SceneResources): THREE.Mesh {
@@ -607,13 +824,8 @@ function createBattleEdgeMist(width: number, depth: number, resources: SceneReso
 	return mist;
 }
 
-function updateBattleOverlay(
-	overlay: BattleOverlay,
-	session: BattleSession,
-	heroPosition: Vec2,
-	rivalPosition: Vec2
-): void {
-	const { battle, selection, shown } = session;
+function updateCombatOverlay(overlay: BattleOverlay, session: BattleSession): void {
+	const { selection, shown } = session;
 	const canSelect = session.overlay.active;
 	for (const tile of overlay.tiles) tile.visible = false;
 	const tintCell = (cell: Cell, tint: keyof BattleOverlay['tints']) => {
@@ -655,19 +867,9 @@ function updateBattleOverlay(
 		overlay.path.instanceMatrix.needsUpdate = true;
 	}
 
-	const hero = shown.fighters[battle.heroId];
-	const rivalId = battle.fighters.find((fighter) => fighter.side === 'enemy')?.id;
-	const rival = rivalId ? shown.fighters[rivalId] : hero;
 	const cursorCell = sectTrainingYardCellCentre(selection.cursor);
 	overlay.cursor.position.set(cursorCell.x, 0.07, cursorCell.z);
 	overlay.cursor.visible = canSelect;
-	overlay.heroRing.position.set(heroPosition.x, 0.055, heroPosition.z);
-	overlay.rivalRing.position.set(rivalPosition.x, 0.055, rivalPosition.z);
-	overlay.heroRing.rotation.y =
-		FACING_HEADINGS[canSelect && selection.mode === 'facing' ? selection.facing : hero.facing];
-	overlay.rivalRing.rotation.y = FACING_HEADINGS[rival.facing];
-	overlay.heroRing.visible = hero.health > 0;
-	overlay.rivalRing.visible = rival.health > 0;
 }
 
 function createVillageFallback(resources: SceneResources): THREE.Group {

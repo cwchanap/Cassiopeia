@@ -6,6 +6,8 @@ import {
 	createBattle,
 	createEncounterSetup,
 	DEFAULT_HERO_ROSTER,
+	FULL_ROSTER,
+	ENCOUNTERS,
 	getMoveTargets,
 	getReachableCells,
 	sectTrainingYardCellAt,
@@ -17,6 +19,8 @@ import {
 	selectBattle,
 	stepBattleSession
 } from '$lib/game/simulation/battleSession';
+import { createDeploymentSession } from '$lib/game/simulation/deployment';
+import { PRACTICE_DEPLOYMENT } from '$lib/game/simulation/practiceTactic';
 import {
 	DASH_MARKERS,
 	getVillager,
@@ -24,7 +28,15 @@ import {
 	VILLAGERS
 } from '$lib/game/simulation/villageContent';
 import { IS_INK, PLAYER_RENDER_ORDER } from './inkSilhouette';
-import { battleCameraFocus, computeWuxiaCameraPose, projectWorldToScreen } from './camera';
+import {
+	BATTLE_HEAD_ANCHOR_HEIGHT,
+	battleCameraFocus,
+	cameraFollowFactor,
+	computeWuxiaCameraPose,
+	followCameraPose,
+	projectWorldToScreen,
+	type WuxiaViewport
+} from './camera';
 import type { AssetTargets } from './wuxiaAssets';
 import {
 	cloneVillagerModel,
@@ -228,6 +240,10 @@ function meshesOf(root: THREE.Object3D): THREE.Mesh[] {
 	return meshes;
 }
 
+function ringMaterialName(ring: THREE.Object3D): string {
+	return (((ring.children[0] as THREE.Mesh).material as THREE.Material).name ?? '') as string;
+}
+
 describe('villager actors', () => {
 	test('builds stationary procedural actors at every authored post, including off-screen Zhu and Wei', () => {
 		const resources = {
@@ -316,6 +332,53 @@ describe('scene lifecycle', () => {
 		const renderer = rendererMocks.instances.at(-1)!;
 		const scene = renderer.renderCalls.at(-1)!.scene as THREE.Scene;
 		return { handle, renderer, scene };
+	}
+
+	function practiceCombatSession(state = createInitialGameState()) {
+		const battle = createBattle(
+			createEncounterSetup('practice_spar', PRACTICE_DEPLOYMENT, FULL_ROSTER, state.items)
+		).state;
+		return createBattleSession(battle, 'practice_spar');
+	}
+
+	// A ready asset pack that attaches one shared-geometry model per loader target on demand.
+	function mockAssetPack() {
+		const sharedGeometry = new THREE.BoxGeometry();
+		const sharedTexture = new THREE.Texture();
+		const atlas = new THREE.MeshStandardMaterial({
+			name: 'Handpainted_Wuxia_Atlas',
+			map: sharedTexture
+		});
+		const accent = new THREE.MeshStandardMaterial({ name: 'Leather_Accent' });
+		let ready: (() => void) | null = null;
+		loaderMock.loadWuxiaAssets.mockImplementation(
+			(targets: AssetTargets, onStatus: (status: 'ready' | 'fallback') => void) => {
+				const attached: THREE.Object3D[] = [];
+				for (const [name, target] of Object.entries(targets)) {
+					for (const child of target.children) child.visible = false;
+					const model = new THREE.Group();
+					model.name = name;
+					model.add(new THREE.Mesh(sharedGeometry, atlas));
+					model.add(new THREE.Mesh(sharedGeometry, accent));
+					for (const joint of ['Arm_L', 'Arm_R', 'Leg_L', 'Leg_R']) {
+						const node = new THREE.Object3D();
+						node.name = `${name}_${joint}`;
+						model.add(node);
+					}
+					target.add(model);
+					attached.push(model);
+				}
+				ready = () => onStatus('ready');
+				return () => {
+					for (const model of attached) model.removeFromParent();
+					sharedGeometry.dispose();
+					atlas.dispose();
+					accent.dispose();
+					sharedTexture.dispose();
+				};
+			}
+		);
+		return { ready: () => ready?.(), sharedGeometry, sharedTexture, atlas, accent };
 	}
 
 	beforeEach(() => {
@@ -1035,5 +1098,390 @@ describe('scene lifecycle', () => {
 		});
 		expect(mistVisible).toBe(false);
 		handle.dispose();
+	});
+
+	test('renders all ten practice fighters at their shown cells with side rings', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+		const state = createInitialGameState();
+		const session = practiceCombatSession(state);
+		state.mode = { kind: 'battle', session };
+		handle.render(state, 1 / 60);
+
+		const squad = session.battle.fighters.filter((fighter) => fighter.side === 'squad');
+		const enemies = session.battle.fighters.filter((fighter) => fighter.side === 'enemy');
+		expect(squad).toHaveLength(5);
+		expect(enemies).toHaveLength(5);
+
+		for (const fighter of session.battle.fighters) {
+			const actor = scene.getObjectByName(`actor-${fighter.id}`);
+			expect(actor, fighter.id).toBeDefined();
+			expect(actor!.visible).toBe(true);
+			const centre = sectTrainingYardCellCentre(fighter.cell);
+			expect(actor!.position.x).toBeCloseTo(centre.x);
+			expect(actor!.position.z).toBeCloseTo(centre.z);
+
+			const ring = scene.getObjectByName(`battle-${fighter.id}-ring`);
+			expect(ring, fighter.id).toBeDefined();
+			expect(ring!.visible).toBe(true);
+			expect(ring!.position.x).toBeCloseTo(centre.x);
+			expect(ring!.position.z).toBeCloseTo(centre.z);
+			expect(ringMaterialName(ring!)).toBe(
+				fighter.side === 'squad' ? 'battle-ring-squad' : 'battle-ring-enemy'
+			);
+		}
+
+		expect(scene.getObjectByName('actor-lan')!.visible).toBe(false);
+		expect(scene.getObjectByName('battle-lan-ring')!.visible).toBe(false);
+		expect(scene.getObjectByName('battle-deployment-cells-practice_spar')!.visible).toBe(false);
+		handle.dispose();
+	});
+
+	test('shows dashed jade starting cells, side rings and the gold selection in deployment', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+		const state = createInitialGameState();
+		const session = createDeploymentSession('practice_spar');
+		state.mode = { kind: 'battle', session };
+		handle.render(state, 1 / 60);
+
+		const encounter = ENCOUNTERS.practice_spar;
+		const jade = scene.getObjectByName(
+			'battle-deployment-cells-practice_spar'
+		) as THREE.LineSegments;
+		expect(jade).toBeDefined();
+		expect(jade.visible).toBe(true);
+		const positions = jade.geometry.getAttribute('position');
+		expect(positions.count).toBe(encounter.startingCells.length * 8);
+		const half = 1.5 * 0.42;
+		for (let index = 0; index < positions.count; index += 1) {
+			const x = positions.getX(index);
+			const z = positions.getZ(index);
+			const nearest = Math.min(
+				...encounter.startingCells.map((cell) => {
+					const centre = sectTrainingYardCellCentre(cell);
+					return Math.hypot(x - centre.x, z - centre.z);
+				})
+			);
+			expect(nearest).toBeGreaterThan(0);
+			expect(nearest).toBeLessThanOrEqual(Math.hypot(half, half) + 1e-6);
+		}
+
+		const heroRing = scene.getObjectByName('battle-hero-ring')!;
+		expect(heroRing.visible).toBe(true);
+		expect(ringMaterialName(heroRing)).toBe('battle-ring-squad');
+		const cursor = scene.getObjectByName('battle-cursor')!;
+		expect(cursor.visible).toBe(true);
+		const cursorCell = sectTrainingYardCellCentre(session.cursor);
+		expect(cursor.position.x).toBeCloseTo(cursorCell.x);
+		expect(cursor.position.z).toBeCloseTo(cursorCell.z);
+
+		for (const enemy of encounter.enemies) {
+			expect(scene.getObjectByName(`actor-${enemy.id}`)!.visible).toBe(true);
+			expect(ringMaterialName(scene.getObjectByName(`battle-${enemy.id}-ring`)!)).toBe(
+				'battle-ring-enemy'
+			);
+		}
+		for (const id of ['lu', 'mei', 'shi', 'lan', 'tao']) {
+			expect(scene.getObjectByName(`actor-${id}`)!.visible).toBe(false);
+		}
+
+		session.selectedDiscipleId = 'hero';
+		handle.render(state, 1 / 60);
+		expect(ringMaterialName(scene.getObjectByName('battle-hero-ring')!)).toBe(
+			'battle-ring-selected'
+		);
+
+		state.mode = { kind: 'battle', session: practiceCombatSession(state) };
+		handle.render(state, 1 / 60);
+		expect(jade.visible).toBe(false);
+		expect(ringMaterialName(scene.getObjectByName('battle-hero-ring')!)).toBe('battle-ring-squad');
+		handle.dispose();
+	});
+
+	test('keeps Lu hidden in reserve, recolors his ring by side, and restores his post on Return', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+		const state = createInitialGameState();
+		const session = createDeploymentSession('practice_spar');
+		state.mode = { kind: 'battle', session };
+		handle.render(state, 1 / 60);
+
+		const lu = scene.getObjectByName('actor-lu')!;
+		expect(lu.visible).toBe(false);
+		expect(scene.getObjectByName('battle-lu-ring')!.visible).toBe(false);
+
+		session.placements.lu = { x: 2, z: 2 };
+		handle.render(state, 1 / 60);
+		expect(lu.visible).toBe(true);
+		const placed = sectTrainingYardCellCentre({ x: 2, z: 2 });
+		expect(lu.position.x).toBeCloseTo(placed.x);
+		expect(lu.position.z).toBeCloseTo(placed.z);
+		expect(ringMaterialName(scene.getObjectByName('battle-lu-ring')!)).toBe('battle-ring-squad');
+
+		session.selectedDiscipleId = 'lu';
+		handle.render(state, 1 / 60);
+		expect(ringMaterialName(scene.getObjectByName('battle-lu-ring')!)).toBe('battle-ring-selected');
+
+		state.mode = { kind: 'battle', session: practiceCombatSession(state) };
+		handle.render(state, 1 / 60);
+		expect(lu.visible).toBe(true);
+		expect(ringMaterialName(scene.getObjectByName('battle-lu-ring')!)).toBe('battle-ring-squad');
+
+		state.mode = {
+			kind: 'battle',
+			session: createBattleSession(
+				createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+					.state,
+				'first_day_spar'
+			)
+		};
+		handle.render(state, 1 / 60);
+		const enemyLu = sectTrainingYardCellCentre({ x: 5, z: 3 });
+		expect(lu.position.x).toBeCloseTo(enemyLu.x);
+		expect(ringMaterialName(scene.getObjectByName('battle-lu-ring')!)).toBe('battle-ring-enemy');
+
+		state.mode = { kind: 'explore' };
+		handle.render(state, 1 / 60);
+		const post = getVillager('senior_brother_lu');
+		expect(lu.visible).toBe(true);
+		expect(lu.position.x).toBeCloseTo(post.position.x);
+		expect(lu.position.z).toBeCloseTo(post.position.z);
+		expect(lu.rotation.y).toBeCloseTo(post.heading);
+		handle.dispose();
+	});
+
+	test('seeds the combat pose immediately on Begin instead of easing from deployment', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const deploymentInsets = {
+			left: 0,
+			top: 96,
+			right: 0,
+			bottom: 160,
+			headroom: 48,
+			markerMargin: 10
+		};
+		const combatInsets = {
+			left: 0,
+			top: 150,
+			right: 300,
+			bottom: 220,
+			headroom: 60,
+			markerMargin: 12
+		};
+		const getBattleInsets = vi.fn((_viewport: WuxiaViewport, phase: 'deployment' | 'combat') =>
+			phase === 'deployment' ? deploymentInsets : combatInsets
+		);
+		const handle = createWuxiaScene(host as unknown as HTMLElement, { getBattleInsets });
+		const state = createInitialGameState();
+		state.mode = { kind: 'battle', session: createDeploymentSession('practice_spar') };
+		let deploymentFrame = handle.render(state, 1 / 60)!;
+		for (let index = 0; index < 90; index += 1) {
+			deploymentFrame = handle.render(state, 1 / 60)!;
+		}
+		expect(getBattleInsets).toHaveBeenCalledWith({ width: 960, height: 640 }, 'deployment');
+
+		const session = createBattleSession(
+			createBattle(createEncounterSetup('practice_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+				.state,
+			'practice_spar'
+		);
+		state.mode = { kind: 'battle', session };
+		const beginFrame = handle.render(state, 1 / 60)!;
+		const active = session.shown.activeId
+			? sectTrainingYardCellCentre(session.shown.fighters[session.shown.activeId].cell)
+			: { x: 0, z: 0 };
+		const expected = computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: state.player.position,
+			viewport: { width: 960, height: 640 },
+			battle: {
+				centre: { x: 0, z: 0 },
+				active,
+				width: 12,
+				depth: 12,
+				insets: combatInsets
+			}
+		});
+
+		expect(getBattleInsets).toHaveBeenCalledWith({ width: 960, height: 640 }, 'combat');
+		expect(beginFrame.pose.viewHeight).toBeCloseTo(expected.viewHeight, 10);
+		expect(beginFrame.pose.target.x).toBeCloseTo(expected.target.x, 10);
+		expect(beginFrame.pose.target.z).toBeCloseTo(expected.target.z, 10);
+		// One eased step from the settled deployment pose would not land on the combat pose.
+		const eased = followCameraPose(deploymentFrame.pose, expected, cameraFollowFactor(1 / 60));
+		expect(eased.viewHeight).not.toBeCloseTo(beginFrame.pose.viewHeight, 6);
+		handle.dispose();
+	});
+
+	test('projects every living fighter head inside the rendered viewport', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const viewports: WuxiaViewport[] = [
+			{ width: 960, height: 640 },
+			{ width: 1180, height: 720 },
+			{ width: 1600, height: 900 }
+		];
+		for (const viewport of viewports) {
+			host.clientWidth = viewport.width;
+			host.clientHeight = viewport.height;
+			const { handle, scene } = createScene();
+			const state = createInitialGameState();
+			const session = practiceCombatSession(state);
+			state.mode = { kind: 'battle', session };
+			const frame = handle.render(state, 1 / 60)!;
+
+			for (const fighter of session.battle.fighters) {
+				const shown = session.shown.fighters[fighter.id];
+				const centre = sectTrainingYardCellCentre(shown.cell);
+				const head = projectWorldToScreen(
+					{ ...centre, y: BATTLE_HEAD_ANCHOR_HEIGHT },
+					frame.pose,
+					frame.viewport
+				);
+				expect(head.inView, fighter.id).toBe(true);
+				expect(head.x).toBeGreaterThanOrEqual(0);
+				expect(head.x).toBeLessThanOrEqual(viewport.width);
+				expect(head.y).toBeGreaterThanOrEqual(0);
+				expect(head.y).toBeLessThanOrEqual(viewport.height);
+				const actor = scene.getObjectByName(`actor-${fighter.id}`)!;
+				expect(actor.position.x).toBeCloseTo(centre.x);
+				expect(actor.position.z).toBeCloseTo(centre.z);
+			}
+			handle.dispose();
+		}
+		host.clientWidth = 960;
+		host.clientHeight = 640;
+	});
+
+	test('attaches ink-free shared Player clones when assets arrive after battle entry', () => {
+		const pack = mockAssetPack();
+		const { handle, scene } = createScene();
+		const state = createInitialGameState();
+		state.mode = { kind: 'battle', session: practiceCombatSession(state) };
+		handle.render(state, 1 / 60);
+		// The battle is already framed before the pack reports ready.
+		pack.ready();
+		handle.render(state, 1 / 60);
+
+		const tinted = new Set<THREE.Material>();
+		for (const id of [
+			'mei',
+			'shi',
+			'lan',
+			'tao',
+			'practice_senior',
+			'practice_palm_1',
+			'practice_palm_2',
+			'practice_palm_3',
+			'practice_darts'
+		]) {
+			const actor = scene.getObjectByName(`actor-${id}`)!;
+			const clone = actor.getObjectByName('Player');
+			expect(clone, id).toBeDefined();
+			const procedural = actor.children.filter((child) => child !== clone);
+			expect(procedural.length).toBeGreaterThan(0);
+			expect(procedural.every((child) => !child.visible)).toBe(true);
+			for (const mesh of meshesOf(clone!)) {
+				expect(mesh.visible).toBe(true);
+				expect(mesh.renderOrder).toBe(PLAYER_RENDER_ORDER);
+				expect(mesh.userData[IS_INK]).toBeUndefined();
+				expect(mesh.geometry).toBe(pack.sharedGeometry);
+				const meshMaterial = mesh.material as THREE.Material;
+				if (meshMaterial.name === 'Handpainted_Wuxia_Atlas') {
+					expect(meshMaterial).not.toBe(pack.atlas);
+					tinted.add(meshMaterial);
+				}
+			}
+			for (const joint of ['Arm_L', 'Arm_R', 'Leg_L', 'Leg_R']) {
+				expect(actor.userData[joint]).toBe(clone!.getObjectByName(`Player_${joint}`));
+			}
+		}
+		expect(tinted.size).toBe(9);
+		// The hero keeps its own single Player model, inked; Lu has no Player clone.
+		expect(scene.getObjectByName('actor-lu')!.getObjectByName('Player')).toBeUndefined();
+		const heroMeshes = meshesOf(scene.getObjectByName('actor-hero')!);
+		expect(heroMeshes.some((mesh) => mesh.userData[IS_INK])).toBe(true);
+		for (const mesh of heroMeshes) {
+			if (!mesh.userData[IS_INK]) expect(mesh.renderOrder).toBe(PLAYER_RENDER_ORDER);
+		}
+
+		const releaseGeometry = vi.spyOn(pack.sharedGeometry, 'dispose');
+		const releaseAtlas = vi.spyOn(pack.atlas, 'dispose');
+		const releaseAccent = vi.spyOn(pack.accent, 'dispose');
+		const releaseTexture = vi.spyOn(pack.sharedTexture, 'dispose');
+		const releaseTints = [...tinted].map((tint) => vi.spyOn(tint, 'dispose'));
+		handle.dispose();
+		expect(releaseGeometry).toHaveBeenCalledTimes(1);
+		expect(releaseAtlas).toHaveBeenCalledTimes(1);
+		expect(releaseAccent).toHaveBeenCalledTimes(1);
+		expect(releaseTexture).toHaveBeenCalledTimes(1);
+		for (const release of releaseTints) expect(release).toHaveBeenCalledTimes(1);
+	});
+
+	test('keeps battle actors procedural when the asset pack falls back after entry', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(
+			(_targets: AssetTargets, onStatus: (status: 'ready' | 'fallback') => void) => {
+				onStatus('fallback');
+				return () => {};
+			}
+		);
+		const { handle, scene } = createScene();
+		const state = createInitialGameState();
+		const session = practiceCombatSession(state);
+		state.mode = { kind: 'battle', session };
+		handle.render(state, 1 / 60);
+
+		for (const fighter of session.battle.fighters) {
+			const actor = scene.getObjectByName(`actor-${fighter.id}`)!;
+			expect(actor.visible).toBe(true);
+			expect(actor.getObjectByName('Player')).toBeUndefined();
+			for (const mesh of meshesOf(actor)) {
+				// Only the hero's ink children may sit below the actor render order.
+				if (mesh.userData[IS_INK]) continue;
+				expect(mesh.visible).toBe(true);
+				expect(mesh.renderOrder).toBe(PLAYER_RENDER_ORDER);
+				for (const entry of [mesh.material].flat()) {
+					expect(entry.name).not.toBe('Handpainted_Wuxia_Atlas');
+				}
+			}
+		}
+		handle.dispose();
+	});
+
+	test('restores the village between repeated battles and disposes shared assets once', () => {
+		const pack = mockAssetPack();
+		const { handle, scene } = createScene();
+		const state = createInitialGameState();
+		const enterBattle = () => {
+			state.mode = { kind: 'battle', session: practiceCombatSession(state) };
+			handle.render(state, 1 / 60);
+		};
+		const leaveBattle = () => {
+			state.mode = { kind: 'explore' };
+			handle.render(state, 1 / 60);
+		};
+
+		enterBattle();
+		pack.ready();
+		expect(rendererMocks.instances.at(-1)!.domElement.dataset.assets).toBe('ready');
+		leaveBattle();
+		enterBattle();
+		leaveBattle();
+		enterBattle();
+
+		const mei = scene.getObjectByName('actor-mei')!;
+		expect(mei.children.filter((child) => child.name === 'Player')).toHaveLength(1);
+		const tint = meshesOf(mei.getObjectByName('Player')!).find(
+			(mesh) => (mesh.material as THREE.Material).name === 'Handpainted_Wuxia_Atlas'
+		)!.material as THREE.Material;
+		const releaseTint = vi.spyOn(tint, 'dispose');
+		const releaseGeometry = vi.spyOn(pack.sharedGeometry, 'dispose');
+		const releaseAtlas = vi.spyOn(pack.atlas, 'dispose');
+
+		handle.dispose();
+		handle.dispose();
+		expect(releaseTint).toHaveBeenCalledTimes(1);
+		expect(releaseGeometry).toHaveBeenCalledTimes(1);
+		expect(releaseAtlas).toHaveBeenCalledTimes(1);
 	});
 });
