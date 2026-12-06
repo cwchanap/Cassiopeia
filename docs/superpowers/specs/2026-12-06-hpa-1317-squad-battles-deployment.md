@@ -26,11 +26,11 @@ authoritative playback, and single fixed camera. Read AGENTS.md and the previous
 
 ## Roster and content
 
-Use a small data module beside battle/content.ts, re-exported through battle/index.ts if needed.
-Stable disciple IDs, immutable identity/name/short name/model tint/base template in the catalog;
-save joined entries with ID, externalArtId and internalArtId, in catalog order. No duplicated
-stats or HP in saves. Starting templates below are proposed balance values (tune within this PR
-using a deterministic winning journey, not new progression systems).
+Use battle/squadContent.ts beside battle/content.ts. Define closed DiscipleId and EncounterId
+unions (not arbitrary strings) and DISCIPLES keyed by DiscipleId. Catalog owns immutable
+identity/name/short name/model tint/base template. The saved roster owns ID, externalArtId
+and internalArtId in catalog order; no duplicated stats or HP in saves. Starting templates
+below are proposed balance values (tune with a deterministic winning journey, not progression).
 
 | ID   | Name              | External art    | Internal art          | HP / power / agility |
 | ---- | ----------------- | --------------- | --------------------- | -------------------- |
@@ -42,7 +42,8 @@ using a deterministic winning journey, not new progression systems).
 | tao  | Brother Tao       | Willow Darts    | Sect Breathing Method | 85 / 9 / 14          |
 
 The existing solo Lu opponent remains unchanged (Sect Breathing Method and LU_PROFILE).
-Hero equipment still adds health/power as createSparSetup does; qi derives from internal art.
+Hero equipment still adds health/power exactly as today's createSparSetup does; qi derives
+from internal art.
 Companions get no equipment bonuses. Stone Palm is not a starting disciple art.
 
 Practice encounter ID: practice_spar. Keep SECT_TRAINING_YARD_TERRAIN and its exact world transform.
@@ -59,10 +60,19 @@ Default hero (1,3), east-facing. Enemy placements are fixed, west-facing.
 
 Use existing art IDs (monk_staff, stone_palm, willow_darts, iron_body, sect_breathing,
 flowing_cloud_steps); no move redesign. Opponent names and individual IDs stay distinct.
-Encounter content holds terrain, starting cells and enemy setup/profile/identity. Setup builders
-accept placements and saved roster, use current items for hero and shared bag, and create the
-existing BattleSetup. Do not hardcode five enemies into rules/UI; support four to seven authored
-opponents in data and renderer; only practice is playable here. Test a seven-enemy fixture.
+Use one ENCOUNTERS: Record<EncounterId, Encounter> (first_day_spar | practice_spar), not two
+builders. Both entries hold terrain, objective/display labels, deploy flag, starting cells,
+default hero placement, fixed enemy ID/name/shortName/template/cell/facing/profile/tint and
+outcome policy. First-day uses deploy=false, hero (1,3), existing Lu (5,3), exact original stats,
+LU_PROFILE, facings and order, and the existing quest step/reward; practice uses deploy=true,
+the above data and pills-only policy. createEncounterSetup(encounter, placements, roster, items)
+replaces createSparSetup and produces the existing BattleSetup. Test exact solo setup equivalence.
+Use one encounter start function; retry reads encounter ID and deploy flag. Names, profiles,
+objective, result labels and finalize use the same descriptor, with quest reward gated by the
+matching active quest step. Do not add a generalized reward or encounter framework.
+Keep all loops/counts data-driven for the ticket's four-to-seven enemy scope. Verify 4–7 enemy
+counts with a small headless setup/rules test (reuse existing coverage if sufficient); no new
+seven-enemy content, bespoke actor pool, 12-fighter HUD design or visual test in this PR.
 
 ## Save and quest boundary
 
@@ -75,10 +85,14 @@ includes it. Never save placements, battle phase, current HP/qi, AI, results or 
 Update existing v2 fixture seed keys/payloads, tests and AGENTS.md. Save a consistent roster and
 quest in one write, after result finalization.
 
-On first-day solo victory, reconcile pills, grant the existing one-time reward and advance the
-quest as today; join Lu, then add Mei/Shi/Lan/Tao on quest completion, idempotently. No joins on
-defeat/retry/replayed solo victory. Implement addDisciple as a small catalog-backed operation
-so HPA-1320 can replace the four automatic joins. Do not derive roster anew on every reload.
+The final quest step is the solo spar; both unlocks happen on the same successful finalization.
+Although membership can currently be derived from quest progress, Linear explicitly requires
+roster and arts saved under a new version. Keep v3, but do not build a recruitment service or
+generalized join commands. In the one-time matching quest-victory branch, reconcile pills,
+grant the existing reward, advance the quest and assign all six catalog-backed starting entries
+once. This includes Lu on spar win and the four companions on quest completion. No joins on
+defeat/retry/replayed solo victory. Do not derive or overwrite saved roster on reload; later
+HPA-1319 can change equipped arts and HPA-1320 can replace the temporary unlock.
 After quest completion, talking to Lu at his existing village post offers practice dialogue
 and starts deployment at its end. Before completion his quest and ambient dialogue are unchanged.
 A solo result's Retry/Spar again still restarts the same solo encounter, even after quest completion;
@@ -88,9 +102,9 @@ or quest progress (HPA-1319 owns the manual). Defeat preserves village bag and r
 ## Deployment and session lifecycle
 
 Keep GameMode.kind = battle for both phases, so exploration movement and inventory stay blocked.
-Add an explicit session discriminant (deployment | combat). Preserve the existing BattleSession
-combat object and engine interface; use a DeploymentSession with encounter ID, placements,
-selected disciple ID, cursor and queued intents. Both phases share the existing arrival-ordered
+Add an explicit session discriminant (deployment | combat) and EncounterId to both variants.
+Preserve the existing BattleSession combat object and engine interface; use a DeploymentSession
+with encounterId, placements, selected disciple ID, cursor and queued intents. Both phases share the existing arrival-ordered
 intent path, pause gating and scene/runtime lifetime. No fake BattleState, initial turn,
 or AI before Begin. The deployment command reducer owns legality and changes; HUD emits raw
 intents only. Expose deployment-specific plain snapshot alongside the existing combat snapshot.
@@ -103,12 +117,15 @@ queue and prompt handling, pointer projection, route layout and save boundaries 
 - Allow repositioning hero but never remove hero. An explicit Reserve control on a placed
   companion removes it. A sixth fighter, enemy/occupied/off-board/non-starting/blocked cell,
   unknown/unrecruited ID and hero removal are rejected without changing committed placement.
-  Moving an existing fighter is allowed at cap; clicking its own cell is a no-op.
+  Reuse the existing integer/bounds cell guard and BattleIntent cursor/hover/click/confirm/cancel/
+  return semantics. Moving an existing fighter is allowed at cap; clicking its own cell is a no-op.
 - Escape cancels uncommitted selection, preserving any old position; otherwise existing pause
   behavior. A visible Return control cancels deployment back to village. No combat starts.
-- Begin button (Enter when not placing) validates hero, 1–5 unique legal cells, known joined
-  disciples and fixed enemy placements; builds setup once and creates the combat session.
-  Discard remaining same-frame edges and stale projected frames during the phase transition.
+- Begin button (Enter when not placing) calls createBattle(createEncounterSetup(...)) once
+  with reducer-owned valid placements; no second placement or enemy validator. Content tests
+  prove fixed spawns and every legal squad size. The existing engine validates construction.
+  Discard remaining same-frame edges and stale projected frames during the phase transition;
+  reuse runtime's existing session-identity check and input.clear().
 - Replays/retries create a fresh deployment with only the default hero; no persistent formations.
   Existing battle pause, reduced-motion, playback, result focus and Return behavior remain.
 
@@ -128,10 +145,11 @@ commands or occupy living targeting/initiative. Preserve all existing rules and 
 HudBattle derives activeIsSquad and active name, action enablement, art, forecast, cell budget
 and quick slots from actual actor; keep hero identity separately. Avoid stale hero assumptions
 in BattleHud data attrs, BattleWorldAnchors start-cell label, and active marker. Use catalog
-identity by ID and fallback hanzi portraits. Battle effects/damage numbers use fighter ID or
-side instead of treating every non-hero as rival; preserve existing ally/enemy color styling.
-Turn order supports up to 12 fighters (5+7) with compact medallions/controlled wrapping or
-horizontal scrolling, keeping current/next rounds and active fighter visible. Keep busy/terminal
+identity by encounter/side/ID and fallback hanzi portraits. BattleEffect and HudDamageNumber
+use side: BattleSide in place of target: 'player' | 'rival'; DamageNumbers.svelte uses that side
+for the existing ally/enemy color styling. Turn order and health plates are designed and checked
+for the actual ten fighters, using data-driven rows and generic overflow rather than fixed counts.
+No separate layout for a future 12-fighter encounter. Keep busy/terminal
 controls disabled, and preserve accessible focus and existing solo tests.
 
 ## Renderer, layout and visual reference
@@ -155,16 +173,19 @@ by simulation. No local duplicate placement state. Include glyph manifest/subset
 new hanzi (布阵, portraits 梅 石 岚 陶 and labels if used) using existing font tooling or
 document exact fallback per prior HUD conventions. Preserve accessible English names.
 
-Generalize createWuxiaScene's two actors/rings to keyed fighter views; reuse existing hero and
-solo rival, pool/allocate bounded additional actors for roster/enemy IDs, clone existing GLB
-models with per-actor tinted atlas materials and procedural fallback (cloneVillagerModel and
-existing resource registry). Apply shown/interpolated position, facing and pose per fighter;
-hide removed/reserve actors and dead rings; reset/hide battle actors on Return, repeated
-deployment and disposal. Handle late asset completion and shared geometry/material ownership.
-Do not create new meshes/materials every frame. No new art. Use same yard cell transform for
+Generalize createWuxiaScene's two actors/rings to a Map keyed by fighter ID. Build the union
+of authored disciple and encounter enemy IDs once at scene construction: hero uses the existing
+player, lu uses the existing village rival on either side (never both in one encounter), and
+other IDs use tinted procedural actors. Clone GLB models for these actors in the existing
+attachGlbVillagers asset-ready hook using cloneVillagerModel and the resource registry; no
+pool or later-actor allocation. Apply shown/interpolated position, facing and pose per fighter;
+set ring color by current side (Lu changes sides), hide absent/reserve actors and dead rings,
+restore village actors on Return and dispose owned resources once. Test asset-ready after
+battle entry and procedural fallback. No per-frame meshes/materials or new art. Use same yard cell transform for
 picking, tints, cursor, rings and rendering. During deployment, centre camera on board with no
-turn focus; extend the shared layout/insets contract with deployment phase and same rendered
-projection for picking. On phase/viewport changes, reseed pose to avoid unsafe interpolation.
+turn focus (pass board centre as active to existing battleWuxiaCameraPose); extend the shared
+layout/insets breakpoints with deployment phase and same rendered projection for picking.
+Reseed using the existing mode/viewport transition mechanism when phase/clear rect changes.
 During combat use shown active fighter position, keep all board cells in the clear field.
 Use compact multi-fighter health/qi plates with active/aimed detail; avoid pair-only collision
 logic and unreadable overlaps. Keep existing 960x640 resize fallback and input gating.
@@ -173,21 +194,26 @@ logic and unreadable overlaps. Keep existing 960x640 resize fallback and input g
 
 - Single draft PR, no art/SFX production. Unit tests for roster/save/recruit joins, invalid
   placement and count, no early turns, active-ally commands/forecast/items, per-actor enemy
-  profiles, companion death, hero death, and all-enemy victory (including 7-enemy fixture).
-- Existing first-day solo journey still works, grants reward once, and completes quest. New
-  deterministic journey builds authored practice setup and wins with five deployed disciples;
-  verify the one remaining reserve at full deployment, hero rules, rejection, defeat/retry and save.
-- Playwright browser E2E uses normal UI to unlock/enter practice, place/reposition five,
-  start, control multiple allies and win, replay, and reload to verify roster. No direct
-  mutation of live battle state or automatic victory shortcuts. A valid v3 completed-quest
-  fixture is acceptable for the focused long practice E2E; the first-day E2E must separately
-  verify actual roster unlock.
-- Browser MCP executes the real flow and captures deployment at 1600x900 and 1180x720; compare
-  against Linear board 3 for visual parity (banner, cards/badges, readable arts, opponents,
-  dashed jade tiles and gold selection, clear board, no clipping/overlap). Capture populated
-  combat and result at those sizes, verify all actors/markers/turn controls, and exercise
-  pointer + keyboard placement and retry. Keep evidence as PR attachments/CI artifacts, not
-  repo screenshots. Browser Chromium is sufficient; no human or native-platform sign-off.
+  profiles, companion death, hero death, and all-enemy victory. Confirm headless rules support
+  4–7 enemies; no hypothetical seven-enemy rendering/visual fixture.
+- Existing first-day solo journey still works, grants reward once, and completes quest. A
+  deterministic stepGame journey drives real BattleIntent sequences through deployment, win
+  with five deployed disciples, replay and return; assert hero rules, one reserve at cap,
+  defeat/retry, save/reload and reward policy. Establish the winning tactics here first.
+- Linear requires an E2E test that deploys and wins practice, so retain one dedicated browser
+  victory journey at one viewport with a valid v3 completed-quest fixture, deterministic
+  tactics from the stepGame journey, reduced motion, bounded waits and its own 15-minute
+  initial budget (measure and adjust from actual timings). The original first-day E2E proves
+  roster unlock. Use real UI, no in-page mutation, engine forcing, or win hooks. Run the long
+  practice spec in a separate CI job (20-minute ceiling initially) so the existing single-worker
+  40-minute suite is not extended. Keep bun run test covering both files locally; no test retries.
+- Browser MCP executes deployment through victory, replay and reload at one viewport, and
+  repeats only deployment/readability checks at the other. Compare deployment screenshots
+  at 1600x900 and 1180x720 against Linear board 3 (banner, cards, arts, opponents, dashed jade
+  tiles and gold selection, clear board, no clipping/overlap); capture populated combat and
+  result once, verify all ten actors/markers/turn controls and pointer + keyboard placement.
+  Do not repeat the full victory merely for screenshots. Evidence in PR comments/CI artifacts,
+  not repo screenshots. Chromium web only; no human or native-platform sign-off.
 - bun run check, bun run lint, bun run test pass. Existing solo HUD/camera and CI coverage
   regressions are not waived. Update docs and mark the implementation acceptance evidence
   before converting the same draft to ready.
