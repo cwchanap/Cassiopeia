@@ -8,7 +8,6 @@ import {
 	SENIOR_BROTHER_LU_TEMPLATE
 } from './content';
 import type {
-	BattleAiProfile,
 	BattlePillId,
 	BattleSetup,
 	Cell,
@@ -42,15 +41,20 @@ export type RosterEntry = {
 	readonly internalArtId: InternalArtId;
 };
 
+/** Authored AI profile with a read-only post; assignable to the engine's BattleAiProfile. */
+export type EncounterAiProfile =
+	| { readonly archetype: 'aggressor' | 'marksman' }
+	| { readonly archetype: 'guardian'; readonly post: Readonly<Cell> };
+
 /** Authors one fixed opponent: identity, spawn, AI profile and model tint. */
 export type EncounterEnemy = {
 	readonly id: string;
 	readonly name: string;
 	readonly shortName: string;
 	readonly template: FighterTemplate;
-	readonly cell: Cell;
+	readonly cell: Readonly<Cell>;
 	readonly facing: Facing;
-	readonly profile: BattleAiProfile;
+	readonly profile: EncounterAiProfile;
 	readonly tint: number;
 };
 
@@ -69,8 +73,8 @@ export type Encounter = {
 	readonly replayLabel: string;
 	readonly deploy: boolean;
 	readonly terrain: readonly string[];
-	readonly startingCells: readonly Cell[];
-	readonly defaultHeroCell: Cell;
+	readonly startingCells: readonly Readonly<Cell>[];
+	readonly defaultHeroCell: Readonly<Cell>;
 	readonly enemies: readonly EncounterEnemy[];
 	readonly outcomePolicy: EncounterOutcomePolicy;
 };
@@ -159,7 +163,7 @@ export const DEFAULT_HERO_ROSTER: readonly RosterEntry[] = deepFreeze([
 	}
 ]);
 
-const PRACTICE_STARTING_CELLS: readonly Cell[] = [
+const PRACTICE_STARTING_CELLS: readonly Readonly<Cell>[] = [
 	{ x: 1, z: 2 },
 	{ x: 1, z: 3 },
 	{ x: 1, z: 4 },
