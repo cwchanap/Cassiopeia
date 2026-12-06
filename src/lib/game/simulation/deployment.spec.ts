@@ -1,0 +1,361 @@
+import { describe, expect, it } from 'vitest';
+import {
+	ENCOUNTERS,
+	FULL_ROSTER,
+	cloneRoster,
+	createBattle,
+	createEncounterSetup,
+	type DiscipleId,
+	type RosterEntry
+} from './battle';
+import { cancelBattleSelection } from './battleSession';
+import {
+	DEPLOYMENT_SQUAD_LIMIT,
+	cancelDeploymentSelection,
+	createDeploymentSession,
+	deploymentPrompt,
+	stepDeploymentSession,
+	toHudDeployment
+} from './deployment';
+import { createStarterItemProgress } from './items';
+import type { BattleIntent, DeploymentSession } from './types';
+import type { Cell } from './battle';
+
+const HERO_CELL: Cell = { x: 1, z: 3 };
+const STARTING_CELLS: Cell[] = [
+	{ x: 1, z: 2 },
+	{ x: 1, z: 3 },
+	{ x: 1, z: 4 },
+	{ x: 2, z: 2 },
+	{ x: 2, z: 3 },
+	{ x: 2, z: 4 }
+];
+
+function setup(): { session: DeploymentSession; roster: RosterEntry[] } {
+	return {
+		session: createDeploymentSession('practice_spar'),
+		roster: cloneRoster(FULL_ROSTER)
+	};
+}
+
+function step(
+	session: DeploymentSession,
+	roster: readonly RosterEntry[],
+	...intents: BattleIntent[]
+) {
+	return stepDeploymentSession(session, intents, roster);
+}
+
+function place(
+	session: DeploymentSession,
+	roster: readonly RosterEntry[],
+	discipleId: DiscipleId,
+	cell: Cell
+) {
+	return step(session, roster, { type: 'selectDisciple', discipleId }, { type: 'clickCell', cell });
+}
+
+/** Hero plus lu/mei/shi/lan, leaving tao as the one reserve at the cap. */
+function deployFullSquad(session: DeploymentSession, roster: readonly RosterEntry[]): void {
+	place(session, roster, 'lu', { x: 2, z: 2 });
+	place(session, roster, 'mei', { x: 2, z: 3 });
+	place(session, roster, 'shi', { x: 2, z: 4 });
+	place(session, roster, 'lan', { x: 1, z: 2 });
+}
+
+describe('deployment session', () => {
+	it('starts with the hero placed and the five companions in reserve', () => {
+		const { session, roster } = setup();
+		expect(session.encounterId).toBe('practice_spar');
+		expect(session.placements).toEqual({ hero: HERO_CELL });
+		expect(session.selectedDiscipleId).toBeNull();
+		expect(session.cursor).toEqual(HERO_CELL);
+
+		const hud = toHudDeployment(session, roster);
+		expect(hud.count).toBe(1);
+		expect(hud.maxCount).toBe(DEPLOYMENT_SQUAD_LIMIT);
+		expect(hud.roster).toHaveLength(6);
+		expect(hud.roster.filter((card) => card.placed).map((card) => card.discipleId)).toEqual([
+			'hero'
+		]);
+		expect(hud.roster.find((card) => card.discipleId === 'hero')?.cell).toEqual(HERO_CELL);
+		expect(hud.roster.filter((card) => !card.placed).map((card) => card.discipleId)).toEqual([
+			'lu',
+			'mei',
+			'shi',
+			'lan',
+			'tao'
+		]);
+		expect(hud.roster.every((card) => card.canSelect)).toBe(true);
+		expect(hud.roster.find((card) => card.discipleId === 'hero')?.canReserve).toBe(false);
+		expect(hud.roster.find((card) => card.discipleId === 'lu')?.canReserve).toBe(false);
+		expect(hud.startingCells).toEqual(STARTING_CELLS);
+		expect(hud.enemies.map((enemy) => enemy.cell)).toEqual([
+			{ x: 6, z: 3 },
+			{ x: 5, z: 2 },
+			{ x: 5, z: 3 },
+			{ x: 5, z: 4 },
+			{ x: 6, z: 4 }
+		]);
+		expect(hud.enemies.map((enemy) => enemy.archetype)).toEqual([
+			'guardian',
+			'aggressor',
+			'aggressor',
+			'aggressor',
+			'marksman'
+		]);
+		expect(hud.enemies[0].position).toEqual(sectCentre({ x: 6, z: 3 }));
+		expect(hud.prompt).toBe(deploymentPrompt(session));
+		expect(hud.beginEnabled).toBe(true);
+		expect(hud.cancelEnabled).toBe(false);
+	});
+
+	it('places four allies and leaves exactly one reserve at the five-fighter cap', () => {
+		const { session, roster } = setup();
+		deployFullSquad(session, roster);
+
+		expect(session.placements).toEqual({
+			hero: HERO_CELL,
+			lu: { x: 2, z: 2 },
+			mei: { x: 2, z: 3 },
+			shi: { x: 2, z: 4 },
+			lan: { x: 1, z: 2 }
+		});
+		const hud = toHudDeployment(session, roster);
+		expect(hud.count).toBe(5);
+		expect(hud.placements.map((entry) => entry.discipleId)).toEqual([
+			'hero',
+			'lu',
+			'mei',
+			'shi',
+			'lan'
+		]);
+		expect(hud.roster.filter((card) => !card.placed).map((card) => card.discipleId)).toEqual([
+			'tao'
+		]);
+		expect(hud.roster.find((card) => card.discipleId === 'tao')?.canSelect).toBe(false);
+
+		// A sixth fighter is rejected and the committed squad does not change.
+		expect(step(session, roster, { type: 'selectDisciple', discipleId: 'tao' })).toEqual({
+			type: 'feedback',
+			message: `The squad is full (${DEPLOYMENT_SQUAD_LIMIT}); reserve an ally first`
+		});
+		expect(session.selectedDiscipleId).toBeNull();
+		expect(toHudDeployment(session, roster).count).toBe(5);
+	});
+
+	it('reserves and repositions at the cap; the hero always stays', () => {
+		const { session, roster } = setup();
+		deployFullSquad(session, roster);
+
+		expect(step(session, roster, { type: 'reserveDisciple', discipleId: 'lan' })).toBeNull();
+		expect(session.placements.lan).toBeUndefined();
+		expect(toHudDeployment(session, roster).count).toBe(4);
+		expect(
+			toHudDeployment(session, roster).roster.find((c) => c.discipleId === 'tao')?.canSelect
+		).toBe(true);
+
+		place(session, roster, 'tao', { x: 1, z: 2 });
+		expect(session.placements.tao).toEqual({ x: 1, z: 2 });
+		expect(toHudDeployment(session, roster).count).toBe(5);
+
+		// Repositioning is allowed with a full squad.
+		step(
+			session,
+			roster,
+			{ type: 'selectDisciple', discipleId: 'hero' },
+			{ type: 'clickCell', cell: { x: 1, z: 4 } }
+		);
+		expect(session.placements.hero).toEqual({ x: 1, z: 4 });
+		expect(toHudDeployment(session, roster).count).toBe(5);
+
+		// The hero can never be reserved.
+		expect(step(session, roster, { type: 'reserveDisciple', discipleId: 'hero' })).toEqual({
+			type: 'feedback',
+			message: 'The hero always leads the squad'
+		});
+		expect(session.placements.hero).toEqual({ x: 1, z: 4 });
+		expect(toHudDeployment(session, roster).count).toBe(5);
+	});
+
+	it('rejects unrecruited and unknown disciples without changing the squad', () => {
+		const { session, roster } = setup();
+		const heroOnly = cloneRoster([roster[0]]);
+
+		expect(step(session, heroOnly, { type: 'selectDisciple', discipleId: 'lu' })).toEqual({
+			type: 'feedback',
+			message: 'That disciple has not joined your squad'
+		});
+		expect(session.selectedDiscipleId).toBeNull();
+
+		expect(
+			step(session, roster, { type: 'selectDisciple', discipleId: 'nobody' as DiscipleId })
+		).toEqual({ type: 'feedback', message: 'Unknown disciple' });
+		expect(session.selectedDiscipleId).toBeNull();
+		expect(session.placements).toEqual({ hero: HERO_CELL });
+	});
+
+	it('rejects fractional, off-board, non-starting and occupied cells', () => {
+		const { session, roster } = setup();
+		step(session, roster, { type: 'selectDisciple', discipleId: 'lu' });
+
+		// Malformed pointer coordinates leave the cursor and the committed squad untouched.
+		step(
+			session,
+			roster,
+			{ type: 'clickCell', cell: { x: 1.5, z: 2 } },
+			{ type: 'clickCell', cell: { x: 9, z: 9 } },
+			{ type: 'hoverCell', cell: { x: -1, z: 2 } }
+		);
+		expect(session.cursor).toEqual(HERO_CELL);
+		expect(session.placements.lu).toBeUndefined();
+		expect(session.selectedDiscipleId).toBe('lu');
+
+		// Authored non-starting cells are rejected; the selection survives for another try.
+		expect(step(session, roster, { type: 'clickCell', cell: { x: 4, z: 4 } })).toEqual({
+			type: 'feedback',
+			message: 'Choose a jade starting cell'
+		});
+		expect(session.selectedDiscipleId).toBe('lu');
+		expect(session.placements.lu).toBeUndefined();
+
+		place(session, roster, 'lu', { x: 2, z: 2 });
+		expect(step(session, roster, { type: 'selectDisciple', discipleId: 'mei' })).toBeNull();
+		expect(step(session, roster, { type: 'clickCell', cell: { x: 2, z: 2 } })).toEqual({
+			type: 'feedback',
+			message: 'That starting cell is taken'
+		});
+		expect(session.placements.mei).toBeUndefined();
+		expect(session.selectedDiscipleId).toBe('mei');
+	});
+
+	it('moves the cursor on the authored board and clamps it at the edges', () => {
+		const { session, roster } = setup();
+		step(session, roster, { type: 'cursor', dx: -5, dz: -5 });
+		expect(session.cursor).toEqual({ x: 0, z: 2 });
+		// Each arrow edge is one grid step; repeated edges stop at the authored board edge.
+		stepDeploymentSession(
+			session,
+			Array.from({ length: 10 }, () => ({ type: 'cursor', dx: 1, dz: 1 })),
+			roster
+		);
+		expect(session.cursor).toEqual({ x: 7, z: 7 });
+	});
+
+	it('clears the selection on Escape without losing the committed placement', () => {
+		const { session, roster } = setup();
+		place(session, roster, 'lu', { x: 2, z: 2 });
+		step(session, roster, { type: 'selectDisciple', discipleId: 'lu' });
+		expect(session.selectedDiscipleId).toBe('lu');
+		expect(session.cursor).toEqual({ x: 2, z: 2 });
+
+		step(session, roster, { type: 'hoverCell', cell: { x: 1, z: 4 } });
+		expect(session.selectedDiscipleId).toBe('lu');
+		expect(cancelBattleSelection(session)).toBe(true);
+		expect(session.selectedDiscipleId).toBeNull();
+		expect(session.placements.lu).toEqual({ x: 2, z: 2 });
+		expect(cancelBattleSelection(session)).toBe(false);
+		expect(cancelDeploymentSelection(session)).toBe(false);
+	});
+
+	it('treats an explicit cancel exactly like Escape', () => {
+		const { session, roster } = setup();
+		place(session, roster, 'lu', { x: 2, z: 2 });
+		step(session, roster, { type: 'selectDisciple', discipleId: 'lu' }, { type: 'cancel' });
+		expect(session.selectedDiscipleId).toBeNull();
+		expect(session.placements.lu).toEqual({ x: 2, z: 2 });
+	});
+
+	it('ignores combat-only intents during deployment', () => {
+		const { session, roster } = setup();
+		step(session, roster, { type: 'selectDisciple', discipleId: 'lu' });
+		const before = structuredClone(session);
+
+		const combatOnly: BattleIntent[] = [
+			{ type: 'moveMode' },
+			{ type: 'selectMove', slot: 'basic' },
+			{ type: 'guard' },
+			{ type: 'gatherQi' },
+			{ type: 'faceMode' },
+			{ type: 'useQuickSlot', slot: 1 },
+			{ type: 'retry' },
+			{ type: 'pointerExit' }
+		];
+		expect(stepDeploymentSession(session, combatOnly, roster)).toBeNull();
+		expect(session).toEqual(before);
+	});
+
+	it('begins from committed placements and discards an uncommitted selection', () => {
+		const { session, roster } = setup();
+		place(session, roster, 'lu', { x: 2, z: 2 });
+		step(
+			session,
+			roster,
+			{ type: 'selectDisciple', discipleId: 'mei' },
+			{ type: 'hoverCell', cell: { x: 2, z: 3 } }
+		);
+		expect(session.selectedDiscipleId).toBe('mei');
+
+		expect(step(session, roster, { type: 'beginBattle' })).toEqual({ type: 'begin' });
+		expect(session.selectedDiscipleId).toBeNull();
+		expect(session.placements).toEqual({ hero: HERO_CELL, lu: { x: 2, z: 2 } });
+	});
+
+	it('places on confirm while selecting and otherwise begins', () => {
+		const { session, roster } = setup();
+		step(
+			session,
+			roster,
+			{ type: 'selectDisciple', discipleId: 'lu' },
+			{ type: 'hoverCell', cell: { x: 2, z: 2 } }
+		);
+		expect(step(session, roster, { type: 'confirm' })).toBeNull();
+		expect(session.placements.lu).toEqual({ x: 2, z: 2 });
+		expect(session.selectedDiscipleId).toBeNull();
+		expect(step(session, roster, { type: 'confirm' })).toEqual({ type: 'begin' });
+	});
+
+	it('keeps the selection when confirming a placed ally on its own cell', () => {
+		const { session, roster } = setup();
+		place(session, roster, 'lu', { x: 2, z: 2 });
+		step(session, roster, { type: 'selectDisciple', discipleId: 'lu' }, { type: 'confirm' });
+		expect(session.selectedDiscipleId).toBe('lu');
+		expect(session.placements.lu).toEqual({ x: 2, z: 2 });
+
+		step(session, roster, { type: 'clickCell', cell: { x: 1, z: 2 } });
+		expect(session.placements.lu).toEqual({ x: 1, z: 2 });
+		expect(session.selectedDiscipleId).toBeNull();
+	});
+
+	it('produces legal one- and five-fighter setups from committed placements', () => {
+		const items = createStarterItemProgress();
+		const solo = setup();
+		const soloBattle = createBattle(
+			createEncounterSetup('practice_spar', solo.session.placements, solo.roster, items)
+		).state;
+		expect(soloBattle.fighters.filter((fighter) => fighter.side === 'squad')).toHaveLength(1);
+		expect(soloBattle.fighters.filter((fighter) => fighter.side === 'enemy')).toHaveLength(5);
+
+		const full = setup();
+		deployFullSquad(full.session, full.roster);
+		const fullBattle = createBattle(
+			createEncounterSetup('practice_spar', full.session.placements, full.roster, items)
+		).state;
+		expect(fullBattle.fighters.filter((fighter) => fighter.side === 'squad')).toHaveLength(5);
+		expect(fullBattle.fighters.filter((fighter) => fighter.side === 'enemy')).toHaveLength(5);
+	});
+
+	it('keeps the authored solo encounter on direct combat with no deployment', () => {
+		expect(ENCOUNTERS.first_day_spar.deploy).toBe(false);
+		expect(ENCOUNTERS.practice_spar.deploy).toBe(true);
+	});
+});
+
+function sectCentre(cell: Cell): { x: number; z: number } {
+	// The practice board is the shared 8 x 8 courtyard; keep this expectation independent of the
+	// helper under test so a transform regression still fails the enemy preview assertion.
+	return {
+		x: -6 + (cell.x + 0.5) * 1.5,
+		z: -6 + (cell.z + 0.5) * 1.5
+	};
+}

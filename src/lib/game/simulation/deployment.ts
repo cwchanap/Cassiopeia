@@ -1,0 +1,276 @@
+import {
+	DISCIPLES,
+	ENCOUNTERS,
+	EXTERNAL_ARTS,
+	INTERNAL_ARTS,
+	sectTrainingYardCellCentre,
+	sectTrainingYardDimensions
+} from './battle';
+import { TERRAIN_BY_CHAR } from './battle/grid';
+import type { Cell, DiscipleId, EncounterId, RosterEntry } from './battle';
+import type { BattleIntent, DeploymentSession, HudDeployment, HudDeploymentCard } from './types';
+
+/** Maximum deployed fighters, the hero included; one of six disciples stays in reserve. */
+export const DEPLOYMENT_SQUAD_LIMIT = 5;
+
+export type DeploymentSignal =
+	| { type: 'feedback'; message: string }
+	| { type: 'begin' }
+	| { type: 'return' }
+	| null;
+
+/** A fresh deployment: only the hero is placed, at the encounter's authored default cell. */
+export function createDeploymentSession(encounterId: EncounterId): DeploymentSession {
+	const heroCell = ENCOUNTERS[encounterId].defaultHeroCell;
+	return {
+		phase: 'deployment',
+		encounterId,
+		placements: { hero: { ...heroCell } },
+		selectedDiscipleId: null,
+		cursor: { ...heroCell },
+		queuedIntents: []
+	};
+}
+
+/**
+ * Pure deployment reducer. It owns every placement rule; HUD input is raw intents only. Combat
+ * intents are ignored, and Begin/Return end the frame so no later edge starts combat early.
+ */
+export function stepDeploymentSession(
+	session: DeploymentSession,
+	intents: readonly BattleIntent[],
+	roster: readonly RosterEntry[]
+): DeploymentSignal {
+	let feedback: string | null = null;
+
+	for (const intent of intents) {
+		switch (intent.type) {
+			case 'return':
+				return { type: 'return' };
+			case 'beginBattle':
+				// Begin always starts from committed placements, discarding uncommitted selection.
+				session.selectedDiscipleId = null;
+				return { type: 'begin' };
+			case 'confirm':
+				// The scene's confirm places while selecting and otherwise enters the battle.
+				if (!session.selectedDiscipleId) return { type: 'begin' };
+				feedback = commitSelection(session) ?? feedback;
+				break;
+			case 'cancel':
+				cancelDeploymentSelection(session);
+				break;
+			case 'selectDisciple':
+				feedback = selectDisciple(session, intent.discipleId, roster) ?? feedback;
+				break;
+			case 'reserveDisciple':
+				feedback = reserveDisciple(session, intent.discipleId) ?? feedback;
+				break;
+			case 'cursor':
+				moveCursor(session, intent.dx, intent.dz);
+				break;
+			case 'hoverCell':
+				if (isBoardCell(session, intent.cell)) session.cursor = { ...intent.cell };
+				break;
+			case 'clickCell':
+				if (!isBoardCell(session, intent.cell)) break;
+				session.cursor = { ...intent.cell };
+				if (session.selectedDiscipleId) feedback = commitSelection(session) ?? feedback;
+				break;
+			default:
+				// pointerExit and every combat-only intent is ignored during deployment.
+				break;
+		}
+	}
+
+	return feedback ? { type: 'feedback', message: feedback } : null;
+}
+
+/** Escape clears the uncommitted selection; committed placements never move. */
+export function cancelDeploymentSelection(session: DeploymentSession): boolean {
+	if (session.selectedDiscipleId === null) return false;
+	session.selectedDiscipleId = null;
+	return true;
+}
+
+/** The deployment banner line for the current selection and the shared HUD prompt. */
+export function deploymentPrompt(session: DeploymentSession): string {
+	const selected = session.selectedDiscipleId;
+	if (!selected) return 'Select an ally · Enter begins the battle';
+	const name = DISCIPLES[selected].name;
+	return session.placements[selected]
+		? `${name}: pick a new jade cell · Enter places · Esc cancels`
+		: `${name}: pick a jade cell · Enter deploys · Esc cancels`;
+}
+
+/** Plain deployment HUD data derived from the authored encounter, roster and placements. */
+export function toHudDeployment(
+	session: DeploymentSession,
+	roster: readonly RosterEntry[]
+): HudDeployment {
+	const encounter = ENCOUNTERS[session.encounterId];
+	const count = placementCount(session);
+	return {
+		encounterId: session.encounterId,
+		name: encounter.name,
+		objective: encounter.objective,
+		roster: roster.map((entry) => deploymentCard(session, entry, count)),
+		placements: roster.flatMap((entry) => {
+			const cell = session.placements[entry.discipleId];
+			return cell ? [{ discipleId: entry.discipleId, cell: { ...cell } }] : [];
+		}),
+		startingCells: encounter.startingCells.map((cell) => ({ ...cell })),
+		enemies: encounter.enemies.map((enemy) => ({
+			id: enemy.id,
+			name: enemy.name,
+			shortName: enemy.shortName,
+			cell: { ...enemy.cell },
+			position: sectTrainingYardCellCentre(enemy.cell),
+			archetype: enemy.profile.archetype,
+			externalArtId: enemy.template.externalArtId,
+			externalArtName: EXTERNAL_ARTS[enemy.template.externalArtId].name,
+			internalArtId: enemy.template.internalArtId,
+			internalArtName: INTERNAL_ARTS[enemy.template.internalArtId].name
+		})),
+		count,
+		maxCount: DEPLOYMENT_SQUAD_LIMIT,
+		selectedDiscipleId: session.selectedDiscipleId,
+		cursor: { ...session.cursor },
+		cursorWorld: sectTrainingYardCellCentre(session.cursor),
+		prompt: deploymentPrompt(session),
+		// Begin always starts from committed placements, even while a card is selected.
+		beginEnabled: true,
+		cancelEnabled: session.selectedDiscipleId !== null
+	};
+}
+
+function deploymentCard(
+	session: DeploymentSession,
+	entry: RosterEntry,
+	count: number
+): HudDeploymentCard {
+	const disciple = DISCIPLES[entry.discipleId];
+	const cell = session.placements[entry.discipleId];
+	const externalArt = EXTERNAL_ARTS[entry.externalArtId];
+	const internalArt = INTERNAL_ARTS[entry.internalArtId];
+	return {
+		discipleId: entry.discipleId,
+		name: disciple.name,
+		shortName: disciple.shortName,
+		externalArtId: externalArt.id,
+		externalArtName: externalArt.name,
+		internalArtId: internalArt.id,
+		internalArtName: internalArt.name,
+		placed: cell !== undefined,
+		cell: cell ? { ...cell } : null,
+		selected: session.selectedDiscipleId === entry.discipleId,
+		canSelect: cell !== undefined || count < DEPLOYMENT_SQUAD_LIMIT,
+		canReserve: cell !== undefined && entry.discipleId !== 'hero'
+	};
+}
+
+function commitSelection(session: DeploymentSession): string | null {
+	const discipleId = session.selectedDiscipleId;
+	if (!discipleId) return null;
+	// Clicking a placed fighter's own cell is a no-op; the selection stays for a real move.
+	const current = session.placements[discipleId];
+	if (current && sameCell(current, session.cursor)) return null;
+
+	const problem = placementProblem(session, discipleId, session.cursor);
+	if (problem) return problem;
+
+	session.placements = { ...session.placements, [discipleId]: { ...session.cursor } };
+	session.selectedDiscipleId = null;
+	return null;
+}
+
+/** The reducer's only placement rule; the engine still validates construction at Begin. */
+function placementProblem(
+	session: DeploymentSession,
+	discipleId: DiscipleId,
+	cell: Cell
+): string | null {
+	if (!isBoardCell(session, cell)) return 'Choose a cell on the board';
+
+	const encounter = ENCOUNTERS[session.encounterId];
+	if (!encounter.startingCells.some((entry) => sameCell(entry, cell))) {
+		return 'Choose a jade starting cell';
+	}
+	const terrain = TERRAIN_BY_CHAR[encounter.terrain[cell.z][cell.x]];
+	if (terrain !== 'ground' && terrain !== 'bamboo') return 'That starting cell is blocked';
+	for (const [id, placed] of Object.entries(session.placements)) {
+		if (id !== discipleId && placed && sameCell(placed, cell)) return 'That starting cell is taken';
+	}
+	if (
+		discipleId !== 'hero' &&
+		!session.placements[discipleId] &&
+		placementCount(session) >= DEPLOYMENT_SQUAD_LIMIT
+	) {
+		return `The squad is full (${DEPLOYMENT_SQUAD_LIMIT}); reserve an ally first`;
+	}
+	return null;
+}
+
+function selectDisciple(
+	session: DeploymentSession,
+	discipleId: DiscipleId,
+	roster: readonly RosterEntry[]
+): string | null {
+	if (!DISCIPLES[discipleId]) return 'Unknown disciple';
+	if (!roster.some((entry) => entry.discipleId === discipleId)) {
+		return 'That disciple has not joined your squad';
+	}
+	const placed = session.placements[discipleId];
+	if (!placed && placementCount(session) >= DEPLOYMENT_SQUAD_LIMIT) {
+		return `The squad is full (${DEPLOYMENT_SQUAD_LIMIT}); reserve an ally first`;
+	}
+	session.selectedDiscipleId = discipleId;
+	if (placed) session.cursor = { ...placed };
+	return null;
+}
+
+function reserveDisciple(session: DeploymentSession, discipleId: DiscipleId): string | null {
+	if (discipleId === 'hero') return 'The hero always leads the squad';
+	if (!session.placements[discipleId]) return null;
+
+	const placements = { ...session.placements };
+	delete placements[discipleId];
+	session.placements = placements;
+	if (session.selectedDiscipleId === discipleId) session.selectedDiscipleId = null;
+	return null;
+}
+
+function placementCount(session: DeploymentSession): number {
+	return Object.values(session.placements).filter((cell) => cell !== undefined).length;
+}
+
+function moveCursor(session: DeploymentSession, dx: number, dz: number): void {
+	const { columns, rows } = boardDimensions(session);
+	session.cursor = {
+		x: clamp(session.cursor.x + Math.sign(dx), 0, columns - 1),
+		z: clamp(session.cursor.z + Math.sign(dz), 0, rows - 1)
+	};
+}
+
+function isBoardCell(session: DeploymentSession, cell: Cell): boolean {
+	const { columns, rows } = boardDimensions(session);
+	return (
+		Number.isInteger(cell.x) &&
+		Number.isInteger(cell.z) &&
+		cell.x >= 0 &&
+		cell.z >= 0 &&
+		cell.x < columns &&
+		cell.z < rows
+	);
+}
+
+function boardDimensions(session: DeploymentSession): { columns: number; rows: number } {
+	return sectTrainingYardDimensions(ENCOUNTERS[session.encounterId].terrain);
+}
+
+function clamp(value: number, minimum: number, maximum: number): number {
+	return Math.max(minimum, Math.min(maximum, value));
+}
+
+function sameCell(a: Cell, b: Cell): boolean {
+	return a.x === b.x && a.z === b.z;
+}

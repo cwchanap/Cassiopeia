@@ -16,7 +16,12 @@ import type {
 	ReachableCell,
 	Terrain
 } from './battle/types';
-import type { EncounterId, RosterEntry } from './battle/squadContent';
+import type {
+	DiscipleId,
+	EncounterId,
+	EncounterPlacements,
+	RosterEntry
+} from './battle/squadContent';
 
 export type VillagerId =
 	| 'elder_shen'
@@ -35,7 +40,7 @@ export type InteractTarget = {
 export type GameMode =
 	| { kind: 'explore' }
 	| { kind: 'dialogue'; villagerId: VillagerId; lineIndex: number }
-	| { kind: 'battle'; session: BattleSession };
+	| { kind: 'battle'; session: BattleModeSession };
 
 export type GameModeKind = GameMode['kind'];
 
@@ -258,6 +263,7 @@ export type BattleOverlayState = {
 
 /** One battle-mode owner: authoritative state, presentation, playback and selection. */
 export type BattleSession = {
+	phase: 'combat';
 	/** The authored encounter this session started from; Retry restarts the same one. */
 	encounterId: EncounterId;
 	battle: BattleState;
@@ -275,6 +281,24 @@ export type BattleSession = {
 	queuedIntents: BattleIntentEvent[];
 };
 
+/**
+ * The deployment roster screen. Committed placements stay here and never enter the save; only
+ * the persistent roster does. No battle engine state exists until Begin.
+ */
+export type DeploymentSession = {
+	phase: 'deployment';
+	encounterId: EncounterId;
+	/** Committed starting cells keyed by disciple; the hero is always present. */
+	placements: EncounterPlacements;
+	/** The disciple being placed or repositioned; null when nothing is selected. */
+	selectedDiscipleId: DiscipleId | null;
+	cursor: Cell;
+	/** Battle edges received with a pause edge; they re-enter arrival order after resume. */
+	queuedIntents: BattleIntentEvent[];
+};
+
+export type BattleModeSession = DeploymentSession | BattleSession;
+
 /** A raw battle edge with the monotonic arrival sequence shared by keyboard and HUD input. */
 export type BattleIntentEvent = {
 	sequence: number;
@@ -287,6 +311,9 @@ export type BattleIntent =
 	| { type: 'hoverCell' | 'clickCell'; cell: Cell }
 	| { type: 'pointerExit' }
 	| { type: 'confirm' }
+	| { type: 'selectDisciple'; discipleId: DiscipleId }
+	| { type: 'reserveDisciple'; discipleId: DiscipleId }
+	| { type: 'beginBattle' }
 	| { type: 'selectMove'; slot: MoveSlot }
 	| { type: 'guard' }
 	| { type: 'gatherQi' }
@@ -401,6 +428,57 @@ export type HudBattle = {
 	error: string | null;
 };
 
+/** One roster card on the deployment tray, derived from the persistent roster and placements. */
+export type HudDeploymentCard = {
+	discipleId: DiscipleId;
+	name: string;
+	shortName: string;
+	externalArtId: ExternalArtId;
+	externalArtName: string;
+	internalArtId: InternalArtId;
+	internalArtName: string;
+	placed: boolean;
+	cell: Cell | null;
+	selected: boolean;
+	canSelect: boolean;
+	canReserve: boolean;
+};
+
+/** One fixed opponent in the deployment preview; no live combat resource exists yet. */
+export type HudDeploymentEnemy = {
+	id: string;
+	name: string;
+	shortName: string;
+	cell: Cell;
+	/** World centre of the authored start cell for projected overlays. */
+	position: Vec2;
+	archetype: 'aggressor' | 'marksman' | 'guardian';
+	externalArtId: ExternalArtId;
+	externalArtName: string;
+	internalArtId: InternalArtId;
+	internalArtName: string;
+};
+
+/** Plain deployment HUD data; every placement decision is owned by the deployment reducer. */
+export type HudDeployment = {
+	encounterId: EncounterId;
+	name: string;
+	objective: string;
+	roster: HudDeploymentCard[];
+	placements: { discipleId: DiscipleId; cell: Cell }[];
+	startingCells: Cell[];
+	enemies: HudDeploymentEnemy[];
+	/** Committed fighters including the hero. */
+	count: number;
+	maxCount: number;
+	selectedDiscipleId: DiscipleId | null;
+	cursor: Cell;
+	cursorWorld: Vec2;
+	prompt: string;
+	beginEnabled: boolean;
+	cancelEnabled: boolean;
+};
+
 export type GameState = {
 	mode: GameMode;
 	paused: boolean;
@@ -482,6 +560,7 @@ export type HudSnapshot = {
 	dashCooldown: number;
 	dashCooldownMax: number;
 	battle: HudBattle | null;
+	deployment: HudDeployment | null;
 	isPaused: boolean;
 	inventory: HudInventorySnapshot;
 };

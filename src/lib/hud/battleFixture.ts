@@ -41,6 +41,7 @@ export function createBattleHudWithForecast(): HudBattle {
 		session: createBattleSession(battle, 'first_day_spar')
 	};
 	const session = state.mode.session;
+	if (session.phase !== 'combat') throw new Error('expected a combat session');
 	stepBattleSession(
 		session,
 		[{ type: 'selectMove', slot: 'finisher' }],

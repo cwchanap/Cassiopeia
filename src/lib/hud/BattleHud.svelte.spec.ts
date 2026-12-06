@@ -128,6 +128,7 @@ describe('BattleHud', () => {
 			)
 		};
 		const session = state.mode.session;
+		if (session.phase !== 'combat') throw new Error('expected a combat session');
 		stepBattleSession(session, [{ type: 'guard' }], 0.05, true, state.items.quickSlots);
 		const before = toHudSnapshot(state).battle!;
 		expect(before.selection.mode).toBe('facing');
@@ -313,6 +314,7 @@ describe('BattleHud', () => {
 			)
 		};
 		const session = sparState.mode.session;
+		if (session.phase !== 'combat') throw new Error('expected a combat session');
 		const tick = () => stepGame(sparState, { ...input.getSnapshot(), reducedMotion: true }, 1 / 60);
 		const view = () => toHudSnapshot(sparState).battle!;
 		const pauseSpy = vi.fn(() =>
