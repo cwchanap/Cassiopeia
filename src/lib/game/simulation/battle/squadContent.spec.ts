@@ -12,6 +12,7 @@ import {
 	DEFAULT_HERO_ROSTER,
 	DISCIPLES,
 	ENCOUNTERS,
+	cloneRoster,
 	createEncounterSetup,
 	type DiscipleId,
 	type EncounterPlacements,
@@ -205,6 +206,20 @@ describe('disciple roster catalog', () => {
 		]);
 		expect(Object.isFrozen(DEFAULT_HERO_ROSTER)).toBe(true);
 		expect(Object.isFrozen(DEFAULT_HERO_ROSTER[0])).toBe(true);
+	});
+
+	it('falls back to a fresh hero roster copy when cloning malformed in-memory data', () => {
+		const cloned = cloneRoster([
+			{
+				discipleId: 'hero',
+				externalArtId: 'not_an_art' as RosterEntry['externalArtId'],
+				internalArtId: 'sect_breathing'
+			}
+		]);
+
+		expect(cloned).toEqual(DEFAULT_HERO_ROSTER);
+		expect(cloned).not.toBe(DEFAULT_HERO_ROSTER);
+		expect(cloned[0]).not.toBe(DEFAULT_HERO_ROSTER[0]);
 	});
 });
 

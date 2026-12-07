@@ -148,6 +148,35 @@ describe('deployment session', () => {
 		});
 		expect(session.selectedDiscipleId).toBeNull();
 		expect(toHudDeployment(session, roster).count).toBe(5);
+
+		// A selection that predates the cap cannot smuggle in a sixth fighter either.
+		session.selectedDiscipleId = 'tao';
+		expect(step(session, roster, { type: 'clickCell', cell: { x: 1, z: 4 } })).toEqual({
+			type: 'feedback',
+			message: `The squad is full (${DEPLOYMENT_SQUAD_LIMIT}); reserve an ally first`
+		});
+		expect(session.placements.tao).toBeUndefined();
+	});
+
+	it('moves the cursor without committing anything when a click has no selection', () => {
+		const { session, roster } = setup();
+
+		expect(step(session, roster, { type: 'clickCell', cell: { x: 2, z: 2 } })).toBeNull();
+		expect(session.cursor).toEqual({ x: 2, z: 2 });
+		expect(session.placements).toEqual({ hero: HERO_CELL });
+	});
+
+	it('reserving an unplaced ally is a no-op; reserving a selected ally clears the selection', () => {
+		const { session, roster } = setup();
+		expect(step(session, roster, { type: 'reserveDisciple', discipleId: 'tao' })).toBeNull();
+		expect(session.placements).toEqual({ hero: HERO_CELL });
+
+		place(session, roster, 'lu', { x: 2, z: 2 });
+		step(session, roster, { type: 'selectDisciple', discipleId: 'lu' });
+		expect(session.selectedDiscipleId).toBe('lu');
+		expect(step(session, roster, { type: 'reserveDisciple', discipleId: 'lu' })).toBeNull();
+		expect(session.placements.lu).toBeUndefined();
+		expect(session.selectedDiscipleId).toBeNull();
 	});
 
 	it('reserves and repositions at the cap; the hero always stays', () => {

@@ -137,6 +137,33 @@ describe('game runtime frame ordering', () => {
 		runtimeMocks.loadGameProgress.mockReturnValue(freshProgress());
 	});
 
+	it('clamps a zero-sized host before asking whether the battle viewport is supported', () => {
+		const host = {
+			clientWidth: 0,
+			clientHeight: 0,
+			getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 })
+		} as HTMLElement;
+		const seen: { width: number; height: number }[] = [];
+		const runtime = createGameRuntime({
+			host,
+			onHudUpdate: vi.fn(),
+			onError: vi.fn(),
+			isBattleViewportSupported: (viewport) => {
+				seen.push(viewport);
+				return true;
+			}
+		});
+		runtime.start();
+		runtimeMocks.stepGame.mockImplementation((state: GameState) => {
+			state.mode = { kind: 'battle', session: { phase: 'deployment' } as never };
+		});
+
+		frame();
+		frame(2000);
+		expect(seen).toContainEqual({ width: 1, height: 1 });
+		runtime.dispose();
+	});
+
 	it('maps a pointer through the last matching rendered battle frame', () => {
 		const viewport = { width: 960, height: 640 };
 		const pose = computeWuxiaCameraPose({
@@ -293,10 +320,21 @@ describe('game runtime frame ordering', () => {
 		frame();
 		const position = sectTrainingYardCellCentre(session.shown.fighters.lu.cell);
 		const body = projectWorldToScreen({ ...position, y: 1.1 }, pose, viewport);
+		const groundCell = sectTrainingYardCellAt(unprojectToGround(body, pose, viewport)!);
+		expect(groundCell).not.toEqual({ x: 4, z: 3 });
+
+		session.shown.fighters.lu.health = 0;
 		runtimeMocks.pointer!('click', body.x, body.y);
 		frame(2000);
 		expect(runtimeMocks.stepGame.mock.calls[1][3]).toEqual([
-			{ type: 'battleIntent', intent: { type: 'clickCell', cell: { x: 4, z: 3 } }, sequence: 1 }
+			{ type: 'battleIntent', intent: { type: 'clickCell', cell: groundCell }, sequence: 1 }
+		]);
+
+		session.shown.fighters.lu.health = 100;
+		runtimeMocks.pointer!('click', body.x, body.y);
+		frame(3000);
+		expect(runtimeMocks.stepGame.mock.calls[2][3]).toEqual([
+			{ type: 'battleIntent', intent: { type: 'clickCell', cell: { x: 4, z: 3 } }, sequence: 2 }
 		]);
 		runtime.dispose();
 	});
