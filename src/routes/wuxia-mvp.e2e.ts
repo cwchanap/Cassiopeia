@@ -878,8 +878,11 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expectActorVisible(page, luPoint, 'maroon');
 	await page.getByTestId('bag-toggle').click();
 	await expect(page.getByTestId('bag-panel')).toBeVisible();
+	await expectBagItemCount(page, 'bag-item-lesser_healing_pill', 5);
+	await expectBagItemCount(page, 'bag-item-lesser_qi_pill', 2);
 	await expectBagItemCount(page, VICTORY_REWARD.testId, 1);
 	await page.getByTestId('bag-close').click();
+	await expect(page.getByTestId('quick-slot-2')).toContainText('x2');
 	markPhase('reward-reload');
 
 	// The solo win unlocks the full six-disciple roster and saves it with the completed quest.
