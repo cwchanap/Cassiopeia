@@ -53,14 +53,18 @@
 		hud.battle?.result && hud.inventory.feedbackIsRejection ? hud.inventory.feedback : null
 	);
 
-	// Deployment has one status slot (the prompt); rejection copy replaces it instead of stacking.
-	const deploymentFeedback = $derived(
-		hud.deployment && hud.inventory.feedbackIsRejection ? hud.inventory.feedback : null
-	);
-
 	// One fallback gates both phases; the runtime applies the same support decision to input.
 	const battleSupported = $derived(
 		hud.mode === 'battle' && frame ? battleLayout(frame.viewport, battlePhase).supported : true
+	);
+
+	// The deployment HUD owns rejection feedback only while it actually renders; the fallback,
+	// the bag and non-rejection messages fall through to the route's global toast.
+	const showDeploymentHud = $derived(
+		hud.mode === 'battle' && layout.deployment && hud.deployment !== null && battleSupported
+	);
+	const deploymentFeedback = $derived(
+		showDeploymentHud && hud.inventory.feedbackIsRejection ? hud.inventory.feedback : null
 	);
 
 	const battleStyles = $derived(
@@ -346,7 +350,7 @@
 			<div class="pause-hint"><kbd>Esc</kbd> Pause</div>
 		{/if}
 
-		{#if hud.inventory.feedback && layout.itemFeedback && !resultFeedback && !hud.deployment}
+		{#if hud.inventory.feedback && layout.itemFeedback && !resultFeedback && !deploymentFeedback}
 			<p class="item-feedback" data-testid="item-feedback" role="status">
 				{hud.inventory.feedback}
 			</p>
@@ -599,8 +603,13 @@
 		pointer-events: auto;
 		line-height: 1.3;
 	}
-	/* Deployment has no lower combat panels; the route mounts no global toast there because
-	   DeploymentHud renders rejection feedback in its own prompt slot. */
+	/* Deployment HUD rejection copy owns its prompt slot; other messages (Retry's
+	   "Spar restarted", feedback while the fallback is up) still use this route toast. */
+	.hud-layer[data-battle-phase='deployment'] .item-feedback {
+		left: 50%;
+		bottom: calc(var(--deployment-tray-height, 196px) + var(--deployment-inset, 18px) + 8px);
+		max-width: calc(100% - 2 * var(--deployment-inset, 18px));
+	}
 	@media (max-width: 959px) {
 		.hud-layer[data-mode='battle'] .item-feedback {
 			left: 50%;
