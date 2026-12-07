@@ -57,6 +57,7 @@
 	const battleSupported = $derived(
 		hud.mode === 'battle' && frame ? battleLayout(frame.viewport, battlePhase).supported : true
 	);
+	const showBattleFallback = $derived(hud.mode === 'battle' && frame !== null && !battleSupported);
 
 	// The deployment HUD owns rejection feedback only while it actually renders; the fallback,
 	// the bag and non-rejection messages fall through to the route's global toast.
@@ -65,6 +66,11 @@
 	);
 	const deploymentFeedback = $derived(
 		showDeploymentHud && hud.inventory.feedbackIsRejection ? hud.inventory.feedback : null
+	);
+	// The fallback panel draws above the toast, so it carries the rejection when it replaces
+	// either phase's HUD; otherwise the message would be covered by the overlay.
+	const fallbackFeedback = $derived(
+		showBattleFallback && hud.inventory.feedbackIsRejection ? hud.inventory.feedback : null
 	);
 
 	const battleStyles = $derived(
@@ -286,7 +292,7 @@
 			/>
 		{/if}
 
-		{#if hud.mode === 'battle' && frame && !battleSupported}
+		{#if showBattleFallback}
 			<div class="viewport-fallback" data-testid="battle-viewport-fallback" role="alert">
 				<div class="paper-panel">
 					<span class="eyebrow hanzi-small" aria-hidden="true"
@@ -296,7 +302,14 @@
 					>
 					<strong>{battlePhase === 'deployment' ? 'Deployment' : 'The spar'} needs more room</strong
 					>
-					<span>Resize the window to at least 960 × 640 to bring the board back.</span>
+					<span class="fallback-hint"
+						>Resize the window to at least 960 × 640 to bring the board back.</span
+					>
+					{#if fallbackFeedback}
+						<span class="fallback-feedback" data-testid="battle-viewport-feedback"
+							>{fallbackFeedback}</span
+						>
+					{/if}
 				</div>
 			</div>
 		{:else if layout.deployment && hud.deployment}
@@ -350,7 +363,7 @@
 			<div class="pause-hint"><kbd>Esc</kbd> Pause</div>
 		{/if}
 
-		{#if hud.inventory.feedback && layout.itemFeedback && !resultFeedback && !deploymentFeedback}
+		{#if hud.inventory.feedback && layout.itemFeedback && !resultFeedback && !deploymentFeedback && !fallbackFeedback}
 			<p class="item-feedback" data-testid="item-feedback" role="status">
 				{hud.inventory.feedback}
 			</p>
@@ -604,18 +617,19 @@
 		line-height: 1.3;
 	}
 	/* Deployment HUD rejection copy owns its prompt slot; other messages (Retry's
-	   "Spar restarted", feedback while the fallback is up) still use this route toast. */
-	.hud-layer[data-battle-phase='deployment'] .item-feedback {
-		left: 50%;
-		bottom: calc(var(--deployment-tray-height, 196px) + var(--deployment-inset, 18px) + 8px);
-		max-width: calc(100% - 2 * var(--deployment-inset, 18px));
-	}
+	   "Spar restarted") still use this route toast in the upper lane below the banner. */
 	@media (max-width: 959px) {
 		.hud-layer[data-mode='battle'] .item-feedback {
 			left: 50%;
 			bottom: calc(var(--battle-tracker-bottom, 140px) + var(--battle-tracker-height, 36px) + 46px);
 			max-width: calc(100% - 2 * var(--battle-panel-inset, 10px));
 		}
+	}
+	.hud-layer[data-battle-phase='deployment'] .item-feedback {
+		top: calc(var(--deployment-inset, 18px) + var(--deployment-banner-height, 58px) + 6px);
+		bottom: auto;
+		left: 50%;
+		max-width: calc(100% - 2 * var(--deployment-inset, 18px));
 	}
 	.inventory-open .item-feedback {
 		top: auto;
@@ -789,10 +803,16 @@
 	.viewport-fallback strong {
 		font: 600 24px/1.15 var(--font-latin);
 	}
-	.viewport-fallback span:last-child {
+	.viewport-fallback .fallback-hint {
 		color: var(--ink-soft);
 		font-size: 12px;
 		line-height: 1.6;
+	}
+	.viewport-fallback .fallback-feedback {
+		color: var(--cinnabar);
+		font-size: 12px;
+		font-weight: 600;
+		line-height: 1.4;
 	}
 	.pause-panel > strong,
 	.fallback-panel > strong {
