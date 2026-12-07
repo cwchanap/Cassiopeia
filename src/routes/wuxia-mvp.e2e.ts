@@ -6,9 +6,21 @@ import {
 	type WuxiaViewport
 } from '$lib/game/render/camera';
 import { battleLayout, getBattleInsets } from '$lib/hud/layout';
-import { sectTrainingYardCellCentre } from '$lib/game/simulation/battle';
+import {
+	DISCIPLES,
+	EXTERNAL_ARTS,
+	FULL_ROSTER,
+	INTERNAL_ARTS,
+	cloneRoster,
+	sectTrainingYardCellCentre
+} from '$lib/game/simulation/battle';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
-import { DASH_MARKERS, getVillager, PLAYER_SPAWN } from '$lib/game/simulation/villageContent';
+import {
+	DASH_MARKERS,
+	getVillager,
+	PLAYER_SPAWN,
+	QUEST_STEPS
+} from '$lib/game/simulation/villageContent';
 import type { Vec2 } from '$lib/game/simulation/types';
 import { driveDash } from '$lib/test-harness/dashDriver';
 import { holdKeys } from '$lib/test-harness/heldKeys';
@@ -869,6 +881,71 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expectBagItemCount(page, VICTORY_REWARD.testId, 1);
 	await page.getByTestId('bag-close').click();
 	markPhase('reward-reload');
+
+	// The solo win unlocks the full six-disciple roster and saves it with the completed quest.
+	const savedProgress = await page.evaluate(() =>
+		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v3') ?? 'null')
+	);
+	expect(savedProgress?.roster).toEqual(cloneRoster(FULL_ROSTER));
+	expect(savedProgress?.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+	// The six unlocked cards and their exact arts are visible through the real deployment UI.
+	const deployment = page.getByTestId('deployment-hud');
+	await walkFramesToPrompt(['s', 'd'], 'Press E to speak with Senior Brother Lu');
+	await page.keyboard.press('e');
+	await expect(prompt).toContainText('So the initiate can hold a blade');
+	await page.keyboard.press('e');
+	await expect(prompt).toContainText('bring the others and we will drill as a squad');
+	await page.keyboard.press('e');
+	await expect(deployment).toBeVisible({ timeout: 30000 });
+	await expect(page.getByTestId('deployment-count')).toContainText('1 / 5');
+	await expect(page.getByTestId('battle-turn-order')).toHaveCount(0);
+	await expect(page.getByTestId('battle-hud')).toHaveCount(0);
+	for (const entry of cloneRoster(FULL_ROSTER)) {
+		const card = page.getByTestId(`deployment-card-${entry.discipleId}`);
+		await expect(card).toBeVisible();
+		await expect(card).toContainText(DISCIPLES[entry.discipleId].name);
+		await expect(card).toContainText(EXTERNAL_ARTS[entry.externalArtId].name);
+		await expect(card).toContainText(INTERNAL_ARTS[entry.internalArtId].name);
+		await expect(card).toHaveAttribute(
+			'data-placed',
+			entry.discipleId === 'hero' ? 'true' : 'false'
+		);
+	}
+	await page.getByTestId('deployment-return').click();
+	await expect(deployment).toHaveCount(0, { timeout: 30000 });
+	await expect(page.getByTestId('objective-chip')).toContainText('free roam');
+	markPhase('roster-practice');
+
+	// A legacy v2 item seed is intentionally ignored: the saved v3 counts and arts stay authoritative.
+	await page.evaluate(() => {
+		localStorage.setItem(
+			'cassiopeia.itemProgress.v1',
+			JSON.stringify({
+				version: 1,
+				inventory: { lesser_qi_pill: 9, lesser_healing_pill: 9, jade_breathing_charm: 1 },
+				equipment: { weapon: null, robe: null, accessory: 'jade_breathing_charm' },
+				quickSlots: { 1: 'lesser_qi_pill', 2: 'lesser_qi_pill', 3: 'lesser_qi_pill' },
+				rewardSeed: 99,
+				lastReward: null
+			})
+		);
+	});
+	await page.reload();
+	await expect(page.getByTestId('game-shell')).toBeVisible();
+	await expect(page.getByTestId('objective-chip')).toContainText('free roam');
+	await page.getByTestId('bag-toggle').click();
+	await expect(page.getByTestId('bag-panel')).toBeVisible();
+	await expectBagItemCount(page, 'bag-item-lesser_healing_pill', 5);
+	await expectBagItemCount(page, 'bag-item-lesser_qi_pill', 2);
+	await expectBagItemCount(page, VICTORY_REWARD.testId, 1);
+	await page.getByTestId('bag-close').click();
+	await expect(page.getByTestId('quick-slot-2')).toContainText('x2');
+	const reloadedProgress = await page.evaluate(() =>
+		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v3') ?? 'null')
+	);
+	expect(reloadedProgress?.roster).toEqual(cloneRoster(FULL_ROSTER));
+	expect(reloadedProgress?.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+	markPhase('v2-ignored');
 });
 
 test('restores the starter village from an invalid save and fits the HUD', async ({
