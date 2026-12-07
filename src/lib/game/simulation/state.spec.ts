@@ -1372,7 +1372,8 @@ describe('practice deployment', () => {
 			state,
 			battleInput([
 				{ type: 'selectDisciple', discipleId: 'lu' },
-				{ type: 'clickCell', cell: { x: 2, z: 2 } }
+				{ type: 'hoverCell', cell: { x: 2, z: 2 } },
+				{ type: 'confirm' }
 			]),
 			frame,
 			[{ type: 'togglePause' }]
@@ -1421,6 +1422,36 @@ describe('practice deployment', () => {
 		expect(
 			battleState(state).battle.fighters.filter((fighter) => fighter.side === 'squad')
 		).toHaveLength(1);
+	});
+
+	it('does not begin from a queued placement confirm after Escape clears the selection', () => {
+		const state = createInitialGameState();
+		enterPracticeDeployment(state);
+		stepGame(
+			state,
+			battleInput([
+				{ type: 'selectDisciple', discipleId: 'lu' },
+				{ type: 'hoverCell', cell: { x: 2, z: 2 } }
+			]),
+			frame
+		);
+		expect(deploymentState(state).selectedDiscipleId).toBe('lu');
+
+		// The explicit pause queues Enter before it can commit the selected placement.
+		stepGame(state, battleInput([{ type: 'confirm' }]), frame, [{ type: 'togglePause' }]);
+		expect(state.paused).toBe(true);
+		expect(deploymentState(state).placements.lu).toBeUndefined();
+
+		stepGame(state, { ...idleInput, pause: true }, frame);
+		expect(state.paused).toBe(false);
+
+		// Escape reaches the cancellation before the stale queued confirm replays; that confirm
+		// was contextual to the cleared selection and must neither place nor become Begin.
+		stepGame(state, { ...idleInput, pause: true }, frame);
+		expect(state.paused).toBe(false);
+		expect(deploymentState(state).selectedDiscipleId).toBeNull();
+		expect(deploymentState(state).placements.lu).toBeUndefined();
+		expect(toHudSnapshot(state).battle).toBeNull();
 	});
 
 	it('pauses on explicit cancel with no selection, matching Escape', () => {

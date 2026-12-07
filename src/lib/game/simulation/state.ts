@@ -199,9 +199,12 @@ export function stepGame(
 			return;
 		}
 		if (battleSession.phase === 'deployment') {
-			// Escape only cancels the uncommitted placement. A same-frame Enter was a placement
-			// confirm, so it must not be reinterpreted as Begin on the cleared selection.
+			// Escape only cancels the uncommitted placement. A same-frame or pause-queued Enter
+			// was a placement confirm, so it must not be reinterpreted as Begin on the cleared selection.
 			battleEvents = battleEvents.filter((event) => event.intent.type !== 'confirm');
+			battleSession.queuedIntents = battleSession.queuedIntents.filter(
+				(event) => event.intent.type !== 'confirm'
+			);
 		}
 		// Escape cancelled the selection instead of pausing, so the rest of the frame still runs.
 	}
