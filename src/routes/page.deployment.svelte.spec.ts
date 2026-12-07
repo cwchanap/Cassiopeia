@@ -64,6 +64,10 @@ function publish(
 	holder.publish?.(snapshot, holder.frame);
 }
 
+function overlap(a: DOMRect, b: DOMRect): boolean {
+	return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
 function deployedSnapshot(): HudSnapshot {
 	return createDeploymentSnapshot((session) => {
 		session.placements.lu = { x: 2, z: 2 };
@@ -255,30 +259,53 @@ describe('Wuxia MVP deployment route', () => {
 		}
 	});
 
-	it('keeps non-rejection Retry feedback visible when it reopens deployment', async () => {
-		const base = createDeploymentSnapshot();
-		const snapshot = {
-			...base,
-			inventory: {
-				...base.inventory,
-				feedback: 'Spar restarted',
-				feedbackIsRejection: false
+	it.each([
+		{ width: 1180, height: 720 },
+		{ width: 960, height: 640 }
+	])(
+		'keeps non-rejection Retry feedback in its own lane above the prompt at $width x $height',
+		async ({ width, height }) => {
+			const viewport = { width: window.innerWidth, height: window.innerHeight };
+			await page.viewport(width, height);
+			const base = createDeploymentSnapshot();
+			const snapshot = {
+				...base,
+				inventory: {
+					...base.inventory,
+					feedback: 'Spar restarted',
+					feedbackIsRejection: false
+				}
+			};
+			publish(snapshot, width, height);
+			const view = render(Page);
+			try {
+				await expect.element(page.getByTestId('item-feedback')).toHaveTextContent('Spar restarted');
+				await expect.element(page.getByTestId('deployment-hud')).toBeInTheDocument();
+				await expect
+					.element(page.getByTestId('deployment-prompt'))
+					.toHaveTextContent('Select an ally');
+				const toast = document.querySelector<HTMLElement>('[data-testid="item-feedback"]')!;
+				const prompt = document.querySelector<HTMLElement>('[data-testid="deployment-prompt"]')!;
+				const toastBox = toast.getBoundingClientRect();
+				const promptBox = prompt.getBoundingClientRect();
+				expect(overlap(toastBox, promptBox)).toBe(false);
+				expect(toastBox.bottom).toBeLessThanOrEqual(promptBox.top - 1);
+				expect(toastBox.top).toBeGreaterThanOrEqual(0);
+				expect(toastBox.left).toBeGreaterThanOrEqual(0);
+				expect(toastBox.right).toBeLessThanOrEqual(width);
+				const box = toastBox;
+				const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+				expect(hit === toast || toast.contains(hit as Node)).toBe(true);
+			} finally {
+				await view.unmount();
+				await page.viewport(viewport.width, viewport.height);
 			}
-		};
-		publish(snapshot, 1180, 720);
-		const view = render(Page);
-		try {
-			await expect.element(page.getByTestId('item-feedback')).toHaveTextContent('Spar restarted');
-			await expect.element(page.getByTestId('deployment-hud')).toBeInTheDocument();
-			await expect
-				.element(page.getByTestId('deployment-prompt'))
-				.toHaveTextContent('Select an ally');
-		} finally {
-			await view.unmount();
 		}
-	});
+	);
 
-	it('keeps an active rejection visible when the fallback replaces the deployment HUD', async () => {
+	it('shows an active rejection inside the fallback panel so the overlay cannot cover it', async () => {
+		const viewport = { width: window.innerWidth, height: window.innerHeight };
+		await page.viewport(375, 480);
 		const base = createDeploymentSnapshot();
 		const snapshot = {
 			...base,
@@ -288,17 +315,35 @@ describe('Wuxia MVP deployment route', () => {
 				feedbackIsRejection: true
 			}
 		};
-		publish(snapshot, 375, 640, 'deployment');
+		publish(snapshot, 375, 480, 'deployment');
 		const view = render(Page);
 		try {
 			await expect.element(page.getByTestId('battle-viewport-fallback')).toBeInTheDocument();
 			expect(page.getByTestId('deployment-hud').all()).toHaveLength(0);
-			expect(document.querySelectorAll('[data-testid="item-feedback"]')).toHaveLength(1);
+			expect(document.querySelectorAll('[data-testid="item-feedback"]')).toHaveLength(0);
+			const feedback = document.querySelector<HTMLElement>(
+				'[data-testid="battle-viewport-feedback"]'
+			)!;
 			await expect
-				.element(page.getByTestId('item-feedback'))
+				.element(page.getByTestId('battle-viewport-feedback'))
 				.toHaveTextContent('That starting cell is taken');
+			const panel = document.querySelector<HTMLElement>(
+				'[data-testid="battle-viewport-fallback"] .paper-panel'
+			)!;
+			const feedbackBox = feedback.getBoundingClientRect();
+			const panelBox = panel.getBoundingClientRect();
+			expect(feedbackBox.left).toBeGreaterThanOrEqual(panelBox.left);
+			expect(feedbackBox.right).toBeLessThanOrEqual(panelBox.right);
+			expect(feedbackBox.top).toBeGreaterThanOrEqual(panelBox.top);
+			expect(feedbackBox.bottom).toBeLessThanOrEqual(panelBox.bottom);
+			const hit = document.elementFromPoint(
+				feedbackBox.left + feedbackBox.width / 2,
+				feedbackBox.top + feedbackBox.height / 2
+			);
+			expect(hit === feedback || feedback.contains(hit as Node)).toBe(true);
 		} finally {
 			await view.unmount();
+			await page.viewport(viewport.width, viewport.height);
 		}
 	});
 
