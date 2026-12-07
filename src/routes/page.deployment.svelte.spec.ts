@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 import { computeWuxiaCameraPose, type BattlePhase } from '$lib/game/render/camera';
+import { createInputController } from '$lib/game/input/createInputController';
 import { getBattleInsets } from '$lib/hud/layout';
 import { createDeploymentSnapshot, createSquadBattleSnapshot } from '$lib/hud/battleFixture';
 import type { HudSnapshot } from '$lib/game/simulation/types';
@@ -217,10 +218,12 @@ describe('Wuxia MVP deployment route', () => {
 		holder.battleIntent.mockClear();
 		publish(deployedSnapshot(), 1180, 720);
 		const view = render(Page);
+		let input: ReturnType<typeof createInputController> | null = null;
 		try {
 			await expect.element(page.getByTestId('deployment-hud')).toBeInTheDocument();
 			const sceneHost = document.querySelector<HTMLElement>('[data-testid="scene-host"]')!;
-			sceneHost.tabIndex = 0;
+			// The real board key listener would flag a duplicate confirm on any native control.
+			input = createInputController(sceneHost);
 			sceneHost.focus();
 			for (let tab = 0; tab < 3; tab += 1) await userEvent.keyboard('{Tab}');
 			expect(document.activeElement).toBe(page.getByTestId('deployment-reserve-lu').element());
@@ -229,6 +232,7 @@ describe('Wuxia MVP deployment route', () => {
 				type: 'reserveDisciple',
 				discipleId: 'lu'
 			});
+			expect(input.getSnapshot().battleIntents).toEqual([]);
 
 			// The remaining companions' Reserve buttons are disabled and skipped; four cards
 			// then Begin are the enabled native controls on the way.
@@ -236,13 +240,63 @@ describe('Wuxia MVP deployment route', () => {
 			expect(document.activeElement).toBe(page.getByTestId('deployment-begin').element());
 			await userEvent.keyboard('{Enter}');
 			expect(holder.battleIntent).toHaveBeenLastCalledWith({ type: 'beginBattle' });
+			expect(input.getSnapshot().battleIntents).toEqual([]);
 
 			await userEvent.keyboard('{Tab}');
 			expect(document.activeElement).toBe(page.getByTestId('deployment-return').element());
 			await userEvent.keyboard(' ');
 			expect(holder.battleIntent).toHaveBeenLastCalledWith({ type: 'return' });
+			expect(input.getSnapshot().battleIntents).toEqual([]);
 
 			expect(holder.battleIntent.mock.calls.flat()).not.toContainEqual({ type: 'confirm' });
+		} finally {
+			input?.dispose();
+			await view.unmount();
+		}
+	});
+
+	it('keeps non-rejection Retry feedback visible when it reopens deployment', async () => {
+		const base = createDeploymentSnapshot();
+		const snapshot = {
+			...base,
+			inventory: {
+				...base.inventory,
+				feedback: 'Spar restarted',
+				feedbackIsRejection: false
+			}
+		};
+		publish(snapshot, 1180, 720);
+		const view = render(Page);
+		try {
+			await expect.element(page.getByTestId('item-feedback')).toHaveTextContent('Spar restarted');
+			await expect.element(page.getByTestId('deployment-hud')).toBeInTheDocument();
+			await expect
+				.element(page.getByTestId('deployment-prompt'))
+				.toHaveTextContent('Select an ally');
+		} finally {
+			await view.unmount();
+		}
+	});
+
+	it('keeps an active rejection visible when the fallback replaces the deployment HUD', async () => {
+		const base = createDeploymentSnapshot();
+		const snapshot = {
+			...base,
+			inventory: {
+				...base.inventory,
+				feedback: 'That starting cell is taken',
+				feedbackIsRejection: true
+			}
+		};
+		publish(snapshot, 375, 640, 'deployment');
+		const view = render(Page);
+		try {
+			await expect.element(page.getByTestId('battle-viewport-fallback')).toBeInTheDocument();
+			expect(page.getByTestId('deployment-hud').all()).toHaveLength(0);
+			expect(document.querySelectorAll('[data-testid="item-feedback"]')).toHaveLength(1);
+			await expect
+				.element(page.getByTestId('item-feedback'))
+				.toHaveTextContent('That starting cell is taken');
 		} finally {
 			await view.unmount();
 		}
