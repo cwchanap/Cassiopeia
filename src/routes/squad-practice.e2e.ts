@@ -14,6 +14,8 @@ import {
 	SECT_TRAINING_YARD_CELL_SIZE,
 	SECT_TRAINING_YARD_ORIGIN,
 	cloneRoster,
+	createBattle,
+	createEncounterSetup,
 	sectTrainingYardCellCentre,
 	sectTrainingYardDimensions,
 	type Cell
@@ -125,11 +127,21 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 		quest: { stepIndex: QUEST_STEPS.length, stepProgress: 0 },
 		roster: rosterSeed
 	};
+	// The engine's own opening initiative order; the HUD must render this exact sequence.
+	const expectedOpeningOrder = createBattle(
+		createEncounterSetup(
+			'practice_spar',
+			PRACTICE_DEPLOYMENT,
+			cloneRoster(rosterSeed),
+			progress.items
+		)
+	).state.turnOrder;
 	await page.addInitScript((seed) => {
-		// Seed once: a later reload must load whatever the game itself saved.
-		if (!localStorage.getItem('cassiopeia.gameProgress.v3')) {
-			localStorage.setItem('cassiopeia.gameProgress.v3', JSON.stringify(seed));
-		}
+		// Genuinely one-shot across reloads: a reappearing fixture must never repair a v3 save
+		// the game deleted during victory or Return. Only the first navigation seeds.
+		if (sessionStorage.getItem('squad-practice-seeded') === '1') return;
+		sessionStorage.setItem('squad-practice-seeded', '1');
+		localStorage.setItem('cassiopeia.gameProgress.v3', JSON.stringify(seed));
 	}, progress);
 	await page.goto('/');
 
@@ -569,23 +581,12 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 			active: token.getAttribute('data-active') === 'true'
 		}))
 	);
-	expect(tokenIds.map((token) => token.id).sort()).toEqual(
-		[
-			'hero',
-			'lu',
-			'mei',
-			'shi',
-			'tao',
-			'practice_darts',
-			'practice_palm_1',
-			'practice_palm_2',
-			'practice_palm_3',
-			'practice_senior'
-		].sort()
-	);
+	// The rendered opening sequence, not just membership: compare the unsorted turn-order lane
+	// against the engine's opening initiative order and assert the active token is the hero.
+	expect(tokenIds.map((token) => token.id)).toEqual(expectedOpeningOrder);
 	expect(tokenIds.filter((token) => token.side === 'squad')).toHaveLength(5);
 	expect(tokenIds.filter((token) => token.side === 'enemy')).toHaveLength(5);
-	expect(tokenIds.filter((token) => token.active)).toHaveLength(1);
+	expect(tokenIds.filter((token) => token.active).map((token) => token.id)).toEqual(['hero']);
 	await expect(page.getByTestId('battle-round')).toHaveText('Round 1');
 	await expect(battleHud).toHaveAttribute('data-active', 'hero');
 	await expect(page.getByTestId('battle-remaining')).toHaveText('5 foes remaining');
@@ -715,10 +716,11 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 		const after = await readBoard();
 		const actorBefore = before.fighters[step.actor];
 		const actorAfter = after.fighters[step.actor];
+		// Attribute only effects of the ally's own input in this frame: qi spent, or damage dealt
+		// before the turn advances. Taking a counter-hit is not an action.
 		if (
 			(actorBefore && actorAfter && actorAfter.qi < actorBefore.qi - 0.5) ||
-			enemyHealth(after) < enemyHealth(before) ||
-			(actorBefore && actorAfter && actorAfter.health < actorBefore.health)
+			enemyHealth(after) < enemyHealth(before)
 		) {
 			acted.add(step.actor);
 		}
@@ -782,6 +784,14 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	await expect(page.getByTestId('bag-item-reinforced_training_robe')).toHaveCount(0);
 	await page.getByTestId('bag-close').click();
 	await advanceFrame();
+	// The game itself must have persisted the roster and quest before the reload; the one-shot
+	// fixture is already spent, so a missing or rewritten save is a real failure.
+	const earned = await page.evaluate(() =>
+		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v3') ?? 'null')
+	);
+	expect(earned?.roster).toEqual(rosterSeed);
+	expect(earned?.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+	expect(earned?.items.inventory.lesser_healing_pill).toBe(3);
 	await page.clock.resume();
 	await page.reload();
 	await expect(page.getByTestId('game-shell')).toBeVisible();
