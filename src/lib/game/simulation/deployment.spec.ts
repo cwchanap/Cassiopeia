@@ -317,6 +317,22 @@ describe('deployment session', () => {
 		expect(paused.session.selectedDiscipleId).toBeNull();
 	});
 
+	it('does not turn a stale confirm into Begin after explicit cancel clears a selection', () => {
+		const { session, roster } = setup();
+		step(session, roster, { type: 'selectDisciple', discipleId: 'lu' });
+		expect(session.selectedDiscipleId).toBe('lu');
+
+		const result = stepDeploymentSession(
+			session,
+			[{ type: 'cancel' }, { type: 'confirm' }],
+			roster
+		);
+
+		expect(result.signal).toBeNull();
+		expect(result.session.selectedDiscipleId).toBeNull();
+		expect(result.session.placements).toEqual({ hero: HERO_CELL });
+	});
+
 	it('ignores combat-only intents during deployment', () => {
 		const { session, roster } = setup();
 		step(session, roster, { type: 'selectDisciple', discipleId: 'lu' });

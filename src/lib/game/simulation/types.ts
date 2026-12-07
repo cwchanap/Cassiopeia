@@ -7,6 +7,9 @@ import type {
 	BattleSide,
 	BattleState,
 	Cell,
+	DiscipleId,
+	EncounterId,
+	EncounterPlacements,
 	ExternalArtId,
 	Facing,
 	InternalArtId,
@@ -14,14 +17,9 @@ import type {
 	MoveSlot,
 	MoveTargeting,
 	ReachableCell,
+	RosterEntry,
 	Terrain
-} from './battle/types';
-import type {
-	DiscipleId,
-	EncounterId,
-	EncounterPlacements,
-	RosterEntry
-} from './battle/squadContent';
+} from './battle';
 
 export type VillagerId =
 	| 'elder_shen'

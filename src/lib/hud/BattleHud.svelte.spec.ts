@@ -669,7 +669,7 @@ describe('BattleHud', () => {
 			const objective = host
 				.querySelector<HTMLElement>('[data-testid="battle-objective"]')!
 				.getBoundingClientRect();
-			const list = host.querySelector<HTMLElement>('.initiative.current')!;
+			const list = host.querySelector<HTMLElement>('.initiative-scroll')!;
 			expect(strip.top).toBeGreaterThanOrEqual(0);
 			expect(strip.bottom).toBeLessThanOrEqual(layout.insets.top);
 			expect(overlap(strip, objective)).toBe(false);

@@ -622,6 +622,7 @@ describe('wuxia simulation state', () => {
 		expect(deployment.encounterId).toBe('practice_spar');
 		expect(deployment.placements).toEqual({ hero: { x: 1, z: 3 } });
 		expect(deployment.selectedDiscipleId).toBeNull();
+		expect(state.itemFeedback).toBe('Deployment reopened');
 	});
 
 	it('replays a solo win solo without rejoining or rewarding the roster again', () => {
@@ -1306,6 +1307,44 @@ describe('practice deployment', () => {
 		});
 		expect(session.selection.mode).toBe('idle');
 		expect(toHudSnapshot(state).deployment).toBeNull();
+	});
+
+	it('clears placement rejection feedback when Begin starts combat', () => {
+		const state = createInitialGameState();
+		enterPracticeDeployment(state);
+		stepGame(
+			state,
+			battleInput([
+				{ type: 'selectDisciple', discipleId: 'hero' },
+				{ type: 'clickCell', cell: { x: 4, z: 4 } }
+			]),
+			frame
+		);
+		expect(state.itemFeedback).toBe('Choose a jade starting cell');
+
+		stepGame(state, battleInput([{ type: 'beginBattle' }]), frame);
+
+		expect(toHudSnapshot(state).battle).not.toBeNull();
+		expect(state.itemFeedback).toBeNull();
+	});
+
+	it('clears placement rejection feedback when Return leaves deployment', () => {
+		const state = createInitialGameState();
+		enterPracticeDeployment(state);
+		stepGame(
+			state,
+			battleInput([
+				{ type: 'selectDisciple', discipleId: 'hero' },
+				{ type: 'clickCell', cell: { x: 4, z: 4 } }
+			]),
+			frame
+		);
+		expect(state.itemFeedback).toBe('Choose a jade starting cell');
+
+		stepGame(state, battleInput([{ type: 'return' }]), frame);
+
+		expect(state.mode).toEqual({ kind: 'explore' });
+		expect(state.itemFeedback).toBeNull();
 	});
 
 	it('begins from committed placements and discards same-frame combat edges', () => {

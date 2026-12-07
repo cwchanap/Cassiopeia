@@ -260,6 +260,13 @@
 			>
 			<button
 				type="button"
+				data-testid="deployment-cancel"
+				aria-label="Cancel placement"
+				disabled={isPaused || !deployment.cancelEnabled}
+				onclick={() => onIntent({ type: 'cancel' })}>Cancel</button
+			>
+			<button
+				type="button"
 				data-testid="deployment-return"
 				aria-label="Return to the village"
 				disabled={isPaused}
@@ -624,11 +631,11 @@
 
 	.actions {
 		display: grid;
-		grid-template-rows: repeat(3, auto);
+		grid-template-rows: repeat(4, auto);
 		align-content: center;
 		align-self: center;
 		gap: 6px;
-		height: calc(
+		min-height: calc(
 			var(--deployment-card-rows, 1) * var(--deployment-card-height, 96px) +
 				(var(--deployment-card-rows, 1) - 1) * var(--deployment-gap, 8px)
 		);
