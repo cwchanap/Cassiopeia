@@ -13,10 +13,12 @@ import {
 	createBattle,
 	createEncounterSetup,
 	DEFAULT_HERO_ROSTER,
+	DISCIPLES,
 	FULL_ROSTER,
 	cloneRoster,
 	forecastMove,
 	getTurnOrder,
+	INTERNAL_ARTS,
 	type DiscipleId
 } from './battle';
 import { createBattleSession } from './battleSession';
@@ -1502,6 +1504,152 @@ describe('practice deployment', () => {
 		expect(toHudSnapshot(state).deployment?.count).toBe(1);
 	});
 });
+
+describe('squad practice lifecycle', () => {
+	/** Fate of the squad once the engine sees a spectral, one-hit-kill opponent beside the hero. */
+	function lethalPalm(state: GameState): void {
+		const session = battleState(state);
+		const palm = session.battle.fighters.find((fighter) => fighter.id === 'practice_palm_2')!;
+		palm.cell = { x: 2, z: 3 };
+		palm.health = 100;
+		for (const enemy of session.battle.fighters.filter((fighter) => fighter.side === 'enemy')) {
+			if (enemy.id !== 'practice_palm_2') enemy.health = 0;
+		}
+	}
+
+	it('loses with the hero down while allies stand and restores every fighter on retry', () => {
+		const state = manualSquadPracticeBattle();
+		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		const itemsBefore = structuredClone(state.items);
+		const questBefore = { ...state.quest };
+		const rosterBefore = structuredClone(state.roster);
+		const session = battleState(state);
+		const hero = session.battle.fighters.find((fighter) => fighter.id === 'hero')!;
+		hero.health = 20;
+		session.shown.fighters.hero.health = 20;
+		// Mei already fell; the other three companions stay standing to prove the hero decides.
+		session.battle.fighters.find((fighter) => fighter.id === 'mei')!.health = 0;
+		lethalPalm(state);
+		// The surviving palm takes its turn right after the hero, before the other allies.
+		session.battle.turnOrder = ['hero', 'practice_palm_2', 'lu', 'shi', 'tao'];
+		session.battle.turnIndex = 0;
+		state.items.inventory.lesser_healing_pill = 3;
+
+		// Spend the shared pill, then force the lethal hit on the same turn. Each command copies
+		// the battle state, so re-read the authoritative hero after the pill frame.
+		stepGame(state, battleInput([{ type: 'useQuickSlot', slot: 1 }]), frame);
+		expect(battleState(state).battle.squadBag.lesser_healing_pill).toBe(2);
+		expect(state.items.inventory.lesser_healing_pill).toBe(3);
+		const weakened = battleState(state);
+		weakened.battle.fighters.find((fighter) => fighter.id === 'hero')!.health = 1;
+		weakened.shown.fighters.hero.health = 1;
+		stepGame(state, battleInput([{ type: 'confirm' }]), frame);
+		for (let tick = 0; tick < 40 && !battleState(state).result; tick++) {
+			stepGame(state, idleInput, frame);
+		}
+
+		expect(battleState(state).result).toMatchObject({
+			outcome: 'defeat',
+			reward: null,
+			questAdvanced: false
+		});
+		const lost = battleState(state);
+		// Hero defeat wins over the three living companions.
+		expect(lost.battle.fighters.find((fighter) => fighter.id === 'hero')!.health).toBe(0);
+		expect(
+			lost.battle.fighters
+				.filter((fighter) => fighter.side === 'squad' && fighter.health > 0)
+				.map((fighter) => fighter.id)
+		).toEqual(['lu', 'shi', 'tao']);
+		// A defeat never commits the shared bag: village items stay exactly as they were.
+		expect(state.items).toEqual(itemsBefore);
+		expect(state.quest).toEqual(questBefore);
+		expect(state.roster).toEqual(rosterBefore);
+
+		// Retry reopens deployment; the fallen companion returns with full catalog stats.
+		stepGame(state, battleInput([{ type: 'retry' }]), frame);
+		expect(deploymentState(state).placements).toEqual({ hero: { x: 1, z: 3 } });
+		stepGame(
+			state,
+			battleInput([
+				{ type: 'selectDisciple', discipleId: 'mei' },
+				{ type: 'clickCell', cell: { x: 1, z: 2 } }
+			]),
+			frame
+		);
+		stepGame(state, battleInput([{ type: 'beginBattle' }]), frame);
+		const retried = battleState(state);
+		const mei = retried.battle.fighters.find((fighter) => fighter.id === 'mei')!;
+		expect(mei).toMatchObject({ health: 80, maxHealth: 80 });
+		expect(mei.qi).toBe(mei.maxQi);
+		expect(mei.maxQi).toBe(maxQiFor('mei'));
+		expect(retried.battle.fighters.find((fighter) => fighter.id === 'hero')!.health).toBe(110);
+		// Retry refills the shared bag from the untouched village stock.
+		expect(retried.battle.squadBag.lesser_healing_pill).toBe(3);
+	});
+
+	it('reconciles the shared bag once and never grants again after a practice victory', () => {
+		const state = manualSquadPracticeBattle();
+		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		const rewardBefore = structuredClone(state.items.lastReward);
+		const rosterBefore = structuredClone(state.roster);
+		const session = battleState(state);
+		session.battle.squadBag = { lesser_healing_pill: 1 };
+		state.items.inventory.lesser_healing_pill = 3;
+		const enemies = session.battle.fighters.filter((fighter) => fighter.side === 'enemy');
+		for (const enemy of enemies.slice(1)) enemy.health = 0;
+		enemies[0].cell = { x: 2, z: 3 };
+		enemies[0].health = 1;
+
+		heroTurn(state, [[{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }]]);
+		expect(battleState(state).result).toMatchObject({
+			outcome: 'victory',
+			reward: null,
+			questAdvanced: false
+		});
+		expect(state.items.inventory.lesser_healing_pill).toBe(1);
+		expect(session.finalized).toBe(true);
+
+		// Repeated result frames are inert: no second reconcile and no quest/roster grant.
+		for (let tick = 0; tick < 12; tick++) stepGame(state, idleInput, frame);
+		expect(session.result).toMatchObject({ outcome: 'victory', reward: null });
+		expect(state.items.inventory.lesser_healing_pill).toBe(1);
+		expect(state.items.lastReward).toEqual(rewardBefore);
+		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+		expect(state.roster).toEqual(rosterBefore);
+	});
+
+	it('begins a smaller squad than the five-fighter cap', () => {
+		const state = createInitialGameState();
+		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		state.roster = cloneRoster(FULL_ROSTER);
+		state.player.position = { x: lu.position.x - 0.5, z: lu.position.z };
+		stepGame(state, { ...idleInput, interact: true }, frame);
+		finishDialogue(state, lu.practiceLines!.length);
+
+		stepGame(
+			state,
+			battleInput([
+				{ type: 'selectDisciple', discipleId: 'mei' },
+				{ type: 'clickCell', cell: { x: 1, z: 2 } }
+			]),
+			frame
+		);
+		expect(toHudSnapshot(state).deployment?.count).toBe(2);
+		stepGame(state, battleInput([{ type: 'beginBattle' }]), frame);
+
+		const session = battleState(state);
+		expect(session.battle.fighters.filter((fighter) => fighter.side === 'squad')).toHaveLength(2);
+		expect(session.battle.fighters.filter((fighter) => fighter.side === 'enemy')).toHaveLength(5);
+		expect(new Set(session.battle.turnOrder).size).toBe(7);
+		expect(toHudSnapshot(state).deployment).toBeNull();
+	});
+});
+
+/** The internal art's full qi for a disciple, read from the authored catalog. */
+function maxQiFor(discipleId: DiscipleId): number {
+	return INTERNAL_ARTS[DISCIPLES[discipleId].template.internalArtId].maxQi;
+}
 
 describe('qinggong dash markers', () => {
 	function setupMarkers(stepProgress = 0): GameState {

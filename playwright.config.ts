@@ -33,5 +33,18 @@ export default defineConfig({
 		timeout: 180000,
 		reuseExistingServer: false
 	},
-	testMatch: '**/*.e2e.{ts,js}'
+	testMatch: '**/*.e2e.{ts,js}',
+	// Two projects keep the heavyweight five-discipline practice journey in its own CI job while
+	// the default job still discovers every other E2E spec by pattern (demo, future specs), not by
+	// a positional allowlist. Local `bun run test:e2e`/`bun run test` runs both projects.
+	projects: [
+		{
+			name: 'default',
+			testIgnore: ['**/squad-practice.e2e.{ts,js}']
+		},
+		{
+			name: 'squad-practice',
+			testMatch: '**/squad-practice.e2e.{ts,js}'
+		}
+	]
 });
