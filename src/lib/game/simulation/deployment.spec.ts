@@ -95,6 +95,7 @@ describe('deployment session', () => {
 		expect(hud.roster.find((card) => card.discipleId === 'hero')?.canReserve).toBe(false);
 		expect(hud.roster.find((card) => card.discipleId === 'lu')?.canReserve).toBe(false);
 		expect(hud.startingCells).toEqual(STARTING_CELLS);
+		expect(hud.enemies.map((enemy) => enemy.maxHealth)).toEqual([100, 75, 75, 75, 70]);
 		expect(hud.enemies.map((enemy) => enemy.cell)).toEqual([
 			{ x: 6, z: 3 },
 			{ x: 5, z: 2 },

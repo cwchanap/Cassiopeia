@@ -1,4 +1,11 @@
 <script lang="ts">
+	import {
+		BATTLE_HEAD_ANCHOR_HEIGHT,
+		projectWorldToScreen,
+		type WuxiaCameraPoint,
+		type WuxiaScreenPoint
+	} from '$lib/game/render/camera';
+	import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 	import type {
 		BattleIntent,
 		HudDeployment,
@@ -14,12 +21,18 @@
 
 	let {
 		deployment,
+		frame = null,
 		isPaused,
+		feedback = null,
 		onIntent,
 		onSceneFocus
 	}: {
 		deployment: HudDeployment;
+		/** The renderer's last frame; opponents' starting-health bars are projected from it. */
+		frame?: WuxiaProjectionFrame | null;
 		isPaused: boolean;
+		/** Rejection feedback replaces the prompt in the same slot so the two never overlap. */
+		feedback?: string | null;
 		onIntent: (intent: BattleIntent) => void;
 		/** Focus the board host so arrows/WASD/Enter reach the placement cursor. */
 		onSceneFocus: () => void;
@@ -56,6 +69,34 @@
 		return groups;
 	});
 
+	type EnemyBar = { enemy: HudDeploymentEnemy; screen: WuxiaScreenPoint };
+
+	// Fixed opponents only exist as authored start cells before Begin; the bar is their full
+	// starting health projected from the same frame the renderer used, not a combat resource.
+	const enemyBars = $derived.by(() => {
+		if (!frame) return [];
+		const bars: EnemyBar[] = [];
+		for (const enemy of deployment.enemies) {
+			const world: WuxiaCameraPoint = {
+				x: enemy.position.x,
+				y: BATTLE_HEAD_ANCHOR_HEIGHT,
+				z: enemy.position.z
+			};
+			const screen = projectWorldToScreen(world, frame.pose, frame.viewport);
+			if (
+				!screen.inView ||
+				screen.x < 0 ||
+				screen.y < 0 ||
+				screen.x > frame.viewport.width ||
+				screen.y > frame.viewport.height
+			) {
+				continue;
+			}
+			bars.push({ enemy, screen });
+		}
+		return bars;
+	});
+
 	function cardState(card: HudDeploymentCard): string {
 		if (card.selected) return 'Placing';
 		if (card.discipleId === 'hero') return 'Always fights';
@@ -90,7 +131,7 @@
 		<span class="banner-hanzi hanzi" aria-hidden="true">{DEPLOYMENT_HANZI_LABELS.deployment}</span>
 		<div class="banner-copy">
 			<strong>Deployment</strong>
-			<span>{deployment.objective}</span>
+			<span>Place up to {deployment.maxCount} disciples on jade cells</span>
 		</div>
 	</header>
 
@@ -111,7 +152,45 @@
 		</ul>
 	</aside>
 
-	<p class="prompt" data-testid="deployment-prompt" role="status">{deployment.prompt}</p>
+	{#if enemyBars.length > 0}
+		<div
+			class="enemy-bars"
+			data-testid="deployment-opponent-bars"
+			role="group"
+			aria-label="Opponent starting health"
+		>
+			{#each enemyBars as bar (bar.enemy.id)}
+				<span
+					class="enemy-health"
+					data-testid={`deployment-enemy-health-${bar.enemy.id}`}
+					data-enemy-id={bar.enemy.id}
+					data-health={bar.enemy.maxHealth}
+					data-max-health={bar.enemy.maxHealth}
+					role="meter"
+					aria-valuemin={0}
+					aria-valuemax={bar.enemy.maxHealth}
+					aria-valuenow={bar.enemy.maxHealth}
+					style:left={`${bar.screen.x}px`}
+					style:top={`${bar.screen.y}px`}
+					aria-label={`${bar.enemy.name} starting health ${bar.enemy.maxHealth} of ${
+						bar.enemy.maxHealth
+					}`}
+				>
+					<span class="enemy-short" aria-hidden="true">{bar.enemy.shortName}</span>
+					<span class="enemy-track" aria-hidden="true"><span class="enemy-fill"></span></span>
+				</span>
+			{/each}
+		</div>
+	{/if}
+
+	<p
+		class={['prompt', { rejected: feedback }]}
+		data-testid="deployment-prompt"
+		data-rejected={Boolean(feedback)}
+		role={feedback ? 'alert' : 'status'}
+	>
+		{feedback ?? deployment.prompt}
+	</p>
 
 	<footer class="tray ink-panel" data-testid="deployment-tray" aria-label="Squad roster">
 		<ol class="roster">
@@ -298,6 +377,42 @@
 		text-overflow: ellipsis;
 	}
 
+	.enemy-bars {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+	}
+	.enemy-health {
+		position: absolute;
+		display: grid;
+		justify-items: center;
+		gap: 1px;
+		transform: translate(-50%, -100%);
+	}
+	.enemy-short {
+		color: var(--paper);
+		font-size: 8px;
+		line-height: 1;
+		white-space: nowrap;
+		text-shadow: 0 1px 3px rgb(0 0 0 / 85%);
+	}
+	.enemy-track {
+		display: block;
+		width: 42px;
+		height: 4px;
+		overflow: hidden;
+		border: 1px solid rgb(27 24 21 / 70%);
+		border-radius: 2px;
+		background: rgb(27 24 21 / 55%);
+		box-shadow: 0 1px 3px rgb(0 0 0 / 45%);
+	}
+	.enemy-fill {
+		display: block;
+		width: 100%;
+		height: 100%;
+		background: var(--cinnabar);
+	}
+
 	.prompt {
 		position: absolute;
 		z-index: 1;
@@ -312,6 +427,14 @@
 		line-height: 1.3;
 		text-align: center;
 		text-shadow: 0 1px 4px rgb(0 0 0 / 80%);
+	}
+	.prompt.rejected {
+		padding: 4px 10px;
+		border: 1px solid color-mix(in srgb, var(--cinnabar) 55%, transparent);
+		border-radius: 3px;
+		background: color-mix(in srgb, var(--ink) 88%, transparent);
+		color: var(--cinnabar-bright);
+		text-shadow: none;
 	}
 
 	.tray {

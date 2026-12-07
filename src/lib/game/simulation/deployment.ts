@@ -167,6 +167,7 @@ export function toHudDeployment(
 			shortName: enemy.shortName,
 			cell: { ...enemy.cell },
 			position: sectTrainingYardCellCentre(enemy.cell),
+			maxHealth: enemy.template.maxHealth,
 			archetype: enemy.profile.archetype,
 			externalArtId: enemy.template.externalArtId,
 			externalArtName: EXTERNAL_ARTS[enemy.template.externalArtId].name,
