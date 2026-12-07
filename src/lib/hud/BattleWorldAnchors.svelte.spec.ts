@@ -105,6 +105,39 @@ describe('BattleWorldAnchors', () => {
 		}
 	});
 
+	it('paints the cost tag above the solo plates at the floor size', async () => {
+		const idle = createBattleHud();
+		const cell = { x: 1, z: 2 };
+		const battle = {
+			...idle,
+			selection: { ...idle.selection, mode: 'move' as const, cursor: cell },
+			cellTag: {
+				...idle.cellTag,
+				cell,
+				world: sectTrainingYardCellCentre(cell),
+				cost: 2
+			}
+		};
+		const frame = frameFor(idle, 960, 640);
+		const host = createHudHost(960, 640);
+		const view = render(BattleWorldAnchors, { target: host, props: { battle, frame } });
+		try {
+			const tag = host.querySelector<HTMLElement>('[data-testid="battle-cell-tag"]')!;
+			expect(tag.textContent).toContain('2/4');
+			// A displaced or anchored plate can reach the tag's cell; the tag must stay on top.
+			for (const card of host.querySelectorAll<HTMLElement>(
+				'[data-testid^="battle-plate-card-"]'
+			)) {
+				expect(Number(getComputedStyle(tag).zIndex)).toBeGreaterThan(
+					Number(getComputedStyle(card).zIndex)
+				);
+			}
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('shows terrain only while aiming and movement costs only in movement previews', async () => {
 		const aimed = createBattleHudWithForecast();
 		expect(aimed.selection.mode).toBe('aim');
@@ -673,7 +706,7 @@ describe('BattleWorldAnchors', () => {
 				hero: {
 					...base.fighters.hero,
 					facing: undefined as unknown as typeof base.fighters.hero.facing,
-					health: undefined as unknown as number,
+					health: 1,
 					maxHealth: undefined as unknown as number,
 					qi: undefined as unknown as number,
 					maxQi: undefined as unknown as number
@@ -800,19 +833,21 @@ describe('BattleWorldAnchors', () => {
 			expect(target.classList.contains('squad-detail')).toBe(true);
 			expect(target.querySelector('.hp-value')).not.toBeNull();
 
-			// A fallen ally keeps no plate.
+			// A fallen ally keeps no plate; negative HP from a malformed fixture is not alive either.
 			await view.rerender({
 				battle: {
 					...aimed,
 					fighters: {
 						...aimed.fighters,
-						mei: { ...aimed.fighters.mei, health: 0, pose: 'defeated' }
+						mei: { ...aimed.fighters.mei, health: -7, pose: 'defeated' },
+						practice_palm_3: { ...aimed.fighters.practice_palm_3, health: 0, pose: 'defeated' }
 					}
 				},
 				frame
 			});
 			expect(host.querySelector('[data-testid="battle-plate-card-mei"]')).toBeNull();
-			expect(host.querySelectorAll('[data-testid^="battle-plate-card-"]')).toHaveLength(9);
+			expect(host.querySelector('[data-testid="battle-plate-card-practice_palm_3"]')).toBeNull();
+			expect(host.querySelectorAll('[data-testid^="battle-plate-card-"]')).toHaveLength(8);
 		} finally {
 			await view.unmount();
 			host.remove();

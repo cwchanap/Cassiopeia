@@ -9,11 +9,14 @@
 	const squad = $derived(Object.keys(battle.fighters).length > 2);
 	const preview = $derived(squad ? battle.nextRound.slice(0, 3) : battle.nextRound);
 
-	// Keep the acting token visible while initiative advances inside the scrollable lane.
+	// Keep the acting token visible while initiative advances inside the scrollable lane. The
+	// reveal is keyed to the active fighter, so a snapshot refresh cannot undo a manual scroll.
 	const revealActive: Attachment<HTMLOListElement> = (node) => {
+		let revealedActiveId: string | null = null;
 		$effect(() => {
 			const activeId = battle.activeId;
-			if (!activeId) return;
+			if (!activeId || activeId === revealedActiveId) return;
+			revealedActiveId = activeId;
 			const active = node.querySelector<HTMLElement>('[data-active="true"]');
 			if (!active) return;
 			// scrollLeft is list-relative; offsetLeft is relative to the positioned strip.
@@ -70,7 +73,15 @@
 	aria-label="Turn order"
 >
 	<span class="round" data-testid="battle-round">Round {battle.round}</span>
-	<ol class="initiative current" {@attach revealActive} aria-label="This round">
+	<!-- The clipped lane must be reachable and scrollable without a pointer, like the forecast. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<ol
+		class="initiative current"
+		{@attach revealActive}
+		role={squad ? 'region' : undefined}
+		tabindex={squad ? 0 : undefined}
+		aria-label="This round"
+	>
 		{#each battle.order as id (id)}
 			{@render token(id)}
 		{/each}
@@ -128,6 +139,8 @@
 		overflow-x: auto;
 		overflow-y: hidden;
 		scrollbar-width: thin;
+		/* The battle root disables pointer events; this lane owns them so it can be scrolled. */
+		pointer-events: auto;
 	}
 	.unit {
 		display: grid;

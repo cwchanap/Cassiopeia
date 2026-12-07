@@ -1,6 +1,7 @@
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { createInputController } from '$lib/game/input/createInputController';
 import { battleLayout } from './layout';
 import { createBattleHud, createHudHost, createSquadBattleHud } from './battleFixture';
 import BattleTurnOrder from './BattleTurnOrder.svelte';
@@ -179,6 +180,89 @@ describe('BattleTurnOrder', () => {
 		} finally {
 			await compact.unmount();
 			compactHost.remove();
+			await page.viewport(viewport.width, viewport.height);
+		}
+	});
+
+	it('is a pointer-interactive, keyboard-focusable scroll region at the supported floor', async () => {
+		const host = createHudHost(960, 640);
+		const view = render(BattleTurnOrder, {
+			target: host,
+			props: { battle: createSquadBattleHud() }
+		});
+		try {
+			const lane = host.querySelector<HTMLElement>('.initiative.current')!;
+			expect(lane.getAttribute('role')).toBe('region');
+			expect(lane.getAttribute('aria-label')).toBe('This round');
+			expect(lane.tabIndex).toBe(0);
+			// The battle root disables pointer events; the clipped lane must still own them.
+			expect(getComputedStyle(lane).pointerEvents).toBe('auto');
+			lane.focus();
+			expect(document.activeElement).toBe(lane);
+			// Solo keeps its existing focus order: no extra tab stop on the two-fighter strip.
+			await view.rerender({ battle: createBattleHud() });
+			const solo = host.querySelector<HTMLElement>('.initiative.current')!;
+			expect(solo.hasAttribute('role')).toBe(false);
+			expect(solo.hasAttribute('tabindex')).toBe(false);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('scrolls by keyboard and keeps a manual scroll across snapshots of the same actor', async () => {
+		const viewport = { width: window.innerWidth, height: window.innerHeight };
+		await page.viewport(960, 640);
+		const squad = createSquadBattleHud();
+		const lastId = squad.order.at(-1)!;
+		const withActive = (id: string) => ({
+			...squad,
+			activeId: id,
+			activeName: squad.fighters[id].name
+		});
+		// A narrow host forces the overflow a clipped inactive token needs to be inspected.
+		const host = createHudHost(600, 640);
+		const scene = document.createElement('div');
+		scene.tabIndex = 0;
+		host.append(scene);
+		const input = createInputController(scene);
+		input.setBattleActive(true);
+		const view = render(BattleTurnOrder, {
+			target: host,
+			props: { battle: withActive(lastId) }
+		});
+		try {
+			const settle = () => new Promise((resolve) => requestAnimationFrame(resolve));
+			const lane = host.querySelector<HTMLElement>('.initiative.current')!;
+			await settle();
+			expect(lane.scrollLeft).toBeGreaterThan(0);
+
+			// Inspecting an earlier token must survive the next snapshot of the same actor.
+			lane.scrollLeft = 0;
+			await view.rerender({ battle: withActive(lastId) });
+			await settle();
+			expect(lane.scrollLeft).toBe(0);
+
+			// The input controller leaves the focused overflow region to native arrow scrolling
+			// instead of consuming the key as a board cursor step.
+			lane.focus();
+			await userEvent.keyboard('{ArrowRight}');
+			const scrolled = () =>
+				new Promise<number>((resolve) => {
+					let frames = 0;
+					const tick = () => {
+						frames += 1;
+						if (frames > 20 || lane.scrollLeft > 0) resolve(lane.scrollLeft);
+						else requestAnimationFrame(tick);
+					};
+					requestAnimationFrame(tick);
+				});
+			expect(await scrolled()).toBeGreaterThan(0);
+			expect(input.getSnapshot().battleIntents).toEqual([]);
+		} finally {
+			input.dispose();
+			await view.unmount();
+			host.remove();
 			await page.viewport(viewport.width, viewport.height);
 		}
 	});

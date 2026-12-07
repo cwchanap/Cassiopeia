@@ -386,6 +386,32 @@ describe('DeploymentHud', () => {
 		}
 	});
 
+	it('shows the focus indicator on the card so overflow clipping cannot cut it', async () => {
+		const host = createHudHost(1180, 720, 'deployment');
+		const view = render(DeploymentHud, {
+			target: host,
+			props: {
+				deployment: createDeploymentHud(),
+				isPaused: false,
+				onIntent: () => {},
+				onSceneFocus: () => {}
+			}
+		});
+		try {
+			const select = host.querySelector<HTMLButtonElement>(
+				'[data-testid="deployment-select-hero"]'
+			)!;
+			select.focus();
+			expect(document.activeElement).toBe(select);
+			expect(getComputedStyle(card('hero')).boxShadow).toContain('rgb(233, 196, 106)');
+			// The button's own ring is inset, so the card's overflow:hidden cannot clip it.
+			expect(parseFloat(getComputedStyle(select).outlineOffset)).toBeLessThan(0);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('hands scene focus to the board from both pointer and keyboard card activation', async () => {
 		const host = createHudHost(1180, 720, 'deployment');
 		const scene = document.createElement('div');
@@ -582,6 +608,22 @@ describe('DeploymentHud', () => {
 					expect(box.top).toBeGreaterThanOrEqual(tray.top);
 					expect(box.bottom).toBeLessThanOrEqual(tray.bottom);
 				}
+
+				// Arts, states and the placement prompt stay legible at every supported size.
+				for (const selector of [
+					'[data-testid="deployment-card-hero"] .art',
+					'[data-testid="deployment-state-hero"]'
+				]) {
+					const text = host.querySelector<HTMLElement>(selector)!;
+					expect(parseFloat(getComputedStyle(text).fontSize)).toBeGreaterThanOrEqual(9);
+				}
+				const promptStyle = getComputedStyle(
+					host.querySelector<HTMLElement>('[data-testid="deployment-prompt"]')!
+				);
+				expect(promptStyle.backgroundColor).not.toBe('');
+				expect(promptStyle.backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+				expect(promptStyle.backgroundColor).not.toBe('transparent');
+				expect(promptStyle.borderTopWidth).toBe('1px');
 			} finally {
 				await view.unmount();
 				host.remove();

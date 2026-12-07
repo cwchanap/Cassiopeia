@@ -1278,7 +1278,11 @@ describe('squad combat session', () => {
 		);
 		expect(session.pending.length).toBeGreaterThan(0);
 		// Advance to the synthetic holdHit beat: draining it is the tick that reaches afterDrain.
-		while (session.pending.length > 1 || session.pending[0]?.type !== 'holdHit') {
+		for (
+			let tick = 0;
+			tick < 200 && (session.pending.length > 1 || session.pending[0]?.type !== 'holdHit');
+			tick += 1
+		) {
 			stepBattleSession(session, [], 0.05, false, quickSlots);
 		}
 		expect(session.pending).toEqual([{ type: 'holdHit' }]);
