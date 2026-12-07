@@ -296,6 +296,26 @@ describe('DeploymentHud', () => {
 				expect(rect.top).toBeGreaterThanOrEqual(0);
 				expect(rect.bottom).toBeLessThanOrEqual(720);
 			}
+
+			const hidden = {
+				...deployment,
+				enemies: deployment.enemies.map((enemy, index) =>
+					index === 0 ? { ...enemy, position: { x: 1000, z: 1000 } } : enemy
+				)
+			};
+			await view.rerender({
+				deployment: hidden,
+				frame: deploymentFrame(),
+				isPaused: false,
+				onIntent: () => {},
+				onSceneFocus: () => {}
+			});
+			expect(
+				host.querySelector(`[data-testid="deployment-enemy-health-${deployment.enemies[0].id}"]`)
+			).toBeNull();
+			expect(host.querySelectorAll('[data-testid^="deployment-enemy-health-"]')).toHaveLength(
+				deployment.enemies.length - 1
+			);
 		} finally {
 			await view.unmount();
 			host.remove();

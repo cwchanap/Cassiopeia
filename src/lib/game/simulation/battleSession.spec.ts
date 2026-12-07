@@ -127,6 +127,24 @@ describe('createBattleSession', () => {
 		expect(session.shown.bag).toEqual({ lesser_healing_pill: 3, lesser_qi_pill: 2 });
 		expect(session.selection).toEqual(idleSelection(session));
 	});
+
+	it('uses safe cursor and facing defaults for a malformed battle with no fighters', () => {
+		const { session, quickSlots } = newSession();
+		session.battle.fighters = [];
+		session.battle.turnOrder = [];
+		session.battle.turnIndex = 0;
+
+		const empty = createBattleSession(session.battle, 'first_day_spar');
+		expect(empty.selection).toMatchObject({ cursor: { x: 0, z: 0 }, facing: 'E' });
+
+		empty.battle.hasActed = true;
+		stepBattleSession(empty, [], frame, true, quickSlots);
+		expect(empty.selection).toMatchObject({
+			mode: 'facing',
+			cursor: { x: 0, z: 0 },
+			facing: 'E'
+		});
+	});
 });
 
 describe('selectBattle', () => {
@@ -761,6 +779,89 @@ describe('stepBattleSession', () => {
 		expect(session.battle).toMatchObject({ hasMoved: true, hasActed: true });
 		expect(session.pending.length).toBeGreaterThan(0);
 		expect(activeId(session)).toBe('lu');
+	});
+
+	it('discards deployment-only intents in combat', () => {
+		const { session, quickSlots } = newSession();
+		const before = structuredClone(session.battle);
+
+		expect(
+			step(
+				session,
+				[
+					{ type: 'selectDisciple', discipleId: 'lu' },
+					{ type: 'reserveDisciple', discipleId: 'lu' },
+					{ type: 'beginBattle' }
+				],
+				quickSlots
+			)
+		).toBeNull();
+		expect(session.battle).toEqual(before);
+		expect(session.pending).toEqual([]);
+	});
+
+	it('reports an unknown active enemy with no authored AI profile', () => {
+		const { session, quickSlots } = newSession();
+		const enemy = session.battle.fighters.find((fighter) => fighter.id === 'lu')!;
+		enemy.id = 'foreign_enemy';
+		session.battle.turnOrder = ['foreign_enemy'];
+		session.battle.turnIndex = 0;
+		session.battle.hasMoved = false;
+		session.battle.hasActed = false;
+
+		expect(step(session, [], quickSlots)).toEqual({
+			type: 'feedback',
+			message: 'foreign_enemy has no authored AI profile'
+		});
+	});
+
+	it('reports an enemy planner with no legal command', () => {
+		const { session, quickSlots } = newSession();
+		step(session, [{ type: 'guard' }], quickSlots);
+		step(session, [{ type: 'confirm' }], quickSlots);
+		const planner = vi.spyOn(battleApi, 'planBattleTurn').mockReturnValue([]);
+		try {
+			expect(step(session, [], quickSlots)).toEqual({
+				type: 'feedback',
+				message: 'Lu cannot find a legal command'
+			});
+		} finally {
+			planner.mockRestore();
+		}
+	});
+
+	it('reports an enemy command the engine rejects', () => {
+		const { session, quickSlots } = newSession();
+		step(session, [{ type: 'guard' }], quickSlots);
+		step(session, [{ type: 'confirm' }], quickSlots);
+		const planner = vi
+			.spyOn(battleApi, 'planBattleTurn')
+			.mockReturnValue([{ type: 'guard', actorId: 'hero' }]);
+		try {
+			expect(step(session, [], quickSlots)).toEqual({
+				type: 'feedback',
+				message: "Lu's command was rejected: wrongActor"
+			});
+		} finally {
+			planner.mockRestore();
+		}
+	});
+
+	it('stringifies a non-Error planner failure', () => {
+		const { session, quickSlots } = newSession();
+		step(session, [{ type: 'guard' }], quickSlots);
+		step(session, [{ type: 'confirm' }], quickSlots);
+		const planner = vi.spyOn(battleApi, 'planBattleTurn').mockImplementation(() => {
+			throw 'planner failure';
+		});
+		try {
+			expect(step(session, [], quickSlots)).toEqual({
+				type: 'feedback',
+				message: 'Lu could not act: planner failure'
+			});
+		} finally {
+			planner.mockRestore();
+		}
 	});
 
 	it('reports a planner failure once and leaves the battle unchanged on later ticks', () => {

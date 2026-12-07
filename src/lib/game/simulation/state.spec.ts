@@ -2261,6 +2261,19 @@ describe('hud snapshot contract', () => {
 		expect(hud.battle?.result).toBeNull();
 	});
 
+	it('falls back to the raw ID for a fighter missing from the encounter catalog', () => {
+		const state = manualBattle();
+		const session = battleState(state);
+		const lu = session.battle.fighters.find((fighter) => fighter.id === 'lu')!;
+		session.battle.fighters.push({ ...lu, id: 'foreign_enemy' });
+		session.shown.fighters.foreign_enemy = { ...session.shown.fighters.lu };
+
+		expect(toHudSnapshot(state).battle?.fighters.foreign_enemy).toMatchObject({
+			name: 'foreign_enemy',
+			shortName: 'foreign_enemy'
+		});
+	});
+
 	it('previews and commits a reachable board click from idle selection', () => {
 		const state = manualBattle();
 		const view = () => toHudSnapshot(state).battle!;
