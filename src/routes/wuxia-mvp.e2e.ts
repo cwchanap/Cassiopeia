@@ -433,10 +433,12 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	const walkFramesToPrompt = async (keys: string[], text: string) => {
 		await expect(async () => {
 			let moveKeys = keys;
-			const transform = await page
-				.getByTestId('map-target')
-				.getAttribute('transform')
-				.catch(() => null);
+			// A completed quest has no target, so the minimap marker is legitimately absent:
+			// query the DOM immediately instead of waiting for a locator that never resolves.
+			const transform = await page.evaluate(
+				() =>
+					document.querySelector('[data-testid="map-target"]')?.getAttribute('transform') ?? null
+			);
 			const match = transform && /translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(transform);
 			if (match) {
 				const right = Number(match[1]);

@@ -36,8 +36,8 @@
 		battle.result
 			? []
 			: Object.values(battle.fighters)
-					// Defeated fighters leave the board; malformed fixtures keep their empty plate testable.
-					.filter((fighter) => fighter.health !== 0)
+					// Only living fighters carry a plate; zero and malformed negatives are fallen.
+					.filter((fighter) => fighter.health > 0)
 					.map((fighter) => ({
 						fighter,
 						screen: project(fighter.position, BATTLE_HEAD_ANCHOR_HEIGHT)
@@ -686,6 +686,8 @@
 	}
 	.cell-tag {
 		position: absolute;
+		/* The Start/cost tag must paint over a plate it overlaps, at the solo floor too. */
+		z-index: 2;
 		display: flex;
 		align-items: baseline;
 		gap: 4px;

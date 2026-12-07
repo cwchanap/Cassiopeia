@@ -1146,12 +1146,13 @@ describe('scene lifecycle', () => {
 		handle.render(state, 1 / 60);
 
 		const encounter = ENCOUNTERS.practice_spar;
-		const jade = scene.getObjectByName(
-			'battle-deployment-cells-practice_spar'
-		) as THREE.LineSegments;
+		const jade = scene.getObjectByName('battle-deployment-cells-practice_spar') as THREE.Group;
 		expect(jade).toBeDefined();
 		expect(jade.visible).toBe(true);
-		const positions = jade.geometry.getAttribute('position');
+		const outline = scene.getObjectByName(
+			'battle-deployment-cells-outline-practice_spar'
+		) as THREE.LineSegments;
+		const positions = outline.geometry.getAttribute('position');
 		expect(positions.count).toBe(encounter.startingCells.length * 8);
 		const half = 1.5 * 0.42;
 		for (let index = 0; index < positions.count; index += 1) {
@@ -1165,6 +1166,26 @@ describe('scene lifecycle', () => {
 			);
 			expect(nearest).toBeGreaterThan(0);
 			expect(nearest).toBeLessThanOrEqual(Math.hypot(half, half) + 1e-6);
+		}
+
+		// The outline is near-opaque jade and a translucent jade fill backs every starting cell,
+		// so a legal cell reads against the courtyard grid at capture sizes.
+		const dash = outline.material as THREE.LineDashedMaterial;
+		expect(dash.opacity).toBeGreaterThanOrEqual(0.95);
+		expect(dash.color.g).toBeGreaterThan(dash.color.r);
+		expect(dash.color.g).toBeGreaterThan(dash.color.b);
+		const fill = scene.getObjectByName('battle-deployment-cells-fill-practice_spar') as THREE.Mesh;
+		const fillMaterial = fill.material as THREE.MeshBasicMaterial;
+		expect(fillMaterial.name).toBe('battle-deployment-jade-fill');
+		expect(fillMaterial.transparent).toBe(true);
+		expect(fillMaterial.opacity).toBeGreaterThanOrEqual(0.15);
+		const fillPositions = fill.geometry.getAttribute('position');
+		expect(fillPositions.count).toBe(encounter.startingCells.length * 4);
+		expect(fill.geometry.getIndex()!.count).toBe(encounter.startingCells.length * 6);
+		for (let index = 0; index < fillPositions.count; index += 1) {
+			// The fill sits above the courtyard floor and below the dashed outline.
+			expect(fillPositions.getY(index)).toBeGreaterThan(0.033);
+			expect(fillPositions.getY(index)).toBeLessThan(0.036);
 		}
 
 		const heroRing = scene.getObjectByName('battle-hero-ring')!;

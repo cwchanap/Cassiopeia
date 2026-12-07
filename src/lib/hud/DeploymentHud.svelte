@@ -418,20 +418,24 @@
 		z-index: 1;
 		bottom: calc(var(--deployment-tray-height, 212px) + var(--deployment-inset, 18px) + 6px);
 		left: 50%;
+		box-sizing: border-box;
 		width: max-content;
 		max-width: calc(100% - 2 * var(--deployment-inset, 18px));
 		margin: 0;
+		padding: 4px 10px;
+		border: 1px solid rgb(236 226 204 / 26%);
+		border-radius: 3px;
 		transform: translateX(-50%);
+		/* A backing keeps the placement instruction legible over the courtyard. */
+		background: color-mix(in srgb, var(--ink) 84%, transparent);
 		color: var(--paper);
 		font-size: 10px;
 		line-height: 1.3;
 		text-align: center;
-		text-shadow: 0 1px 4px rgb(0 0 0 / 80%);
+		text-shadow: 0 1px 4px rgb(0 0 0 / 60%);
 	}
 	.prompt.rejected {
-		padding: 4px 10px;
-		border: 1px solid color-mix(in srgb, var(--cinnabar) 55%, transparent);
-		border-radius: 3px;
+		border-color: color-mix(in srgb, var(--cinnabar) 55%, transparent);
 		background: color-mix(in srgb, var(--ink) 88%, transparent);
 		color: var(--cinnabar-bright);
 		text-shadow: none;
@@ -484,6 +488,13 @@
 			0 0 0 1px var(--gold),
 			0 0 12px color-mix(in srgb, var(--gold) 45%, transparent);
 	}
+	/* The card clips its children, so the focus ring lives on the card instead of the button. */
+	.card:focus-within {
+		border-color: var(--gold);
+		box-shadow:
+			0 0 0 2px var(--gold),
+			0 0 12px color-mix(in srgb, var(--gold) 45%, transparent);
+	}
 	.card.placed:not(.selected) {
 		border-color: color-mix(in srgb, var(--qi) 55%, transparent);
 	}
@@ -511,7 +522,11 @@
 		opacity: 0.6;
 	}
 	.card-select:focus-visible,
-	.reserve:focus-visible,
+	.reserve:focus-visible {
+		/* Inset so the card's overflow clipping cannot cut the indicator off. */
+		outline: 2px solid var(--gold);
+		outline-offset: -3px;
+	}
 	.actions button:focus-visible {
 		outline: 2px solid var(--gold);
 		outline-offset: 1px;
@@ -555,8 +570,8 @@
 		text-overflow: ellipsis;
 	}
 	.card-copy .art {
-		color: color-mix(in srgb, var(--paper) 62%, transparent);
-		font-size: 8px;
+		color: color-mix(in srgb, var(--paper) 78%, transparent);
+		font-size: 9px;
 		line-height: 1.2;
 		white-space: nowrap;
 		overflow: hidden;
@@ -574,8 +589,8 @@
 	.state {
 		min-width: 0;
 		overflow: hidden;
-		color: color-mix(in srgb, var(--paper) 70%, transparent);
-		font-size: 8px;
+		color: color-mix(in srgb, var(--paper) 84%, transparent);
+		font-size: 9px;
 		line-height: 1;
 		letter-spacing: 0.04em;
 		white-space: nowrap;
@@ -594,7 +609,7 @@
 		border-radius: 2px;
 		background: rgb(236 226 204 / 8%);
 		color: var(--paper);
-		font-size: 8px;
+		font-size: 9px;
 		line-height: 1.2;
 		cursor: pointer;
 	}

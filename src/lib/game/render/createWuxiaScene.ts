@@ -83,7 +83,7 @@ type BattleOverlay = {
 	rings: Map<string, THREE.Group>;
 	ringMaterials: Record<'squad' | 'enemy' | 'selected', THREE.MeshBasicMaterial>;
 	/** Dashed jade starting cells, one static group per authored encounter. */
-	jade: Map<EncounterId, THREE.LineSegments>;
+	jade: Map<EncounterId, THREE.Group>;
 };
 
 const YARD_DIMENSIONS = sectTrainingYardDimensions();
@@ -715,22 +715,39 @@ function createBattleOverlay(resources: SceneResources, actorIds: Iterable<strin
 	};
 }
 
-/** Dashed jade outlines around every authored starting cell, one static line set per encounter. */
+/**
+ * Dashed jade outlines around every authored starting cell, one static group per encounter.
+ * A translucent jade fill backs each outline so a legal cell still reads against the courtyard
+ * grid; the outline alone is a one-pixel cue at capture sizes.
+ */
 function createDeploymentTiles(
 	group: THREE.Group,
 	resources: SceneResources
-): Map<EncounterId, THREE.LineSegments> {
-	const jade = new Map<EncounterId, THREE.LineSegments>();
+): Map<EncounterId, THREE.Group> {
+	const jade = new Map<EncounterId, THREE.Group>();
 	const dashMaterial = material(
 		new THREE.LineDashedMaterial({
-			color: 0x8fd6b4,
-			dashSize: 0.22,
-			gapSize: 0.16,
+			color: 0xb8f0d5,
+			dashSize: 0.3,
+			gapSize: 0.12,
 			transparent: true,
-			opacity: 0.95
+			opacity: 1
 		}),
 		resources
 	);
+	dashMaterial.name = 'battle-deployment-jade-outline';
+	const fillMaterial = material(
+		new THREE.MeshBasicMaterial({
+			color: 0x8fd6b4,
+			transparent: true,
+			opacity: 0.2,
+			depthWrite: false,
+			side: THREE.DoubleSide,
+			toneMapped: false
+		}),
+		resources
+	);
+	fillMaterial.name = 'battle-deployment-jade-fill';
 	const cell = SECT_TRAINING_YARD_CELL_SIZE;
 	const half = cell * 0.42;
 	const corners: Array<[number, number]> = [
@@ -741,11 +758,13 @@ function createDeploymentTiles(
 	];
 	for (const encounter of Object.values(ENCOUNTERS)) {
 		const positions: number[] = [];
-		for (const start of encounter.startingCells) {
+		const fillPositions: number[] = [];
+		const fillIndices: number[] = [];
+		for (const [index, start] of encounter.startingCells.entries()) {
 			const centre = sectTrainingYardCellCentre(start);
-			for (let index = 0; index < corners.length; index += 1) {
-				const [fromX, fromZ] = corners[index];
-				const [toX, toZ] = corners[(index + 1) % corners.length];
+			for (let corner = 0; corner < corners.length; corner += 1) {
+				const [fromX, fromZ] = corners[corner];
+				const [toX, toZ] = corners[(corner + 1) % corners.length];
 				positions.push(
 					centre.x + fromX,
 					0.036,
@@ -755,15 +774,41 @@ function createDeploymentTiles(
 					centre.z + toZ
 				);
 			}
+			const base = index * 4;
+			fillPositions.push(
+				centre.x - half,
+				0.034,
+				centre.z - half,
+				centre.x + half,
+				0.034,
+				centre.z - half,
+				centre.x + half,
+				0.034,
+				centre.z + half,
+				centre.x - half,
+				0.034,
+				centre.z + half
+			);
+			fillIndices.push(base, base + 2, base + 1, base, base + 3, base + 2);
 		}
 		const lineGeometry = geometry(new THREE.BufferGeometry(), resources);
 		lineGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
 		const lines = new THREE.LineSegments(lineGeometry, dashMaterial);
-		lines.name = `battle-deployment-cells-${encounter.id}`;
+		lines.name = `battle-deployment-cells-outline-${encounter.id}`;
 		lines.computeLineDistances();
-		lines.visible = false;
-		group.add(lines);
-		jade.set(encounter.id, lines);
+
+		const fillGeometry = geometry(new THREE.BufferGeometry(), resources);
+		fillGeometry.setAttribute('position', new THREE.Float32BufferAttribute(fillPositions, 3));
+		fillGeometry.setIndex(fillIndices);
+		const fill = new THREE.Mesh(fillGeometry, fillMaterial);
+		fill.name = `battle-deployment-cells-fill-${encounter.id}`;
+
+		const jadeGroup = new THREE.Group();
+		jadeGroup.name = `battle-deployment-cells-${encounter.id}`;
+		jadeGroup.add(fill, lines);
+		jadeGroup.visible = false;
+		group.add(jadeGroup);
+		jade.set(encounter.id, jadeGroup);
 	}
 	return jade;
 }
