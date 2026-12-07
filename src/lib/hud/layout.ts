@@ -374,7 +374,7 @@ function deploymentLayout(viewport: WuxiaViewport): DeploymentBattleLayout {
 		supported:
 			usableHeight >= BATTLE_MIN_USABLE_HEIGHT &&
 			viewport.width >= deploymentTrayWidth(size) &&
-			viewport.width >= 2 * NARROW.inset + NARROW.fighterWidth + NARROW.actionsWidth,
+			combatLayout(viewport).supported,
 		cssVars: {
 			...clearVars(clear),
 			'--deployment-inset': `${panels.inset}px`,

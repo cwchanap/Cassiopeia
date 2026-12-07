@@ -1,4 +1,4 @@
-import type { BattleSide, MoveId } from '$lib/game/simulation/battle/types';
+import type { BattleSide, MoveId } from '$lib/game/simulation/battle';
 import type { ItemId, VillagerId } from '$lib/game/simulation/types';
 
 export const HUD_HANZI_LABELS = {

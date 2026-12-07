@@ -815,6 +815,20 @@ describe('stepBattleSession', () => {
 		});
 	});
 
+	it('does not label an enemy ID collision from the disciple catalog', () => {
+		const { session, quickSlots } = newSession();
+		const enemy = session.battle.fighters.find((fighter) => fighter.id === 'lu')!;
+		enemy.id = 'mei';
+		session.battle.turnOrder = ['mei'];
+		session.battle.turnIndex = 0;
+		session.battle.hasActed = false;
+
+		expect(step(session, [], quickSlots)).toEqual({
+			type: 'feedback',
+			message: 'mei has no authored AI profile'
+		});
+	});
+
 	it('reports an enemy planner with no legal command', () => {
 		const { session, quickSlots } = newSession();
 		step(session, [{ type: 'guard' }], quickSlots);

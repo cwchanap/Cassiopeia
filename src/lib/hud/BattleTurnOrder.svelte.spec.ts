@@ -184,6 +184,26 @@ describe('BattleTurnOrder', () => {
 		}
 	});
 
+	it('keeps the squad initiative list semantic inside its scroll region', async () => {
+		const host = createHudHost(960, 640);
+		const view = render(BattleTurnOrder, {
+			target: host,
+			props: { battle: createSquadBattleHud() }
+		});
+		try {
+			const region = host.querySelector<HTMLElement>('[role="region"][aria-label="This round"]');
+			const list = host.querySelector<HTMLElement>('.initiative.current');
+			expect(region).not.toBeNull();
+			expect(list).not.toBeNull();
+			expect(list!.getAttribute('role')).toBeNull();
+			expect(list!.parentElement).toBe(region);
+			expect(list!.querySelectorAll('li[data-fighter-id]')).toHaveLength(10);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('is a pointer-interactive, keyboard-focusable scroll region at the supported floor', async () => {
 		const host = createHudHost(960, 640);
 		const view = render(BattleTurnOrder, {
@@ -191,7 +211,7 @@ describe('BattleTurnOrder', () => {
 			props: { battle: createSquadBattleHud() }
 		});
 		try {
-			const lane = host.querySelector<HTMLElement>('.initiative.current')!;
+			const lane = host.querySelector<HTMLElement>('.initiative-scroll')!;
 			expect(lane.getAttribute('role')).toBe('region');
 			expect(lane.getAttribute('aria-label')).toBe('This round');
 			expect(lane.tabIndex).toBe(0);
@@ -201,7 +221,7 @@ describe('BattleTurnOrder', () => {
 			expect(document.activeElement).toBe(lane);
 			// Solo keeps its existing focus order: no extra tab stop on the two-fighter strip.
 			await view.rerender({ battle: createBattleHud() });
-			const solo = host.querySelector<HTMLElement>('.initiative.current')!;
+			const solo = host.querySelector<HTMLElement>('.initiative-scroll')!;
 			expect(solo.hasAttribute('role')).toBe(false);
 			expect(solo.hasAttribute('tabindex')).toBe(false);
 		} finally {
@@ -233,7 +253,7 @@ describe('BattleTurnOrder', () => {
 		});
 		try {
 			const settle = () => new Promise((resolve) => requestAnimationFrame(resolve));
-			const lane = host.querySelector<HTMLElement>('.initiative.current')!;
+			const lane = host.querySelector<HTMLElement>('.initiative-scroll')!;
 			await settle();
 			expect(lane.scrollLeft).toBeGreaterThan(0);
 
@@ -281,7 +301,7 @@ describe('BattleTurnOrder', () => {
 		try {
 			const settle = () => new Promise((resolve) => requestAnimationFrame(resolve));
 			const visible = () => {
-				const list = host.querySelector<HTMLElement>('.initiative.current')!;
+				const list = host.querySelector<HTMLElement>('.initiative-scroll')!;
 				const active = list.querySelector<HTMLElement>('[data-active="true"]')!;
 				const activeRect = active.getBoundingClientRect();
 				const listRect = list.getBoundingClientRect();

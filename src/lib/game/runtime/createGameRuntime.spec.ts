@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
-import {
-	DEFAULT_HERO_ROSTER,
-	FULL_ROSTER,
-	cloneRoster
-} from '$lib/game/simulation/battle/squadContent';
+import { DEFAULT_HERO_ROSTER, FULL_ROSTER, cloneRoster } from '$lib/game/simulation/battle';
 import { getVillager, QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import type { BattleIntent } from '$lib/game/simulation/types';
 import type { GameProgress } from './save';

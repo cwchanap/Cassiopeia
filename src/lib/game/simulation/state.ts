@@ -260,6 +260,7 @@ export function stepGame(
 			session.cursor = step.session.cursor;
 			const signal = step.signal;
 			if (signal?.type === 'return') {
+				setItemFeedback(state, null);
 				state.mode = { kind: 'explore' };
 				updatePrompt(state);
 				return;
@@ -267,6 +268,7 @@ export function stepGame(
 			if (signal?.type === 'begin') {
 				// Begin switches session identity; the runtime clears input and projected frames.
 				// Remaining same-frame edges are intentionally discarded with the deployment session.
+				setItemFeedback(state, null);
 				startCombat(state, session.encounterId, session.placements);
 			} else if (signal?.type === 'pause') {
 				// Mirror Escape's pause-edge queue: later ordered edges replay after resume.
@@ -291,7 +293,10 @@ export function stepGame(
 			setItemFeedback(state, signal.message, true);
 		} else if (signal?.type === 'retry') {
 			beginEncounter(state, session.encounterId);
-			setItemFeedback(state, 'Spar restarted');
+			setItemFeedback(
+				state,
+				ENCOUNTERS[session.encounterId].deploy ? 'Deployment reopened' : 'Spar restarted'
+			);
 		} else if (signal?.type === 'return') {
 			state.mode = { kind: 'explore' };
 			updatePrompt(state);

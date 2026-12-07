@@ -11,7 +11,7 @@
 
 	// Keep the acting token visible while initiative advances inside the scrollable lane. The
 	// reveal is keyed to the active fighter, so a snapshot refresh cannot undo a manual scroll.
-	const revealActive: Attachment<HTMLOListElement> = (node) => {
+	const revealActive: Attachment<HTMLElement> = (node) => {
 		let revealedActiveId: string | null = null;
 		$effect(() => {
 			const activeId = battle.activeId;
@@ -75,17 +75,19 @@
 	<span class="round" data-testid="battle-round">Round {battle.round}</span>
 	<!-- The clipped lane must be reachable and scrollable without a pointer, like the forecast. -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-	<ol
-		class="initiative current"
+	<div
+		class="initiative-scroll"
 		{@attach revealActive}
 		role={squad ? 'region' : undefined}
 		tabindex={squad ? 0 : undefined}
-		aria-label="This round"
+		aria-label={squad ? 'This round' : undefined}
 	>
-		{#each battle.order as id (id)}
-			{@render token(id)}
-		{/each}
-	</ol>
+		<ol class="initiative current">
+			{#each battle.order as id (id)}
+				{@render token(id)}
+			{/each}
+		</ol>
+	</div>
 	{#if preview.length > 0}
 		<span class="divider" aria-hidden="true">›</span>
 		<ol class="initiative next" data-testid="battle-next-round" aria-label="Next round">
@@ -133,7 +135,7 @@
 		list-style: none;
 	}
 	/* Only the current-round tokens scroll; the round label and wide preview stay fixed. */
-	.turn-order.squad .initiative.current {
+	.turn-order.squad .initiative-scroll {
 		flex: 1 1 auto;
 		min-width: 0;
 		overflow-x: auto;

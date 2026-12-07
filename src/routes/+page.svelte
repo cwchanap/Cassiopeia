@@ -617,7 +617,7 @@
 		line-height: 1.3;
 	}
 	/* Deployment HUD rejection copy owns its prompt slot; other messages (Retry's
-	   "Spar restarted") still use this route toast in the upper lane below the banner. */
+	   "Deployment reopened") still use this route toast in the upper lane below the banner. */
 	@media (max-width: 959px) {
 		.hud-layer[data-mode='battle'] .item-feedback {
 			left: 50%;

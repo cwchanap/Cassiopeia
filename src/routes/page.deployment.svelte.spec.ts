@@ -218,7 +218,7 @@ describe('Wuxia MVP deployment route', () => {
 		}
 	});
 
-	it('activates Reserve, Begin and Return through native Tab controls', async () => {
+	it('activates Reserve, Begin, Cancel and Return through native Tab controls', async () => {
 		holder.battleIntent.mockClear();
 		publish(deployedSnapshot(), 1180, 720);
 		const view = render(Page);
@@ -247,6 +247,12 @@ describe('Wuxia MVP deployment route', () => {
 			expect(input.getSnapshot().battleIntents).toEqual([]);
 
 			await userEvent.keyboard('{Tab}');
+			expect(document.activeElement).toBe(page.getByTestId('deployment-cancel').element());
+			await userEvent.keyboard('{Enter}');
+			expect(holder.battleIntent).toHaveBeenLastCalledWith({ type: 'cancel' });
+			expect(input.getSnapshot().battleIntents).toEqual([]);
+
+			await userEvent.keyboard('{Tab}');
 			expect(document.activeElement).toBe(page.getByTestId('deployment-return').element());
 			await userEvent.keyboard(' ');
 			expect(holder.battleIntent).toHaveBeenLastCalledWith({ type: 'return' });
@@ -272,14 +278,16 @@ describe('Wuxia MVP deployment route', () => {
 				...base,
 				inventory: {
 					...base.inventory,
-					feedback: 'Spar restarted',
+					feedback: 'Deployment reopened',
 					feedbackIsRejection: false
 				}
 			};
 			publish(snapshot, width, height);
 			const view = render(Page);
 			try {
-				await expect.element(page.getByTestId('item-feedback')).toHaveTextContent('Spar restarted');
+				await expect
+					.element(page.getByTestId('item-feedback'))
+					.toHaveTextContent('Deployment reopened');
 				await expect.element(page.getByTestId('deployment-hud')).toBeInTheDocument();
 				await expect
 					.element(page.getByTestId('deployment-prompt'))

@@ -1,4 +1,4 @@
-import type { BattlePillId } from './battle/types';
+import type { BattlePillId } from './battle';
 import type {
 	EquipmentLoadout,
 	EquipmentSlot,

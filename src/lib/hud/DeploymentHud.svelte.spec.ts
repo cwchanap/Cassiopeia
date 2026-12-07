@@ -217,6 +217,31 @@ describe('DeploymentHud', () => {
 		}
 	});
 
+	it('offers Cancel only for an active placement selection and emits the cancel intent', async () => {
+		const selected = createDeploymentHud((session) => {
+			session.selectedDiscipleId = 'mei';
+		});
+		const onIntent = vi.fn();
+		const view = render(DeploymentHud, {
+			props: { deployment: selected, isPaused: false, onIntent, onSceneFocus: () => {} }
+		});
+		try {
+			await expect.element(page.getByTestId('deployment-cancel')).not.toBeDisabled();
+			await page.getByTestId('deployment-cancel').click();
+			expect(onIntent).toHaveBeenCalledWith({ type: 'cancel' });
+
+			await view.rerender({
+				deployment: createDeploymentHud(),
+				isPaused: false,
+				onIntent,
+				onSceneFocus: () => {}
+			});
+			await expect.element(page.getByTestId('deployment-cancel')).toBeDisabled();
+		} finally {
+			await view.unmount();
+		}
+	});
+
 	it('keeps Begin available while a card is placing', async () => {
 		const deployment = createDeploymentHud((session) => {
 			session.selectedDiscipleId = 'mei';
@@ -249,6 +274,7 @@ describe('DeploymentHud', () => {
 			'deployment-select-mei',
 			'deployment-reserve-lu',
 			'deployment-begin',
+			'deployment-cancel',
 			'deployment-return'
 		]) {
 			await expect.element(page.getByTestId(id)).toBeDisabled();

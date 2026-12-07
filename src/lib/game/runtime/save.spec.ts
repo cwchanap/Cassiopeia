@@ -5,7 +5,7 @@ import {
 	FULL_ROSTER,
 	cloneRoster,
 	type RosterEntry
-} from '$lib/game/simulation/battle/squadContent';
+} from '$lib/game/simulation/battle';
 import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import { GAME_SAVE_KEY, loadGameProgress, saveGameProgress } from './save';
 

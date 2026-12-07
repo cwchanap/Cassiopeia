@@ -9,20 +9,19 @@ import {
 	getReachableCells,
 	getTurnOrder,
 	planBattleTurn,
-	sectTrainingYardCellCentre
+	sectTrainingYardCellCentre,
+	type BattleCommand,
+	type BattleEvent,
+	type BattleFighter,
+	type BattleMoveTarget,
+	type BattlePillId,
+	type BattleState,
+	type Cell,
+	type EncounterId,
+	type Facing,
+	type MoveSlot,
+	type ReachableCell
 } from './battle';
-import type {
-	BattleCommand,
-	BattleEvent,
-	BattleFighter,
-	BattleMoveTarget,
-	BattlePillId,
-	BattleState,
-	Cell,
-	Facing,
-	MoveSlot,
-	ReachableCell
-} from './battle/types';
 import { ITEM_CATALOG, isBattlePill } from './items';
 import type {
 	BattleIntent,
@@ -34,7 +33,6 @@ import type {
 	QuickSlotLoadout,
 	Vec2
 } from './types';
-import type { EncounterId } from './battle/squadContent';
 import { cancelDeploymentSelection } from './deployment';
 
 export const BATTLE_EVENT_DURATION = 0.14;
@@ -533,7 +531,7 @@ function resolveIntent(intent: CombatIntent, quickSlots: QuickSlotLoadout): Reso
 function issueAiCommand(session: BattleSession): string | null {
 	const activeFighterId = getTurnOrder(session.battle).activeId;
 	if (!activeFighterId) return 'No active fighter';
-	const label = battleFighterLabel(session.encounterId, activeFighterId);
+	const label = battleFighterLabel(session, activeFighterId);
 	const profile = ENCOUNTERS[session.encounterId].enemies.find(
 		(enemy) => enemy.id === activeFighterId
 	)?.profile;
@@ -553,12 +551,14 @@ function issueAiCommand(session: BattleSession): string | null {
 	}
 }
 
-/** Concise display label for AI diagnostics and prompts; enemy names come from the encounter. */
-function battleFighterLabel(encounterId: EncounterId, fighterId: string): string {
-	const disciple = Object.values(DISCIPLES).find((entry) => entry.id === fighterId);
-	if (disciple) return disciple.shortName;
-	const enemy = ENCOUNTERS[encounterId].enemies.find((entry) => entry.id === fighterId);
-	return enemy?.shortName ?? fighterId;
+/** Concise display label for AI diagnostics and prompts; identity follows the fighter's side. */
+function battleFighterLabel(session: BattleSession, fighterId: string): string {
+	const fighter = session.battle.fighters.find((entry) => entry.id === fighterId);
+	const catalog =
+		fighter?.side === 'squad'
+			? Object.values(DISCIPLES).find((entry) => entry.id === fighterId)
+			: ENCOUNTERS[session.encounterId].enemies.find((entry) => entry.id === fighterId);
+	return catalog?.shortName ?? fighterId;
 }
 
 function applySafely(state: BattleState, command: BattleCommand): AppliedCommand {

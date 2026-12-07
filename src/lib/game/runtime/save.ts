@@ -8,7 +8,7 @@ import {
 	cloneRoster,
 	parseRoster,
 	type RosterEntry
-} from '$lib/game/simulation/battle/squadContent';
+} from '$lib/game/simulation/battle';
 import { createInitialQuest, normalizeQuestProgress } from '$lib/game/simulation/quest';
 import type { ItemProgress, QuestProgress } from '$lib/game/simulation/types';
 

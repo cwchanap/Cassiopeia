@@ -412,6 +412,22 @@ describe('deployment layout', () => {
 		expect(isBattleViewportSupported({ width: 752, height: 640 }, 'combat')).toBe(true);
 	});
 
+	it('never marks deployment supported when combat is unsupported', () => {
+		const widths = [375, 751, 752, 959, 960, 1099, 1100, 1173, 1174, 1399, 1400, 1451, 1452, 1600];
+		const heights = [360, 400, 520, 527, 528, 639, 640, 679, 680, 799, 800, 900];
+		for (const width of widths) {
+			for (const height of heights) {
+				const viewport = { width, height };
+				if (battleLayout(viewport, 'deployment').supported) {
+					expect(
+						battleLayout(viewport, 'combat').supported,
+						`combat unsupported at ${width} x ${height}`
+					).toBe(true);
+				}
+			}
+		}
+	});
+
 	it('keeps deployment enabled on both sides of the compact breakpoint', () => {
 		for (const width of [1099, 1100, 1150, 1173]) {
 			const layout = battleLayout({ width, height: 720 }, 'deployment');

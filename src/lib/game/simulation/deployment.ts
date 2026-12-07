@@ -3,11 +3,11 @@ import {
 	ENCOUNTERS,
 	EXTERNAL_ARTS,
 	INTERNAL_ARTS,
+	TERRAIN_BY_CHAR,
 	cellWithin,
 	sectTrainingYardCellCentre,
 	sectTrainingYardDimensions
 } from './battle';
-import { TERRAIN_BY_CHAR } from './battle/grid';
 import type { Cell, DiscipleId, EncounterId, RosterEntry } from './battle';
 import type { BattleIntent, DeploymentSession, HudDeployment, HudDeploymentCard } from './types';
 
@@ -56,6 +56,7 @@ export function stepDeploymentSession(
 	if (intents.length === 0) return { session, signal: null, processed: 0 };
 	const next = copyDeploymentSession(session);
 	let feedback: string | null = null;
+	let dropStaleConfirms = false;
 
 	for (const [index, intent] of intents.entries()) {
 		const processed = index + 1;
@@ -67,6 +68,9 @@ export function stepDeploymentSession(
 				next.selectedDiscipleId = null;
 				return { session: next, signal: { type: 'begin' }, processed };
 			case 'confirm':
+				// A confirm already in flight when cancel cleared its selection was contextual
+				// placement input, not a Begin request.
+				if (dropStaleConfirms) break;
 				// The scene's confirm places while selecting and otherwise enters the battle.
 				if (!next.selectedDiscipleId) {
 					return { session: next, signal: { type: 'begin' }, processed };
@@ -78,6 +82,7 @@ export function stepDeploymentSession(
 				if (!cancelDeploymentSelection(next)) {
 					return { session: next, signal: { type: 'pause' }, processed };
 				}
+				dropStaleConfirms = true;
 				break;
 			case 'selectDisciple':
 				feedback = selectDisciple(next, intent.discipleId, roster) ?? feedback;
