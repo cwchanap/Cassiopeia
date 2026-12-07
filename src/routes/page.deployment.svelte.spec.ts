@@ -77,6 +77,10 @@ describe('Wuxia MVP deployment route', () => {
 		const view = render(Page);
 		try {
 			await expect.element(page.getByTestId('deployment-hud')).toBeInTheDocument();
+			expect(holder.snapshot?.battle).toBeNull();
+			expect(document.querySelectorAll('[data-testid^="deployment-enemy-health-"]')).toHaveLength(
+				5
+			);
 			expect(page.getByTestId('battle-hud').all()).toHaveLength(0);
 			expect(page.getByTestId('battle-turn-order').all()).toHaveLength(0);
 			expect(page.getByTestId('battle-controls').all()).toHaveLength(0);
@@ -179,6 +183,66 @@ describe('Wuxia MVP deployment route', () => {
 			await expect
 				.poll(() => document.querySelectorAll('[data-testid="battle-viewport-fallback"]').length)
 				.toBe(0);
+		} finally {
+			await view.unmount();
+		}
+	});
+
+	it('shows an invalid placement rejection in the prompt slot with no duplicate toast', async () => {
+		const base = createDeploymentSnapshot();
+		const snapshot = {
+			...base,
+			inventory: {
+				...base.inventory,
+				feedback: 'That starting cell is taken',
+				feedbackIsRejection: true
+			}
+		};
+		publish(snapshot, 1180, 720);
+		const view = render(Page);
+		try {
+			const prompt = page.getByTestId('deployment-prompt');
+			await expect.element(prompt).toHaveTextContent('That starting cell is taken');
+			await expect.element(prompt).toHaveAttribute('role', 'alert');
+			await expect.element(prompt).toHaveAttribute('data-rejected', 'true');
+			expect(document.querySelectorAll('[data-testid="item-feedback"]')).toHaveLength(0);
+			expect(document.querySelectorAll('[data-testid="deployment-prompt"]')).toHaveLength(1);
+			expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1);
+		} finally {
+			await view.unmount();
+		}
+	});
+
+	it('activates Reserve, Begin and Return through native Tab controls', async () => {
+		holder.battleIntent.mockClear();
+		publish(deployedSnapshot(), 1180, 720);
+		const view = render(Page);
+		try {
+			await expect.element(page.getByTestId('deployment-hud')).toBeInTheDocument();
+			const sceneHost = document.querySelector<HTMLElement>('[data-testid="scene-host"]')!;
+			sceneHost.tabIndex = 0;
+			sceneHost.focus();
+			for (let tab = 0; tab < 3; tab += 1) await userEvent.keyboard('{Tab}');
+			expect(document.activeElement).toBe(page.getByTestId('deployment-reserve-lu').element());
+			await userEvent.keyboard('{Enter}');
+			expect(holder.battleIntent).toHaveBeenLastCalledWith({
+				type: 'reserveDisciple',
+				discipleId: 'lu'
+			});
+
+			// The remaining companions' Reserve buttons are disabled and skipped; four cards
+			// then Begin are the enabled native controls on the way.
+			for (let tab = 0; tab < 5; tab += 1) await userEvent.keyboard('{Tab}');
+			expect(document.activeElement).toBe(page.getByTestId('deployment-begin').element());
+			await userEvent.keyboard('{Enter}');
+			expect(holder.battleIntent).toHaveBeenLastCalledWith({ type: 'beginBattle' });
+
+			await userEvent.keyboard('{Tab}');
+			expect(document.activeElement).toBe(page.getByTestId('deployment-return').element());
+			await userEvent.keyboard(' ');
+			expect(holder.battleIntent).toHaveBeenLastCalledWith({ type: 'return' });
+
+			expect(holder.battleIntent.mock.calls.flat()).not.toContainEqual({ type: 'confirm' });
 		} finally {
 			await view.unmount();
 		}

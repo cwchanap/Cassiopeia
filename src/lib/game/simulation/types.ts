@@ -457,6 +457,8 @@ export type HudDeploymentEnemy = {
 	cell: Cell;
 	/** World centre of the authored start cell for projected overlays. */
 	position: Vec2;
+	/** Authored starting health; the deployment preview shows it full, not a combat resource. */
+	maxHealth: number;
 	archetype: 'aggressor' | 'marksman' | 'guardian';
 	externalArtId: ExternalArtId;
 	externalArtName: string;

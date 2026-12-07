@@ -4,12 +4,20 @@ import { render } from 'vitest-browser-svelte';
 import { FULL_ROSTER, cloneRoster, type DiscipleId } from '$lib/game/simulation/battle';
 import { createDeploymentSession } from '$lib/game/simulation/deployment';
 import { createInputController } from '$lib/game/input/createInputController';
+import { computeWuxiaCameraPose } from '$lib/game/render/camera';
+import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { createInitialQuest } from '$lib/game/simulation/quest';
 import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simulation/state';
-import type { BattleIntent, InputSnapshot } from '$lib/game/simulation/types';
-import { battleLayout } from './layout';
-import { createDeploymentHud, createHudHost } from './battleFixture';
+import type {
+	BattleIntent,
+	DeploymentSession,
+	GameState,
+	HudSnapshot,
+	InputSnapshot
+} from '$lib/game/simulation/types';
+import { battleLayout, getBattleInsets } from './layout';
+import { createDeploymentHud, createDeploymentSnapshot, createHudHost } from './battleFixture';
 import DeploymentHud from './DeploymentHud.svelte';
 import './hud.css';
 
@@ -23,6 +31,46 @@ const IDLE_INPUT: InputSnapshot = {
 	battleIntents: [],
 	reducedMotion: true
 };
+
+let intentSequence = 0;
+
+function createDeploymentState(): { game: GameState; session: DeploymentSession } {
+	const game = createInitialGameState(
+		createStarterItemProgress(),
+		createInitialQuest(),
+		cloneRoster(FULL_ROSTER)
+	);
+	game.mode = { kind: 'battle', session: createDeploymentSession('practice_spar') };
+	if (game.mode.session.phase !== 'deployment') throw new Error('expected a deployment session');
+	return { game, session: game.mode.session };
+}
+
+function applyIntents(game: GameState, ...intents: BattleIntent[]): HudSnapshot {
+	stepGame(
+		game,
+		IDLE_INPUT,
+		1 / 60,
+		intents.map((intent) => ({ type: 'battleIntent' as const, intent, sequence: ++intentSequence }))
+	);
+	return toHudSnapshot(game);
+}
+
+function deploymentFrame(width = 1180, height = 720): WuxiaProjectionFrame {
+	const viewport = { width, height };
+	const pose = computeWuxiaCameraPose({
+		mode: 'battle',
+		playerPosition: { x: 0, z: 0 },
+		viewport,
+		battle: {
+			centre: { x: 0, z: 0 },
+			active: { x: 0, z: 0 },
+			width: 12,
+			depth: 12,
+			insets: getBattleInsets(viewport, 'deployment')
+		}
+	});
+	return { pose, viewport };
+}
 
 function overlap(a: DOMRect, b: DOMRect): boolean {
 	return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -50,7 +98,10 @@ describe('DeploymentHud', () => {
 			await expect.element(page.getByTestId('deployment-banner')).toHaveTextContent('Deployment');
 			await expect
 				.element(page.getByTestId('deployment-banner'))
-				.toHaveTextContent('Win the squad practice');
+				.toHaveTextContent('Place up to 5 disciples on jade cells');
+			await expect
+				.element(page.getByTestId('deployment-banner'))
+				.not.toHaveTextContent('Win the squad practice');
 			await expect
 				.element(page.getByTestId('deployment-prompt'))
 				.toHaveTextContent('Select an ally');
@@ -201,6 +252,137 @@ describe('DeploymentHud', () => {
 			'deployment-return'
 		]) {
 			await expect.element(page.getByTestId(id)).toBeDisabled();
+		}
+	});
+
+	it('projects a compact starting-health bar over every fixed opponent from the rendered frame', async () => {
+		const snapshot = createDeploymentSnapshot();
+		// The preview reads authored start data only; no battle/session combat state exists yet.
+		expect(snapshot.battle).toBeNull();
+		const deployment = snapshot.deployment!;
+		expect(deployment.enemies.map((enemy) => enemy.maxHealth)).toEqual([100, 75, 75, 75, 70]);
+		const host = createHudHost(1180, 720, 'deployment');
+		const view = render(DeploymentHud, {
+			target: host,
+			props: {
+				deployment,
+				frame: deploymentFrame(),
+				isPaused: false,
+				onIntent: () => {},
+				onSceneFocus: () => {}
+			}
+		});
+		try {
+			expect(host.querySelectorAll('[data-testid="deployment-opponent-bars"]')).toHaveLength(1);
+			expect(host.querySelectorAll('[data-testid^="deployment-enemy-health-"]')).toHaveLength(
+				deployment.enemies.length
+			);
+			for (const enemy of deployment.enemies) {
+				const bar = host.querySelector<HTMLElement>(
+					`[data-testid="deployment-enemy-health-${enemy.id}"]`
+				)!;
+				expect(bar.dataset.enemyId).toBe(enemy.id);
+				expect(bar.dataset.health).toBe(String(enemy.maxHealth));
+				expect(bar.dataset.maxHealth).toBe(String(enemy.maxHealth));
+				expect(bar.getAttribute('aria-label')).toBe(
+					`${enemy.name} starting health ${enemy.maxHealth} of ${enemy.maxHealth}`
+				);
+				expect(bar.getAttribute('role')).toBe('meter');
+				expect(bar.getAttribute('aria-valuenow')).toBe(String(enemy.maxHealth));
+				expect(bar.querySelector('.enemy-fill')).not.toBeNull();
+				const rect = bar.getBoundingClientRect();
+				expect(rect.left).toBeGreaterThanOrEqual(0);
+				expect(rect.right).toBeLessThanOrEqual(1180);
+				expect(rect.top).toBeGreaterThanOrEqual(0);
+				expect(rect.bottom).toBeLessThanOrEqual(720);
+			}
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('shows an occupied-cell rejection in the prompt slot instead of the placement prompt', async () => {
+		const { game } = createDeploymentState();
+		applyIntents(
+			game,
+			{ type: 'selectDisciple', discipleId: 'lu' },
+			{ type: 'clickCell', cell: { x: 2, z: 2 } }
+		);
+		const snapshot = applyIntents(
+			game,
+			{ type: 'selectDisciple', discipleId: 'hero' },
+			{ type: 'hoverCell', cell: { x: 2, z: 2 } },
+			{ type: 'confirm' }
+		);
+		expect(game.itemFeedback).toBe('That starting cell is taken');
+		const deployment = snapshot.deployment!;
+		expect(deployment.placements.find((entry) => entry.discipleId === 'hero')?.cell).toEqual({
+			x: 1,
+			z: 3
+		});
+		const view = render(DeploymentHud, {
+			props: {
+				deployment,
+				frame: deploymentFrame(),
+				isPaused: false,
+				feedback: snapshot.inventory.feedback,
+				onIntent: () => {},
+				onSceneFocus: () => {}
+			}
+		});
+		try {
+			const prompt = page.getByTestId('deployment-prompt');
+			await expect.element(prompt).toHaveTextContent('That starting cell is taken');
+			await expect.element(prompt).toHaveAttribute('role', 'alert');
+			await expect.element(prompt).toHaveAttribute('data-rejected', 'true');
+			expect(prompt.element().textContent).not.toContain('Select an ally');
+			expect(document.querySelectorAll('[data-testid="deployment-prompt"]')).toHaveLength(1);
+			expect(document.querySelectorAll('[data-testid="item-feedback"]')).toHaveLength(0);
+		} finally {
+			await view.unmount();
+		}
+	});
+
+	it('activates Reserve with Enter through the native Tab path without confirming the board', async () => {
+		const viewport = { width: window.innerWidth, height: window.innerHeight };
+		await page.viewport(1180, 720);
+		const host = createHudHost(1180, 720, 'deployment');
+		const scene = document.createElement('div');
+		scene.tabIndex = 0;
+		scene.style.cssText = 'position:absolute;inset:0';
+		host.append(scene);
+		const input = createInputController(scene);
+		const { game, session } = createDeploymentState();
+		session.placements.lu = { x: 2, z: 2 };
+		const send = (intent: BattleIntent) => {
+			stepGame(game, IDLE_INPUT, 1 / 60, [
+				{ type: 'battleIntent', intent, sequence: ++intentSequence }
+			]);
+		};
+		const view = render(DeploymentHud, {
+			target: host,
+			props: {
+				deployment: toHudSnapshot(game).deployment!,
+				isPaused: false,
+				onIntent: send,
+				onSceneFocus: () => scene.focus({ preventScroll: true })
+			}
+		});
+		try {
+			scene.focus();
+			await userEvent.keyboard('{Tab}');
+			await userEvent.keyboard('{Tab}');
+			await userEvent.keyboard('{Tab}');
+			expect(document.activeElement).toBe(page.getByTestId('deployment-reserve-lu').element());
+			await userEvent.keyboard('{Enter}');
+			expect(session.placements.lu).toBeUndefined();
+			expect(input.getSnapshot().battleIntents).toEqual([]);
+		} finally {
+			input.dispose();
+			await view.unmount();
+			host.remove();
+			await page.viewport(viewport.width, viewport.height);
 		}
 	});
 
