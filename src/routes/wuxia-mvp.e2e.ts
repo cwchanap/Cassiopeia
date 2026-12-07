@@ -916,35 +916,46 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId('objective-chip')).toContainText('free roam');
 	markPhase('roster-practice');
 
-	// A legacy v2 item seed is intentionally ignored: the saved v3 counts and arts stay authoritative.
+	// The earned v3 save is authoritative. A valid, distinguishable v2 save alone (v3 removed)
+	// must still boot the fresh starter village, proving the v2 key is ignored rather than used
+	// as a fallback when v3 is absent.
 	await page.evaluate(() => {
+		localStorage.removeItem('cassiopeia.gameProgress.v3');
 		localStorage.setItem(
-			'cassiopeia.itemProgress.v1',
+			'cassiopeia.gameProgress.v2',
 			JSON.stringify({
-				version: 1,
-				inventory: { lesser_qi_pill: 9, lesser_healing_pill: 9, jade_breathing_charm: 1 },
-				equipment: { weapon: null, robe: null, accessory: 'jade_breathing_charm' },
-				quickSlots: { 1: 'lesser_qi_pill', 2: 'lesser_qi_pill', 3: 'lesser_qi_pill' },
-				rewardSeed: 99,
-				lastReward: null
+				items: {
+					version: 1,
+					inventory: { lesser_qi_pill: 9, lesser_healing_pill: 1, jade_breathing_charm: 1 },
+					equipment: { weapon: null, robe: null, accessory: 'jade_breathing_charm' },
+					quickSlots: { 1: 'lesser_qi_pill', 2: 'lesser_qi_pill', 3: 'lesser_qi_pill' },
+					rewardSeed: 99,
+					lastReward: null
+				},
+				quest: { stepIndex: 3, stepProgress: 0 }
 			})
 		);
 	});
 	await page.reload();
 	await expect(page.getByTestId('game-shell')).toBeVisible();
-	await expect(page.getByTestId('objective-chip')).toContainText('free roam');
+	await expect(page.getByTestId('objective-chip')).toContainText(
+		'Pay respects to Elder Shen in the courtyard'
+	);
+	await expect(page.getByTestId('objective-chip')).toContainText('Step 1 of 5');
 	await page.getByTestId('bag-toggle').click();
 	await expect(page.getByTestId('bag-panel')).toBeVisible();
-	await expectBagItemCount(page, 'bag-item-lesser_healing_pill', 5);
+	await expectBagItemCount(page, 'bag-item-lesser_healing_pill', 3);
 	await expectBagItemCount(page, 'bag-item-lesser_qi_pill', 2);
-	await expectBagItemCount(page, VICTORY_REWARD.testId, 1);
+	await expect(page.getByTestId(VICTORY_REWARD.testId)).toHaveCount(0);
 	await page.getByTestId('bag-close').click();
 	await expect(page.getByTestId('quick-slot-2')).toContainText('x2');
-	const reloadedProgress = await page.evaluate(() =>
-		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v3') ?? 'null')
-	);
-	expect(reloadedProgress?.roster).toEqual(cloneRoster(FULL_ROSTER));
-	expect(reloadedProgress?.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+	// The v2 key stays untouched and no v3 save is migrated or written for fresh progress.
+	const legacyState = await page.evaluate(() => ({
+		v2: localStorage.getItem('cassiopeia.gameProgress.v2'),
+		v3: localStorage.getItem('cassiopeia.gameProgress.v3')
+	}));
+	expect(legacyState.v2).not.toBeNull();
+	expect(legacyState.v3).toBeNull();
 	markPhase('v2-ignored');
 });
 
