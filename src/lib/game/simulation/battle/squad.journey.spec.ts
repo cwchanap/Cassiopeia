@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadGameProgress, saveGameProgress } from '$lib/game/runtime/save';
+import { loadGameProgress, progressOf, saveGameProgress } from '$lib/game/runtime/save';
 import {
 	cloneRoster,
 	FULL_ROSTER,
@@ -212,18 +212,26 @@ describe('five-discipline practice journey (stepGame + real BattleIntents)', () 
 		expect(state.mode).toEqual({ kind: 'explore' });
 
 		const storage = memoryStorage();
-		expect(
-			saveGameProgress({ items: state.items, quest: state.quest, roster: state.roster }, storage)
-		).toBe(true);
+		expect(saveGameProgress(progressOf(state), storage)).toBe(true);
 		const progress = loadGameProgress(storage);
 		expect(progress.quest).toEqual(questBefore);
 		expect(progress.roster).toEqual(rosterBefore);
 		expect(progress.items.lastReward).toEqual(itemsBefore.lastReward);
 		expect(progress.items.inventory.manual_stone_palm).toBe(1);
+		expect(progress.firstWinsClaimed).toEqual(['practice_spar']);
 
-		const reloaded = createInitialGameState(progress.items, progress.quest, progress.roster);
+		const reloaded = createInitialGameState(
+			progress.items,
+			progress.quest,
+			progress.roster,
+			progress.learnedArtIds,
+			progress.seenArtIds,
+			progress.firstWinsClaimed
+		);
 		expect(reloaded.mode).toEqual({ kind: 'explore' });
 		expect(reloaded.roster).toEqual(rosterBefore);
+		// The persisted claim survives the reload, so a rebuilt session never pays twice.
+		expect(reloaded.firstWinsClaimed).toEqual(['practice_spar']);
 	}, 30000);
 
 	it('keeps the tactic deterministic across two identical runs', () => {

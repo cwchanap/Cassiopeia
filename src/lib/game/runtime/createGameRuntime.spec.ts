@@ -20,7 +20,14 @@ const browserMocks = vi.hoisted(() => ({
 	raf: null as FrameRequestCallback | null
 }));
 
-vi.mock('$lib/game/runtime/save', () => saveAdapter);
+vi.mock('$lib/game/runtime/save', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('$lib/game/runtime/save')>();
+	return {
+		...actual,
+		loadGameProgress: saveAdapter.loadGameProgress,
+		saveGameProgress: saveAdapter.saveGameProgress
+	};
+});
 
 vi.mock('$lib/game/input/createInputController', () => ({
 	createInputController: () => ({
@@ -42,7 +49,10 @@ function freshProgress(): GameProgress {
 	return {
 		items: createStarterItemProgress(),
 		quest: { stepIndex: 0, stepProgress: 0 },
-		roster: cloneRoster(DEFAULT_HERO_ROSTER)
+		roster: cloneRoster(DEFAULT_HERO_ROSTER),
+		learnedArtIds: [],
+		seenArtIds: ['sect_sword_form', 'sect_breathing'],
+		firstWinsClaimed: []
 	};
 }
 
@@ -93,7 +103,7 @@ describe('game runtime progress persistence', () => {
 
 	it('loads saved items and quest into the initial state', () => {
 		saveAdapter.loadGameProgress.mockReturnValue({
-			items: createStarterItemProgress(),
+			...freshProgress(),
 			quest: { stepIndex: 1, stepProgress: 0 }
 		});
 		const onHudUpdate = vi.fn();
@@ -126,13 +136,28 @@ describe('game runtime progress persistence', () => {
 		expect(saveAdapter.saveGameProgress).not.toHaveBeenCalled();
 	});
 
-	it('loads the saved roster and writes it with changed progress', () => {
+	it('does not write for a rejected item command', () => {
+		const runtime = createRuntime();
+
+		runtime.equipItem('jade_breathing_charm');
+		frame();
+
+		expect(saveAdapter.saveGameProgress).not.toHaveBeenCalled();
+	});
+
+	it('loads the saved roster, library, seen arts and claims and writes them with changed progress', () => {
 		const roster = cloneRoster(FULL_ROSTER);
 		roster[1] = { ...roster[1], externalArtId: 'willow_darts' };
+		const learnedArtIds: GameProgress['learnedArtIds'] = ['stone_palm'];
+		const seenArtIds: GameProgress['seenArtIds'] = ['sect_sword_form', 'stone_palm'];
+		const firstWinsClaimed: GameProgress['firstWinsClaimed'] = ['practice_spar'];
 		saveAdapter.loadGameProgress.mockReturnValue({
 			items: createStarterItemProgress(),
 			quest: { stepIndex: QUEST_STEPS.length, stepProgress: 0 },
-			roster
+			roster,
+			learnedArtIds: [...learnedArtIds],
+			seenArtIds: [...seenArtIds],
+			firstWinsClaimed: [...firstWinsClaimed]
 		});
 		const runtime = createRuntime();
 
@@ -141,16 +166,25 @@ describe('game runtime progress persistence', () => {
 
 		expect(saveAdapter.saveGameProgress).toHaveBeenCalledTimes(1);
 		const saved = saveAdapter.saveGameProgress.mock.calls[0][0];
-		expect(Object.keys(saved).sort()).toEqual(['items', 'quest', 'roster']);
+		expect(Object.keys(saved).sort()).toEqual([
+			'firstWinsClaimed',
+			'items',
+			'learnedArtIds',
+			'quest',
+			'roster',
+			'seenArtIds'
+		]);
 		expect(saved.roster).toEqual(roster);
 		expect(saved.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+		expect(saved.learnedArtIds).toEqual([...learnedArtIds]);
+		expect(saved.seenArtIds).toEqual([...seenArtIds]);
+		expect(saved.firstWinsClaimed).toEqual([...firstWinsClaimed]);
 	});
 
 	it('writes the won quest and roster from an active battle frame without session data', () => {
 		saveAdapter.loadGameProgress.mockReturnValue({
-			items: createStarterItemProgress(),
-			quest: { stepIndex: 4, stepProgress: 0 },
-			roster: cloneRoster(DEFAULT_HERO_ROSTER)
+			...freshProgress(),
+			quest: { stepIndex: 4, stepProgress: 0 }
 		});
 		const onHudUpdate = vi.fn();
 		const runtime = createRuntime(onHudUpdate);
@@ -235,9 +269,19 @@ describe('game runtime progress persistence', () => {
 		expect(saveAdapter.saveGameProgress).toHaveBeenCalledTimes(1);
 
 		const firstWrite = saveAdapter.saveGameProgress.mock.calls[0][0];
-		expect(Object.keys(firstWrite).sort()).toEqual(['items', 'quest', 'roster']);
+		expect(Object.keys(firstWrite).sort()).toEqual([
+			'firstWinsClaimed',
+			'items',
+			'learnedArtIds',
+			'quest',
+			'roster',
+			'seenArtIds'
+		]);
 		expect(firstWrite.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 		expect(firstWrite.roster).toEqual(cloneRoster(FULL_ROSTER));
+		expect(firstWrite.learnedArtIds).toEqual([]);
+		expect(firstWrite.seenArtIds).toEqual(['sect_sword_form', 'sect_breathing']);
+		expect(firstWrite.firstWinsClaimed).toEqual([]);
 		const reward = firstWrite.items.lastReward;
 		expect(reward).not.toBeNull();
 		expect(firstWrite.items.inventory[reward.itemId]).toBeGreaterThanOrEqual(reward.count);

@@ -31,7 +31,8 @@ type CatalogArt =
 	| { readonly category: 'external'; readonly definition: ExternalArtDefinition }
 	| { readonly category: 'internal'; readonly definition: InternalArtDefinition };
 
-const CATALOG_ART_IDS: readonly ArtId[] = [
+/** Every catalog art in stable catalog order; saves normalize art arrays against this list. */
+export const CATALOG_ART_IDS: readonly ArtId[] = [
 	...(Object.keys(EXTERNAL_ARTS) as ExternalArtId[]),
 	...(Object.keys(INTERNAL_ARTS) as InternalArtId[])
 ];

@@ -700,7 +700,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 
 	await page.evaluate(() => {
 		localStorage.setItem(
-			'cassiopeia.gameProgress.v3',
+			'cassiopeia.gameProgress.v4',
 			JSON.stringify({
 				items: {
 					version: 1,
@@ -730,7 +730,10 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 						externalArtId: 'sect_sword_form',
 						internalArtId: 'sect_breathing'
 					}
-				]
+				],
+				learnedArtIds: [],
+				seenArtIds: ['sect_sword_form', 'sect_breathing'],
+				firstWinsClaimed: []
 			})
 		);
 	});
@@ -889,7 +892,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 
 	// The solo win unlocks the full six-disciple roster and saves it with the completed quest.
 	const savedProgress = await page.evaluate(() =>
-		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v3') ?? 'null')
+		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v4') ?? 'null')
 	);
 	expect(savedProgress?.roster).toEqual(cloneRoster(FULL_ROSTER));
 	expect(savedProgress?.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
@@ -921,11 +924,11 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId('objective-chip')).toContainText('free roam');
 	markPhase('roster-practice');
 
-	// The earned v3 save is authoritative. A valid, distinguishable v2 save alone (v3 removed)
+	// The earned v4 save is authoritative. A valid, distinguishable v2 save alone (v4 removed)
 	// must still boot the fresh starter village, proving the v2 key is ignored rather than used
-	// as a fallback when v3 is absent.
+	// as a fallback when v4 is absent.
 	await page.evaluate(() => {
-		localStorage.removeItem('cassiopeia.gameProgress.v3');
+		localStorage.removeItem('cassiopeia.gameProgress.v4');
 		localStorage.setItem(
 			'cassiopeia.gameProgress.v2',
 			JSON.stringify({
@@ -954,13 +957,13 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId(VICTORY_REWARD.testId)).toHaveCount(0);
 	await page.getByTestId('bag-close').click();
 	await expect(page.getByTestId('quick-slot-2')).toContainText('x2');
-	// The v2 key stays untouched and no v3 save is migrated or written for fresh progress.
+	// The v2 key stays untouched and no v4 save is migrated or written for fresh progress.
 	const legacyState = await page.evaluate(() => ({
 		v2: localStorage.getItem('cassiopeia.gameProgress.v2'),
-		v3: localStorage.getItem('cassiopeia.gameProgress.v3')
+		v4: localStorage.getItem('cassiopeia.gameProgress.v4')
 	}));
 	expect(legacyState.v2).not.toBeNull();
-	expect(legacyState.v3).toBeNull();
+	expect(legacyState.v4).toBeNull();
 	markPhase('v2-ignored');
 });
 
@@ -970,7 +973,7 @@ test('restores the starter village from an invalid save and fits the HUD', async
 	test.setTimeout(120_000);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.addInitScript(() => {
-		localStorage.setItem('cassiopeia.gameProgress.v3', '{');
+		localStorage.setItem('cassiopeia.gameProgress.v4', '{');
 		localStorage.setItem(
 			'cassiopeia.itemProgress.v1',
 			JSON.stringify({
@@ -1060,7 +1063,7 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	items.quickSlots[3] = 'lesser_qi_pill';
 	await page.addInitScript(
 		(progress) => {
-			localStorage.setItem('cassiopeia.gameProgress.v3', JSON.stringify(progress));
+			localStorage.setItem('cassiopeia.gameProgress.v4', JSON.stringify(progress));
 		},
 		{
 			items,
@@ -1071,7 +1074,10 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 					externalArtId: 'sect_sword_form',
 					internalArtId: 'sect_breathing'
 				}
-			]
+			],
+			learnedArtIds: [],
+			seenArtIds: ['sect_sword_form', 'sect_breathing'],
+			firstWinsClaimed: []
 		}
 	);
 	await page.emulateMedia({ reducedMotion: 'reduce' });

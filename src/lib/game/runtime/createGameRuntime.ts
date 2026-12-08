@@ -11,7 +11,7 @@ import {
 	type WuxiaProjectionFrame,
 	type WuxiaScene
 } from '$lib/game/render/createWuxiaScene';
-import { loadGameProgress, saveGameProgress } from '$lib/game/runtime/save';
+import { loadGameProgress, progressOf, saveGameProgress } from '$lib/game/runtime/save';
 import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simulation/state';
 import {
 	getMoveTargets,
@@ -53,13 +53,12 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 	const state: GameState = createInitialGameState(
 		savedProgress.items,
 		savedProgress.quest,
-		savedProgress.roster
+		savedProgress.roster,
+		savedProgress.learnedArtIds,
+		savedProgress.seenArtIds,
+		savedProgress.firstWinsClaimed
 	);
-	let lastSavedProgress = JSON.stringify({
-		items: state.items,
-		quest: state.quest,
-		roster: state.roster
-	});
+	let lastSavedProgress = JSON.stringify(progressOf(state));
 	let input: InputController | null = null;
 	let scene: WuxiaScene | null = null;
 	let frameId: number | null = null;
@@ -89,16 +88,13 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 	}
 
 	function persistProgressIfChanged(): void {
-		const nextSavedProgress = JSON.stringify({
-			items: state.items,
-			quest: state.quest,
-			roster: state.roster
-		});
+		const progress = progressOf(state);
+		const nextSavedProgress = JSON.stringify(progress);
 		if (nextSavedProgress === lastSavedProgress) {
 			return;
 		}
 
-		if (saveGameProgress({ items: state.items, quest: state.quest, roster: state.roster })) {
+		if (saveGameProgress(progress)) {
 			lastSavedProgress = nextSavedProgress;
 		}
 	}

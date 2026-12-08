@@ -112,7 +112,13 @@ function battleFighterIdentity(
 export function createInitialGameState(
 	itemProgress = createStarterItemProgress(),
 	questProgress = createInitialQuest(),
-	rosterProgress: readonly RosterEntry[] = DEFAULT_HERO_ROSTER
+	rosterProgress: readonly RosterEntry[] = DEFAULT_HERO_ROSTER,
+	learnedArts: readonly ArtId[] = [],
+	seenArts: readonly ArtId[] = [
+		DISCIPLES.hero.template.externalArtId,
+		DISCIPLES.hero.template.internalArtId
+	],
+	claimedFirstWins: readonly EncounterId[] = []
 ): GameState {
 	const items = cloneItemProgress(itemProgress);
 	const roster = cloneRoster(rosterProgress);
@@ -138,9 +144,9 @@ export function createInitialGameState(
 		nextEffectId: 1,
 		items,
 		roster,
-		learnedArtIds: [],
-		seenArtIds: [DISCIPLES.hero.template.externalArtId, DISCIPLES.hero.template.internalArtId],
-		firstWinsClaimed: [],
+		learnedArtIds: [...learnedArts],
+		seenArtIds: [...seenArts],
+		firstWinsClaimed: [...claimedFirstWins],
 		overlay: null,
 		itemFeedback: null,
 		itemFeedbackRemaining: 0,

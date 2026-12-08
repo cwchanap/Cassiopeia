@@ -26,7 +26,7 @@ import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import { holdKeys } from '$lib/test-harness/heldKeys';
 import type { BattleIntent } from '$lib/game/simulation/types';
 
-// The one dedicated full-browser five-discipline victory. It seeds a valid v3 completed-quest
+// The one dedicated full-browser five-discipline victory. It seeds a valid v4 completed-quest
 // save only to skip the first-day journey, then deploys, fights and wins through public DOM and
 // keyboard input with the authored stepGame tactic. Software WebGL needs the whole budget.
 const PRACTICE_TEST_TIMEOUT = 900_000;
@@ -125,7 +125,10 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	const progress = {
 		items: createStarterItemProgress(),
 		quest: { stepIndex: QUEST_STEPS.length, stepProgress: 0 },
-		roster: rosterSeed
+		roster: rosterSeed,
+		learnedArtIds: [],
+		seenArtIds: ['sect_sword_form', 'sect_breathing'],
+		firstWinsClaimed: []
 	};
 	// The engine's own opening initiative order; the HUD must render this exact sequence.
 	const expectedOpeningOrder = createBattle(
@@ -137,11 +140,11 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 		)
 	).state.turnOrder;
 	await page.addInitScript((seed) => {
-		// Genuinely one-shot across reloads: a reappearing fixture must never repair a v3 save
+		// Genuinely one-shot across reloads: a reappearing fixture must never repair a v4 save
 		// the game deleted during victory or Return. Only the first navigation seeds.
 		if (sessionStorage.getItem('squad-practice-seeded') === '1') return;
 		sessionStorage.setItem('squad-practice-seeded', '1');
-		localStorage.setItem('cassiopeia.gameProgress.v3', JSON.stringify(seed));
+		localStorage.setItem('cassiopeia.gameProgress.v4', JSON.stringify(seed));
 	}, progress);
 	await page.goto('/');
 
@@ -787,11 +790,15 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	// The game itself must have persisted the roster and quest before the reload; the one-shot
 	// fixture is already spent, so a missing or rewritten save is a real failure.
 	const earned = await page.evaluate(() =>
-		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v3') ?? 'null')
+		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v4') ?? 'null')
 	);
 	expect(earned?.roster).toEqual(rosterSeed);
 	expect(earned?.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 	expect(earned?.items.inventory.lesser_healing_pill).toBe(3);
+	expect(earned?.items.inventory.manual_stone_palm).toBe(1);
+	expect(earned?.firstWinsClaimed).toEqual(['practice_spar']);
+	expect(earned?.learnedArtIds).toEqual([]);
+	expect(earned?.seenArtIds).toEqual(['sect_sword_form', 'sect_breathing']);
 	await page.clock.resume();
 	await page.reload();
 	await expect(page.getByTestId('game-shell')).toBeVisible();
@@ -800,9 +807,11 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	await expect(deployment).toHaveCount(0);
 	await expect(battleHud).toHaveCount(0);
 	const saved = await page.evaluate(() =>
-		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v3') ?? 'null')
+		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v4') ?? 'null')
 	);
 	expect(saved?.roster).toEqual(rosterSeed);
 	expect(saved?.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 	expect(saved?.items.inventory.lesser_healing_pill).toBe(3);
+	expect(saved?.items.inventory.manual_stone_palm).toBe(1);
+	expect(saved?.firstWinsClaimed).toEqual(['practice_spar']);
 });
