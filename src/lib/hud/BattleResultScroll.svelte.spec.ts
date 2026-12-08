@@ -97,6 +97,100 @@ describe('BattleResultScroll', () => {
 			const reward = result.querySelector('[data-testid="battle-result-reward"]')!;
 			expect(reward.querySelector('.item-medallion')?.textContent).toBe('秘');
 			expect(reward.querySelector('.item-art')).toBeNull();
+			expect(reward.querySelector('[data-testid="battle-result-new-art"]')?.textContent).toBe(
+				'New art'
+			);
+			expect(reward.textContent).toContain('Teaches the Stone Palm external art.');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('shows the projected manual description without a badge for a known art', async () => {
+		const battle = resultBattle('victory');
+		battle.result = {
+			outcome: 'victory',
+			rewards: [
+				{
+					itemId: 'manual_stone_palm',
+					count: 1,
+					kind: 'manual',
+					description: 'Teaches the Stone Palm external art.',
+					isNewArt: false
+				}
+			],
+			questAdvanced: false,
+			rounds: 5
+		};
+		const host = createHudHost(1180, 720);
+		const view = render(BattleResultScroll, {
+			target: host,
+			props: { battle, isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+		try {
+			const reward = host.querySelector('[data-testid="battle-result-reward"]')!;
+			expect(reward.querySelector('[data-testid="battle-result-new-art"]')).toBeNull();
+			expect(reward.textContent).not.toContain('New art');
+			expect(reward.textContent).toContain('Teaches the Stone Palm external art.');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('renders every projected reward in a mixed result with its actual count', async () => {
+		const battle = resultBattle('victory');
+		battle.result = {
+			outcome: 'victory',
+			rewards: [
+				{
+					itemId: 'lesser_healing_pill',
+					count: 2,
+					kind: 'consumable',
+					description: 'Restores 30 health.',
+					isNewArt: false
+				},
+				{
+					itemId: 'manual_stone_palm',
+					count: 1,
+					kind: 'manual',
+					description: 'Teaches the Stone Palm external art.',
+					isNewArt: true
+				},
+				{
+					itemId: 'reinforced_training_robe',
+					count: 1,
+					kind: 'equipment',
+					description: 'Layered robes for harder sparring. Max health +20.',
+					isNewArt: false
+				}
+			],
+			questAdvanced: true,
+			rounds: 6
+		};
+		const host = createHudHost(1180, 720);
+		const view = render(BattleResultScroll, {
+			target: host,
+			props: { battle, isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+		try {
+			const rows = host.querySelectorAll<HTMLElement>('[data-testid="battle-result-reward"]');
+			expect(rows).toHaveLength(3);
+			expect(rows[0].textContent).toContain('Lesser Healing Pill x2');
+			expect(rows[0].querySelector('.item-art')).not.toBeNull();
+			expect(rows[0].textContent).not.toContain('New art');
+			expect(rows[1].textContent).toContain('Manual: Stone Palm x1');
+			expect(rows[1].querySelector('.item-medallion')?.textContent).toBe('秘');
+			expect(rows[1].querySelector('[data-testid="battle-result-new-art"]')?.textContent).toBe(
+				'New art'
+			);
+			expect(rows[1].textContent).toContain('Teaches the Stone Palm external art.');
+			expect(rows[2].textContent).toContain('Reinforced Training Robe x1');
+			expect(rows[2].querySelector('.item-art')).not.toBeNull();
+			expect(host.querySelector('[data-testid="battle-result-quest"]')?.textContent).toContain(
+				'Objective complete'
+			);
 		} finally {
 			await view.unmount();
 			host.remove();
