@@ -2345,6 +2345,81 @@ describe('first-day journey', () => {
 	});
 });
 
+describe('battle result reward projection', () => {
+	it('projects an unread manual as a new art without changing the actual grants', () => {
+		const state = manualSquadPracticeBattle();
+		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		winPractice(state);
+
+		// Actual grants stay plain ItemReward[]; only the HUD projection carries catalog data.
+		expect(battleState(state).result?.rewards).toEqual([{ itemId: 'manual_stone_palm', count: 1 }]);
+		expect(toHudSnapshot(state).battle?.result).toEqual({
+			outcome: 'victory',
+			rewards: [
+				{
+					itemId: 'manual_stone_palm',
+					count: 1,
+					kind: 'manual',
+					description: 'Teaches the Stone Palm external art.',
+					isNewArt: true
+				}
+			],
+			questAdvanced: false,
+			rounds: 1
+		});
+	});
+
+	it('marks a manual whose art is already known as not new', () => {
+		const state = manualSquadPracticeBattle();
+		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		winPractice(state);
+		state.learnedArtIds.push('stone_palm');
+
+		expect(toHudSnapshot(state).battle?.result?.rewards[0]).toMatchObject({
+			itemId: 'manual_stone_palm',
+			kind: 'manual',
+			isNewArt: false
+		});
+	});
+
+	it('projects nonmanuals and empty results while no overlay is open', () => {
+		const state = manualBattle();
+		expect(toHudSnapshot(state).battle?.result).toBeNull();
+
+		const session = battleState(state);
+		session.result = {
+			outcome: 'victory',
+			rewards: [{ itemId: 'reinforced_training_robe', count: 1 }],
+			questAdvanced: false,
+			rounds: 2
+		};
+		const hud = toHudSnapshot(state);
+		expect(hud.inventory.isOpen).toBe(false);
+		expect(hud.battle?.result).toEqual({
+			outcome: 'victory',
+			rewards: [
+				{
+					itemId: 'reinforced_training_robe',
+					count: 1,
+					kind: 'equipment',
+					description: 'Layered robes for harder sparring. Max health +20.',
+					isNewArt: false
+				}
+			],
+			questAdvanced: false,
+			rounds: 2
+		});
+
+		session.result = { outcome: 'defeat', rewards: [], questAdvanced: false, rounds: 3 };
+		expect(toHudSnapshot(state).battle?.result).toEqual({
+			outcome: 'defeat',
+			rewards: [],
+			questAdvanced: false,
+			rounds: 3
+		});
+	});
+});
+
 describe('hud snapshot contract', () => {
 	it('exposes the active quest step index, title and instruction as plain data', () => {
 		const state = createInitialGameState();

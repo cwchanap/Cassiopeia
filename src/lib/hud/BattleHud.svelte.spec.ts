@@ -61,7 +61,15 @@ function resultBattle(outcome: 'victory' | 'defeat'): HudBattle {
 		outcome === 'victory'
 			? {
 					outcome,
-					rewards: [{ itemId: 'reinforced_training_robe', count: 1 }],
+					rewards: [
+						{
+							itemId: 'reinforced_training_robe',
+							count: 1,
+							kind: 'equipment',
+							description: 'Layered robes for harder sparring. Max health +20.',
+							isNewArt: false
+						}
+					],
 					questAdvanced: true,
 					rounds: 5
 				}
