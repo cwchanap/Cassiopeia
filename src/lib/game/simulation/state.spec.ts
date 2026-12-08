@@ -1751,6 +1751,8 @@ describe('squad practice lifecycle', () => {
 		expect(state.items).toEqual(itemsBefore);
 		expect(state.quest).toEqual(questBefore);
 		expect(state.roster).toEqual(rosterBefore);
+		// Defeat must not spend the first-win claim; the retried victory still pays the manual.
+		expect(state.firstWinsClaimed).toEqual([]);
 
 		// Retry reopens deployment; the fallen companion returns with full catalog stats.
 		stepGame(state, battleInput([{ type: 'retry' }]), frame);
@@ -1772,6 +1774,15 @@ describe('squad practice lifecycle', () => {
 		expect(retried.battle.fighters.find((fighter) => fighter.id === 'hero')!.health).toBe(110);
 		// Retry refills the shared bag from the untouched village stock.
 		expect(retried.battle.squadBag.lesser_healing_pill).toBe(3);
+
+		winPractice(state);
+		expect(battleState(state).result).toMatchObject({
+			outcome: 'victory',
+			rewards: [{ itemId: 'manual_stone_palm', count: 1 }],
+			questAdvanced: false
+		});
+		expect(state.items.inventory.manual_stone_palm).toBe(1);
+		expect(state.firstWinsClaimed).toEqual(['practice_spar']);
 	});
 
 	it('reconciles the shared bag once and never grants again after a practice victory', () => {
