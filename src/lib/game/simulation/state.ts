@@ -807,23 +807,31 @@ function finalizeBattleIfNeeded(state: GameState): void {
 		return;
 	}
 
-	// Every victory returns spent pills to the village bag; only a rewarding encounter that
-	// matches the active quest step pays out and unlocks the squad.
+	// Every victory returns spent pills to the village bag; the quest payout applies only to a
+	// rewarding encounter that matches the active step, and first-win rewards are independent.
 	reconcileBattlePills(state.items, session.battle.squadBag);
 	const encounter = ENCOUNTERS[session.encounterId];
 	if (
-		!encounter.outcomePolicy.grantsQuestReward ||
-		activeQuestStep(state.quest)?.kind !== 'battle'
+		encounter.outcomePolicy.grantsQuestReward &&
+		activeQuestStep(state.quest)?.kind === 'battle'
 	) {
-		return;
+		const reward = grantVictoryReward(state.items);
+		session.result.rewards.push({ ...reward });
+		session.result.questAdvanced = true;
+		state.quest = advanceQuest(state.quest, { type: 'battleWon' });
+		state.roster = expandRoster(state.roster);
+		setItemFeedback(state, `Won: ${formatReward(reward)}`);
 	}
 
-	const reward = grantVictoryReward(state.items);
-	session.result.reward = reward;
-	session.result.questAdvanced = true;
-	state.quest = advanceQuest(state.quest, { type: 'battleWon' });
-	state.roster = expandRoster(state.roster);
-	setItemFeedback(state, `Won: ${formatReward(reward)}`);
+	const firstWinRewards = encounter.outcomePolicy.firstWinRewards;
+	if (!firstWinRewards || state.firstWinsClaimed.includes(session.encounterId)) {
+		return;
+	}
+	for (const reward of firstWinRewards) {
+		grantItem(state.items, reward.itemId, reward.count);
+		session.result.rewards.push({ ...reward });
+	}
+	state.firstWinsClaimed.push(session.encounterId);
 }
 
 /**

@@ -231,7 +231,7 @@ describe('BattleWorldAnchors', () => {
 				battle: {
 					...battle,
 					phase: 'result',
-					result: { outcome: 'victory', reward: null, questAdvanced: false, rounds: 5 }
+					result: { outcome: 'victory', rewards: [], questAdvanced: false, rounds: 5 }
 				},
 				frame
 			});
@@ -494,7 +494,7 @@ describe('BattleWorldAnchors', () => {
 				battle: {
 					...battle,
 					phase: 'result',
-					result: { outcome: 'victory', reward: null, questAdvanced: false, rounds: 5 }
+					result: { outcome: 'victory', rewards: [], questAdvanced: false, rounds: 5 }
 				},
 				frame
 			});

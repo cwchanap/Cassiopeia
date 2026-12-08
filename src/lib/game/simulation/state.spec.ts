@@ -200,6 +200,15 @@ function manualPracticeBattle(): GameState {
 	return state;
 }
 
+/** Leave one adjacent foe standing, then land the hero's basic attack to win. */
+function winPractice(state: GameState): void {
+	const enemies = battleState(state).battle.fighters.filter((fighter) => fighter.side === 'enemy');
+	for (const enemy of enemies.slice(1)) enemy.health = 0;
+	enemies[0].cell = { x: 2, z: 3 };
+	enemies[0].health = 1;
+	heroTurn(state, [[{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }]]);
+}
+
 /** A practice session with the full saved roster and the five-discipline deployment. */
 function manualSquadPracticeBattle(): GameState {
 	const state = createInitialGameState();
@@ -601,7 +610,8 @@ describe('wuxia simulation state', () => {
 		expect(session.shown.fighters.hero.health).toBe(24);
 		expect(session.shown.fighters.lu.health).toBe(0);
 		expect(session.result?.outcome).toBe('victory');
-		expect(session.result?.reward).toEqual({ itemId: 'reinforced_training_robe', count: 1 });
+		expect(session.result?.rewards).toEqual([{ itemId: 'reinforced_training_robe', count: 1 }]);
+		expect(state.firstWinsClaimed).toEqual([]);
 		expect(session.result?.questAdvanced).toBe(true);
 		expect(session.result?.rounds).toBe(5);
 		expect(toHudSnapshot(state).battle?.remainingFoes).toBe(0);
@@ -637,7 +647,7 @@ describe('wuxia simulation state', () => {
 		advance(state, ITEM_FEEDBACK_DURATION + frame);
 		expect(toHudSnapshot(state).damageNumbers).toEqual([]);
 		expect(state.itemFeedback).toBeNull();
-		expect(session.result?.reward).toEqual(rewardItem);
+		expect(session.result?.rewards).toEqual([rewardItem]);
 
 		stepGame(state, battleInput([{ type: 'return' }]), frame);
 		expect(state.mode).toEqual({ kind: 'explore' });
@@ -660,7 +670,7 @@ describe('wuxia simulation state', () => {
 			questAdvanced: true,
 			rounds: 5
 		});
-		expect(firstSession.result?.reward).toEqual(firstReward);
+		expect(firstSession.result?.rewards).toEqual([firstReward]);
 
 		// Two retry edges in one frame start exactly one fresh session on the winning scroll.
 		stepGame(state, battleInput([{ type: 'retry' }, { type: 'retry' }]), frame);
@@ -680,7 +690,7 @@ describe('wuxia simulation state', () => {
 		const replaySession = battleState(state);
 		expect(replaySession.result).toMatchObject({
 			outcome: 'victory',
-			reward: null,
+			rewards: [],
 			questAdvanced: false,
 			rounds: 5
 		});
@@ -690,7 +700,7 @@ describe('wuxia simulation state', () => {
 		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 	});
 
-	it('pays practice victories pills only and never joins or advances the quest', () => {
+	it('grants the practice manual once, keeps pills reconciled and never joins the roster', () => {
 		const state = manualPracticeBattle();
 		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
 		const rosterBefore = structuredClone(state.roster);
@@ -711,12 +721,14 @@ describe('wuxia simulation state', () => {
 
 		expect(battleState(state).result).toMatchObject({
 			outcome: 'victory',
-			reward: null,
+			rewards: [{ itemId: 'manual_stone_palm', count: 1 }],
 			questAdvanced: false
 		});
 		expect(state.items.inventory.lesser_healing_pill).toBe(1);
 		expect(state.items.inventory.lesser_qi_pill).toBe(2);
+		expect(state.items.inventory.manual_stone_palm).toBe(1);
 		expect(state.items.lastReward).toEqual(rewardBefore);
+		expect(state.firstWinsClaimed).toEqual(['practice_spar']);
 		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 		expect(state.roster).toEqual(rosterBefore);
 
@@ -748,7 +760,7 @@ describe('wuxia simulation state', () => {
 
 		expect(battleState(state).result).toMatchObject({
 			outcome: 'victory',
-			reward: null,
+			rewards: [],
 			questAdvanced: false
 		});
 		expect(state.roster).toEqual(persistedRoster);
@@ -835,7 +847,7 @@ describe('wuxia simulation state', () => {
 			}
 			expect(battleState(state).result?.outcome).toBe('defeat');
 			expect(battleState(state).result).toMatchObject({
-				reward: null,
+				rewards: [],
 				questAdvanced: false
 			});
 			expect(battleState(state).result?.rounds).toBeGreaterThan(0);
@@ -898,7 +910,7 @@ describe('wuxia simulation state', () => {
 			activeId: '',
 			activeName: 'Complete',
 			moveCost: null,
-			result: { reward: null, questAdvanced: false, rounds: 1 }
+			result: { rewards: [], questAdvanced: false, rounds: 1 }
 		});
 	});
 
@@ -1668,7 +1680,7 @@ describe('practice deployment', () => {
 		const session = battleState(state);
 		expect(session.battle.fighters.filter((fighter) => fighter.side === 'squad')).toHaveLength(2);
 
-		session.result = { outcome: 'defeat', reward: null, questAdvanced: false, rounds: 1 };
+		session.result = { outcome: 'defeat', rewards: [], questAdvanced: false, rounds: 1 };
 		stepGame(state, battleInput([{ type: 'retry' }]), frame);
 		const fresh = deploymentState(state);
 		expect(fresh.encounterId).toBe('practice_spar');
@@ -1724,7 +1736,7 @@ describe('squad practice lifecycle', () => {
 
 		expect(battleState(state).result).toMatchObject({
 			outcome: 'defeat',
-			reward: null,
+			rewards: [],
 			questAdvanced: false
 		});
 		const lost = battleState(state);
@@ -1770,27 +1782,75 @@ describe('squad practice lifecycle', () => {
 		const session = battleState(state);
 		session.battle.squadBag = { lesser_healing_pill: 1 };
 		state.items.inventory.lesser_healing_pill = 3;
-		const enemies = session.battle.fighters.filter((fighter) => fighter.side === 'enemy');
-		for (const enemy of enemies.slice(1)) enemy.health = 0;
-		enemies[0].cell = { x: 2, z: 3 };
-		enemies[0].health = 1;
 
-		heroTurn(state, [[{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }]]);
+		winPractice(state);
 		expect(battleState(state).result).toMatchObject({
 			outcome: 'victory',
-			reward: null,
+			rewards: [{ itemId: 'manual_stone_palm', count: 1 }],
 			questAdvanced: false
 		});
 		expect(state.items.inventory.lesser_healing_pill).toBe(1);
+		expect(state.items.inventory.manual_stone_palm).toBe(1);
+		expect(state.firstWinsClaimed).toEqual(['practice_spar']);
 		expect(session.finalized).toBe(true);
 
-		// Repeated result frames are inert: no second reconcile and no quest/roster grant.
+		// Repeated result frames are inert: no second reconcile, claim or manual grant.
 		for (let tick = 0; tick < 12; tick++) stepGame(state, idleInput, frame);
-		expect(session.result).toMatchObject({ outcome: 'victory', reward: null });
+		expect(session.result).toMatchObject({
+			outcome: 'victory',
+			rewards: [{ itemId: 'manual_stone_palm', count: 1 }]
+		});
 		expect(state.items.inventory.lesser_healing_pill).toBe(1);
+		expect(state.items.inventory.manual_stone_palm).toBe(1);
+		expect(state.firstWinsClaimed).toEqual(['practice_spar']);
 		expect(state.items.lastReward).toEqual(rewardBefore);
 		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 		expect(state.roster).toEqual(rosterBefore);
+
+		// A repeat win before reading the manual pays nothing and keeps the first copy.
+		stepGame(state, battleInput([{ type: 'retry' }]), frame);
+		expect(deploymentState(state).encounterId).toBe('practice_spar');
+		stepGame(state, battleInput([{ type: 'beginBattle' }]), frame);
+		winPractice(state);
+		expect(battleState(state).result).toMatchObject({
+			outcome: 'victory',
+			rewards: [],
+			questAdvanced: false
+		});
+		expect(state.items.inventory.manual_stone_palm).toBe(1);
+
+		// Reading the manual and winning again must not reopen the claim.
+		expect(readManual(state, 'manual_stone_palm').accepted).toBe(true);
+		stepGame(state, battleInput([{ type: 'retry' }]), frame);
+		expect(deploymentState(state).encounterId).toBe('practice_spar');
+		stepGame(state, battleInput([{ type: 'beginBattle' }]), frame);
+		winPractice(state);
+		expect(battleState(state).result).toMatchObject({
+			outcome: 'victory',
+			rewards: [],
+			questAdvanced: false
+		});
+		expect(state.items.inventory.manual_stone_palm).toBeUndefined();
+		expect(state.firstWinsClaimed).toEqual(['practice_spar']);
+
+		// A reload carries the persistent claim, so even a rebuilt session never regrants.
+		const reloaded = createInitialGameState(
+			createStarterItemProgress(),
+			{ stepIndex: QUEST_STEPS.length, stepProgress: 0 },
+			cloneRoster(FULL_ROSTER)
+		);
+		reloaded.firstWinsClaimed = ['practice_spar'];
+		reloaded.mode = {
+			kind: 'battle',
+			session: createBattleSession(
+				createBattle(createEncounterSetup('practice_spar', {}, reloaded.roster, reloaded.items))
+					.state,
+				'practice_spar'
+			)
+		};
+		winPractice(reloaded);
+		expect(reloaded.items.inventory.manual_stone_palm).toBeUndefined();
+		expect(reloaded.firstWinsClaimed).toEqual(['practice_spar']);
 	});
 
 	it('begins a smaller squad than the five-fighter cap', () => {
@@ -2952,6 +3012,8 @@ describe('squad HUD projection', () => {
 
 	it('rewards nothing and does not end the battle when only a companion had fallen', () => {
 		const state = manualSquadPracticeBattle();
+		// The first-win claim is already spent, so this win proves only the battle-end timing.
+		state.firstWinsClaimed = ['practice_spar'];
 		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
 		const rosterBefore = structuredClone(state.roster);
 		const itemsBefore = structuredClone(state.items);
@@ -2982,7 +3044,7 @@ describe('squad HUD projection', () => {
 		advance(state, 1);
 		expect(battleState(state).result).toMatchObject({
 			outcome: 'victory',
-			reward: null,
+			rewards: [],
 			questAdvanced: false
 		});
 		expect(state.items.inventory).toEqual(itemsBefore.inventory);

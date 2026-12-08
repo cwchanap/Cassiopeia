@@ -707,7 +707,7 @@ function afterDrain(session: BattleSession): void {
 		if (!session.result) {
 			session.result = {
 				outcome: session.battle.outcome,
-				reward: null,
+				rewards: [],
 				questAdvanced: false,
 				rounds: session.shown.round
 			};

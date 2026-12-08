@@ -14,11 +14,11 @@ function resultBattle(outcome: 'victory' | 'defeat' = 'victory'): HudBattle {
 		outcome === 'victory'
 			? {
 					outcome,
-					reward: { itemId: 'reinforced_training_robe', count: 1 },
+					rewards: [{ itemId: 'reinforced_training_robe', count: 1 }],
 					questAdvanced: true,
 					rounds: 5
 				}
-			: { outcome, reward: null, questAdvanced: false, rounds: 3 };
+			: { outcome, rewards: [], questAdvanced: false, rounds: 3 };
 	return battle;
 }
 
@@ -123,7 +123,7 @@ describe('BattleResultScroll', () => {
 			await view.rerender({
 				battle: {
 					...resultBattle('victory'),
-					result: { outcome: 'victory', reward: null, questAdvanced: false, rounds: 5 }
+					result: { outcome: 'victory', rewards: [], questAdvanced: false, rounds: 5 }
 				}
 			});
 			expect(result.textContent).not.toContain('Reinforced Training Robe');
@@ -549,7 +549,7 @@ describe('BattleResultScroll', () => {
 			await view.rerender({
 				battle: {
 					...resultBattle('victory'),
-					result: { outcome: 'victory', reward: null, questAdvanced: false, rounds: 6 }
+					result: { outcome: 'victory', rewards: [], questAdvanced: false, rounds: 6 }
 				}
 			});
 			expect(host.querySelector('.result-rounds')?.textContent).toContain('6');
@@ -568,7 +568,7 @@ describe('BattleResultScroll', () => {
 					...resultBattle('victory'),
 					result: {
 						outcome: 'victory',
-						reward: null,
+						rewards: [],
 						questAdvanced: false,
 						rounds: undefined as unknown as number
 					}
@@ -617,7 +617,7 @@ describe('BattleResultScroll', () => {
 			...createSquadBattleHud(),
 			phase: 'result' as const,
 			step: null,
-			result: { outcome: 'victory' as const, reward: null, questAdvanced: false, rounds: 9 }
+			result: { outcome: 'victory' as const, rewards: [], questAdvanced: false, rounds: 9 }
 		};
 		const host = createHudHost(1180, 720);
 		const view = render(BattleResultScroll, {

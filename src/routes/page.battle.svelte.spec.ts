@@ -151,7 +151,7 @@ describe('Wuxia MVP battle route', () => {
 				...snapshot.battle!,
 				phase: 'result',
 				step: null,
-				result: { outcome: 'victory', reward: null, questAdvanced: false, rounds: 5 }
+				result: { outcome: 'victory', rewards: [], questAdvanced: false, rounds: 5 }
 			},
 			inventory: {
 				...snapshot.inventory,

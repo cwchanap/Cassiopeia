@@ -964,7 +964,7 @@ describe('the recorded victory line', () => {
 		expect(session.shown.bag).toEqual({ lesser_healing_pill: 3, lesser_qi_pill: 2 });
 		expect(session.result).toEqual({
 			outcome: 'victory',
-			reward: null,
+			rewards: [],
 			questAdvanced: false,
 			rounds: 5
 		});
@@ -996,7 +996,7 @@ describe('the recorded victory line', () => {
 
 		session.result = {
 			outcome: 'victory',
-			reward: { itemId: 'reinforced_training_robe', count: 1 },
+			rewards: [{ itemId: 'reinforced_training_robe', count: 1 }],
 			questAdvanced: true,
 			rounds: 5
 		};
@@ -1073,7 +1073,7 @@ describe('shown turn order', () => {
 
 	it('ignores non-exit intents once the result is final', () => {
 		const { session, quickSlots } = newSession();
-		session.result = { outcome: 'victory', reward: null, questAdvanced: false, rounds: 5 };
+		session.result = { outcome: 'victory', rewards: [], questAdvanced: false, rounds: 5 };
 		expect(step(session, [{ type: 'guard' }], quickSlots)).toBeNull();
 		expect(step(session, [{ type: 'retry' }], quickSlots)).toEqual({ type: 'retry' });
 	});
@@ -1447,7 +1447,7 @@ describe('squad combat session', () => {
 
 		expect(session.result).toMatchObject({
 			outcome: 'victory',
-			reward: null,
+			rewards: [],
 			questAdvanced: false
 		});
 		expect(hero.health).toBeGreaterThan(0);
@@ -1485,7 +1485,7 @@ describe('squad combat session', () => {
 		).toBeGreaterThan(0);
 		expect(session.result).toMatchObject({
 			outcome: 'defeat',
-			reward: null,
+			rewards: [],
 			questAdvanced: false
 		});
 	});

@@ -21,7 +21,6 @@
 	} = $props();
 
 	const result = $derived(battle.result!);
-	const rewardText = $derived(formatReward(result.reward));
 
 	// The scroll removes the focused battle control; restore scene focus when the modal unmounts.
 	const manageResultFocus: Attachment<HTMLElement> = (node) => {
@@ -133,19 +132,17 @@
 		<strong class="result-title">{result.outcome === 'victory' ? 'Victory' : 'Defeat'}</strong>
 		<span class="result-rounds">{result.rounds} {result.rounds === 1 ? 'round' : 'rounds'}</span>
 
-		{#if result.reward}
+		{#each result.rewards as reward, index (index)}
 			<div class="result-reward" data-testid="battle-result-reward">
 				<span class="reward-art" aria-hidden="true"
 					><span
 						class="item-art"
-						style:background-position={atlasBackgroundPosition(
-							ITEM_ART_INDEX[result.reward.itemId]
-						)}
+						style:background-position={atlasBackgroundPosition(ITEM_ART_INDEX[reward.itemId])}
 					></span></span
 				>
-				<span>{rewardText}</span>
+				<span>{formatReward(reward)}</span>
 			</div>
-		{/if}
+		{/each}
 		{#if result.questAdvanced}
 			<span class="result-quest" data-testid="battle-result-quest">Objective complete</span>
 		{/if}
