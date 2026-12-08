@@ -40,6 +40,34 @@ describe('focused interactive controls', () => {
 		button.remove();
 	});
 
+	it('keeps U out of every editable form, including inherited contenteditable', () => {
+		const host = document.createElement('div');
+		const plaintext = document.createElement('div');
+		plaintext.setAttribute('contenteditable', 'plaintext-only');
+		const bare = document.createElement('div');
+		bare.setAttribute('contenteditable', '');
+		const inherited = document.createElement('div');
+		inherited.setAttribute('contenteditable', 'true');
+		const child = document.createElement('span');
+		inherited.append(child);
+		document.body.append(host, plaintext, bare, inherited);
+		const input = createInputController(host);
+		try {
+			for (const editor of [plaintext, bare, child]) {
+				editor.dispatchEvent(
+					new KeyboardEvent('keydown', { key: 'u', bubbles: true, cancelable: true })
+				);
+				expect(input.getSnapshot().toggleArts).toBe(false);
+			}
+		} finally {
+			input.dispose();
+			host.remove();
+			plaintext.remove();
+			bare.remove();
+			inherited.remove();
+		}
+	});
+
 	it('keeps exploration movement and interaction out of an open dialog', () => {
 		const host = document.createElement('div');
 		const dialog = document.createElement('div');

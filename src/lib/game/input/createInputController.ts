@@ -55,7 +55,9 @@ export function createInputController(
 		if (event.ctrlKey || event.metaKey || event.altKey) return;
 		const key = event.key.toLowerCase();
 		const focused = event.target instanceof HTMLElement ? event.target : null;
-		const editing = focused?.matches(TEXT_INPUT) ?? false;
+		// isContentEditable also covers bare and plaintext-only contenteditable hosts and their
+		// inherited descendants, which the selector alone would miss.
+		const editing = focused?.isContentEditable === true || (focused?.matches(TEXT_INPUT) ?? false);
 		const regionOwnsFocus = focused?.matches('[role="region"][tabindex]') ?? false;
 		const verticalOverflow = focused !== null && focused.scrollHeight > focused.clientHeight + 1;
 		const horizontalOverflow = focused !== null && focused.scrollWidth > focused.clientWidth + 1;
@@ -104,7 +106,7 @@ export function createInputController(
 			toggleInventory = true;
 			return;
 		}
-		if (!editing && key === 'u') {
+		if (!editing && key === 'u' && !event.shiftKey) {
 			toggleArts = true;
 			return;
 		}

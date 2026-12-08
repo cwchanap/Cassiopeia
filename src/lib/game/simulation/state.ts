@@ -159,11 +159,27 @@ export function createInitialGameState(
 	return state;
 }
 
+/** Returns whether the modal overlay changed at any point, including an open-then-close frame. */
 export function stepGame(
 	state: GameState,
 	input: InputSnapshot,
 	deltaTime: number,
 	commands: GameCommand[] = []
+): boolean {
+	const frame: OverlayTransitions = { overlayChanged: false };
+	stepGameFrame(state, input, deltaTime, commands, frame);
+	return frame.overlayChanged;
+}
+
+/** A frame's modal changes; open-then-close must stay visible even when the final state matches. */
+type OverlayTransitions = { overlayChanged: boolean };
+
+function stepGameFrame(
+	state: GameState,
+	input: InputSnapshot,
+	deltaTime: number,
+	commands: GameCommand[],
+	frame: OverlayTransitions
 ): void {
 	const dt = Math.min(Math.max(deltaTime, 0), 0.05);
 	const explicitPause = commands.some((command) => command.type === 'togglePause');
@@ -187,12 +203,16 @@ export function stepGame(
 	// pause edge.
 	const overlayAtFrameStart = state.overlay;
 	const overlayCommandChanged = processInventoryCommands(state, commands);
+	frame.overlayChanged = overlayCommandChanged;
 
 	if (explicitPause) {
 		if (!state.paused) {
 			queueBattleEvents();
 		}
 		// An explicit pause closes the modal before pausing; a pause never strands an overlay.
+		if (state.overlay !== null) {
+			frame.overlayChanged = true;
+		}
 		state.overlay = null;
 		state.paused = !state.paused;
 		updatePrompt(state);
@@ -208,6 +228,7 @@ export function stepGame(
 		// Escape closes whatever overlay owned focus this frame, even when a queued close or
 		// toggle already removed it; the same Escape must never fall through to pause.
 		if (state.overlay !== null || overlayAtFrameStart !== null) {
+			frame.overlayChanged = true;
 			state.overlay = null;
 			updatePrompt(state);
 			return;
@@ -230,6 +251,7 @@ export function stepGame(
 	}
 
 	const overlayInputChanged = processOverlayInput(state, input);
+	frame.overlayChanged = frame.overlayChanged || overlayInputChanged;
 
 	if (state.paused) {
 		updatePrompt(state);

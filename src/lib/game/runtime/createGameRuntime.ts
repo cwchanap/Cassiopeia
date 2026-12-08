@@ -116,7 +116,6 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 
 		const previousMode = state.mode.kind;
 		const previousSession = state.mode.kind === 'battle' ? state.mode.session : null;
-		const previousOverlay = state.overlay;
 		const queued = pendingCommands;
 		pendingCommands = [];
 		const snapshot = input.getSnapshot();
@@ -138,14 +137,10 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		const inputSnapshot = battleBlocked
 			? { ...snapshot, pause: false, battleIntents: [] }
 			: snapshot;
-		stepGame(state, inputSnapshot, deltaTime, commands);
+		const overlayChanged = stepGame(state, inputSnapshot, deltaTime, commands);
 
 		const session = state.mode.kind === 'battle' ? state.mode.session : null;
-		if (
-			state.mode.kind !== previousMode ||
-			session !== previousSession ||
-			state.overlay !== previousOverlay
-		) {
+		if (state.mode.kind !== previousMode || session !== previousSession || overlayChanged) {
 			pointerOnBoard = false;
 			// Enter, Retry, Return and overlay opens/closes discard held movement and edges;
 			// otherwise a key held through the change would move the village on the next frame.

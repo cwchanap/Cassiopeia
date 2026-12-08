@@ -8,6 +8,7 @@ type Listener = (event: {
 	ctrlKey?: boolean;
 	metaKey?: boolean;
 	altKey?: boolean;
+	shiftKey?: boolean;
 	preventDefault?: () => void;
 }) => void;
 
@@ -80,6 +81,7 @@ describe('input reset', () => {
 		keydown({ key: 'u', ctrlKey: true, target: null, preventDefault: () => {} });
 		keydown({ key: 'u', metaKey: true, target: null, preventDefault: () => {} });
 		keydown({ key: 'u', altKey: true, target: null, preventDefault: () => {} });
+		keydown({ key: 'U', shiftKey: true, target: null, preventDefault: () => {} });
 		expect(input.getSnapshot().toggleArts).toBe(false);
 
 		keydown({ key: 'u', target: null, preventDefault: () => {} });

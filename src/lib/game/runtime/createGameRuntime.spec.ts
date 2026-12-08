@@ -83,6 +83,7 @@ describe('game runtime progress persistence', () => {
 			cancelAnimationFrame: vi.fn()
 		});
 		browserMocks.getSnapshot.mockReset();
+		browserMocks.clear.mockReset();
 		browserMocks.getSnapshot.mockReturnValue({
 			moveX: 0,
 			moveZ: 0,
@@ -163,6 +164,42 @@ describe('game runtime progress persistence', () => {
 		frame(3000);
 		expect(latest().overlay).toBeNull();
 		expect(latest().inventory.feedback).toBe('Arts scroll closed');
+	});
+
+	it('clears held movement when an overlay opens and closes in one frame', () => {
+		const onHudUpdate = vi.fn();
+		const runtime = createRuntime(onHudUpdate);
+		const input = {
+			moveX: 0,
+			moveZ: 0,
+			dash: false,
+			interact: false,
+			pause: false,
+			toggleInventory: false,
+			toggleArts: false,
+			battleIntents: [],
+			reducedMotion: true
+		};
+		browserMocks.getSnapshot.mockImplementation(() => ({ ...input }));
+		browserMocks.clear.mockImplementation(() => {
+			input.moveX = 0;
+			input.moveZ = 0;
+			input.toggleArts = false;
+		});
+		const latest = () => onHudUpdate.mock.calls.at(-1)![0];
+
+		input.moveX = 1;
+		runtime.toggleArts();
+		input.toggleArts = true;
+		frame();
+
+		// The arts command opened and the U edge closed it again: final equals initial.
+		expect(latest().overlay).toBeNull();
+		expect(browserMocks.clear).toHaveBeenCalledTimes(1);
+
+		const start = latest().playerPosition;
+		frame(2000);
+		expect(latest().playerPosition).toEqual(start);
 	});
 
 	it('does not write when arts commands change no progress', () => {
