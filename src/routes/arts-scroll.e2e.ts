@@ -1,0 +1,274 @@
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { FULL_ROSTER, cloneRoster } from '$lib/game/simulation/battle';
+import { createStarterItemProgress } from '$lib/game/simulation/items';
+import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
+
+// A DOM-only village flow, but every frame still renders software WebGL; keep the budget generous.
+const TEST_TIMEOUT = 600_000;
+const VIEWPORT = { width: 1180, height: 720 };
+const REFERENCE_SIZES = [
+	{ width: 1600, height: 900 },
+	{ width: 1180, height: 720 }
+];
+const SEED_GUARD_KEY = 'arts-scroll-seeded';
+
+// The actual post-victory progress from the practice journey: one first-win manual sits in the
+// bag, practice_spar is claimed, Stone Palm is neither learned nor seen, and every disciple
+// fields their catalog loadout.
+function postPracticeProgress() {
+	const items = createStarterItemProgress();
+	items.inventory.manual_stone_palm = 1;
+	return {
+		items,
+		quest: { stepIndex: QUEST_STEPS.length, stepProgress: 0 },
+		roster: cloneRoster(FULL_ROSTER),
+		learnedArtIds: [],
+		seenArtIds: ['sect_sword_form', 'sect_breathing'],
+		firstWinsClaimed: ['practice_spar']
+	};
+}
+
+async function attachHudShot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+	const shotPath = testInfo.outputPath(`${name}.png`);
+	await page.screenshot({ path: shotPath });
+	await testInfo.attach(name, { path: shotPath, contentType: 'image/png' });
+}
+
+function readProgress(page: Page) {
+	return page.evaluate(() =>
+		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v4') ?? 'null')
+	);
+}
+
+test.use({ viewport: VIEWPORT });
+
+test('reads the practice manual, previews, equips, and persists Stone Palm across a reload', async ({
+	page
+}, testInfo) => {
+	test.setTimeout(TEST_TIMEOUT);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.clock.install();
+	const progress = postPracticeProgress();
+	await page.addInitScript(
+		(seed) => {
+			// One-shot across reloads: a reappearing fixture must never repair the save the game
+			// itself wrote, so a lost learn/inspect/equip still fails the post-reload assertions.
+			if (sessionStorage.getItem(seed.guard) === '1') return;
+			sessionStorage.setItem(seed.guard, '1');
+			localStorage.setItem('cassiopeia.gameProgress.v4', JSON.stringify(seed.progress));
+		},
+		{ guard: SEED_GUARD_KEY, progress }
+	);
+	await page.goto('/');
+
+	const bag = page.getByTestId('bag-panel');
+	const arts = page.getByTestId('arts-overlay');
+	const preview = page.getByTestId('arts-preview');
+	const externalCard = page.getByTestId('arts-external-card');
+	await expect(page.getByTestId('game-shell')).toBeVisible();
+	await expect(page.getByTestId('objective-chip')).toContainText('free roam');
+	await expect(page.locator('canvas.wuxia-canvas')).not.toHaveAttribute('data-assets', 'loading', {
+		timeout: 120_000
+	});
+	await expect(page.locator('canvas.wuxia-canvas')).toHaveAttribute('data-assets', 'ready');
+
+	// Pace real RAF/render frames from here on; every documented wait advances one game frame.
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 30_000);
+	const advanceFrame = () => page.clock.fastForward(50);
+
+	// The minimap polygons are a pure projection of the player position; comparing them before
+	// and after each overlay session proves no held movement leaked through or past the modal.
+	const mapSignature = () =>
+		page.evaluate(() =>
+			Array.from(document.querySelectorAll('[data-testid="mini-map"] .map-region'))
+				.map((region) => region.getAttribute('points'))
+				.join('|')
+		);
+	const atRest = await mapSignature();
+	expect(atRest.length).toBeGreaterThan(0);
+
+	const settleCanvas = async (size: { width: number; height: number }) => {
+		await expect
+			.poll(
+				async () => {
+					await advanceFrame();
+					return page.locator('canvas.wuxia-canvas').evaluate((element, viewport) => {
+						const canvas = element as HTMLCanvasElement;
+						const ratio = Math.min(window.devicePixelRatio, 2);
+						return (
+							canvas.clientWidth === viewport.width &&
+							canvas.clientHeight === viewport.height &&
+							canvas.width === Math.floor(viewport.width * ratio) &&
+							canvas.height === Math.floor(viewport.height * ratio)
+						);
+					}, size);
+				},
+				{ timeout: 60_000, intervals: [0] }
+			)
+			.toBe(true);
+		await advanceFrame();
+	};
+
+	// Bag: the earned manual is still readable, and reading consumes its only copy.
+	await page.getByTestId('bag-toggle').click();
+	await advanceFrame();
+	await expect(bag).toBeVisible();
+	await expect(page.getByTestId('bag-close')).toBeFocused();
+	const manualRow = page.getByTestId('bag-manual-manual_stone_palm');
+	await expect(manualRow).toContainText('Manual: Stone Palm');
+	await expect(manualRow.locator('small')).toHaveText('x1');
+	await expect(page.getByTestId('bag-read-manual_stone_palm')).toBeEnabled();
+	await page.getByTestId('bag-read-manual_stone_palm').click();
+	await advanceFrame();
+	await expect(page.getByTestId('item-feedback')).toHaveText('Learned Stone Palm');
+	await expect(manualRow).toHaveCount(0);
+	await page.getByTestId('bag-close').click();
+	await advanceFrame();
+	await expect(bag).toHaveCount(0);
+
+	// Arts by U: focus enters the scroll, and Escape closes it without pausing the village.
+	await page.getByTestId('scene-host').focus();
+	await page.keyboard.press('u');
+	await advanceFrame();
+	await expect(arts).toBeVisible();
+	await expect(page.getByTestId('arts-close')).toBeFocused();
+	await page.keyboard.press('Escape');
+	await advanceFrame();
+	await expect(arts).toHaveCount(0);
+	await expect(page.getByTestId('pause-panel')).toHaveCount(0);
+	await expect(page.getByTestId('scene-host')).toBeFocused();
+	expect(await mapSignature()).toBe(atRest);
+
+	// Arts by button: the HUD opener works too and owns focus on close.
+	await page.getByTestId('arts-toggle').click();
+	await advanceFrame();
+	await expect(arts).toBeVisible();
+	await expect(page.getByTestId('arts-close')).toBeFocused();
+	await expect(page.getByTestId('mini-map')).toHaveCount(0);
+
+	// New flags the learned-but-uninspected Stone Palm; nothing is previewed until selection.
+	const stoneRow = page.getByTestId('arts-library-stone_palm');
+	await expect(stoneRow).toBeVisible();
+	await expect(stoneRow).toContainText('Stone Palm');
+	await expect(page.getByTestId('arts-new-stone_palm')).toHaveText('New');
+	await expect(preview).toHaveAttribute('data-art-id', '');
+	await expect(externalCard).toHaveAttribute('data-art-id', 'sect_sword_form');
+	await expect(externalCard).toContainText('Sect Sword Form');
+
+	// Selecting the library row inspects it (New clears) and previews it without equipping:
+	// the current sword art stays in its slot.
+	await stoneRow.click();
+	await advanceFrame();
+	await expect(page.getByTestId('arts-new-stone_palm')).toHaveCount(0);
+	await expect(preview).toHaveAttribute('data-art-id', 'stone_palm');
+	await expect(preview).toContainText('Stone Palm');
+	await expect(page.getByTestId('arts-equip')).toHaveText('Equip Stone Palm');
+	await expect(page.getByTestId('arts-practitioners-stone_palm')).toHaveText(
+		'No one currently practises it'
+	);
+	await expect(externalCard).toHaveAttribute('data-art-id', 'sect_sword_form');
+
+	// Capture the scroll with its candidate preview at both reference sizes.
+	for (const size of REFERENCE_SIZES) {
+		await page.setViewportSize(size);
+		await settleCanvas(size);
+		await page.evaluate(() => document.fonts.ready);
+		await preview.scrollIntoViewIfNeeded();
+		await advanceFrame();
+		await attachHudShot(page, testInfo, `arts-scroll-${size.width}x${size.height}`);
+	}
+	await page.setViewportSize(VIEWPORT);
+	await settleCanvas(VIEWPORT);
+	await page.evaluate(() => document.fonts.ready);
+	await preview.scrollIntoViewIfNeeded();
+	await advanceFrame();
+	await expect(preview).toHaveAttribute('data-art-id', 'stone_palm');
+	await expect(externalCard).toHaveAttribute('data-art-id', 'sect_sword_form');
+
+	// Behind the scroll: held movement stays out, and the bag shortcut is refused rather than
+	// opening a second overlay.
+	await page.keyboard.down('d');
+	await advanceFrame();
+	await page.keyboard.up('d');
+	await page.keyboard.press('i');
+	await advanceFrame();
+	await expect(page.getByTestId('bag-overlay')).toHaveCount(0);
+	await expect(page.getByTestId('item-feedback')).toHaveText(
+		'Cannot open the bag while the arts scroll is open'
+	);
+	await expect(arts).toBeVisible();
+
+	// Equip the previewed art: the external slot changes only now.
+	await page.getByTestId('arts-equip').click();
+	await advanceFrame();
+	await expect(externalCard).toHaveAttribute('data-art-id', 'stone_palm');
+	await expect(externalCard).toContainText('Stone Palm');
+	await expect(page.getByTestId('arts-practitioners-stone_palm')).toHaveText(
+		'Practised by Initiate'
+	);
+
+	await page.keyboard.press('Escape');
+	await advanceFrame();
+	await expect(arts).toHaveCount(0);
+	await expect(page.getByTestId('pause-panel')).toHaveCount(0);
+	await expect(page.getByTestId('arts-toggle')).toBeFocused();
+	expect(await mapSignature()).toBe(atRest);
+
+	// The game itself persisted the read, inspection, equip and claim before the reload.
+	const earned = await readProgress(page);
+	expect(earned?.items.inventory.manual_stone_palm).toBeUndefined();
+	expect(earned?.items.inventory.lesser_healing_pill).toBe(3);
+	expect(earned?.items.inventory.lesser_qi_pill).toBe(2);
+	expect(earned?.learnedArtIds).toEqual(['stone_palm']);
+	expect(earned?.seenArtIds).toEqual(['sect_sword_form', 'sect_breathing', 'stone_palm']);
+	expect(earned?.firstWinsClaimed).toEqual(['practice_spar']);
+	expect(earned?.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+	expect(earned?.roster).toEqual(
+		progress.roster.map((entry) =>
+			entry.discipleId === 'hero' ? { ...entry, externalArtId: 'stone_palm' } : entry
+		)
+	);
+
+	await page.clock.resume();
+	await page.reload();
+	await expect(page.getByTestId('game-shell')).toBeVisible();
+	await expect(page.getByTestId('objective-chip')).toContainText('free roam');
+	await expect(page.locator('canvas.wuxia-canvas')).not.toHaveAttribute('data-assets', 'loading', {
+		timeout: 120_000
+	});
+	await expect(page.locator('canvas.wuxia-canvas')).toHaveAttribute('data-assets', 'ready');
+
+	// The one-shot fixture did not reapply: the game's own save carries learning, inspection,
+	// claim and loadout into the reload.
+	const reloaded = await readProgress(page);
+	expect(reloaded?.items.inventory.manual_stone_palm).toBeUndefined();
+	expect(reloaded?.learnedArtIds).toEqual(['stone_palm']);
+	expect(reloaded?.seenArtIds).toEqual(['sect_sword_form', 'sect_breathing', 'stone_palm']);
+	expect(reloaded?.firstWinsClaimed).toEqual(['practice_spar']);
+	expect(
+		reloaded?.roster?.find((entry: { discipleId: string }) => entry.discipleId === 'hero')
+	).toMatchObject({ externalArtId: 'stone_palm', internalArtId: 'sect_breathing' });
+
+	// The reloaded library is derived from the learned arts and the saved loadout; Stone Palm
+	// stays inspected, and its practitioners reflect the hero's new external art.
+	await page.getByTestId('arts-toggle').click();
+	await expect(arts).toBeVisible();
+	await expect(page.getByTestId('arts-library-stone_palm')).toBeVisible();
+	await expect(page.getByTestId('arts-new-stone_palm')).toHaveCount(0);
+	await expect(page.getByTestId('arts-external-card')).toHaveAttribute('data-art-id', 'stone_palm');
+	await expect(page.getByTestId('arts-practitioners-stone_palm')).toHaveText(
+		'Practised by Initiate'
+	);
+	await page.keyboard.press('Escape');
+	await expect(arts).toHaveCount(0);
+
+	// The read manual is gone from the reloaded bag, and the untouched pills stay untouched.
+	await page.getByTestId('bag-toggle').click();
+	await expect(bag).toBeVisible();
+	await expect(page.getByTestId('bag-manual-manual_stone_palm')).toHaveCount(0);
+	await expect(page.getByTestId('bag-item-lesser_healing_pill')).toContainText('x3');
+	await expect(page.getByTestId('bag-item-lesser_qi_pill')).toContainText('x2');
+	await page.getByTestId('bag-close').click();
+	await expect(bag).toHaveCount(0);
+	await expect(page.getByTestId('deployment-hud')).toHaveCount(0);
+});
