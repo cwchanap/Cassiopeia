@@ -20,7 +20,7 @@ import {
 	createBattleSession,
 	stepBattleSession
 } from './battleSession';
-import { equipArt, inspectArt, knownArts, readManual } from './arts';
+import { createHudArtsSnapshot, equipArt, inspectArt, knownArts, readManual } from './arts';
 import type { ArtsCommandResult } from './arts';
 import { activeDialogueLine, advanceDialogue, practiceLinesFor } from './dialogue';
 import {
@@ -411,6 +411,10 @@ export function toHudSnapshot(state: GameState): HudSnapshot {
 		dashCooldownMax: DASH_COOLDOWN,
 		battle,
 		deployment,
+		arts:
+			state.overlay === 'arts'
+				? createHudArtsSnapshot(state.roster, state.items, known, state.seenArtIds)
+				: null,
 		isPaused: state.paused,
 		overlay: state.overlay,
 		inventory: createHudInventorySnapshot(

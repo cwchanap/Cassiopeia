@@ -20,6 +20,7 @@ import type {
 	RosterEntry,
 	Terrain
 } from './battle';
+import type { MoveDiagram } from './moveDiagrams';
 
 export type VillagerId =
 	| 'elder_shen'
@@ -526,6 +527,98 @@ export type HudDeployment = {
 	cancelEnabled: boolean;
 };
 
+/** Internal-art passives as numbers; the scroll formats their text. */
+export type HudArtsPassive = {
+	maxQi: number;
+	qiRegen: number;
+	gatherBonus: number;
+	damageTakenPercent: number;
+	moveBonus: number;
+};
+
+/** Exactly what the next battle fields for one disciple under one internal art. */
+export type HudArtsSheet = {
+	maxHealth: number;
+	maxQi: number;
+	power: number;
+	agility: number;
+	movement: number;
+	qiRegen: number;
+	gatherBonus: number;
+	damageTakenPercent: number;
+	moveBonus: number;
+};
+
+/** One equipped move as the scroll shows it, with the frozen north-facing illustration. */
+export type HudArtsMoveCard = {
+	slot: MoveSlot;
+	moveId: MoveId;
+	name: string;
+	qiCost: number;
+	baseDamage: number;
+	targeting: MoveTargeting;
+	ignoreGuard: boolean;
+	description: string;
+	diagram: MoveDiagram;
+};
+
+export type HudArtsPractitioner = {
+	discipleId: DiscipleId;
+	name: string;
+};
+
+export type HudArtsExternalEntry = {
+	artId: ExternalArtId;
+	name: string;
+	description: string;
+	isNew: boolean;
+	/** Joined disciples currently fielding this art, in roster order. */
+	practitioners: HudArtsPractitioner[];
+	moves: HudArtsMoveCard[];
+};
+
+export type HudArtsInternalEntry = {
+	artId: InternalArtId;
+	name: string;
+	description: string;
+	isNew: boolean;
+	/** Joined disciples currently fielding this art, in roster order. */
+	practitioners: HudArtsPractitioner[];
+	passive: HudArtsPassive;
+};
+
+/** The available sect library, grouped by category in stable catalog order. */
+export type HudArtsLibrary = {
+	external: HudArtsExternalEntry[];
+	internal: HudArtsInternalEntry[];
+};
+
+export type HudArtsInternalSheet = {
+	artId: InternalArtId;
+	name: string;
+	sheet: HudArtsSheet;
+};
+
+/** One joined disciple: current slots and next-battle sheet plus internal-art candidates. */
+export type HudArtsCard = {
+	discipleId: DiscipleId;
+	name: string;
+	shortName: string;
+	externalArtId: ExternalArtId;
+	externalArtName: string;
+	internalArtId: InternalArtId;
+	internalArtName: string;
+	sheet: HudArtsSheet;
+	/** One sheet per known internal art (the current art included), catalog order. */
+	internalSheets: HudArtsInternalSheet[];
+};
+
+/** The arts scroll read model; projected only while the arts overlay owns focus. */
+export type HudArtsSnapshot = {
+	roster: HudArtsCard[];
+	library: HudArtsLibrary;
+};
+
 export type GameState = {
 	mode: GameMode;
 	paused: boolean;
@@ -615,6 +708,8 @@ export type HudSnapshot = {
 	dashCooldownMax: number;
 	battle: HudBattle | null;
 	deployment: HudDeployment | null;
+	/** The arts scroll projection; null unless the arts overlay owns focus. */
+	arts: HudArtsSnapshot | null;
 	isPaused: boolean;
 	/** Which modal overlay owns focus; the legacy bag isOpen is derived from this. */
 	overlay: GameOverlay | null;

@@ -1,14 +1,32 @@
-import { EXTERNAL_ARTS, INTERNAL_ARTS } from './battle/content';
-import { DISCIPLES } from './battle/squadContent';
+import { EXTERNAL_ARTS, INTERNAL_ARTS, MOVES } from './battle/content';
+import { DISCIPLES, projectAllySheet } from './battle/squadContent';
 import type { DiscipleId, RosterEntry } from './battle/squadContent';
 import type {
 	ExternalArtDefinition,
 	ExternalArtId,
 	InternalArtDefinition,
-	InternalArtId
+	InternalArtId,
+	MoveDefinition,
+	MoveId,
+	MoveSlot,
+	MoveTargeting
 } from './battle/types';
 import { ITEM_CATALOG } from './items';
-import type { ArtId, ItemDefinition, ItemId, ItemProgress } from './types';
+import { MOVE_DIAGRAMS } from './moveDiagrams';
+import type {
+	ArtId,
+	HudArtsCard,
+	HudArtsExternalEntry,
+	HudArtsInternalEntry,
+	HudArtsMoveCard,
+	HudArtsPassive,
+	HudArtsPractitioner,
+	HudArtsSheet,
+	HudArtsSnapshot,
+	ItemDefinition,
+	ItemId,
+	ItemProgress
+} from './types';
 
 /**
  * The persistent slices arts commands read or mutate; GameState satisfies this structurally.
@@ -68,6 +86,140 @@ export function isNewArt(
 	seenArtIds: readonly ArtId[]
 ): boolean {
 	return known.has(artId) && !seenArtIds.includes(artId);
+}
+
+/**
+ * The arts scroll read model: joined cards with current and candidate sheets, plus the known
+ * library and its practitioners. Pure projection; every value is copied from the catalogs.
+ */
+export function createHudArtsSnapshot(
+	roster: readonly RosterEntry[],
+	items: ItemProgress,
+	known: ReadonlySet<ArtId>,
+	seenArtIds: readonly ArtId[]
+): HudArtsSnapshot {
+	const knownInternalIds = CATALOG_ART_IDS.filter(
+		(artId): artId is InternalArtId => known.has(artId) && hasOwn(INTERNAL_ARTS, artId)
+	);
+	const cards: HudArtsCard[] = roster.map((entry) => {
+		const disciple = DISCIPLES[entry.discipleId];
+		return {
+			discipleId: entry.discipleId,
+			name: disciple.name,
+			shortName: disciple.shortName,
+			externalArtId: entry.externalArtId,
+			externalArtName: EXTERNAL_ARTS[entry.externalArtId].name,
+			internalArtId: entry.internalArtId,
+			internalArtName: INTERNAL_ARTS[entry.internalArtId].name,
+			sheet: sheetFor(entry, items),
+			internalSheets: knownInternalIds.map((artId) => ({
+				artId,
+				name: INTERNAL_ARTS[artId].name,
+				sheet: sheetFor({ ...entry, internalArtId: artId }, items)
+			}))
+		};
+	});
+
+	const external: HudArtsExternalEntry[] = [];
+	const internal: HudArtsInternalEntry[] = [];
+	for (const artId of CATALOG_ART_IDS) {
+		if (!known.has(artId)) {
+			continue;
+		}
+		if (hasOwn(EXTERNAL_ARTS, artId)) {
+			const art = EXTERNAL_ARTS[artId as ExternalArtId];
+			external.push({
+				artId: art.id,
+				name: art.name,
+				description: ART_DESCRIPTIONS[art.id],
+				isNew: isNewArt(art.id, known, seenArtIds),
+				practitioners: practitionersFor(roster, 'external', art.id),
+				moves: MOVE_SLOTS.map((slot) => moveCard(slot, art.moves[slot]))
+			});
+		} else if (hasOwn(INTERNAL_ARTS, artId)) {
+			const art = INTERNAL_ARTS[artId as InternalArtId];
+			internal.push({
+				artId: art.id,
+				name: art.name,
+				description: ART_DESCRIPTIONS[art.id],
+				isNew: isNewArt(art.id, known, seenArtIds),
+				practitioners: practitionersFor(roster, 'internal', art.id),
+				passive: passiveOf(art)
+			});
+		}
+	}
+
+	return { roster: cards, library: { external, internal } };
+}
+
+const MOVE_SLOTS: readonly MoveSlot[] = ['basic', 'technique', 'finisher'];
+
+/** Authored scroll copy; combat behavior stays in the engine definitions. */
+const ART_DESCRIPTIONS: Readonly<Record<ArtId, string>> = {
+	sect_sword_form: 'Balanced jian forms: measured cuts, precise thrusts and a sweeping finish.',
+	stone_palm: 'Iron palm strikes that trade reach for crushing force and break through Guard.',
+	monk_staff: 'Long staff sweeps that control a wide arc and end in a whirling blow.',
+	willow_darts: 'Thrown darts that strike from range and finish with a falling volley.',
+	sect_breathing: 'Foundational breathing that deepens the qi pool and gathers steadily.',
+	iron_body: 'Hardened breath that softens blows, trading qi capacity for resilience.',
+	flowing_cloud_steps: 'Lightfoot breathing that quickens the feet and adds one step of movement.'
+};
+
+function sheetFor(entry: RosterEntry, items: ItemProgress): HudArtsSheet {
+	const sheet = projectAllySheet(entry, items);
+	return { ...sheet, ...passiveOf(INTERNAL_ARTS[entry.internalArtId]) };
+}
+
+function passiveOf(art: InternalArtDefinition): HudArtsPassive {
+	return {
+		maxQi: art.maxQi,
+		qiRegen: art.qiRegen,
+		gatherBonus: art.gatherBonus,
+		damageTakenPercent: art.damageTakenPercent,
+		moveBonus: art.moveBonus
+	};
+}
+
+function practitionersFor(
+	roster: readonly RosterEntry[],
+	slot: 'external' | 'internal',
+	artId: ArtId
+): HudArtsPractitioner[] {
+	return roster
+		.filter((entry) => (slot === 'external' ? entry.externalArtId : entry.internalArtId) === artId)
+		.map((entry) => ({ discipleId: entry.discipleId, name: DISCIPLES[entry.discipleId].name }));
+}
+
+function moveCard(slot: MoveSlot, moveId: MoveId): HudArtsMoveCard {
+	const move = MOVES[moveId];
+	return {
+		slot,
+		moveId,
+		name: move.name,
+		qiCost: move.qiCost,
+		baseDamage: move.baseDamage,
+		targeting: move.targeting,
+		ignoreGuard: move.ignoreGuard,
+		description: describeMove(move),
+		diagram: MOVE_DIAGRAMS[moveId]
+	};
+}
+
+function describeMove(move: MoveDefinition): string {
+	const cost = move.qiCost === 0 ? 'no qi' : `${move.qiCost} qi`;
+	const guard = move.ignoreGuard ? 'ignores Guard' : 'Guard applies';
+	return `${targetingText(move.targeting)}; ${move.baseDamage} damage; ${cost}; ${guard}`;
+}
+
+function targetingText(targeting: MoveTargeting): string {
+	switch (targeting.shape) {
+		case 'single':
+			return `Single target, range ${targeting.range}`;
+		case 'line':
+			return `Line of ${targeting.length}`;
+		case 'arc':
+			return 'Arc around the aim';
+	}
 }
 
 /** Reads one owned manual: learns its art and consumes exactly one copy. Never equips. */
