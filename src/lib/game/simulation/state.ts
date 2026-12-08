@@ -595,7 +595,8 @@ function hudBattleResult(result: BattleResult, known: ReadonlySet<ArtId>): HudBa
 				...reward,
 				kind: item.kind,
 				description: item.description,
-				isNewArt: item.teachesArtId !== undefined && !known.has(item.teachesArtId)
+				isNewArt:
+					item.kind === 'manual' && item.teachesArtId !== undefined && !known.has(item.teachesArtId)
 			};
 		})
 	};
