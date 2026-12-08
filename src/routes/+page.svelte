@@ -744,6 +744,16 @@
 		height: 100%;
 		min-height: 0;
 	}
+	/* Stacked scroll body at narrow widths; the panel owns the vertical scroll. */
+	@media (max-width: 900px) {
+		.arts-panel {
+			overflow: auto;
+		}
+		.arts-mount {
+			height: auto;
+			min-height: 100%;
+		}
+	}
 	.bag-panel {
 		position: absolute;
 		z-index: 2;

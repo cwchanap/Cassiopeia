@@ -730,4 +730,30 @@
 		line-height: 1.3;
 		overflow-wrap: anywhere;
 	}
+	/* Below the three-column reference width, stack the columns and let the panel scroll. */
+	@media (max-width: 900px) {
+		.arts-scroll {
+			height: auto;
+			grid-template-rows: auto auto;
+		}
+		.arts-columns {
+			grid-template-columns: minmax(0, 1fr);
+			overflow: visible;
+		}
+		.column {
+			overflow: visible;
+		}
+		.roster {
+			padding-right: 0;
+			padding-bottom: 8px;
+			border-right: 0;
+			border-bottom: 1px solid color-mix(in srgb, var(--wood) 24%, transparent);
+		}
+		.library {
+			padding-top: 8px;
+			padding-left: 0;
+			border-top: 1px solid color-mix(in srgb, var(--wood) 24%, transparent);
+			border-left: 0;
+		}
+	}
 </style>
