@@ -78,8 +78,13 @@ the random first-day REWARD_TABLE, quick slots, battle pills or equipment. Add a
 section to the existing village bag with Read and an already-known disabled state. A Read
 command checks unpaused explore mode, owned positive count, known catalog manual, and an
 unknown taught art from knownArts; on success decrement/delete exactly one manual, append the
-art to learnedArtIds and publish feedback. Its New flag is derived (do not mark it seen). Duplicate manual, unknown/nonmanual/absent item, or invalid mode changes
-nothing, including count. Reading adds knowledge only, never auto-equips.
+art to learnedArtIds and publish feedback. Its New flag is derived (do not mark it seen).
+Duplicate manual, unknown/nonmanual/absent item, or invalid mode changes nothing, including
+count. Reading adds knowledge only, never auto-equips. Compute knownArts once per
+toHudSnapshot, pass that read-only set into createHudInventorySnapshot for manual
+known/readable flags, and use it in the battle and arts projections. items.ts accepts
+ReadonlySet<ArtId> as data and must not import arts.ts: arts.ts imports squadContent.ts,
+which already imports items.ts.
 
 Extend EncounterOutcomePolicy with optional firstWinRewards: readonly ItemReward[]; only
 practice_spar authors [{ itemId: 'manual_stone_palm', count: 1 }] in this ticket. Change the
@@ -94,6 +99,18 @@ reload, or read manual cannot reset the claim. Defeat awards nothing and does no
 or village pill counts. Keep items.lastReward's existing first-day semantics (bag feedback may
 describe the new manual separately); result rewards are authoritative for the current win.
 
+Keep BattleResult.rewards as plain ItemReward[] (actual grants). Define a separate
+HudBattleResult as the existing BattleResult fields with rewards: HudBattleReward[],
+where HudBattleReward is ItemReward plus kind: ItemKind, description: string and
+isNewArt: boolean. In hudBattle(state, session, known), project session.result or null:
+read kind/description from ITEM_CATALOG and set isNewArt only for a manual with a
+teachesArtId absent from the derived known set; false for other rewards or already-known
+manuals. Pass the projection via HudBattle.result even when the arts overlay is closed.
+BattleResultScroll renders the projected flag and catalog description; no hardcoded
+New art badge, duplicate subtitle table, or library lookup in the view. Test unknown
+and known manual rewards, nonmanual rows and null/empty results at the projection
+boundary and in the component.
+
 ## Loadout commands and preview
 
 Add GameCommand variants readManual(itemId), equipArt(discipleId, artId), inspectArt(artId)
@@ -103,11 +120,11 @@ dialogue and pause even if a stale command is dispatched. Refactor processInvent
 into one exhaustive switch on GameCommand.type with a never check in the default branch;
 handle existing inventory commands explicitly, leave battleIntent/togglePause to their existing
 owners, share the existing explore/unpaused mutation gate and use command-specific feedback.
-An equip changes only the matching
-external/internal slot of an existing roster entry, preserves its other slot, and requires a
-known art of the correct catalog category; same-art is a harmless no-op. No exclusive ownership
-or restrictions by disciple. Inspect adds the art to seenArtIds only on explicit selection of a known art, not on menu open
-or rendering; save the change. A newly learned row shows New before selection;
+An equip changes only the matching external/internal slot of an existing roster entry,
+preserves its other slot, and requires a known art of the correct catalog category; same-art
+is a harmless no-op. No exclusive ownership or restrictions by disciple. Inspect adds the art
+to seenArtIds only on explicit selection of a known art, not on menu open or rendering; save
+the change. A newly learned row shows New before selection;
 selection clears its persistent badge. Equip requires an explicit confirmation; selection alone
 never changes loadout. Roster names/identities/stats remain authored.
 
@@ -132,15 +149,24 @@ hero accessory; do not alter village qi or add an accessory combat effect. Test 
 against createEncounterSetup + createBattle.
 
 For external move cards, show the catalog name, cost, description of targeting/damage/guard
-behavior and a compact north-oriented grid: derive legal aims and affected cells from
-legalAimCells/affectedCells on a small unobstructed synthetic board sized for the maximum
-catalog range. Use a representative north aim (farthest legal north aim for single range)
-and distinguish legal selectable cells from affected cells where useful; line/arc use their
-actual affected cells. Mark the actor in ink; cinnabar shows affected cells; captions explain
-direction/range and that the board is illustrative. Single range darts do not hit every
-cell on the ray. Compute frozen MOVE_DIAGRAMS keyed by MoveId once at module initialization
-in the simulation read model using those engine helpers; include the relevant data in the
-snapshot, never hardcode a move pattern in Svelte. Keep actual battle terrain/occupancy unchanged.
+behavior and a compact north-oriented grid. Separate engine computation from display:
+derive maxRange from MOVES (single range, line length, arc reach 1; currently 4). Run
+legalAimCells and affectedCells on an unobstructed square of side 2 * maxRange + 1
+(currently 9x9), with origin (maxRange, maxRange), so all four rays fit. Select the
+farthest legal north aim for single-target moves and the adjacent north aim for line/arc.
+Keep north-ray legal aims (same x, smaller z) and affectedCells for that representative
+aim, then translate into a five-column display with actor at (2, maxRange) and
+maxRange + 1 rows (currently 5x5). The displayed actor/aim/affected positions are engine
+coordinates translated relative to origin, not a second targeting calculation. No east,
+west or south aims are drawn in this north-facing illustration; no north affected cell
+may be clipped. Mark the actor in ink, actual affected cells in cinnabar, and other legal
+aims in muted styling. A ranged single-target dart hits only the chosen cell, never its
+whole ray. Captions explain north orientation, range and the illustrative unobstructed
+board. Compute frozen MOVE_DIAGRAMS keyed by MoveId once at module initialization
+in the simulation read model and include the relevant data in the snapshot. Test every
+move against the engine helpers, including range-4 darts and the three-cell arc, and
+assert all displayed cells fit the compact window. No per-move pattern table or change
+to actual battle terrain/occupancy.
 
 ## Village and result UX
 
@@ -157,8 +183,11 @@ extend the glyph manifest and regenerate the licensed subset via the pinned font
 Extend fonts.spec.ts to cover every new label/medallion; missing glyphs fail validation, not a
 runtime fallback. No new image assets.
 
-TechniqueBar opens Arts via button or K (unused shortcut); Escape or Close closes the scroll
-without pausing. Replace GameState.inventoryOpen with overlay: 'bag' | 'arts' | null; expose
+TechniqueBar opens Arts via button or U (unused in the existing input bindings);
+Escape or Close closes the scroll without pausing. U is a one-shot edge like I/B,
+usable over focused non-editing HUD controls; do not intercept text editing, modified
+keys or repeats. K remains exclusively the existing combat technique hotkey, including
+its current focus rules, and must not emit toggleArts or an arts rejection. Replace GameState.inventoryOpen with overlay: 'bag' | 'arts' | null; expose
 the same discriminator on HudSnapshot and pass it to hudLayout. Any legacy bag isOpen display
 field is derived from overlay === 'bag', never separately stored. A shared toggle helper is
 used by keyboard and command paths: open in unpaused explore with no overlay, close if the
@@ -167,22 +196,29 @@ only close their own overlay; Escape closes the current overlay before pausing. 
 pause closes the open overlay before pausing. Neither overlay opens in dialogue, deployment,
 combat, result or pause. Freeze exploration movement, dash, interaction and
 background shortcuts while the modal owns focus; do not let same-frame close/confirm leak to
-the world. Reuse the bag's dialog focus trap/restore pattern, inert underlying HUD, native
-Tab/Enter/Space, and existing Escape edge handling in stepGame. Keep modal input/focus
-session-only and clear held gameplay input on overlay transitions as needed. At 1600x900
+the world. Generalize the bag's dialog attachment and capture the opener before inerting
+the underlying HUD. Add an explicit scrim for each overlay and reuse BattleResultScroll's
+pointerdown preventDefault pattern on the scrim itself (not modal children); background
+clicks never blur or move the scene. Trap Tab/focus within the dialog; restore the opener
+if connected and focusable, otherwise the scene host, after teardown (only if no new
+overlay/pause owns focus). Preserve native Tab/Enter/Space and existing Escape handling.
+Keep modal input/focus session-only; reset toggleArts in getSnapshot() and clear() and use
+existing controller.clear() on overlay transitions. No new window blur listener in this
+ticket; preserve listener disposal. At 1600x900
 match the reference three-column layout and preview styling; at 1180x720 use constrained
 panel height, scroll within columns and reachable controls without overlap or horizontal
 page scroll. Smaller viewport may stack or scroll; no mobile redesign.
 
-BattleResultScroll renders a reward list: manual row with 秘 medallion, name, New art tag
-when unknown and explanatory subtitle; other rewards use their actual counts and existing
-art. Preserve result focus handling, Return/Retry and quest-complete indication only when
+BattleResultScroll renders the projected HudBattleResult reward list: manual row with 秘
+medallion, name, New art tag only when isNewArt is true, and the projected catalog
+description; other rewards use their actual counts and existing art. Preserve result focus handling, Return/Retry and quest-complete indication only when
 quest actually advanced. The mockup's sample two healing pills and quest update are
 illustrative: practice grants just the manual on first win, no invented extra reward or
 quest advancement. Keep result screen functional with zero or multiple rewards. Replace the
 numeric-only item art mapping with an exhaustive Record<ItemId, ItemArt> (atlas index or an
 explicit Hanzi medallion descriptor); map the manual to 秘 and existing items to their unchanged
-indices. Update all consumers to branch by descriptor, with no partial map or silent fallback.
+indices. Update +page.svelte, TechniqueBar.svelte, BattleActionBar.svelte and
+BattleResultScroll.svelte to branch by descriptor, with no partial map or silent fallback.
 
 ## Acceptance (implementation PR, automated)
 
@@ -194,7 +230,10 @@ indices. Update all consumers to branch by descriptor, with no partial map or si
   Inspect clears New only on selection; shared library supports two disciples with the same
   art. Internal preview matches actual next battle qi pool, regeneration, movement/passive;
   selecting without Equip leaves loadout unchanged. Commands rejected during all non-explore
-  modes and unknown IDs are rejected. Save round-trip preserves learned/seen, derived library,
+  modes and unknown IDs are rejected. Verify U opens/closes Arts, K still emits only the
+  technique intent in combat, and focus is restored with a scene-host fallback. Verify
+  projected reward flags for unknown/known manual and nonmanual rewards. Save round-trip
+  preserves learned/seen, derived library,
   claims and equipped slots, no overlay/battle state; ignore v3 and reject invalid v4.
 - Chromium Playwright e2e A extends the existing real squad-practice victory: one-shot valid
   v4 seed skips first-day quest only, win through public controls, verify actual manual result,
@@ -207,17 +246,16 @@ indices. Update all consumers to branch by descriptor, with no partial map or si
   hostile; assert HP decreases and event/turn presentation advances. No forced victory,
   live state mutation or test-only gameplay hooks. Assert overlay focus, shortcuts, New
   behavior and persistence. Capture arts scroll before inspection and during preview.
-- Browser/Playwright MCP functional acceptance on the real Chromium app: execute the
-  targeted B read/equip/reload/deploy/attack journey through MCP (or execute the actual
-  browser test via MCP where supported), verifying UI behavior and screenshots. Do not
-  manually re-drive the expensive full victory A or replay duplicate reward checks through
-  MCP; use their automated evidence. Compare result and arts screenshots with Linear
-  mockups 4 and 5 at 1600x900, and verify readability/no clipping at 1180x720; assess paper
-  silhouette, typography, three-column structure, cards, move diagrams, reward row and
-  selection states. Document intended differences for actual roster/stats/rewards and
-  attach screenshots as test/PR artifacts, not committed binaries. Automated tests plus
-  MCP functional and visual verification are required; no human sign-off or native run.
-
-
+- MCP acceptance on the real Chromium app: use the existing Test B scenario as the
+  functional acceptance, executing that browser test via MCP where supported rather than
+  requiring both an extra standalone run and a second interactive replay. If the available
+  MCP browser cannot execute the test script, drive the targeted B read/equip/reload/deploy/
+  attack path with public UI controls once via MCP. Do not re-drive A's expensive full
+  victory or headless replay/duplicate reward checks. Use the resulting browser screenshot
+  artifacts for MCP visual comparison against Linear mockups 4 and 5 at 1600x900 and
+  readability/no clipping at 1180x720: paper silhouette, typography, three-column structure,
+  cards, move diagrams, reward row and selection states. Document intended differences and
+  attach evidence as test/PR artifacts, not committed binaries. Functional and visual MCP
+  acceptance plus automated tests are required; no human sign-off or native run.
 - bun run check, bun run lint, bun run test, and bun run build pass. Revalidate existing
   practice tactic and AI tests after Stone Palm cost changes. No generated art/audio in PR.
