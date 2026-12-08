@@ -117,15 +117,15 @@ export function equipArt(
 		return reject('Unknown art');
 	}
 
+	if (!knownArts(progress.roster, progress.learnedArtIds).has(artId)) {
+		return reject(`The sect has not learned ${found.definition.name}`);
+	}
+
 	const entry = progress.roster[index];
 	if (
 		found.category === 'external' ? entry.externalArtId === artId : entry.internalArtId === artId
 	) {
 		return accept(`${found.definition.name} is already equipped`);
-	}
-
-	if (!knownArts(progress.roster, progress.learnedArtIds).has(artId)) {
-		return reject(`The sect has not learned ${found.definition.name}`);
 	}
 
 	progress.roster[index] =
