@@ -9,6 +9,11 @@ const runtimeProbe = vi.hoisted(() => ({
 	state: null as GameState | null
 }));
 
+async function waitForRenderFrames(count: number): Promise<void> {
+	const target = runtimeProbe.frames + count;
+	await expect.poll(() => runtimeProbe.frames).toBeGreaterThanOrEqual(target);
+}
+
 vi.mock('$lib/game/render/createWuxiaScene', () => ({
 	createWuxiaScene: () => ({
 		render: (state: GameState) => {
@@ -78,41 +83,55 @@ it('falls back to the scene host after a keyboard-opened overlay started from bo
 	}
 });
 
-it('leaves the village still through the scrim and close of both overlays', async () => {
+it('ignores a real scrim press and keeps held movement cleared through both overlays', async () => {
 	const startFrames = runtimeProbe.frames;
 	const view = render(Page);
 	try {
 		await expect.poll(() => runtimeProbe.frames).toBeGreaterThan(startFrames + 2);
-		for (const [shortcut, scrimId, panelId] of [
-			['i', 'bag-overlay', 'bag-panel'],
-			['u', 'arts-overlay', 'arts-panel']
-		] as const) {
-			if (document.activeElement instanceof HTMLElement) {
-				document.activeElement.blur();
+		const sceneHost = page.getByTestId('scene-host').element();
+		let scenePresses = 0;
+		const countScenePress = () => {
+			scenePresses += 1;
+		};
+		sceneHost.addEventListener('pointerdown', countScenePress, true);
+		sceneHost.addEventListener('click', countScenePress, true);
+		try {
+			for (const [shortcut, scrimId, panelId, overlay] of [
+				['i', 'bag-overlay', 'bag-panel', 'bag'],
+				['u', 'arts-overlay', 'arts-panel', 'arts']
+			] as const) {
+				sceneHost.focus({ preventScroll: true });
+				const beforeWalk = { ...runtimeProbe.state!.player.position };
+				await userEvent.keyboard('{d>}');
+				await expect.poll(() => runtimeProbe.state!.player.position).not.toEqual(beforeWalk);
+				await userEvent.keyboard(shortcut);
+				await expect.element(page.getByTestId(panelId)).toBeInTheDocument();
+				const panel = page.getByTestId(panelId).element();
+				const atOpen = { ...runtimeProbe.state!.player.position };
+				await waitForRenderFrames(4);
+				expect(runtimeProbe.state!.overlay).toBe(overlay);
+				expect(runtimeProbe.state!.player.position).toEqual(atOpen);
+				expect(panel.contains(document.activeElement)).toBe(true);
+
+				// Real hit-tested press on visible scrim, clear of the centred panel.
+				scenePresses = 0;
+				await page.getByTestId(scrimId).click({ position: { x: 4, y: 4 } });
+				expect(scenePresses).toBe(0);
+				expect(panel.contains(document.activeElement)).toBe(true);
+
+				// The movement key is still physically held; queued edges stay cleared.
+				await waitForRenderFrames(4);
+				expect(runtimeProbe.state!.player.position).toEqual(atOpen);
+				await userEvent.keyboard('{Escape}');
+				await expect.poll(() => document.querySelector(`[data-testid="${panelId}"]`)).toBeNull();
+				await expect.poll(() => runtimeProbe.state!.overlay).toBeNull();
+				await waitForRenderFrames(4);
+				expect(runtimeProbe.state!.player.position).toEqual(atOpen);
+				await userEvent.keyboard('{/d}');
 			}
-			await userEvent.keyboard(shortcut);
-			await expect.element(page.getByTestId(panelId)).toBeInTheDocument();
-			const baseline = { ...runtimeProbe.state!.player.position };
-
-			const scrim = page.getByTestId(scrimId).element();
-			const press = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
-			scrim.dispatchEvent(press);
-			expect(press.defaultPrevented).toBe(true);
-			expect(getComputedStyle(scrim).pointerEvents).toBe('auto');
-			await userEvent.keyboard('d');
-			await userEvent.keyboard('{ArrowUp}');
-
-			const during = runtimeProbe.frames;
-			await expect.poll(() => runtimeProbe.frames).toBeGreaterThan(during + 2);
-			expect(runtimeProbe.state!.overlay).toBe(shortcut === 'i' ? 'bag' : 'arts');
-			expect(runtimeProbe.state!.player.position).toEqual(baseline);
-
-			await userEvent.keyboard('{Escape}');
-			await expect.poll(() => document.querySelector(`[data-testid="${panelId}"]`)).toBeNull();
-			await expect.poll(() => runtimeProbe.state!.overlay).toBeNull();
-			const after = runtimeProbe.frames;
-			await expect.poll(() => runtimeProbe.frames).toBeGreaterThan(after + 2);
-			expect(runtimeProbe.state!.player.position).toEqual(baseline);
+		} finally {
+			sceneHost.removeEventListener('pointerdown', countScenePress, true);
+			sceneHost.removeEventListener('click', countScenePress, true);
 		}
 	} finally {
 		await view.unmount();
