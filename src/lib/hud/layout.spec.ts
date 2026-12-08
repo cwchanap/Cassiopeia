@@ -6,24 +6,24 @@ import {
 	isBattleViewportSupported,
 	type HudLayoutInput
 } from './layout';
-import type { GameModeKind } from '$lib/game/simulation/types';
+import type { GameModeKind, GameOverlay } from '$lib/game/simulation/types';
 import type { BattlePhase, WuxiaViewport } from '$lib/game/render/camera';
 
 const cases: {
 	mode: GameModeKind;
 	isPaused: boolean;
-	bagOpen: boolean;
+	overlay: GameOverlay | null;
 	feedbackIsRejection: boolean;
 	battleResultOpen: boolean;
 }[] = [];
 for (const mode of ['explore', 'dialogue', 'battle'] as const) {
 	for (const isPaused of [false, true]) {
-		for (const bagOpen of [false, true]) {
+		for (const overlay of [null, 'bag', 'arts'] as const) {
 			for (const battleResultOpen of [false, true]) {
 				cases.push({
 					mode,
 					isPaused,
-					bagOpen,
+					overlay,
 					feedbackIsRejection: false,
 					battleResultOpen
 				});
@@ -35,7 +35,7 @@ for (const mode of ['explore', 'dialogue', 'battle'] as const) {
 function layout(
 	mode: GameModeKind,
 	isPaused = false,
-	bagOpen = false,
+	overlay: GameOverlay | null = null,
 	feedbackIsRejection = false,
 	battleResultOpen = false,
 	battlePhase: BattlePhase = 'combat'
@@ -43,7 +43,7 @@ function layout(
 	return hudLayout({
 		mode,
 		isPaused,
-		bagOpen,
+		overlay,
 		feedbackIsRejection,
 		battleResultOpen,
 		battlePhase
@@ -97,7 +97,7 @@ describe('hudLayout', () => {
 	});
 
 	it('routes the deployment phase to its own HUD instead of combat chrome', () => {
-		const deployment = layout('battle', false, false, false, false, 'deployment');
+		const deployment = layout('battle', false, null, false, false, 'deployment');
 		expect(deployment.deployment).toBe(true);
 		expect(deployment.battle).toBe(false);
 		// The village HUD, technique bar and turn-order/action bar stay hidden in either phase.
@@ -109,10 +109,10 @@ describe('hudLayout', () => {
 		expect(deployment.banner).toBe(false);
 
 		// Village modes never render the deployment HUD, whatever phase is supplied.
-		expect(layout('explore', false, false, false, false, 'deployment').deployment).toBe(false);
-		expect(layout('dialogue', false, false, false, false, 'deployment').deployment).toBe(false);
+		expect(layout('explore', false, null, false, false, 'deployment').deployment).toBe(false);
+		expect(layout('dialogue', false, null, false, false, 'deployment').deployment).toBe(false);
 		// The bag hides either phase's HUD.
-		expect(layout('battle', false, true, false, false, 'deployment').deployment).toBe(false);
+		expect(layout('battle', false, 'bag', false, false, 'deployment').deployment).toBe(false);
 	});
 
 	it('keeps the battle HUD visible while paused, without detail numbers or quest chrome', () => {
@@ -124,7 +124,7 @@ describe('hudLayout', () => {
 	});
 
 	it('hides the battle HUD when the bag is open and keeps rejection feedback visible', () => {
-		const l = layout('battle', false, true, true);
+		const l = layout('battle', false, 'bag', true);
 		expect(l.battle).toBe(false);
 		expect(l.vitals).toBe(false);
 		expect(l.quest).toBeNull();
@@ -132,7 +132,7 @@ describe('hudLayout', () => {
 	});
 
 	it('keeps item feedback visible while the bag is open in explore', () => {
-		const l = layout('explore', false, true);
+		const l = layout('explore', false, 'bag');
 		expect(l.itemFeedback).toBe(true);
 		expect(l.damageNumbers).toBe(false);
 		expect(l.map).toBe(false);
@@ -140,33 +140,47 @@ describe('hudLayout', () => {
 	});
 
 	it('lets blocked-action rejections override the dialogue scroll and overlays', () => {
-		expect(layout('dialogue', false, false, true).itemFeedback).toBe(true);
-		expect(layout('explore', true, false, true).itemFeedback).toBe(true);
-		expect(layout('explore', false, true, true).itemFeedback).toBe(true);
+		expect(layout('dialogue', false, null, true).itemFeedback).toBe(true);
+		expect(layout('explore', true, null, true).itemFeedback).toBe(true);
+		expect(layout('explore', false, 'bag', true).itemFeedback).toBe(true);
 	});
 
 	it('hides the dialogue scroll when paused or bagged', () => {
 		expect(layout('dialogue', true).dialogue).toBe(false);
-		expect(layout('dialogue', false, true).dialogue).toBe(false);
+		expect(layout('dialogue', false, 'bag').dialogue).toBe(false);
 	});
 
 	it('suppresses lethal damage numbers and non-rejection feedback over the result scroll', () => {
-		const l = layout('battle', false, false, false, true);
+		const l = layout('battle', false, null, false, true);
 		expect(l.battle).toBe(true);
 		expect(l.damageNumbers).toBe(false);
 		expect(l.itemFeedback).toBe(false);
 	});
 
 	it('still routes rejection feedback while the result scroll is open', () => {
-		const l = layout('battle', false, false, true, true);
+		const l = layout('battle', false, null, true, true);
 		expect(l.damageNumbers).toBe(false);
 		expect(l.itemFeedback).toBe(true);
+	});
+
+	it('hides the same village chrome behind either modal overlay', () => {
+		for (const overlay of ['bag', 'arts'] as const) {
+			const l = layout('explore', false, overlay);
+			expect(l.vitals).toBe(false);
+			expect(l.quest).toBeNull();
+			expect(l.map).toBe(false);
+			expect(l.anchors).toBe(false);
+			expect(l.banner).toBe(false);
+			expect(l.damageNumbers).toBe(false);
+			// The technique bar mounts inert behind the overlay; the page owns focus and hiding.
+			expect(l.techniques).toBe(true);
+		}
 	});
 
 	it('produces a stable flag set for every mode/overlay/result combination', () => {
 		for (const input of cases) {
 			const l = hudLayout(input);
-			if (input.bagOpen) {
+			if (input.overlay) {
 				expect(l.vitals).toBe(false);
 				expect(l.battle).toBe(false);
 				expect(l.map).toBe(false);
@@ -188,7 +202,7 @@ describe('hudLayout', () => {
 				expect(l.damageNumbers).toBe(false);
 				expect(l.itemFeedback).toBe(input.feedbackIsRejection);
 			}
-			if (input.mode === 'battle' && !input.isPaused && !input.bagOpen) {
+			if (input.mode === 'battle' && !input.isPaused && !input.overlay) {
 				expect(l.battle).toBe(true);
 				expect(l.deployment).toBe(false);
 				expect(l.quest).toBeNull();

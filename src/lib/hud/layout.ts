@@ -1,10 +1,11 @@
 import type { BattleCameraInsets, BattlePhase, WuxiaViewport } from '$lib/game/render/camera';
-import type { GameModeKind } from '$lib/game/simulation/types';
+import type { GameModeKind, GameOverlay } from '$lib/game/simulation/types';
 
 export type HudLayoutInput = {
 	mode: GameModeKind;
 	isPaused: boolean;
-	bagOpen: boolean;
+	/** The modal village overlay that owns focus; null when none is open. */
+	overlay: GameOverlay | null;
 	feedbackIsRejection: boolean;
 	battleResultOpen: boolean;
 	/** Which battle-phase HUD owns the screen; village modes ignore it. */
@@ -32,24 +33,24 @@ export type HudLayout = {
 export function hudLayout({
 	mode,
 	isPaused,
-	bagOpen,
+	overlay,
 	feedbackIsRejection,
 	battleResultOpen,
 	battlePhase = 'combat'
 }: HudLayoutInput): HudLayout {
-	const overlay = isPaused || bagOpen;
-	const battleKind = mode === 'battle' && !bagOpen;
+	const overlayOpen = overlay !== null;
+	const modal = isPaused || overlayOpen;
 	return {
-		vitals: mode === 'explore' && !bagOpen,
-		quest: mode === 'explore' && !overlay ? 'full' : null,
-		map: mode === 'explore' && !overlay,
-		anchors: mode === 'explore' && !overlay,
+		vitals: mode === 'explore' && !overlayOpen,
+		quest: mode === 'explore' && !modal ? 'full' : null,
+		map: mode === 'explore' && !modal,
+		anchors: mode === 'explore' && !modal,
 		techniques: mode === 'explore',
-		battle: battleKind && battlePhase === 'combat',
-		deployment: battleKind && battlePhase === 'deployment',
-		dialogue: mode === 'dialogue' && !overlay,
-		banner: mode === 'explore' && !overlay,
-		damageNumbers: mode !== 'dialogue' && !overlay && !battleResultOpen,
+		battle: mode === 'battle' && !overlayOpen && battlePhase === 'combat',
+		deployment: mode === 'battle' && !overlayOpen && battlePhase === 'deployment',
+		dialogue: mode === 'dialogue' && !modal,
+		banner: mode === 'explore' && !modal,
+		damageNumbers: mode !== 'dialogue' && !modal && !battleResultOpen,
 		itemFeedback: feedbackIsRejection || (mode !== 'dialogue' && !isPaused && !battleResultOpen)
 	};
 }

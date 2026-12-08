@@ -31,7 +31,7 @@
 
 	let runtime: GameRuntime | null = null;
 	let sceneHost: HTMLDivElement | null = null;
-	let bagReturnFocus: HTMLElement | null = null;
+	let overlayReturnFocus: HTMLElement | null = null;
 	let errorMessage = $state<string | null>(null);
 	let hud = $state<HudSnapshot>(toHudSnapshot(createInitialGameState()));
 	let frame = $state<WuxiaProjectionFrame | null>(null);
@@ -42,7 +42,7 @@
 		hudLayout({
 			mode: hud.mode,
 			isPaused: hud.isPaused,
-			bagOpen: hud.inventory.isOpen,
+			overlay: hud.overlay,
 			feedbackIsRejection: hud.inventory.feedbackIsRejection,
 			battleResultOpen: Boolean(hud.battle?.result),
 			battlePhase
@@ -98,9 +98,9 @@
 			getBattleInsets,
 			isBattleViewportSupported,
 			onHudUpdate(snapshot, nextFrame) {
-				// Capture focus before the HUD becomes inert when the bag opens.
-				if (snapshot.inventory.isOpen && !hud.inventory.isOpen) {
-					bagReturnFocus =
+				// Capture focus before the HUD becomes inert when either overlay opens.
+				if (snapshot.overlay !== null && hud.overlay === null) {
+					overlayReturnFocus =
 						document.activeElement instanceof HTMLElement ? document.activeElement : null;
 				}
 				hud = snapshot;
@@ -121,8 +121,17 @@
 		};
 	};
 
-	const manageBagFocus: Attachment<HTMLDivElement> = (node) => {
-		const previouslyFocused = bagReturnFocus;
+	function isFocusable(element: HTMLElement | null): element is HTMLElement {
+		return Boolean(
+			element?.isConnected &&
+			element.getClientRects().length > 0 &&
+			!element.matches(':disabled') &&
+			!element.closest('[inert]')
+		);
+	}
+
+	const manageOverlayFocus: Attachment<HTMLDivElement> = (node) => {
+		const previouslyFocused = overlayReturnFocus;
 		const focusableSelector = [
 			'a[href]',
 			'button:not([disabled])',
@@ -190,6 +199,14 @@
 			}
 		}
 
+		const scrim = node.parentElement;
+		function handleScrimPointerDown(event: PointerEvent): void {
+			// Pressing the dim board must not blur the modal onto the scene behind it.
+			if (event.target === scrim) {
+				event.preventDefault();
+			}
+		}
+
 		queueMicrotask(() => {
 			if (!disposed) {
 				focusFirstAvailableElement();
@@ -197,15 +214,23 @@
 		});
 		document.addEventListener('keydown', handleKeydown, true);
 		document.addEventListener('focusin', handleFocusIn, true);
+		scrim?.addEventListener('pointerdown', handleScrimPointerDown);
 
 		return () => {
 			disposed = true;
 			document.removeEventListener('keydown', handleKeydown, true);
 			document.removeEventListener('focusin', handleFocusIn, true);
+			scrim?.removeEventListener('pointerdown', handleScrimPointerDown);
 
 			queueMicrotask(() => {
-				if (previouslyFocused?.isConnected) {
-					previouslyFocused.focus();
+				// A new overlay, the pause panel or a torn-down page owns focus; leave it alone.
+				if (!sceneHost || hud.overlay !== null || hud.isPaused) {
+					return;
+				}
+				if (isFocusable(previouslyFocused)) {
+					previouslyFocused.focus({ preventScroll: true });
+				} else {
+					sceneHost.focus({ preventScroll: true });
 				}
 			});
 		};
@@ -249,11 +274,12 @@
 		class="scene-host"
 		{@attach mountRuntime}
 		data-testid="scene-host"
+		tabindex="-1"
 		aria-label="Mountain sect courtyard"
 	></div>
 
 	<div
-		class={['hud-layer', { 'inventory-open': hud.inventory.isOpen }]}
+		class={['hud-layer', { 'overlay-open': hud.overlay !== null }]}
 		style={battleStyles}
 		data-mode={hud.mode}
 		data-battle-phase={hud.mode === 'battle' ? battlePhase : undefined}
@@ -343,7 +369,7 @@
 			<DamageNumbers {frame} numbers={hud.damageNumbers} />
 		{/if}
 
-		<div class="bottom-hud" inert={hud.inventory.isOpen}>
+		<div class="bottom-hud" inert={hud.overlay !== null}>
 			{#if layout.techniques}
 				<TechniqueBar
 					mode={hud.mode}
@@ -369,92 +395,109 @@
 			</p>
 		{/if}
 
-		{#if hud.inventory.isOpen}
-			<div
-				class="bag-panel paper-panel"
-				data-testid="bag-panel"
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby="bag-panel-title"
-				tabindex="-1"
-				{@attach manageBagFocus}
-			>
-				<header>
-					<div>
-						<span class="eyebrow">The journey's essentials</span>
-						<h2 id="bag-panel-title">Traveler's bag</h2>
-					</div>
-					<button
-						type="button"
-						class="close-button"
-						data-testid="bag-close"
-						aria-label="Close bag"
-						onclick={closeInventory}>Close <kbd>Esc</kbd></button
-					>
-				</header>
-
-				<div class="bag-grid">
-					<section class="bag-section" aria-label="Consumables">
-						<h2>Consumables</h2>
-						{#each hud.inventory.consumables as item (item.itemId)}
-							<article class="bag-row" data-testid={`bag-item-${item.itemId}`}>
-								<span class="bag-art">{@render art(ITEM_ART_INDEX[item.itemId])}</span>
-								<div class="item-description">
-									<strong>{item.name}</strong>
-									<span>{item.description}</span>
-								</div>
-								<small>x{item.count}</small>
-								<div class="slot-actions" role="group" aria-label={`Assign ${item.name}`}>
-									<span>Quick slot</span>
-									{#each [1, 2, 3] as slot (slot)}
-										<button
-											type="button"
-											data-testid={`bag-assign-${item.itemId}-slot-${slot}`}
-											aria-label={`Assign ${item.name} to slot ${slot}`}
-											aria-pressed={hud.inventory.quickSlots[slot - 1]?.itemId === item.itemId}
-											onclick={() => assignQuickSlot(slot as QuickSlotNumber, item.itemId)}
-											>{slot}</button
-										>
-									{/each}
-								</div>
-							</article>
-						{:else}
-							<p class="empty-list">No consumables</p>
-						{/each}
-					</section>
-
-					<section class="bag-section" aria-label="Equipment">
-						<h2>Equipment</h2>
-						<div class="equipped-list">
-							{#each hud.inventory.equipmentSlots as slot (slot.slot)}
-								<div class="equipped-row">
-									<span>{slot.label}</span>
-									<strong>{slot.item ? slot.item.name : 'Empty'}</strong>
-								</div>
-							{/each}
+		{#if hud.overlay === 'bag'}
+			<div class="village-scrim" data-testid="bag-overlay">
+				<div
+					class="bag-panel paper-panel"
+					data-testid="bag-panel"
+					role="dialog"
+					aria-modal="true"
+					aria-labelledby="bag-panel-title"
+					tabindex="-1"
+					{@attach manageOverlayFocus}
+				>
+					<header>
+						<div>
+							<span class="eyebrow">The journey's essentials</span>
+							<h2 id="bag-panel-title">Traveler's bag</h2>
 						</div>
-						{#each hud.inventory.equipment as item (item.itemId)}
-							<article class="bag-row" data-testid={`bag-item-${item.itemId}`}>
-								<span class="bag-art">{@render art(ITEM_ART_INDEX[item.itemId])}</span>
-								<div class="item-description">
-									<strong>{item.name}</strong>
-									<span>{item.description}</span>
-								</div>
-								<small>{item.isEquipped ? 'Equipped' : `x${item.count}`}</small>
-								<button
-									type="button"
-									data-testid={`bag-equip-${item.itemId}`}
-									disabled={item.isEquipped}
-									onclick={() => equipItem(item.itemId)}
-								>
-									Equip
-								</button>
-							</article>
-						{:else}
-							<p class="empty-list">No equipment</p>
-						{/each}
-					</section>
+						<button
+							type="button"
+							class="close-button"
+							data-testid="bag-close"
+							aria-label="Close bag"
+							onclick={closeInventory}>Close <kbd>Esc</kbd></button
+						>
+					</header>
+
+					<div class="bag-grid">
+						<section class="bag-section" aria-label="Consumables">
+							<h2>Consumables</h2>
+							{#each hud.inventory.consumables as item (item.itemId)}
+								<article class="bag-row" data-testid={`bag-item-${item.itemId}`}>
+									<span class="bag-art">{@render art(ITEM_ART_INDEX[item.itemId])}</span>
+									<div class="item-description">
+										<strong>{item.name}</strong>
+										<span>{item.description}</span>
+									</div>
+									<small>x{item.count}</small>
+									<div class="slot-actions" role="group" aria-label={`Assign ${item.name}`}>
+										<span>Quick slot</span>
+										{#each [1, 2, 3] as slot (slot)}
+											<button
+												type="button"
+												data-testid={`bag-assign-${item.itemId}-slot-${slot}`}
+												aria-label={`Assign ${item.name} to slot ${slot}`}
+												aria-pressed={hud.inventory.quickSlots[slot - 1]?.itemId === item.itemId}
+												onclick={() => assignQuickSlot(slot as QuickSlotNumber, item.itemId)}
+												>{slot}</button
+											>
+										{/each}
+									</div>
+								</article>
+							{:else}
+								<p class="empty-list">No consumables</p>
+							{/each}
+						</section>
+
+						<section class="bag-section" aria-label="Equipment">
+							<h2>Equipment</h2>
+							<div class="equipped-list">
+								{#each hud.inventory.equipmentSlots as slot (slot.slot)}
+									<div class="equipped-row">
+										<span>{slot.label}</span>
+										<strong>{slot.item ? slot.item.name : 'Empty'}</strong>
+									</div>
+								{/each}
+							</div>
+							{#each hud.inventory.equipment as item (item.itemId)}
+								<article class="bag-row" data-testid={`bag-item-${item.itemId}`}>
+									<span class="bag-art">{@render art(ITEM_ART_INDEX[item.itemId])}</span>
+									<div class="item-description">
+										<strong>{item.name}</strong>
+										<span>{item.description}</span>
+									</div>
+									<small>{item.isEquipped ? 'Equipped' : `x${item.count}`}</small>
+									<button
+										type="button"
+										data-testid={`bag-equip-${item.itemId}`}
+										disabled={item.isEquipped}
+										onclick={() => equipItem(item.itemId)}
+									>
+										Equip
+									</button>
+								</article>
+							{:else}
+								<p class="empty-list">No equipment</p>
+							{/each}
+						</section>
+					</div>
 				</div>
+			</div>
+		{/if}
+
+		{#if hud.overlay === 'arts'}
+			<div class="village-scrim" data-testid="arts-overlay">
+				<!-- T15 mounts the arts scroll content in this modal shell. -->
+				<div
+					class="arts-panel paper-panel"
+					data-testid="arts-panel"
+					role="dialog"
+					aria-modal="true"
+					aria-label="Martial arts"
+					tabindex="-1"
+					{@attach manageOverlayFocus}
+				></div>
 			</div>
 		{/if}
 
@@ -521,15 +564,21 @@
 		inset: 0;
 		pointer-events: none;
 	}
-	.hud-layer.inventory-open {
-		pointer-events: auto;
-		background: #1b181580;
-	}
-	.hud-layer.inventory-open .bottom-hud,
-	.hud-layer.inventory-open .control-hint,
-	.hud-layer.inventory-open .pause-hint,
-	.hud-layer.inventory-open .pause-panel {
+	.hud-layer.overlay-open .bottom-hud,
+	.hud-layer.overlay-open .control-hint,
+	.hud-layer.overlay-open .pause-hint,
+	.hud-layer.overlay-open .pause-panel {
 		visibility: hidden;
+	}
+	.village-scrim {
+		position: absolute;
+		inset: 0;
+		z-index: 2;
+		display: grid;
+		place-items: center;
+		padding: 14px;
+		background: rgb(27 24 21 / 62%);
+		pointer-events: auto;
 	}
 	.eyebrow {
 		display: block;
@@ -631,9 +680,16 @@
 		left: 50%;
 		max-width: calc(100% - 2 * var(--deployment-inset, 18px));
 	}
-	.inventory-open .item-feedback {
+	.overlay-open .item-feedback {
 		top: auto;
 		bottom: 18px;
+	}
+	.arts-panel {
+		width: min(1180px, 100%);
+		max-height: 100%;
+		padding: 26px;
+		overflow: auto;
+		pointer-events: auto;
 	}
 	.bag-panel {
 		position: absolute;
