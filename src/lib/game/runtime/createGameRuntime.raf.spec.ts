@@ -18,6 +18,7 @@ import {
 import { createBattleSession } from '$lib/game/simulation/battleSession';
 import { createDeploymentSession } from '$lib/game/simulation/deployment';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
+import { equipArt, inspectArt } from '$lib/game/simulation/arts';
 import type { GameProgress } from './save';
 
 const runtimeMocks = vi.hoisted(() => ({
@@ -123,6 +124,30 @@ function frame(now = 1000): void {
 	callback(now);
 }
 
+function createMemoryStorage(): Storage {
+	const values = new Map<string, string>();
+	return {
+		get length() {
+			return values.size;
+		},
+		clear() {
+			values.clear();
+		},
+		getItem(key: string) {
+			return values.get(key) ?? null;
+		},
+		key(index: number) {
+			return Array.from(values.keys())[index] ?? null;
+		},
+		removeItem(key: string) {
+			values.delete(key);
+		},
+		setItem(key: string, value: string) {
+			values.set(key, value);
+		}
+	};
+}
+
 describe('game runtime frame ordering', () => {
 	beforeEach(() => {
 		vi.stubGlobal('window', {
@@ -163,7 +188,7 @@ describe('game runtime frame ordering', () => {
 		runtime.dispose();
 	});
 
-	it('writes learned, seen, claimed and loadout changes in one progress write', () => {
+	it('writes learned, seen, claimed and quick-slot changes in one progress write', () => {
 		const runtime = createRuntime();
 		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
 			state.learnedArtIds.push('stone_palm');
@@ -183,6 +208,56 @@ describe('game runtime frame ordering', () => {
 		for (const key of ['overlay', 'mode', 'paused', 'itemFeedback', 'encounterId', 'session']) {
 			expect(saved).not.toHaveProperty(key);
 		}
+		runtime.dispose();
+	});
+
+	it('persists an accepted art loadout change once and round-trips the library', async () => {
+		const actualSave =
+			await vi.importActual<typeof import('$lib/game/runtime/save')>('$lib/game/runtime/save');
+		const storage = createMemoryStorage();
+		runtimeMocks.saveGameProgress.mockImplementation((progress: GameProgress) =>
+			actualSave.saveGameProgress(progress, storage)
+		);
+		const runtime = createRuntime();
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			state.learnedArtIds.push('stone_palm');
+			expect(equipArt(state, 'hero', 'stone_palm').accepted).toBe(true);
+			expect(inspectArt(state, 'stone_palm').accepted).toBe(true);
+		});
+
+		frame();
+
+		expect(runtimeMocks.saveGameProgress).toHaveBeenCalledTimes(1);
+		const saved = runtimeMocks.saveGameProgress.mock.calls[0][0] as GameProgress;
+		expect(saved.learnedArtIds).toEqual(['stone_palm']);
+		expect(saved.seenArtIds).toEqual(['sect_sword_form', 'sect_breathing', 'stone_palm']);
+		expect(saved.roster.find((entry) => entry.discipleId === 'hero')).toMatchObject({
+			externalArtId: 'stone_palm',
+			internalArtId: 'sect_breathing'
+		});
+
+		const reloaded = actualSave.loadGameProgress(storage);
+		expect(reloaded.learnedArtIds).toEqual(['stone_palm']);
+		// The save preserves live order; loading normalizes to catalog order.
+		expect(reloaded.seenArtIds).toEqual(['sect_sword_form', 'stone_palm', 'sect_breathing']);
+		expect(reloaded.roster).toEqual(saved.roster);
+		runtime.dispose();
+	});
+
+	it('does not write when arts commands are rejected', () => {
+		const runtime = createRuntime();
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			const rosterBefore = structuredClone(state.roster);
+			expect(equipArt(state, 'hero', 'stone_palm').accepted).toBe(false);
+			expect(inspectArt(state, 'willow_darts').accepted).toBe(false);
+			expect(state.roster).toEqual(rosterBefore);
+			expect(state.learnedArtIds).toEqual([]);
+			expect(state.seenArtIds).toEqual(['sect_sword_form', 'sect_breathing']);
+		});
+
+		frame();
+
+		expect(runtimeMocks.saveGameProgress).not.toHaveBeenCalled();
 		runtime.dispose();
 	});
 
