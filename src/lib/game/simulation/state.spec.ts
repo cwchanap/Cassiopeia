@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialGameState, ITEM_FEEDBACK_DURATION, stepGame, toHudSnapshot } from './state';
-import { createStarterItemProgress, grantItem } from './items';
+import { createStarterItemProgress, grantItem, ITEM_CATALOG } from './items';
 import { isNewArt, knownArts, readManual } from './arts';
 import {
 	DASH_MARKERS,
@@ -2380,6 +2380,28 @@ describe('battle result reward projection', () => {
 			kind: 'manual',
 			isNewArt: false
 		});
+	});
+
+	it('never flags a nonmanual reward even if its catalog entry names an art', () => {
+		const item = ITEM_CATALOG.reinforced_training_robe;
+		item.teachesArtId = 'stone_palm';
+		try {
+			const state = manualBattle();
+			battleState(state).result = {
+				outcome: 'victory',
+				rewards: [{ itemId: 'reinforced_training_robe', count: 1 }],
+				questAdvanced: false,
+				rounds: 2
+			};
+
+			expect(toHudSnapshot(state).battle?.result?.rewards[0]).toMatchObject({
+				itemId: 'reinforced_training_robe',
+				kind: 'equipment',
+				isNewArt: false
+			});
+		} finally {
+			delete item.teachesArtId;
+		}
 	});
 
 	it('projects nonmanuals and empty results while no overlay is open', () => {
