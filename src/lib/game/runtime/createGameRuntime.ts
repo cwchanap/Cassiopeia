@@ -16,9 +16,11 @@ import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simul
 import {
 	getMoveTargets,
 	sectTrainingYardCellAt,
-	sectTrainingYardCellCentre
+	sectTrainingYardCellCentre,
+	type DiscipleId
 } from '$lib/game/simulation/battle';
 import type {
+	ArtId,
 	BattleIntent,
 	GameCommand,
 	GameState,
@@ -31,6 +33,11 @@ export type GameRuntime = {
 	start(): void;
 	toggleInventory(): void;
 	closeInventory(): void;
+	toggleArts(): void;
+	closeArts(): void;
+	readManual(itemId: ItemId): void;
+	equipArt(discipleId: DiscipleId, artId: ArtId): void;
+	inspectArt(artId: ArtId): void;
 	equipItem(itemId: ItemId): void;
 	assignQuickSlot(slot: QuickSlotNumber, itemId: ItemId | null): void;
 	battleIntent(intent: BattleIntent): void;
@@ -109,6 +116,7 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 
 		const previousMode = state.mode.kind;
 		const previousSession = state.mode.kind === 'battle' ? state.mode.session : null;
+		const previousOverlay = state.overlay;
 		const queued = pendingCommands;
 		pendingCommands = [];
 		const snapshot = input.getSnapshot();
@@ -133,10 +141,14 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		stepGame(state, inputSnapshot, deltaTime, commands);
 
 		const session = state.mode.kind === 'battle' ? state.mode.session : null;
-		if (state.mode.kind !== previousMode || session !== previousSession) {
+		if (
+			state.mode.kind !== previousMode ||
+			session !== previousSession ||
+			state.overlay !== previousOverlay
+		) {
 			pointerOnBoard = false;
-			// Enter, Retry, Return and other mode changes discard held movement and edges; otherwise
-			// a key held through the change would move the village on the next frame.
+			// Enter, Retry, Return and overlay opens/closes discard held movement and edges;
+			// otherwise a key held through the change would move the village on the next frame.
 			input.clear();
 			input.setBattleActive(state.mode.kind === 'battle');
 		}
@@ -262,6 +274,26 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		queueCommand({ type: 'closeInventory' });
 	}
 
+	function toggleArts(): void {
+		queueCommand({ type: 'toggleArts' });
+	}
+
+	function closeArts(): void {
+		queueCommand({ type: 'closeArts' });
+	}
+
+	function readManual(itemId: ItemId): void {
+		queueCommand({ type: 'readManual', itemId });
+	}
+
+	function equipArt(discipleId: DiscipleId, artId: ArtId): void {
+		queueCommand({ type: 'equipArt', discipleId, artId });
+	}
+
+	function inspectArt(artId: ArtId): void {
+		queueCommand({ type: 'inspectArt', artId });
+	}
+
 	function equipItem(itemId: ItemId): void {
 		queueCommand({ type: 'equipItem', itemId });
 	}
@@ -297,6 +329,11 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		start,
 		toggleInventory,
 		closeInventory,
+		toggleArts,
+		closeArts,
+		readManual,
+		equipArt,
+		inspectArt,
 		equipItem,
 		assignQuickSlot,
 		battleIntent,

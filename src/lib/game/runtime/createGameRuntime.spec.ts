@@ -90,6 +90,7 @@ describe('game runtime progress persistence', () => {
 			interact: false,
 			pause: false,
 			toggleInventory: false,
+			toggleArts: false,
 			battleIntents: [],
 			reducedMotion: true
 		});
@@ -140,6 +141,36 @@ describe('game runtime progress persistence', () => {
 		const runtime = createRuntime();
 
 		runtime.equipItem('jade_breathing_charm');
+		frame();
+
+		expect(saveAdapter.saveGameProgress).not.toHaveBeenCalled();
+	});
+
+	it('opens and closes the arts scroll through the queued runtime commands', () => {
+		const onHudUpdate = vi.fn();
+		const runtime = createRuntime(onHudUpdate);
+		const latest = () => onHudUpdate.mock.calls.at(-1)![0];
+
+		runtime.toggleArts();
+		frame();
+		expect(latest().overlay).toBe('arts');
+
+		runtime.inspectArt('sect_sword_form');
+		frame(2000);
+		expect(latest().inventory.feedback).toBe('Sect Sword Form already inspected');
+
+		runtime.closeArts();
+		frame(3000);
+		expect(latest().overlay).toBeNull();
+		expect(latest().inventory.feedback).toBe('Arts scroll closed');
+	});
+
+	it('does not write when arts commands change no progress', () => {
+		const runtime = createRuntime();
+
+		runtime.readManual('manual_stone_palm');
+		runtime.inspectArt('sect_sword_form');
+		runtime.equipArt('hero', 'stone_palm');
 		frame();
 
 		expect(saveAdapter.saveGameProgress).not.toHaveBeenCalled();
@@ -196,6 +227,7 @@ describe('game runtime progress persistence', () => {
 			interact: false,
 			pause: false,
 			toggleInventory: false,
+			toggleArts: false,
 			battleIntents: [],
 			reducedMotion: true
 		};

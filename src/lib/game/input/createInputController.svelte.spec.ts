@@ -26,6 +26,20 @@ describe('focused interactive controls', () => {
 		button.remove();
 	});
 
+	it('opens the arts scroll with U over a focused non-editing HUD control', () => {
+		const host = document.createElement('div');
+		const button = document.createElement('button');
+		document.body.append(host, button);
+		const input = createInputController(host);
+		const event = new KeyboardEvent('keydown', { key: 'u', bubbles: true, cancelable: true });
+		button.dispatchEvent(event);
+		expect(event.defaultPrevented).toBe(false);
+		expect(input.getSnapshot().toggleArts).toBe(true);
+		input.dispose();
+		host.remove();
+		button.remove();
+	});
+
 	it('keeps exploration movement and interaction out of an open dialog', () => {
 		const host = document.createElement('div');
 		const dialog = document.createElement('div');
