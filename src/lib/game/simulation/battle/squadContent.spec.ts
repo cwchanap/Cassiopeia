@@ -7,18 +7,20 @@ import {
 	SECT_TRAINING_YARD_TERRAIN,
 	SENIOR_BROTHER_LU_TEMPLATE
 } from './content';
-import { createBattle, getTurnOrder } from './rules';
+import { createBattle, getTurnOrder, movementBudget } from './rules';
 import {
 	DEFAULT_HERO_ROSTER,
 	DISCIPLES,
 	ENCOUNTERS,
+	allyTemplate,
 	cloneRoster,
 	createEncounterSetup,
+	projectAllySheet,
 	type DiscipleId,
 	type EncounterPlacements,
 	type RosterEntry
 } from './squadContent';
-import type { BattleAiProfile, BattleSetup, Cell, FighterTemplate } from './types';
+import type { BattleAiProfile, BattleSetup, Cell, FighterTemplate, InternalArtId } from './types';
 
 const DISCIPLE_IDS: DiscipleId[] = ['hero', 'lu', 'mei', 'shi', 'lan', 'tao'];
 
@@ -245,6 +247,15 @@ describe('authored encounters', () => {
 			outcomePolicy: { grantsQuestReward: false }
 		});
 		expect(ENCOUNTERS.first_day_spar.objective).not.toBe(ENCOUNTERS.practice_spar.objective);
+	});
+
+	it('pays the Stone Palm manual once on the first practice win only', () => {
+		expect(ENCOUNTERS.first_day_spar.outcomePolicy.firstWinRewards).toBeUndefined();
+
+		const rewards = ENCOUNTERS.practice_spar.outcomePolicy.firstWinRewards;
+		expect(rewards).toEqual([{ itemId: 'manual_stone_palm', count: 1 }]);
+		expect(Object.isFrozen(rewards)).toBe(true);
+		expect(Object.isFrozen(rewards?.[0])).toBe(true);
 	});
 
 	it('keeps the solo Lu opponent and its exact original stats and order', () => {
@@ -651,6 +662,76 @@ describe('encounter setup builder', () => {
 		setup.fighters.find((fighter) => fighter.id === 'practice_senior')!.cell.x = 0;
 		expect(ENCOUNTERS.practice_spar.defaultHeroCell).toEqual({ x: 1, z: 3 });
 		expect(ENCOUNTERS.practice_spar.enemies[0].cell).toEqual({ x: 6, z: 3 });
+	});
+});
+
+describe('ally template and projected sheets', () => {
+	const INTERNAL_ART_IDS: readonly InternalArtId[] = [
+		'sect_breathing',
+		'iron_body',
+		'flowing_cloud_steps'
+	];
+
+	function charmedItems(): ItemProgress {
+		const items = createStarterItemProgress();
+		items.inventory.jade_breathing_charm = 1;
+		items.equipment.accessory = 'jade_breathing_charm';
+		return items;
+	}
+
+	const VARIANTS: ReadonlyArray<{ name: string; items: () => ItemProgress }> = [
+		{ name: 'starter equipment', items: createStarterItemProgress },
+		{ name: 'bare', items: bareItemProgress },
+		{ name: 'jade charm', items: charmedItems }
+	];
+
+	it('derives hero templates with equipment and companions without', () => {
+		const starter = createStarterItemProgress();
+		const hero = allyTemplate(DEFAULT_HERO_ROSTER[0], starter);
+		expect(hero).toMatchObject({ maxHealth: 110, power: 12 });
+		expect(hero).not.toBe(DISCIPLES.hero.template);
+
+		const bareHero = allyTemplate(DEFAULT_HERO_ROSTER[0], bareItemProgress());
+		expect(bareHero).toMatchObject({ maxHealth: 100, power: 10 });
+
+		for (const entry of fullRoster().slice(1)) {
+			expect(allyTemplate(entry, starter)).toEqual({
+				...DISCIPLES[entry.discipleId].template,
+				externalArtId: entry.externalArtId,
+				internalArtId: entry.internalArtId
+			});
+		}
+	});
+
+	it('projects every joined disciple and internal art to the next battle sheet', () => {
+		for (const variant of VARIANTS) {
+			const items = variant.items();
+			for (const discipleId of DISCIPLE_IDS) {
+				for (const internalArtId of INTERNAL_ART_IDS) {
+					const roster = fullRoster();
+					const index = roster.findIndex((entry) => entry.discipleId === discipleId);
+					const entry: RosterEntry = { ...roster[index], internalArtId };
+					roster[index] = entry;
+
+					const setup = createEncounterSetup('practice_spar', placementsFor(6), roster, items);
+					const battle = createBattle(setup).state;
+					const fighter = battle.fighters.find((candidate) => candidate.id === discipleId)!;
+					const label = `${variant.name} ${discipleId} ${internalArtId}`;
+
+					expect(
+						setup.fighters.find((placed) => placed.id === discipleId)?.template,
+						label
+					).toEqual(allyTemplate(entry, items));
+					expect(projectAllySheet(entry, items), label).toEqual({
+						maxHealth: fighter.maxHealth,
+						maxQi: fighter.maxQi,
+						power: fighter.power,
+						agility: fighter.agility,
+						movement: movementBudget(fighter)
+					});
+				}
+			}
+		}
 	});
 });
 
