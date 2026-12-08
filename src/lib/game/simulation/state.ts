@@ -3,7 +3,6 @@ import {
 	DISCIPLES,
 	ENCOUNTERS,
 	EXTERNAL_ARTS,
-	FULL_ROSTER,
 	INTERNAL_ARTS,
 	MOVES,
 	cloneRoster,
@@ -21,6 +20,7 @@ import {
 	createBattleSession,
 	stepBattleSession
 } from './battleSession';
+import { knownArts } from './arts';
 import { activeDialogueLine, advanceDialogue, practiceLinesFor } from './dialogue';
 import {
 	createDeploymentSession,
@@ -68,7 +68,6 @@ import type {
 	RosterEntry
 } from './battle';
 import type {
-	ArtId,
 	BattleSession,
 	GameCommand,
 	GameState,
@@ -369,8 +368,7 @@ export function toHudSnapshot(state: GameState): HudSnapshot {
 		isPaused: state.paused,
 		inventory: createHudInventorySnapshot(
 			state.items,
-			// shortcut: learned arts only until knownArts lands in arts.ts; wire the derivation here.
-			new Set<ArtId>(state.learnedArtIds),
+			knownArts(state.roster, state.learnedArtIds),
 			state.inventoryOpen,
 			state.itemFeedback,
 			state.itemFeedbackIsRejection
@@ -824,8 +822,26 @@ function finalizeBattleIfNeeded(state: GameState): void {
 	session.result.reward = reward;
 	session.result.questAdvanced = true;
 	state.quest = advanceQuest(state.quest, { type: 'battleWon' });
-	state.roster = cloneRoster(FULL_ROSTER);
+	state.roster = expandRoster(state.roster);
 	setItemFeedback(state, `Won: ${formatReward(reward)}`);
+}
+
+/**
+ * First-day victory joins every catalog disciple. Existing entries keep their equipped arts and
+ * new members start with their catalog arts; knowledge stays derived, so joins write no arts.
+ */
+function expandRoster(roster: readonly RosterEntry[]): RosterEntry[] {
+	const joined = new Map(roster.map((entry) => [entry.discipleId, entry]));
+	return Object.values(DISCIPLES).map((disciple) => {
+		const existing = joined.get(disciple.id);
+		return existing
+			? { ...existing }
+			: {
+					discipleId: disciple.id,
+					externalArtId: disciple.template.externalArtId,
+					internalArtId: disciple.template.internalArtId
+				};
+	});
 }
 
 /** Shared pause action for the Escape fallback and the deployment cancel-or-pause rule. */
