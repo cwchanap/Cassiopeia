@@ -68,6 +68,7 @@ import type {
 	RosterEntry
 } from './battle';
 import type {
+	ArtId,
 	BattleSession,
 	GameCommand,
 	GameState,
@@ -133,6 +134,9 @@ export function createInitialGameState(
 		nextEffectId: 1,
 		items,
 		roster,
+		learnedArtIds: [],
+		seenArtIds: [DISCIPLES.hero.template.externalArtId, DISCIPLES.hero.template.internalArtId],
+		firstWinsClaimed: [],
 		inventoryOpen: false,
 		itemFeedback: null,
 		itemFeedbackRemaining: 0,
@@ -365,6 +369,8 @@ export function toHudSnapshot(state: GameState): HudSnapshot {
 		isPaused: state.paused,
 		inventory: createHudInventorySnapshot(
 			state.items,
+			// shortcut: learned arts only until knownArts lands in arts.ts; wire the derivation here.
+			new Set<ArtId>(state.learnedArtIds),
 			state.inventoryOpen,
 			state.itemFeedback,
 			state.itemFeedbackIsRejection
@@ -886,6 +892,10 @@ function processInventoryCommands(state: GameState, commands: GameCommand[]): vo
 		if (command.type === 'equipItem') {
 			setItemFeedback(state, equipItem(state.items, command.itemId));
 			refreshPlayerStats(state);
+			continue;
+		}
+
+		if (command.type !== 'assignQuickSlot') {
 			continue;
 		}
 

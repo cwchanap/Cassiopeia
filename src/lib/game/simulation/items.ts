@@ -1,8 +1,10 @@
 import type { BattlePillId } from './battle';
 import type {
+	ArtId,
 	EquipmentLoadout,
 	EquipmentSlot,
 	HudInventoryItem,
+	HudInventoryManual,
 	HudInventorySnapshot,
 	HudQuickSlot,
 	ItemDefinition,
@@ -103,6 +105,14 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
 			...emptyStats,
 			maxQiBonus: 20
 		}
+	},
+	manual_stone_palm: {
+		id: 'manual_stone_palm',
+		name: 'Manual: Stone Palm',
+		shortName: 'Stone Palm',
+		kind: 'manual',
+		description: 'Teaches the Stone Palm external art.',
+		teachesArtId: 'stone_palm'
 	}
 };
 
@@ -297,6 +307,7 @@ export function formatReward(reward: ItemReward | null): string | null {
 
 export function createHudInventorySnapshot(
 	progress: ItemProgress,
+	knownArtIds: ReadonlySet<ArtId>,
 	isOpen: boolean,
 	feedback: string | null,
 	feedbackIsRejection = false
@@ -304,11 +315,28 @@ export function createHudInventorySnapshot(
 	const items = Object.entries(progress.inventory)
 		.filter((entry): entry is [ItemId, number] => isItemId(entry[0]) && entry[1] > 0)
 		.map(([itemId, count]) => toHudInventoryItem(progress, itemId, count));
+	const manuals: HudInventoryManual[] = [];
+	for (const { itemId, name, description, count } of items) {
+		const teachesArtId = ITEM_CATALOG[itemId].teachesArtId;
+		if (!teachesArtId) {
+			continue;
+		}
+		const known = knownArtIds.has(teachesArtId);
+		manuals.push({
+			itemId,
+			name,
+			description,
+			count,
+			known,
+			readable: !known
+		});
+	}
 
 	return {
 		isOpen,
 		consumables: items.filter((item) => item.kind === 'consumable'),
 		equipment: items.filter((item) => item.kind === 'equipment'),
+		manuals,
 		equipmentSlots: (['weapon', 'robe', 'accessory'] as EquipmentSlot[]).map((slot) => ({
 			slot,
 			label: equipmentSlotLabels[slot],

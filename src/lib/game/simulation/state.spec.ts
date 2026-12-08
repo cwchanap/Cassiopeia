@@ -484,6 +484,14 @@ describe('wuxia simulation state', () => {
 		expect(state.roster).not.toBe(saved);
 	});
 
+	it('starts with no learned arts, the hero starting arts seen and no first wins claimed', () => {
+		const state = createInitialGameState();
+
+		expect(state.learnedArtIds).toEqual([]);
+		expect(state.seenArtIds).toEqual(['sect_sword_form', 'sect_breathing']);
+		expect(state.firstWinsClaimed).toEqual([]);
+	});
+
 	it('wins with the recorded real-AI line, finalizes once and returns without a second reward', () => {
 		const state = atSpar();
 		enterSpar(state);

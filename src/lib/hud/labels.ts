@@ -91,7 +91,9 @@ export const ITEM_ART_INDEX: Record<ItemId, number> = {
 	linen_training_robe: 7,
 	tempered_practice_sword: 2,
 	reinforced_training_robe: 7,
-	jade_breathing_charm: 3
+	jade_breathing_charm: 3,
+	// No atlas cell exists for manuals; the bag and result scroll draw their own medallion.
+	manual_stone_palm: 0
 };
 
 /**

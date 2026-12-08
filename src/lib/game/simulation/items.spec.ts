@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	assignQuickSlot,
+	createHudInventorySnapshot,
 	createStarterItemProgress,
 	derivePlayerItemStats,
 	equipItem,
@@ -10,9 +11,10 @@ import {
 	isItemProgressSave,
 	ITEM_CATALOG,
 	normalizeItemProgress,
-	reconcileBattlePills
+	reconcileBattlePills,
+	REWARD_TABLE
 } from './items';
-import type { ItemProgress } from './types';
+import type { ArtId, ItemProgress } from './types';
 
 describe('item system rules', () => {
 	it('creates the approved starter kit', () => {
@@ -219,5 +221,65 @@ describe('item system rules', () => {
 		expect(first.rewardSeed).toBe(second.rewardSeed);
 		expect(formatReward(firstReward)).toMatch(/x[12]$/);
 		expect(first.inventory[firstReward.itemId]).toBeGreaterThanOrEqual(firstReward.count);
+	});
+
+	it('authors the Stone Palm manual without a use effect, slot or random reward', () => {
+		const manual = ITEM_CATALOG.manual_stone_palm;
+
+		expect(manual.name).toBe('Manual: Stone Palm');
+		expect(manual.kind).toBe('manual');
+		expect(manual.teachesArtId).toBe('stone_palm');
+		expect(manual.consumable).toBeUndefined();
+		expect(manual.equipmentSlot).toBeUndefined();
+		expect(manual.stats).toBeUndefined();
+		expect(REWARD_TABLE.some((reward) => reward.itemId === 'manual_stone_palm')).toBe(false);
+	});
+
+	it('parses manuals as inventory while refusing pills, quick slots and equipment', () => {
+		const progress = createStarterItemProgress();
+		grantItem(progress, 'manual_stone_palm', 2);
+
+		const normalized = normalizeItemProgress(JSON.parse(JSON.stringify(progress)));
+		expect(normalized.inventory.manual_stone_palm).toBe(2);
+		expect(Object.values(normalized.equipment)).not.toContain('manual_stone_palm');
+		expect(Object.values(normalized.quickSlots)).not.toContain('manual_stone_palm');
+
+		expect(equipItem(progress, 'manual_stone_palm')).toBe('Manual: Stone Palm cannot be equipped');
+		expect(progress.equipment.weapon).toBe('training_sword');
+		expect(assignQuickSlot(progress, 3, 'manual_stone_palm')).toBe(
+			'Manual: Stone Palm cannot be assigned'
+		);
+		expect(progress.quickSlots[3]).toBeNull();
+	});
+
+	it('projects manuals with count and derived known/readable flags', () => {
+		const progress = createStarterItemProgress();
+		grantItem(progress, 'manual_stone_palm', 1);
+
+		const unread = createHudInventorySnapshot(progress, new Set<ArtId>(), false, null);
+		expect(unread.manuals).toEqual([
+			{
+				itemId: 'manual_stone_palm',
+				name: 'Manual: Stone Palm',
+				description: 'Teaches the Stone Palm external art.',
+				count: 1,
+				known: false,
+				readable: true
+			}
+		]);
+		expect(unread.consumables.map((item) => item.itemId)).not.toContain('manual_stone_palm');
+		expect(unread.equipment.map((item) => item.itemId)).not.toContain('manual_stone_palm');
+
+		const known = createHudInventorySnapshot(
+			progress,
+			new Set<ArtId>(['stone_palm']),
+			true,
+			null,
+			true
+		);
+		expect(known.manuals[0]).toMatchObject({ count: 1, known: true, readable: false });
+
+		progress.inventory.manual_stone_palm = 0;
+		expect(createHudInventorySnapshot(progress, new Set<ArtId>(), false, null).manuals).toEqual([]);
 	});
 });
