@@ -312,6 +312,28 @@ describe('ArtsScroll', () => {
 		}
 	});
 
+	it('reveals the candidate preview and Equip when a library row is selected', async () => {
+		const host = createHost(1100, 640);
+		const { view } = mount(artsSnapshot({ roster: FULL_ROSTER }), host);
+		try {
+			await page.getByTestId('arts-library-willow_darts').click();
+			await expect
+				.element(page.getByTestId('arts-preview'))
+				.toHaveAttribute('data-art-id', 'willow_darts');
+			const sheet = host.querySelector<HTMLElement>('.sheet')!.getBoundingClientRect();
+			for (const id of ['arts-preview', 'arts-equip']) {
+				const box = host
+					.querySelector<HTMLElement>(`[data-testid="${id}"]`)!
+					.getBoundingClientRect();
+				expect(box.top).toBeGreaterThanOrEqual(sheet.top - 0.5);
+				expect(box.bottom).toBeLessThanOrEqual(sheet.bottom + 0.5);
+			}
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('keeps three columns that scroll at the 1600x900 and 1180x720 reference sizes', async () => {
 		for (const [width, height] of [
 			[1128, 818],

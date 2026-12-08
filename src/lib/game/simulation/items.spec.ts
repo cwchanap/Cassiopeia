@@ -239,8 +239,15 @@ describe('item system rules', () => {
 		const progress = createStarterItemProgress();
 		grantItem(progress, 'manual_stone_palm', 2);
 
-		const normalized = normalizeItemProgress(JSON.parse(JSON.stringify(progress)));
+		// A malformed save can put the manual in an equipment or quick-slot input; normalization
+		// must drop both while keeping the inventory copy.
+		const raw = JSON.parse(JSON.stringify(progress));
+		raw.equipment.weapon = 'manual_stone_palm';
+		raw.quickSlots[3] = 'manual_stone_palm';
+		const normalized = normalizeItemProgress(raw);
 		expect(normalized.inventory.manual_stone_palm).toBe(2);
+		expect(normalized.equipment.weapon).toBeNull();
+		expect(normalized.quickSlots[3]).toBeNull();
 		expect(Object.values(normalized.equipment)).not.toContain('manual_stone_palm');
 		expect(Object.values(normalized.quickSlots)).not.toContain('manual_stone_palm');
 

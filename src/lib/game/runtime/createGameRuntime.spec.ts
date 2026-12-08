@@ -156,9 +156,10 @@ describe('game runtime progress persistence', () => {
 		frame();
 		expect(latest().overlay).toBe('arts');
 
+		// Re-inspecting a seen art is accepted and writes nothing, but stays silent.
 		runtime.inspectArt('sect_sword_form');
 		frame(2000);
-		expect(latest().inventory.feedback).toBe('Sect Sword Form already inspected');
+		expect(latest().inventory.feedback).toBe('Arts scroll opened');
 
 		runtime.closeArts();
 		frame(3000);

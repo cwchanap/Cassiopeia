@@ -289,7 +289,7 @@ export function equipArt(
 	return accept(`Equipped ${found.definition.name}`);
 }
 
-/** Marks a known art seen so its New badge clears; repeating an inspection changes nothing. */
+/** Marks a known art seen so its New badge clears; a repeat stays silent and writes nothing. */
 export function inspectArt(progress: ArtsProgress, artId: ArtId): ArtsCommandResult {
 	const found = findArt(artId);
 	if (!found) {
@@ -301,7 +301,7 @@ export function inspectArt(progress: ArtsProgress, artId: ArtId): ArtsCommandRes
 	}
 
 	if (progress.seenArtIds.includes(artId)) {
-		return accept(`${found.definition.name} already inspected`);
+		return accept('');
 	}
 
 	progress.seenArtIds.push(artId);
