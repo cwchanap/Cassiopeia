@@ -34,10 +34,14 @@ const runtimeMocks = vi.hoisted(() => ({
 	pointer: null as ((kind: 'hover' | 'click' | 'exit', x: number, y: number) => void) | null
 }));
 
-vi.mock('$lib/game/runtime/save', () => ({
-	loadGameProgress: runtimeMocks.loadGameProgress,
-	saveGameProgress: runtimeMocks.saveGameProgress
-}));
+vi.mock('$lib/game/runtime/save', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('$lib/game/runtime/save')>();
+	return {
+		...actual,
+		loadGameProgress: runtimeMocks.loadGameProgress,
+		saveGameProgress: runtimeMocks.saveGameProgress
+	};
+});
 
 vi.mock('$lib/game/simulation/state', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('$lib/game/simulation/state')>();
@@ -95,7 +99,10 @@ function freshProgress(): GameProgress {
 			lastReward: null
 		},
 		quest: { stepIndex: 0, stepProgress: 0 },
-		roster: cloneRoster(DEFAULT_HERO_ROSTER)
+		roster: cloneRoster(DEFAULT_HERO_ROSTER),
+		learnedArtIds: [],
+		seenArtIds: ['sect_sword_form', 'sect_breathing'],
+		firstWinsClaimed: []
 	};
 }
 
@@ -135,6 +142,64 @@ describe('game runtime frame ordering', () => {
 		runtimeMocks.pointer = null;
 		runtimeMocks.saveGameProgress.mockReset();
 		runtimeMocks.loadGameProgress.mockReturnValue(freshProgress());
+	});
+
+	it('loads persisted library, seen arts and claims without rewriting them', () => {
+		runtimeMocks.loadGameProgress.mockReturnValue({
+			...freshProgress(),
+			learnedArtIds: ['stone_palm'],
+			seenArtIds: ['sect_sword_form', 'sect_breathing', 'stone_palm'],
+			firstWinsClaimed: ['practice_spar']
+		});
+		const runtime = createRuntime();
+
+		frame();
+
+		const state = runtimeMocks.stepGame.mock.calls[0][0] as GameState;
+		expect(state.learnedArtIds).toEqual(['stone_palm']);
+		expect(state.seenArtIds).toEqual(['sect_sword_form', 'sect_breathing', 'stone_palm']);
+		expect(state.firstWinsClaimed).toEqual(['practice_spar']);
+		expect(runtimeMocks.saveGameProgress).not.toHaveBeenCalled();
+		runtime.dispose();
+	});
+
+	it('writes learned, seen, claimed and loadout changes in one progress write', () => {
+		const runtime = createRuntime();
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			state.learnedArtIds.push('stone_palm');
+			state.seenArtIds.push('stone_palm');
+			state.firstWinsClaimed.push('practice_spar');
+			state.items.quickSlots[2] = 'lesser_qi_pill';
+		});
+
+		frame();
+
+		expect(runtimeMocks.saveGameProgress).toHaveBeenCalledTimes(1);
+		const saved = runtimeMocks.saveGameProgress.mock.calls[0][0];
+		expect(saved.learnedArtIds).toEqual(['stone_palm']);
+		expect(saved.seenArtIds).toEqual(['sect_sword_form', 'sect_breathing', 'stone_palm']);
+		expect(saved.firstWinsClaimed).toEqual(['practice_spar']);
+		expect(saved.items.quickSlots[2]).toBe('lesser_qi_pill');
+		for (const key of ['overlay', 'mode', 'paused', 'itemFeedback', 'encounterId', 'session']) {
+			expect(saved).not.toHaveProperty(key);
+		}
+		runtime.dispose();
+	});
+
+	it('does not write for transient overlay, feedback or battle-mode changes', () => {
+		const runtime = createRuntime();
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			state.overlay = 'arts';
+			state.itemFeedback = 'Cannot equip items right now';
+			state.itemFeedbackRemaining = 2;
+			state.paused = true;
+			state.mode = { kind: 'battle', session: { phase: 'deployment' } as never };
+		});
+
+		frame();
+
+		expect(runtimeMocks.saveGameProgress).not.toHaveBeenCalled();
+		runtime.dispose();
 	});
 
 	it('clamps a zero-sized host before asking whether the battle viewport is supported', () => {

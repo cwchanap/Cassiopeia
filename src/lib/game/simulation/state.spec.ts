@@ -25,7 +25,7 @@ import {
 import { createBattleSession } from './battleSession';
 import { createDeploymentSession } from './deployment';
 import { PRACTICE_DEPLOYMENT } from './practiceTactic';
-import { loadGameProgress, saveGameProgress } from '$lib/game/runtime/save';
+import { loadGameProgress, progressOf, saveGameProgress } from '$lib/game/runtime/save';
 import type {
 	BattleIntent,
 	BattleSession,
@@ -502,6 +502,21 @@ describe('wuxia simulation state', () => {
 		expect(state.learnedArtIds).toEqual([]);
 		expect(state.seenArtIds).toEqual(['sect_sword_form', 'sect_breathing']);
 		expect(state.firstWinsClaimed).toEqual([]);
+	});
+
+	it('keeps explicitly restored library, seen arts and claims', () => {
+		const state = createInitialGameState(
+			undefined,
+			undefined,
+			undefined,
+			['stone_palm'],
+			['sect_sword_form', 'stone_palm'],
+			['practice_spar']
+		);
+
+		expect(state.learnedArtIds).toEqual(['stone_palm']);
+		expect(state.seenArtIds).toEqual(['sect_sword_form', 'stone_palm']);
+		expect(state.firstWinsClaimed).toEqual(['practice_spar']);
 	});
 
 	it('derives the fresh hero scroll before the first day completes', () => {
@@ -1850,9 +1865,12 @@ describe('squad practice lifecycle', () => {
 		const reloaded = createInitialGameState(
 			createStarterItemProgress(),
 			{ stepIndex: QUEST_STEPS.length, stepProgress: 0 },
-			cloneRoster(FULL_ROSTER)
+			cloneRoster(FULL_ROSTER),
+			[],
+			['sect_sword_form', 'sect_breathing'],
+			['practice_spar']
 		);
-		reloaded.firstWinsClaimed = ['practice_spar'];
+		expect(reloaded.firstWinsClaimed).toEqual(['practice_spar']);
 		reloaded.mode = {
 			kind: 'battle',
 			session: createBattleSession(
@@ -2861,11 +2879,16 @@ describe('partial-progress reload', () => {
 
 	function reloadFrom(state: GameState): GameState {
 		const storage = createMemoryStorage();
-		expect(
-			saveGameProgress({ items: state.items, quest: state.quest, roster: state.roster }, storage)
-		).toBe(true);
+		expect(saveGameProgress(progressOf(state), storage)).toBe(true);
 		const progress = loadGameProgress(storage);
-		return createInitialGameState(progress.items, progress.quest, progress.roster);
+		return createInitialGameState(
+			progress.items,
+			progress.quest,
+			progress.roster,
+			progress.learnedArtIds,
+			progress.seenArtIds,
+			progress.firstWinsClaimed
+		);
 	}
 
 	it('resumes saved marker substeps without losing their ordering', () => {

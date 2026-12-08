@@ -6,11 +6,16 @@ import {
 	cloneRoster,
 	type RosterEntry
 } from '$lib/game/simulation/battle';
+import { createInitialGameState } from '$lib/game/simulation/state';
+import type { ArtId } from '$lib/game/simulation/types';
 import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
-import { GAME_SAVE_KEY, loadGameProgress, saveGameProgress } from './save';
+import { GAME_SAVE_KEY, loadGameProgress, progressOf, saveGameProgress } from './save';
 
+const LEGACY_V3_SAVE_KEY = 'cassiopeia.gameProgress.v3';
 const LEGACY_V2_SAVE_KEY = 'cassiopeia.gameProgress.v2';
 const LEGACY_ITEM_SAVE_KEY = 'cassiopeia.itemProgress.v1';
+
+const HERO_SEEN_ART_IDS: ArtId[] = ['sect_sword_form', 'sect_breathing'];
 
 function createMemoryStorage(initial: Record<string, string> = {}): Storage {
 	const values = new Map(Object.entries(initial));
@@ -45,36 +50,74 @@ function heroRoster(): RosterEntry[] {
 	return cloneRoster(DEFAULT_HERO_ROSTER);
 }
 
+function validSave(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+	return {
+		items: starterItemsJson(),
+		quest: { stepIndex: 1, stepProgress: 0 },
+		roster: heroRoster(),
+		learnedArtIds: [],
+		seenArtIds: [...HERO_SEEN_ART_IDS],
+		firstWinsClaimed: [],
+		...overrides
+	};
+}
+
 function expectFreshStart(progress: ReturnType<typeof loadGameProgress>): void {
 	expect(progress.items.inventory.lesser_healing_pill).toBe(3);
 	expect(progress.items.equipment.weapon).toBe('training_sword');
 	expect(progress.quest).toEqual({ stepIndex: 0, stepProgress: 0 });
 	expect(progress.roster).toEqual(heroRoster());
+	expect(progress.learnedArtIds).toEqual([]);
+	expect(progress.seenArtIds).toEqual(HERO_SEEN_ART_IDS);
+	expect(progress.firstWinsClaimed).toEqual([]);
 }
 
 describe('game progress save adapter', () => {
-	it('loads the starter kit and hero roster when storage is empty', () => {
+	it('loads the starter kit, hero roster and fresh arts state when storage is empty', () => {
 		expectFreshStart(loadGameProgress(createMemoryStorage()));
 	});
 
-	it('round-trips items, quest and roster through the v3 key', () => {
+	it('round-trips items, quest, roster, library, seen arts and claims through the v4 key', () => {
 		const storage = createMemoryStorage();
 		const items = createStarterItemProgress();
 		items.inventory.lesser_healing_pill = 9;
 		const roster = cloneRoster(FULL_ROSTER);
 		roster[1] = { ...roster[1], externalArtId: 'willow_darts' };
+		const learnedArtIds: ArtId[] = ['stone_palm'];
+		const seenArtIds: ArtId[] = ['stone_palm', 'sect_sword_form'];
 
 		expect(
-			saveGameProgress({ items, quest: { stepIndex: 1, stepProgress: 0 }, roster }, storage)
+			saveGameProgress(
+				{
+					items,
+					quest: { stepIndex: 1, stepProgress: 0 },
+					roster,
+					learnedArtIds,
+					seenArtIds,
+					firstWinsClaimed: ['practice_spar']
+				},
+				storage
+			)
 		).toBe(true);
 
 		const parsed = JSON.parse(storage.getItem(GAME_SAVE_KEY) ?? '{}');
-		expect(Object.keys(parsed).sort()).toEqual(['items', 'quest', 'roster']);
+		expect(Object.keys(parsed).sort()).toEqual([
+			'firstWinsClaimed',
+			'items',
+			'learnedArtIds',
+			'quest',
+			'roster',
+			'seenArtIds'
+		]);
 		expect(parsed.version).toBeUndefined();
 		expect(parsed.items.version).toBe(1);
 		expect(parsed.items.inventory.lesser_healing_pill).toBe(9);
 		expect(parsed.quest).toEqual({ stepIndex: 1, stepProgress: 0 });
 		expect(parsed.roster).toEqual(roster);
+		expect(parsed.learnedArtIds).toEqual(learnedArtIds);
+		expect(parsed.seenArtIds).toEqual(seenArtIds);
+		expect(parsed.firstWinsClaimed).toEqual(['practice_spar']);
+		expect(storage.getItem(LEGACY_V3_SAVE_KEY)).toBeNull();
 		expect(storage.getItem(LEGACY_V2_SAVE_KEY)).toBeNull();
 		expect(storage.getItem(LEGACY_ITEM_SAVE_KEY)).toBeNull();
 
@@ -82,6 +125,9 @@ describe('game progress save adapter', () => {
 		expect(loaded.items.inventory.lesser_healing_pill).toBe(9);
 		expect(loaded.quest).toEqual({ stepIndex: 1, stepProgress: 0 });
 		expect(loaded.roster).toEqual(roster);
+		expect(loaded.learnedArtIds).toEqual(['stone_palm']);
+		expect(loaded.seenArtIds).toEqual(['sect_sword_form', 'stone_palm']);
+		expect(loaded.firstWinsClaimed).toEqual(['practice_spar']);
 	});
 
 	it('normalizes roster order and drops non-roster fields on write', () => {
@@ -97,7 +143,10 @@ describe('game progress save adapter', () => {
 				{
 					items: createStarterItemProgress(),
 					quest: { stepIndex: 1, stepProgress: 0 },
-					roster: reversedWithExtras
+					roster: reversedWithExtras,
+					learnedArtIds: [],
+					seenArtIds: [...HERO_SEEN_ART_IDS],
+					firstWinsClaimed: []
 				},
 				storage
 			)
@@ -122,7 +171,10 @@ describe('game progress save adapter', () => {
 				{
 					items: createStarterItemProgress(),
 					quest: { stepIndex: 1, stepProgress: 0 },
-					roster: [hero, tamperedLu] as RosterEntry[]
+					roster: [hero, tamperedLu] as RosterEntry[],
+					learnedArtIds: [],
+					seenArtIds: [...HERO_SEEN_ART_IDS],
+					firstWinsClaimed: []
 				},
 				storage
 			)
@@ -145,7 +197,10 @@ describe('game progress save adapter', () => {
 				roster: [
 					{ discipleId: 'lu', externalArtId: 'sect_sword_form', internalArtId: 'iron_body' },
 					{ discipleId: 'hero', externalArtId: 'willow_darts', internalArtId: 'sect_breathing' }
-				]
+				],
+				learnedArtIds: ['willow_darts'],
+				seenArtIds: [],
+				firstWinsClaimed: []
 			})
 		});
 
@@ -160,20 +215,107 @@ describe('game progress save adapter', () => {
 			{ discipleId: 'hero', externalArtId: 'willow_darts', internalArtId: 'sect_breathing' },
 			{ discipleId: 'lu', externalArtId: 'sect_sword_form', internalArtId: 'iron_body' }
 		]);
+		expect(progress.learnedArtIds).toEqual(['willow_darts']);
 	});
 
 	it('restores a completed quest with the full roster', () => {
 		const storage = createMemoryStorage({
-			[GAME_SAVE_KEY]: JSON.stringify({
-				items: starterItemsJson(),
-				quest: { stepIndex: QUEST_STEPS.length, stepProgress: 0 },
-				roster: cloneRoster(FULL_ROSTER)
-			})
+			[GAME_SAVE_KEY]: JSON.stringify(
+				validSave({
+					quest: { stepIndex: QUEST_STEPS.length, stepProgress: 0 },
+					roster: cloneRoster(FULL_ROSTER)
+				})
+			)
 		});
 
 		const progress = loadGameProgress(storage);
 		expect(progress.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 		expect(progress.roster).toEqual(cloneRoster(FULL_ROSTER));
+	});
+
+	it('dedupes and orders catalog art IDs while dropping unknown ones', () => {
+		const storage = createMemoryStorage({
+			[GAME_SAVE_KEY]: JSON.stringify(
+				validSave({
+					learnedArtIds: ['stone_palm', 'not_real', 'stone_palm', 'sect_sword_form', 7],
+					seenArtIds: ['stone_palm', 'sect_sword_form', 'sect_breathing', 'nope', null],
+					firstWinsClaimed: ['practice_spar', 'not_an_encounter', 'first_day_spar', 'practice_spar']
+				})
+			)
+		});
+
+		const progress = loadGameProgress(storage);
+		expect(progress.learnedArtIds).toEqual(['sect_sword_form', 'stone_palm']);
+		expect(progress.seenArtIds).toEqual(['sect_sword_form', 'stone_palm', 'sect_breathing']);
+		// Claims validate as catalog encounters regardless of whether they still pay a first win.
+		expect(progress.firstWinsClaimed).toEqual(['first_day_spar', 'practice_spar']);
+	});
+
+	it('keeps seen catalog arts without requiring the sect to know them', () => {
+		const storage = createMemoryStorage({
+			[GAME_SAVE_KEY]: JSON.stringify(
+				validSave({ seenArtIds: ['willow_darts', 'monk_staff', 'not_real'] })
+			)
+		});
+
+		expect(loadGameProgress(storage).seenArtIds).toEqual(['monk_staff', 'willow_darts']);
+	});
+
+	it('accepts a claimed first-day spar even though it has no first-win rewards', () => {
+		const storage = createMemoryStorage({
+			[GAME_SAVE_KEY]: JSON.stringify(validSave({ firstWinsClaimed: ['first_day_spar'] }))
+		});
+
+		expect(loadGameProgress(storage).firstWinsClaimed).toEqual(['first_day_spar']);
+	});
+
+	it('rejects missing or non-array progression arrays to fresh progress', () => {
+		for (const field of ['learnedArtIds', 'seenArtIds', 'firstWinsClaimed']) {
+			const missing = validSave();
+			delete missing[field];
+			expectFreshStart(
+				loadGameProgress(createMemoryStorage({ [GAME_SAVE_KEY]: JSON.stringify(missing) }))
+			);
+
+			for (const badValue of [null, 'sect_sword_form', 3, { 0: 'sect_sword_form' }]) {
+				const invalid = validSave({ [field]: badValue });
+				expectFreshStart(
+					loadGameProgress(createMemoryStorage({ [GAME_SAVE_KEY]: JSON.stringify(invalid) }))
+				);
+			}
+		}
+	});
+
+	it('rejects a roster whose equipped art is absent from the derived library', () => {
+		const unknownEquip = validSave({
+			roster: [
+				{ discipleId: 'hero', externalArtId: 'willow_darts', internalArtId: 'sect_breathing' }
+			]
+		});
+		expectFreshStart(
+			loadGameProgress(createMemoryStorage({ [GAME_SAVE_KEY]: JSON.stringify(unknownEquip) }))
+		);
+
+		const learnedEquip = validSave({
+			roster: [
+				{ discipleId: 'hero', externalArtId: 'willow_darts', internalArtId: 'sect_breathing' }
+			],
+			learnedArtIds: ['willow_darts']
+		});
+		const progress = loadGameProgress(
+			createMemoryStorage({ [GAME_SAVE_KEY]: JSON.stringify(learnedEquip) })
+		);
+		expect(progress.roster[0].externalArtId).toBe('willow_darts');
+		expect(progress.learnedArtIds).toEqual(['willow_darts']);
+	});
+
+	it('ignores the v3 save key without migrating it', () => {
+		const storage = createMemoryStorage({
+			[LEGACY_V3_SAVE_KEY]: JSON.stringify(validSave({ quest: { stepIndex: 3, stepProgress: 0 } }))
+		});
+
+		expectFreshStart(loadGameProgress(storage));
+		expect(storage.getItem(LEGACY_V3_SAVE_KEY)).not.toBeNull();
 	});
 
 	it('ignores the v2 save key without migrating it', () => {
@@ -208,63 +350,48 @@ describe('game progress save adapter', () => {
 		const roster = cloneRoster(FULL_ROSTER);
 
 		const missingQuest = createMemoryStorage({
-			[GAME_SAVE_KEY]: JSON.stringify({ items, roster })
+			[GAME_SAVE_KEY]: JSON.stringify(validSave({ quest: undefined, items, roster }))
 		});
 		expectFreshStart(loadGameProgress(missingQuest));
 
 		const invalidQuest = createMemoryStorage({
-			[GAME_SAVE_KEY]: JSON.stringify({
-				items,
-				quest: { stepIndex: 99, stepProgress: 0 },
-				roster
-			})
+			[GAME_SAVE_KEY]: JSON.stringify(validSave({ quest: { stepIndex: 99, stepProgress: 0 } }))
 		});
 		expectFreshStart(loadGameProgress(invalidQuest));
 
 		const mismatchedProgress = createMemoryStorage({
-			[GAME_SAVE_KEY]: JSON.stringify({
-				items,
-				quest: { stepIndex: 0, stepProgress: 3 },
-				roster
-			})
+			[GAME_SAVE_KEY]: JSON.stringify(validSave({ quest: { stepIndex: 0, stepProgress: 3 } }))
 		});
 		expectFreshStart(loadGameProgress(mismatchedProgress));
 	});
 
 	it('discards the whole save when the items half is missing', () => {
 		const storage = createMemoryStorage({
-			[GAME_SAVE_KEY]: JSON.stringify({
-				quest: { stepIndex: 1, stepProgress: 0 },
-				roster: cloneRoster(FULL_ROSTER)
-			})
+			[GAME_SAVE_KEY]: JSON.stringify(validSave({ items: undefined }))
 		});
 
 		expectFreshStart(loadGameProgress(storage));
 	});
 
 	it('discards the whole save when item data fails structural validation', () => {
-		const validQuest = { stepIndex: 1, stepProgress: 0 };
-		const roster = cloneRoster(FULL_ROSTER);
-
 		const wrongVersion = starterItemsJson();
 		wrongVersion.version = 2;
 		const badVersion = createMemoryStorage({
-			[GAME_SAVE_KEY]: JSON.stringify({ items: wrongVersion, quest: validQuest, roster })
+			[GAME_SAVE_KEY]: JSON.stringify(validSave({ items: wrongVersion }))
 		});
 		expectFreshStart(loadGameProgress(badVersion));
 
 		const missingSections = starterItemsJson();
 		delete missingSections.quickSlots;
 		const badSections = createMemoryStorage({
-			[GAME_SAVE_KEY]: JSON.stringify({ items: missingSections, quest: validQuest, roster })
+			[GAME_SAVE_KEY]: JSON.stringify(validSave({ items: missingSections }))
 		});
 		expectFreshStart(loadGameProgress(badSections));
 	});
 
 	it('discards the whole save when the roster is missing or malformed', () => {
-		const valid = { items: starterItemsJson(), quest: { stepIndex: 4, stepProgress: 0 } };
 		const malformed: Record<string, unknown>[] = [
-			{},
+			{ roster: undefined },
 			{ roster: [] },
 			{ roster: 'hero' },
 			{ roster: [null] },
@@ -298,10 +425,34 @@ describe('game progress save adapter', () => {
 
 		for (const invalid of malformed) {
 			const storage = createMemoryStorage({
-				[GAME_SAVE_KEY]: JSON.stringify({ ...valid, ...invalid })
+				[GAME_SAVE_KEY]: JSON.stringify(validSave(invalid))
 			});
 			expectFreshStart(loadGameProgress(storage));
 		}
+	});
+
+	it('projects only persistent state through progressOf', () => {
+		const state = createInitialGameState();
+		state.overlay = 'arts';
+		state.itemFeedback = 'Equipped';
+		state.itemFeedbackRemaining = 2;
+		state.learnedArtIds = ['stone_palm'];
+		state.seenArtIds = ['sect_sword_form', 'stone_palm'];
+		state.firstWinsClaimed = ['practice_spar'];
+
+		const progress = progressOf(state);
+		expect(Object.keys(progress).sort()).toEqual([
+			'firstWinsClaimed',
+			'items',
+			'learnedArtIds',
+			'quest',
+			'roster',
+			'seenArtIds'
+		]);
+		expect(progress.quest).toEqual(state.quest);
+		expect(progress.learnedArtIds).toEqual(['stone_palm']);
+		expect(progress.seenArtIds).toEqual(['sect_sword_form', 'stone_palm']);
+		expect(progress.firstWinsClaimed).toEqual(['practice_spar']);
 	});
 
 	it('returns false when storage writes fail', () => {
@@ -315,7 +466,10 @@ describe('game progress save adapter', () => {
 				{
 					items: createStarterItemProgress(),
 					quest: { stepIndex: 0, stepProgress: 0 },
-					roster: heroRoster()
+					roster: heroRoster(),
+					learnedArtIds: [],
+					seenArtIds: [...HERO_SEEN_ART_IDS],
+					firstWinsClaimed: []
 				},
 				storage
 			)
@@ -342,7 +496,10 @@ describe('game progress save adapter', () => {
 				saveGameProgress({
 					items: createStarterItemProgress(),
 					quest: { stepIndex: 0, stepProgress: 0 },
-					roster: heroRoster()
+					roster: heroRoster(),
+					learnedArtIds: [],
+					seenArtIds: [...HERO_SEEN_ART_IDS],
+					firstWinsClaimed: []
 				})
 			).toBe(false);
 		} finally {
