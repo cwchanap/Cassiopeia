@@ -2,6 +2,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { FULL_ROSTER, cloneRoster } from '$lib/game/simulation/battle';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
+import { holdKeys } from '$lib/test-harness/heldKeys';
 
 // A DOM-only village flow, but every frame still renders software WebGL; keep the budget generous.
 const TEST_TIMEOUT = 600_000;
@@ -298,4 +299,106 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 	await page.getByTestId('bag-close').click();
 	await expect(bag).toHaveCount(0, { timeout: 30_000 });
 	await expect(page.getByTestId('deployment-hud')).toHaveCount(0);
+
+	// The reloaded free roam still reaches Lu. Start practice through the real village dialogue.
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 30_000);
+	const battleHud = page.getByTestId('battle-hud');
+	const deployment = page.getByTestId('deployment-hud');
+	const prompt = page.getByTestId('game-prompt');
+	await expect(page.locator('.hud-layer')).toHaveAttribute('data-mode', 'explore');
+	await holdKeys(page.keyboard, ['s', 'd'], async () => {
+		await expect
+			.poll(
+				async () => {
+					await advanceFrame();
+					return prompt.count();
+				},
+				{ timeout: 120_000, intervals: [0] }
+			)
+			.toBe(1);
+		await expect(prompt).toHaveText('Press E to speak with Senior Brother Lu');
+	});
+	await page.keyboard.press('e');
+	await advanceFrame();
+	await expect(prompt).toContainText('So the initiate can hold a blade');
+	await page.keyboard.press('e');
+	await advanceFrame();
+	await expect(prompt).toContainText('bring the others and we will drill as a squad');
+	await page.keyboard.press('e');
+	await advanceFrame();
+	await advanceFrame();
+	await expect(deployment).toBeVisible();
+	// The saved loadout reaches the deployment card: the hero now fields Stone Palm.
+	await expect(page.getByTestId('deployment-card-hero')).toContainText('Stone Palm');
+	await expect(page.getByTestId('deployment-card-hero')).not.toContainText('Sect Sword Form');
+	await expect(page.getByTestId('deployment-count')).toContainText('1 / 5');
+
+	// Begin with the hero alone: the action bar carries all three Stone Palm moves and costs.
+	await page.getByTestId('deployment-begin').click();
+	await advanceFrame();
+	await advanceFrame();
+	await expect(battleHud).toBeVisible();
+	await expect(deployment).toHaveCount(0);
+	await page.getByTestId('scene-host').focus();
+	await expect(page.getByTestId('battle-controls')).toContainText('Stone Palm');
+	const basicMove = page.getByTestId('battle-move-basic');
+	const techniqueMove = page.getByTestId('battle-move-technique');
+	const finisherMove = page.getByTestId('battle-move-finisher');
+	await expect(basicMove).toContainText('Palm Strike');
+	await expect(basicMove).toContainText('0 qi');
+	await expect(techniqueMove).toContainText('Iron Palm');
+	await expect(techniqueMove).toContainText('12 qi');
+	await expect(finisherMove).toContainText('Stone Breaker');
+	await expect(finisherMove).toContainText('35 qi');
+
+	// Step next to the middle palm; the free Palm Strike is the strike we will land.
+	const enemyHealth = () =>
+		page
+			.getByTestId('battle-plate-card-practice_palm_2')
+			.locator('meter')
+			.evaluate((meter) => (meter as HTMLMeterElement).value);
+	const healthBefore = await enemyHealth();
+	await page.keyboard.press('m');
+	await page.keyboard.press('ArrowRight');
+	await page.keyboard.press('ArrowRight');
+	await page.keyboard.press('ArrowRight');
+	await page.keyboard.press('Enter');
+	await expect
+		.poll(
+			async () => {
+				await advanceFrame();
+				return battleHud.getAttribute('data-hero-cell');
+			},
+			{ timeout: 60_000, intervals: [0] }
+		)
+		.toBe('4,3');
+
+	// K still only selects the technique now that the target is adjacent; Arts never opens.
+	await page.keyboard.press('k');
+	await advanceFrame();
+	await expect(techniqueMove).toHaveAttribute('data-selected', 'true');
+	await expect(arts).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await advanceFrame();
+	await expect(battleHud).toHaveAttribute('data-paused', 'false');
+	await expect(page.getByTestId('pause-panel')).toHaveCount(0);
+	await expect(techniqueMove).toHaveAttribute('data-selected', 'false');
+
+	await page.keyboard.press('j');
+	await page.keyboard.press('Enter');
+	await advanceFrame();
+	await expect
+		.poll(
+			async () => {
+				await advanceFrame();
+				return battleHud.getAttribute('data-step');
+			},
+			{ timeout: 60_000, intervals: [0] }
+		)
+		.toBe('face');
+	expect(await enemyHealth()).toBeLessThan(healthBefore);
+	await expect(page.getByTestId('battle-prompt')).toContainText('Enter ends turn');
+	await expect(page.getByTestId('battle-round')).toHaveText('Round 1');
+	await expect(page.getByTestId('battle-result')).toHaveCount(0);
+	await expect(arts).toHaveCount(0);
 });
