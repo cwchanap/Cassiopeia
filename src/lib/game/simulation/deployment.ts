@@ -68,11 +68,11 @@ export function stepDeploymentSession(
 				next.selectedDiscipleId = null;
 				return { session: next, signal: { type: 'begin' }, processed };
 			case 'confirm':
-				// A confirm already in flight when cancel cleared its selection was contextual
-				// placement input, not a Begin request.
-				if (dropStaleConfirms) break;
 				// The scene's confirm places while selecting and otherwise enters the battle.
 				if (!next.selectedDiscipleId) {
+					// A confirm already in flight when cancel cleared its selection was contextual
+					// placement input, not a Begin request.
+					if (dropStaleConfirms) break;
 					return { session: next, signal: { type: 'begin' }, processed };
 				}
 				feedback = commitSelection(next) ?? feedback;
