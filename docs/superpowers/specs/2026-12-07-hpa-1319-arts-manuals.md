@@ -37,27 +37,38 @@ illustrations. Enemy arts do not confer sect knowledge.
 
 ## Persistent progression and invariants
 
-Add a small pure simulation/arts.ts module, using the battle catalog and the existing item
-inventory. Use an ArtId union (external or internal) and a persisted ArtsProgress with
-knownArtIds: ArtId[], unseenArtIds: ArtId[], and claimedManualRewards: EncounterId[] (only
-authored encounter IDs with a configured first-win manual reward). RosterEntry remains the
-only source of a disciple's equipped slots. Canonicalize arrays in catalog order, no duplicates;
-unseen is a subset of known and every joined disciple's current and starting arts are known.
-Fresh progress knows the hero's two starting arts and has no unseen or claimed entries.
-On roster expansion, merge catalog starting arts for newly joined members, preserving
-existing equipped entries; add only genuinely new IDs to unseen. Keep the existing first-day
-unlock of all remaining five companions. Do not infer the library from all catalog disciples
-or enemies, or recreate it from currently equipped arts on every load. The learned library
-is permanent even after the last disciple stops practising an art.
+Add a small pure simulation/arts.ts module, using the battle catalog and existing item
+inventory. Use ArtId (external or internal), and persist only learnedArtIds: ArtId[] and
+seenArtIds: ArtId[] alongside roster; derive the library via knownArts(roster, learnedArtIds):
+the union of DISCIPLES catalog starting arts for joined members and learnedArtIds, in stable
+catalog order. RosterEntry remains the sole source of equipped slots, never the source of
+knowledge. An art is New if it is known and absent from seenArtIds. Fresh progress learns
+nothing from manuals, marks the hero's two starting arts seen, and knows only those two arts.
+A newly joined member makes their catalog arts known automatically, with New on previously
+unseen arts; there is no merge-on-join or second membership source. Preserve existing equipped
+entries when expanding to the full roster on first-day victory. Roster membership is permanent
+in this and HPA-1320's scope; falling in battle does not remove a member. If permanent departure
+is ever introduced, preserve departing starting arts as learned then, not now. Learned arts
+and joined members' starting arts remain available even if nobody equips them. Enemy or
+unjoined catalog arts do not confer knowledge.
 
-Use v4 under cassiopeia.gameProgress.v4 with items, quest, roster, arts. Ignore v3 and older
-without migration (prototype convention). Parse the arts fields and roster/library cross-
-invariants at the save boundary; reject invalid v4 to fresh progress as today. Clone all
-persisted arrays, include arts in runtime's initial snapshot, dirty comparison and write, and
-persist the whole progression atomically in the existing one localStorage write. Menu visibility,
-selected disciple, preview, battle/deployment state and feedback are never saved. Update all
-hardcoded v3 test seeds to valid v4 seeds with library consistent with the seeded roster.
-No new storage layer or backend.
+Persist firstWinsClaimed: EncounterId[] at the top level of progress, independent of arts:
+firstWinRewards can contain any item. Fresh claims are empty. Use v4 under
+cassiopeia.gameProgress.v4 with items, quest, roster, learnedArtIds, seenArtIds and
+firstWinsClaimed. Ignore v3 and older without migration (prototype convention). Parse the
+required arrays at the save boundary: reject missing/non-array fields, normalize valid
+catalog IDs by deduping and sorting, drop unknown IDs, and reject an otherwise parsed
+roster if any equipped art is absent from the derived library. No stored known/unseen
+cross-invariants or per-join bookkeeping. Retain only catalog IDs in seenArtIds, with New
+computed from known; inspecting unknown art is not allowed. Validate claims against known
+EncounterId values, not reward kind. Other malformed v4 falls back to fresh progress as today.
+
+Clone persisted arrays. Define progressOf(state): GameProgress once in the runtime and use it
+for initial lastSavedProgress, per-frame dirty comparison and saveGameProgress. Save the
+whole progress atomically in the existing one localStorage write. Menu visibility, selected
+disciple, preview, battle/deployment and feedback are never saved. Update hardcoded v3 test
+seeds to valid v4 seeds with equipped arts legal in the derived library. No new storage layer
+or backend.
 
 ## Manuals and battle rewards
 
@@ -66,8 +77,8 @@ consumable effect or equipment slot. Use grantItem and inventory counts; do not 
 the random first-day REWARD_TABLE, quick slots, battle pills or equipment. Add a Manuals
 section to the existing village bag with Read and an already-known disabled state. A Read
 command checks unpaused explore mode, owned positive count, known catalog manual, and an
-unknown taught art; on success decrement/delete exactly one manual, add art to known and unseen,
-and publish feedback. Duplicate manual, unknown/nonmanual/absent item, or invalid mode changes
+unknown taught art from knownArts; on success decrement/delete exactly one manual, append the
+art to learnedArtIds and publish feedback. Its New flag is derived (do not mark it seen). Duplicate manual, unknown/nonmanual/absent item, or invalid mode changes
 nothing, including count. Reading adds knowledge only, never auto-equips.
 
 Extend EncounterOutcomePolicy with optional firstWinRewards: readonly ItemReward[]; only
@@ -77,7 +88,7 @@ wins); initialize in battleSession.ts, grant only in state.ts finalizeBattleIfNe
 all HUD and test fixtures. Keep the existing first-day random reward/quest advancement
 and victory-only pill reconciliation; do not return early before the practice reward branch.
 On a terminal victory after playback, use the existing session.finalized guard and persistent
-claimedManualRewards to grant the descriptor rewards once, append only newly granted rows to
+firstWinsClaimed to grant the descriptor rewards once, append only newly granted rows to
 the result and record the encounter claim in the same progression update. A replay, retry,
 reload, or read manual cannot reset the claim. Defeat awards nothing and does not change claims
 or village pill counts. Keep items.lastReward's existing first-day semantics (bag feedback may
@@ -88,28 +99,37 @@ describe the new manual separately); result rewards are authoritative for the cu
 Add GameCommand variants readManual(itemId), equipArt(discipleId, artId), inspectArt(artId)
 and toggleArts/closeArts, with typed runtime methods. Simulation accepts mutations only during
 unpaused explore (including village overlays); reject deployment, all combat/result phases,
-dialogue and pause even if a stale command is dispatched. An equip changes only the matching
+dialogue and pause even if a stale command is dispatched. Refactor processInventoryCommands
+into one exhaustive switch on GameCommand.type with a never check in the default branch;
+handle existing inventory commands explicitly, leave battleIntent/togglePause to their existing
+owners, share the existing explore/unpaused mutation gate and use command-specific feedback.
+An equip changes only the matching
 external/internal slot of an existing roster entry, preserves its other slot, and requires a
 known art of the correct catalog category; same-art is a harmless no-op. No exclusive ownership
-or restrictions by disciple. Inspect clears unseen only on explicit selection of a known art,
-not on menu open or rendering; save the change. A newly learned row shows New before selection;
+or restrictions by disciple. Inspect adds the art to seenArtIds only on explicit selection of a known art, not on menu open
+or rendering; save the change. A newly learned row shows New before selection;
 selection clears its persistent badge. Equip requires an explicit confirmation; selection alone
 never changes loadout. Roster names/identities/stats remain authored.
 
-Derive a small HudArtsSnapshot from state in toHudSnapshot: joined roster cards, available
-library entries with user names from roster, unseen markers, sheet data and art descriptions,
-and a projection for previews. Keep selected disciple and candidate in the Svelte scroll
-(local ephemeral selection, default hero; reset candidate on disciple/slot change); supply
-derived per-disciple current and candidate stats through a pure shared projection function,
-not new UI rules. To avoid constructing a dummy encounter per render, extract/reuse the
-existing ally-template construction (hero equipment health/power bonuses, companions fixed)
-from createEncounterSetup and the battle fighter stat initialization/movement-budget formula
-from rules.ts through a small pure shared helper as needed. Preview shows max health, max qi,
-power, agility and movement for battle, including internal art changes and accurate passive
-text from INTERNAL_ARTS (qiRegen, gatherBonus, damageTakenPercent, moveBonus). The current
-battle engine gets maxQi from the internal art, not the hero accessory; show actual battle
-values, do not alter village qi or add an accessory combat effect in this ticket. Don't
-duplicate numeric formulas or infer them from labels.
+Derive a small HudArtsSnapshot in toHudSnapshot, only when the arts overlay is open: joined
+roster cards, available library entries with practitioner names from roster, derived New flags,
+art descriptions, and for each joined disciple a current sheet plus a sheet for each known
+internal art. With at most six disciples and three internal arts, this is a tiny projection,
+not a cache or store. Svelte keeps only selected disciple and candidate (default hero; reset
+candidate on disciple/slot change), and indexes snapshot entries for all current/preview
+data. External art changes move cards but not stats. No simulation helper imports in the
+scroll or new gameplay logic in Svelte.
+
+Extract allyTemplate(entry, items): FighterTemplate in battle/squadContent.ts from the
+existing createEncounterSetup block and use it in both encounter setup and projection.
+Read maxQi directly from INTERNAL_ARTS[template.internalArtId].maxQi as createFighter does.
+Widen movementBudget's parameter to Pick<BattleFighter, 'agility' | 'internalArtId'> so a
+template can be passed directly; leave the implementation and all other callers unchanged.
+No additional stat helper in rules.ts. Preview shows actual battle max health, max qi, power,
+agility, movement, and passive text from INTERNAL_ARTS (qiRegen, gatherBonus,
+damageTakenPercent, moveBonus). The current engine gets maxQi from internal art, not the
+hero accessory; do not alter village qi or add an accessory combat effect. Test projection
+against createEncounterSetup + createBattle.
 
 For external move cards, show the catalog name, cost, description of targeting/damage/guard
 behavior and a compact north-oriented grid: derive legal aims and affected cells from
@@ -118,8 +138,9 @@ catalog range. Use a representative north aim (farthest legal north aim for sing
 and distinguish legal selectable cells from affected cells where useful; line/arc use their
 actual affected cells. Mark the actor in ink; cinnabar shows affected cells; captions explain
 direction/range and that the board is illustrative. Single range darts do not hit every
-cell on the ray; grid data is derived once in simulation/read-model helpers, never hardcoded
-by move ID in Svelte. Keep actual battle terrain/occupancy logic unchanged.
+cell on the ray. Compute frozen MOVE_DIAGRAMS keyed by MoveId once at module initialization
+in the simulation read model using those engine helpers; include the relevant data in the
+snapshot, never hardcode a move pattern in Svelte. Keep actual battle terrain/occupancy unchanged.
 
 ## Village and result UX
 
@@ -129,16 +150,22 @@ list (portrait, name and current arts), wide middle selected sheet (stats strip,
 external and internal cards, bordered candidate preview and explicit Equip button), and
 right sect library (external/internal medallions, names, descriptions, current practitioners
 and New pill). Existing portrait atlases for hero/Lu, single-hanzi medallions for others,
-jade/cinnabar highlights and paper/ink design tokens; add disabled unjoined catalog cards
-only as noninteractive placeholders, not fake roster entries. Actual HPA-1317 flow has six
-joined after quest; the mockup's four-of-six example is not a new recruitment requirement.
-Use existing labels and font subset pipeline for new Hanzi (no new image assets); show English
-fallback if a glyph is unavailable until the subset is updated.
+jade/cinnabar highlights and paper/ink design tokens. Show only joined roster members: hero
+alone initially, six after first-day victory. Omit unrecruited placeholder cards; the mockup's
+four-of-six example is not a new recruitment requirement. Put every new Hanzi in labels.ts,
+extend the glyph manifest and regenerate the licensed subset via the pinned font pipeline.
+Extend fonts.spec.ts to cover every new label/medallion; missing glyphs fail validation, not a
+runtime fallback. No new image assets.
 
 TechniqueBar opens Arts via button or K (unused shortcut); Escape or Close closes the scroll
-without pausing. Bag and arts overlays are mutually exclusive; opening one closes the other
-or reject while the other owns focus, consistently (prefer reject while other open); neither
-opens in dialogue, battle, result or pause. Freeze exploration movement, dash, interaction and
+without pausing. Replace GameState.inventoryOpen with overlay: 'bag' | 'arts' | null; expose
+the same discriminator on HudSnapshot and pass it to hudLayout. Any legacy bag isOpen display
+field is derived from overlay === 'bag', never separately stored. A shared toggle helper is
+used by keyboard and command paths: open in unpaused explore with no overlay, close if the
+requested overlay is already open, reject if the other overlay owns focus. Close commands
+only close their own overlay; Escape closes the current overlay before pausing. Explicit
+pause closes the open overlay before pausing. Neither overlay opens in dialogue, deployment,
+combat, result or pause. Freeze exploration movement, dash, interaction and
 background shortcuts while the modal owns focus; do not let same-frame close/confirm leak to
 the world. Reuse the bag's dialog focus trap/restore pattern, inert underlying HUD, native
 Tab/Enter/Space, and existing Escape edge handling in stepGame. Keep modal input/focus
@@ -152,36 +179,45 @@ when unknown and explanatory subtitle; other rewards use their actual counts and
 art. Preserve result focus handling, Return/Retry and quest-complete indication only when
 quest actually advanced. The mockup's sample two healing pills and quest update are
 illustrative: practice grants just the manual on first win, no invented extra reward or
-quest advancement. Keep result screen functional with zero or multiple rewards. Adjust
-shared atlas typings or make manual icon explicit; never index an undefined atlas cell.
+quest advancement. Keep result screen functional with zero or multiple rewards. Replace the
+numeric-only item art mapping with an exhaustive Record<ItemId, ItemArt> (atlas index or an
+explicit Hanzi medallion descriptor); map the manual to 秘 and existing items to their unchanged
+indices. Update all consumers to branch by descriptor, with no partial map or silent fallback.
 
 ## Acceptance (implementation PR, automated)
 
 - Headless journey: fresh hero-only library; first-day victory joins remaining roster,
-  merges starting arts without Stone Palm, then practice victory grants exactly one manual.
+  derives starting arts without Stone Palm, then practice victory grants exactly one manual.
   Defeat, replay before and after reading, repeated finalization and reload never grant a
   second manual. Existing first-day reward/quest/pill and solo/squad behavior unchanged.
-- Read manual once, new library entry/unseen flag, duplicate read rejects; no auto-equip.
+- Read manual once, new library entry/derived New flag, duplicate read rejects; no auto-equip.
   Inspect clears New only on selection; shared library supports two disciples with the same
   art. Internal preview matches actual next battle qi pool, regeneration, movement/passive;
   selecting without Equip leaves loadout unchanged. Commands rejected during all non-explore
-  modes and unknown IDs are rejected. Save round-trip preserves known/unseen, claim and
-  equipped slots, no menu/battle state; ignore v3 and reject malformed v4.
-- Chromium Playwright e2e extends the existing real squad-practice victory journey:
-  one-shot valid v4 seed skips first-day quest only, win through public controls, verify
-  result/manual, Return, bag Read, select preview and equip, reload (no reseed), return to
-  practice, deploy a newly equipped disciple, verify all three Stone Palm actions/costs and
-  actually execute Palm Strike against a legal adjacent hostile, assert HP decreases and
-  event/turn presentation advances. Verify actual reward/inventory/library/loadout via UI
-  and persisted state; no forced victory, state mutation or test-only gameplay hooks.
-- Browser/Playwright MCP acceptance on the real app (same Chromium platform): drive the
-  above journey, including bag/arts keyboard focus, verify duplicate/replay behavior with
-  deterministic regression evidence, and capture result plus arts scroll before inspection
-  and during preview at 1600x900 and 1180x720. Compare screenshots with Linear mockups 4
-  and 5 for paper silhouette, typography, three-column structure, cards, move diagrams,
-  reward row, selection states, readable controls and no clipping. Document differences
-  due to actual roster, stats and rewards, not missing layout features. Capture screenshots
-  as test/PR artifacts, not committed binaries. Automated checks and MCP verification are
-  the gate; no human sign-off or native platform run.
+  modes and unknown IDs are rejected. Save round-trip preserves learned/seen, derived library,
+  claims and equipped slots, no overlay/battle state; ignore v3 and reject invalid v4.
+- Chromium Playwright e2e A extends the existing real squad-practice victory: one-shot valid
+  v4 seed skips first-day quest only, win through public controls, verify actual manual result,
+  inventory and claim, capture result screenshots and return to village. Headless journey
+  covers complete award-to-use lifecycle and duplicate/replay/defeat invariants.
+- Chromium Playwright e2e B uses a separate one-shot valid v4 seed representing the result
+  of test A (one manual in bag and practice claim recorded, Stone Palm unknown). Read,
+  preview, equip, reload without reseeding, start practice, deploy newly equipped disciple,
+  verify all three Stone Palm actions/costs and execute Palm Strike against a legal adjacent
+  hostile; assert HP decreases and event/turn presentation advances. No forced victory,
+  live state mutation or test-only gameplay hooks. Assert overlay focus, shortcuts, New
+  behavior and persistence. Capture arts scroll before inspection and during preview.
+- Browser/Playwright MCP functional acceptance on the real Chromium app: execute the
+  targeted B read/equip/reload/deploy/attack journey through MCP (or execute the actual
+  browser test via MCP where supported), verifying UI behavior and screenshots. Do not
+  manually re-drive the expensive full victory A or replay duplicate reward checks through
+  MCP; use their automated evidence. Compare result and arts screenshots with Linear
+  mockups 4 and 5 at 1600x900, and verify readability/no clipping at 1180x720; assess paper
+  silhouette, typography, three-column structure, cards, move diagrams, reward row and
+  selection states. Document intended differences for actual roster/stats/rewards and
+  attach screenshots as test/PR artifacts, not committed binaries. Automated tests plus
+  MCP functional and visual verification are required; no human sign-off or native run.
+
+
 - bun run check, bun run lint, bun run test, and bun run build pass. Revalidate existing
   practice tactic and AI tests after Stone Palm cost changes. No generated art/audio in PR.
