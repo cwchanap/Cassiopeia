@@ -1,0 +1,733 @@
+<script lang="ts">
+	import type { DiscipleId } from '$lib/game/simulation/battle';
+	import type {
+		ArtId,
+		HudArtsExternalEntry,
+		HudArtsInternalEntry,
+		HudArtsMoveCard,
+		HudArtsSheet,
+		HudArtsSnapshot
+	} from '$lib/game/simulation/types';
+	import {
+		BATTLE_HANZI_LABELS,
+		BATTLE_PORTRAIT_INDEX,
+		HUD_HANZI_LABELS,
+		atlasBackgroundPosition,
+		battleFallbackHanzi
+	} from './labels';
+
+	let {
+		arts,
+		onClose,
+		onEquip,
+		onInspect
+	}: {
+		arts: HudArtsSnapshot;
+		onClose: () => void;
+		onEquip: (discipleId: DiscipleId, artId: ArtId) => void;
+		onInspect: (artId: ArtId) => void;
+	} = $props();
+
+	type ArtCategory = 'external' | 'internal';
+
+	let selectedDiscipleId = $state<DiscipleId>('hero');
+	let candidateArtId = $state<ArtId | null>(null);
+	let libraryFilter = $state<ArtCategory | null>(null);
+
+	// A vanished selection falls back to the first joined card; joined cards are all that render.
+	const card = $derived(
+		arts.roster.find((entry) => entry.discipleId === selectedDiscipleId) ?? arts.roster[0]
+	);
+	const currentMoves = $derived(
+		arts.library.external.find((entry) => entry.artId === card?.externalArtId)?.moves ?? []
+	);
+	const candidateExternal = $derived(
+		arts.library.external.find((entry) => entry.artId === candidateArtId) ?? null
+	);
+	const candidateInternal = $derived(
+		arts.library.internal.find((entry) => entry.artId === candidateArtId) ?? null
+	);
+	const candidateSheet = $derived(
+		card && candidateInternal
+			? (card.internalSheets.find((entry) => entry.artId === candidateInternal.artId)?.sheet ??
+					null)
+			: null
+	);
+	const candidateId = $derived(candidateExternal?.artId ?? candidateInternal?.artId ?? null);
+
+	function selectDisciple(discipleId: DiscipleId): void {
+		selectedDiscipleId = discipleId;
+		candidateArtId = null;
+	}
+
+	function changeSlot(category: ArtCategory): void {
+		libraryFilter = category;
+		candidateArtId = null;
+	}
+
+	function selectArt(artId: ArtId): void {
+		candidateArtId = artId;
+		onInspect(artId);
+	}
+
+	function equip(): void {
+		if (card && candidateId !== null) {
+			onEquip(card.discipleId, candidateId);
+		}
+	}
+
+	function practitionersLabel(entry: HudArtsExternalEntry | HudArtsInternalEntry): string {
+		return entry.practitioners.length > 0
+			? `Practised by ${entry.practitioners.map((person) => person.name).join(', ')}`
+			: 'No one currently practises it';
+	}
+
+	function slotLabel(slot: HudArtsMoveCard['slot']): string {
+		return slot === 'basic' ? 'Basic' : slot === 'technique' ? 'Technique' : 'Finisher';
+	}
+
+	function signed(value: number): string {
+		return value > 0 ? `+${value}` : `${value}`;
+	}
+</script>
+
+{#snippet portrait(discipleId: DiscipleId)}
+	<span class="portrait-frame" aria-hidden="true">
+		{#if BATTLE_PORTRAIT_INDEX[discipleId] !== undefined}
+			<span
+				class="portrait"
+				style:background-position={atlasBackgroundPosition(BATTLE_PORTRAIT_INDEX[discipleId])}
+			></span>
+		{:else}
+			<span class="fallback hanzi">{battleFallbackHanzi(discipleId, 'squad')}</span>
+		{/if}
+	</span>
+{/snippet}
+
+{#snippet moveCard(move: HudArtsMoveCard)}
+	<li class="move-card" data-testid={`arts-move-${move.moveId}`} data-slot={move.slot}>
+		<div class="move-head">
+			<span class="move-slot">{slotLabel(move.slot)}</span>
+			<strong>{move.name}</strong>
+			<span class="move-cost">{move.qiCost === 0 ? 'No qi' : `${move.qiCost} qi`}</span>
+		</div>
+		<p class="move-description">{move.description}</p>
+		<!-- T16 renders the compact move diagram in this slot, not a second move-card markup. -->
+		<div
+			class="move-diagram-slot"
+			data-testid={`arts-move-diagram-${move.moveId}`}
+			data-move-id={move.moveId}
+		></div>
+	</li>
+{/snippet}
+
+{#snippet moveList(moves: HudArtsMoveCard[], label: string)}
+	<ul class="move-list" aria-label={label}>
+		{#each moves as move (move.slot)}
+			{@render moveCard(move)}
+		{/each}
+	</ul>
+{/snippet}
+
+{#snippet coreStats(sheet: HudArtsSheet)}
+	<dl class="stats" aria-label="Core stats">
+		<div>
+			<dt>Health</dt>
+			<dd>{sheet.maxHealth}</dd>
+		</div>
+		<div>
+			<dt>Qi</dt>
+			<dd>{sheet.maxQi}</dd>
+		</div>
+		<div>
+			<dt>Power</dt>
+			<dd>{sheet.power}</dd>
+		</div>
+		<div>
+			<dt>Agility</dt>
+			<dd>{sheet.agility}</dd>
+		</div>
+		<div>
+			<dt>Movement</dt>
+			<dd>{sheet.movement}</dd>
+		</div>
+	</dl>
+{/snippet}
+
+{#snippet passiveStats(sheet: HudArtsSheet)}
+	<dl class="passive-stats" aria-label="Passive effects">
+		<div>
+			<dt>Qi regen</dt>
+			<dd>{sheet.qiRegen}</dd>
+		</div>
+		<div>
+			<dt>Gather</dt>
+			<dd>{signed(sheet.gatherBonus)}</dd>
+		</div>
+		<div>
+			<dt>Damage taken</dt>
+			<dd>{sheet.damageTakenPercent}%</dd>
+		</div>
+		<div>
+			<dt>Move bonus</dt>
+			<dd>{signed(sheet.moveBonus)}</dd>
+		</div>
+	</dl>
+{/snippet}
+
+{#snippet libraryRow(entry: HudArtsExternalEntry | HudArtsInternalEntry, category: ArtCategory)}
+	<li>
+		<button
+			type="button"
+			class={['library-row', { selected: candidateId === entry.artId }]}
+			data-testid={`arts-library-${entry.artId}`}
+			data-category={category}
+			aria-pressed={candidateId === entry.artId}
+			aria-controls="arts-preview"
+			onclick={() => selectArt(entry.artId)}
+		>
+			<span class="medallion category-medallion hanzi" aria-hidden="true"
+				>{category === 'external' ? BATTLE_HANZI_LABELS.arts : HUD_HANZI_LABELS.qi}</span
+			>
+			<span class="library-copy">
+				<span class="library-name"
+					>{entry.name}{#if entry.isNew}<span
+							class="new-pill"
+							data-testid={`arts-new-${entry.artId}`}>New</span
+						>{/if}</span
+				>
+				<span class="library-description">{entry.description}</span>
+				<span class="library-practitioners" data-testid={`arts-practitioners-${entry.artId}`}
+					>{practitionersLabel(entry)}</span
+				>
+			</span>
+		</button>
+	</li>
+{/snippet}
+
+<div class="arts-scroll" data-testid="arts-scroll">
+	<header class="arts-header">
+		<div>
+			<span class="eyebrow">Sect scroll</span>
+			<h2>Martial arts</h2>
+		</div>
+		<button type="button" class="close" data-testid="arts-close" onclick={onClose}>
+			Close <kbd>Esc</kbd>
+		</button>
+	</header>
+
+	{#if card}
+		<div class="arts-columns">
+			<nav class="column roster" aria-label="Joined disciples">
+				<span class="eyebrow">Disciples · {arts.roster.length}</span>
+				<ul>
+					{#each arts.roster as entry (entry.discipleId)}
+						<li>
+							<button
+								type="button"
+								class={['disciple-row', { selected: entry.discipleId === card.discipleId }]}
+								data-testid={`arts-disciple-${entry.discipleId}`}
+								aria-pressed={entry.discipleId === card.discipleId}
+								onclick={() => selectDisciple(entry.discipleId)}
+							>
+								{@render portrait(entry.discipleId)}
+								<span class="disciple-copy">
+									<strong>{entry.name}</strong>
+									<span>{entry.externalArtName}</span>
+									<span>{entry.internalArtName}</span>
+								</span>
+							</button>
+						</li>
+					{/each}
+				</ul>
+			</nav>
+
+			<section class="column sheet" aria-labelledby="arts-sheet-title">
+				<div class="sheet-head">
+					<h3 id="arts-sheet-title">{card.name}</h3>
+					<span>Next battle</span>
+				</div>
+				{@render coreStats(card.sheet)}
+
+				<article class="art-card" data-testid="arts-external-card" data-art-id={card.externalArtId}>
+					<header class="art-head">
+						<div>
+							<span class="eyebrow">External art</span>
+							<h4>{card.externalArtName}</h4>
+						</div>
+						<button
+							type="button"
+							class="change"
+							data-testid="arts-change-external"
+							aria-label="Change external art"
+							aria-pressed={libraryFilter === 'external'}
+							onclick={() => changeSlot('external')}>Change</button
+						>
+					</header>
+					{@render moveList(currentMoves, `${card.externalArtName} moves`)}
+				</article>
+
+				<article class="art-card" data-testid="arts-internal-card" data-art-id={card.internalArtId}>
+					<header class="art-head">
+						<div>
+							<span class="eyebrow">Internal art</span>
+							<h4>{card.internalArtName}</h4>
+						</div>
+						<button
+							type="button"
+							class="change"
+							data-testid="arts-change-internal"
+							aria-label="Change internal art"
+							aria-pressed={libraryFilter === 'internal'}
+							onclick={() => changeSlot('internal')}>Change</button
+						>
+					</header>
+					{@render passiveStats(card.sheet)}
+				</article>
+
+				<section
+					id="arts-preview"
+					class="candidate-preview"
+					data-testid="arts-preview"
+					data-art-id={candidateId ?? ''}
+					aria-label="Candidate preview"
+				>
+					<span class="eyebrow">Candidate preview</span>
+					{#if candidateExternal}
+						<h4>{candidateExternal.name}</h4>
+						<p class="candidate-description">{candidateExternal.description}</p>
+						<p class="practitioners">{practitionersLabel(candidateExternal)}</p>
+						{@render moveList(candidateExternal.moves, `${candidateExternal.name} candidate moves`)}
+						<button type="button" class="equip" data-testid="arts-equip" onclick={equip}>
+							Equip {candidateExternal.name}
+						</button>
+					{:else if candidateInternal && candidateSheet}
+						<h4>{candidateInternal.name}</h4>
+						<p class="candidate-description">{candidateInternal.description}</p>
+						<p class="practitioners">{practitionersLabel(candidateInternal)}</p>
+						{@render coreStats(candidateSheet)}
+						{@render passiveStats(candidateSheet)}
+						<button type="button" class="equip" data-testid="arts-equip" onclick={equip}>
+							Equip {candidateInternal.name}
+						</button>
+					{:else}
+						<p class="preview-hint">
+							Choose an art in the library to preview its moves and next-battle stats.
+						</p>
+					{/if}
+				</section>
+			</section>
+
+			<section class="column library" aria-label="Sect library">
+				<span class="eyebrow">Sect library</span>
+				{#if libraryFilter !== 'internal' && arts.library.external.length > 0}
+					<h3 class="library-group-title">
+						<span class="medallion category-medallion hanzi" aria-hidden="true"
+							>{BATTLE_HANZI_LABELS.arts}</span
+						>External arts
+					</h3>
+					<ul class="library-list">
+						{#each arts.library.external as entry (entry.artId)}
+							{@render libraryRow(entry, 'external')}
+						{/each}
+					</ul>
+				{/if}
+				{#if libraryFilter !== 'external' && arts.library.internal.length > 0}
+					<h3 class="library-group-title">
+						<span class="medallion category-medallion hanzi" aria-hidden="true"
+							>{HUD_HANZI_LABELS.qi}</span
+						>Internal arts
+					</h3>
+					<ul class="library-list">
+						{#each arts.library.internal as entry (entry.artId)}
+							{@render libraryRow(entry, 'internal')}
+						{/each}
+					</ul>
+				{/if}
+			</section>
+		</div>
+	{:else}
+		<p class="preview-hint">No disciples have joined the sect yet.</p>
+	{/if}
+</div>
+
+<style>
+	.arts-scroll {
+		display: grid;
+		grid-template-rows: auto minmax(0, 1fr);
+		gap: 14px;
+		height: 100%;
+		min-height: 0;
+		color: var(--ink);
+	}
+	.arts-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding-bottom: 10px;
+		border-bottom: 1px solid color-mix(in srgb, var(--wood) 35%, transparent);
+	}
+	.arts-header h2 {
+		margin: 4px 0 0;
+		font: 600 30px/1.05 var(--font-latin);
+	}
+	.eyebrow {
+		display: block;
+		color: var(--cinnabar);
+		font-size: 9px;
+		font-weight: 400;
+		letter-spacing: 0.18em;
+		text-transform: uppercase;
+	}
+	.close,
+	.change,
+	.equip {
+		font: 600 11px/1 var(--font-latin);
+		letter-spacing: 0.04em;
+		cursor: pointer;
+	}
+	.close {
+		padding: 7px 11px;
+		border: 1px solid color-mix(in srgb, var(--wood) 55%, transparent);
+		border-radius: 3px;
+		background: var(--paper-deep);
+		color: var(--ink);
+		white-space: nowrap;
+	}
+	.close kbd {
+		margin-left: 4px;
+		padding: 1px 4px;
+		border: 1px solid color-mix(in srgb, var(--wood) 45%, transparent);
+		border-radius: 2px;
+		background: var(--paper);
+		font: 600 9px/1.2 var(--font-latin);
+	}
+	.arts-columns {
+		display: grid;
+		grid-template-columns: 190px minmax(0, 1fr) 280px;
+		gap: 16px;
+		min-height: 0;
+		overflow: hidden;
+	}
+	.column {
+		min-width: 0;
+		min-height: 0;
+		overflow: auto;
+		overscroll-behavior: contain;
+	}
+	.roster {
+		padding-right: 10px;
+		border-right: 1px solid color-mix(in srgb, var(--wood) 24%, transparent);
+	}
+	.library {
+		padding-left: 10px;
+		border-left: 1px solid color-mix(in srgb, var(--wood) 24%, transparent);
+	}
+	.roster ul,
+	.library-list {
+		display: grid;
+		gap: 6px;
+		margin: 8px 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	.disciple-row {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		width: 100%;
+		padding: 7px;
+		border: 1px solid transparent;
+		border-radius: 4px;
+		background: transparent;
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.disciple-row:hover,
+	.disciple-row.selected {
+		border-color: color-mix(in srgb, var(--cinnabar) 62%, transparent);
+		background: color-mix(in srgb, var(--cinnabar) 7%, transparent);
+	}
+	.portrait-frame {
+		display: grid;
+		place-items: center;
+		flex: 0 0 auto;
+		width: 40px;
+		height: 40px;
+		border: 1px solid color-mix(in srgb, var(--wood) 50%, transparent);
+		border-radius: 50%;
+		background: rgb(27 24 21 / 8%);
+		overflow: hidden;
+	}
+	.portrait {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+	.fallback {
+		display: grid;
+		place-items: center;
+		width: 100%;
+		height: 100%;
+		background: radial-gradient(circle at 35% 30%, #2a241d, var(--ink) 72%);
+		color: var(--gold);
+		font-size: 19px;
+		line-height: 1;
+	}
+	.disciple-copy {
+		display: grid;
+		gap: 1px;
+		min-width: 0;
+	}
+	.disciple-copy strong {
+		font: 600 13px/1.2 var(--font-latin);
+		overflow-wrap: anywhere;
+	}
+	.disciple-copy span {
+		color: var(--ink-soft);
+		font-size: 9px;
+		line-height: 1.25;
+		overflow-wrap: anywhere;
+	}
+	.sheet {
+		display: grid;
+		align-content: start;
+		gap: 10px;
+		padding-right: 2px;
+	}
+	.sheet-head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 8px;
+	}
+	.sheet-head h3 {
+		margin: 0;
+		font: 600 22px/1.1 var(--font-latin);
+	}
+	.sheet-head span {
+		color: var(--cinnabar);
+		font-size: 9px;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+	}
+	.stats,
+	.passive-stats {
+		display: grid;
+		gap: 5px;
+		margin: 0;
+	}
+	.stats {
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+	}
+	.passive-stats {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		margin-top: 8px;
+	}
+	.stats div,
+	.passive-stats div {
+		min-width: 0;
+		padding: 5px 7px;
+		border: 1px solid color-mix(in srgb, var(--wood) 24%, transparent);
+		border-radius: 3px;
+		background: rgb(255 255 255 / 14%);
+	}
+	.stats dt,
+	.passive-stats dt {
+		color: var(--ink-soft);
+		font-size: 8px;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		white-space: nowrap;
+	}
+	.stats dd,
+	.passive-stats dd {
+		margin: 1px 0 0;
+		font: 600 15px/1.1 var(--font-latin);
+		font-variant-numeric: tabular-nums;
+	}
+	.art-card {
+		padding: 9px 11px;
+		border: 1px solid color-mix(in srgb, var(--wood) 32%, transparent);
+		border-radius: 4px;
+		background: rgb(255 255 255 / 16%);
+	}
+	.art-head {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 8px;
+	}
+	.art-head h4,
+	.candidate-preview h4 {
+		margin: 2px 0 0;
+		font: 600 18px/1.15 var(--font-latin);
+	}
+	.change {
+		flex: 0 0 auto;
+		padding: 4px 8px;
+		border: 1px solid color-mix(in srgb, var(--wood) 48%, transparent);
+		border-radius: 3px;
+		background: var(--paper);
+		color: var(--ink-soft);
+	}
+	.change[aria-pressed='true'] {
+		border-color: var(--cinnabar);
+		color: var(--cinnabar);
+	}
+	.move-list {
+		display: grid;
+		gap: 5px;
+		margin: 8px 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	.move-card {
+		min-width: 0;
+		padding: 6px 8px;
+		border-left: 2px solid color-mix(in srgb, var(--cinnabar) 55%, transparent);
+		background: rgb(255 255 255 / 18%);
+	}
+	.move-head {
+		display: flex;
+		align-items: baseline;
+		gap: 7px;
+	}
+	.move-slot {
+		color: var(--cinnabar);
+		font-size: 8px;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+	}
+	.move-head strong {
+		font: 600 13px/1.2 var(--font-latin);
+	}
+	.move-cost {
+		margin-left: auto;
+		color: var(--ink-soft);
+		font-size: 10px;
+		white-space: nowrap;
+	}
+	.move-description {
+		margin: 2px 0 0;
+		color: var(--ink-soft);
+		font-size: 10px;
+		line-height: 1.35;
+		overflow-wrap: anywhere;
+	}
+	.move-diagram-slot:empty {
+		display: none;
+	}
+	.candidate-preview {
+		display: grid;
+		gap: 5px;
+		padding: 10px 12px;
+		border: 1px dashed var(--cinnabar);
+		border-radius: 4px;
+		background: color-mix(in srgb, var(--cinnabar) 4%, transparent);
+	}
+	.candidate-description {
+		margin: 0;
+		color: var(--ink-soft);
+		font-size: 11px;
+		line-height: 1.35;
+	}
+	.practitioners {
+		margin: 0;
+		color: color-mix(in srgb, var(--qi) 62%, var(--ink));
+		font-size: 10px;
+		line-height: 1.3;
+	}
+	.preview-hint {
+		margin: 0;
+		color: var(--ink-soft);
+		font-size: 12px;
+		line-height: 1.4;
+	}
+	.equip {
+		justify-self: start;
+		margin-top: 3px;
+		padding: 7px 14px;
+		border: 1px solid var(--cinnabar);
+		border-radius: 3px;
+		background: var(--cinnabar);
+		color: var(--paper);
+	}
+	.library-group-title {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin: 10px 0 0;
+		color: var(--cinnabar);
+		font-size: 9px;
+		font-weight: 400;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+	}
+	.category-medallion {
+		display: grid;
+		place-items: center;
+		flex: 0 0 auto;
+		width: 36px;
+		height: 36px;
+		color: var(--gold);
+		font-size: 12px;
+		line-height: 1;
+	}
+	.library-group-title .category-medallion {
+		width: 24px;
+		height: 24px;
+		font-size: 9px;
+	}
+	.library-row {
+		display: flex;
+		gap: 8px;
+		width: 100%;
+		padding: 7px;
+		border: 1px solid color-mix(in srgb, var(--wood) 26%, transparent);
+		border-radius: 4px;
+		background: rgb(255 255 255 / 18%);
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.library-row:hover,
+	.library-row.selected {
+		border-color: var(--cinnabar);
+		background: color-mix(in srgb, var(--cinnabar) 7%, transparent);
+	}
+	.library-copy {
+		display: grid;
+		gap: 2px;
+		min-width: 0;
+	}
+	.library-name {
+		font: 600 13px/1.2 var(--font-latin);
+		overflow-wrap: anywhere;
+	}
+	.new-pill {
+		margin-left: 6px;
+		padding: 1px 5px;
+		border-radius: 999px;
+		background: var(--cinnabar);
+		color: var(--paper);
+		font: 600 8px/1.4 var(--font-latin);
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		white-space: nowrap;
+	}
+	.library-description {
+		color: var(--ink-soft);
+		font-size: 10px;
+		line-height: 1.3;
+		overflow-wrap: anywhere;
+	}
+	.library-practitioners {
+		color: color-mix(in srgb, var(--qi) 62%, var(--ink));
+		font-size: 9px;
+		line-height: 1.3;
+		overflow-wrap: anywhere;
+	}
+</style>

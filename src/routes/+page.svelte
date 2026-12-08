@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { createGameRuntime, type GameRuntime } from '$lib/game/runtime/createGameRuntime';
 	import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
-	import type { HudSnapshot, ItemId, QuickSlotNumber } from '$lib/game/simulation/types';
+	import type { DiscipleId } from '$lib/game/simulation/battle';
+	import type { ArtId, HudSnapshot, ItemId, QuickSlotNumber } from '$lib/game/simulation/types';
 	import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 	import type { BattlePhase } from '$lib/game/render/camera';
 	import {
@@ -25,6 +26,7 @@
 	import WorldAnchors from '$lib/hud/WorldAnchors.svelte';
 	import DialogueScroll from '$lib/hud/DialogueScroll.svelte';
 	import DamageNumbers from '$lib/hud/DamageNumbers.svelte';
+	import ArtsScroll from '$lib/hud/ArtsScroll.svelte';
 	import PlaceBanner from '$lib/hud/PlaceBanner.svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import '$lib/hud/hud.css';
@@ -276,6 +278,18 @@
 	function assignQuickSlot(slot: QuickSlotNumber, itemId: ItemId | null): void {
 		runtime?.assignQuickSlot(slot, itemId);
 	}
+
+	function closeArts(): void {
+		runtime?.closeArts();
+	}
+
+	function equipArt(discipleId: DiscipleId, artId: ArtId): void {
+		runtime?.equipArt(discipleId, artId);
+	}
+
+	function inspectArt(artId: ArtId): void {
+		runtime?.inspectArt(artId);
+	}
 </script>
 
 <svelte:head>
@@ -513,7 +527,6 @@
 
 		{#if hud.overlay === 'arts'}
 			<div class="village-scrim" data-testid="arts-overlay">
-				<!-- T15 mounts the arts scroll content in this modal shell. -->
 				<div
 					class="arts-panel paper-panel"
 					data-testid="arts-panel"
@@ -523,7 +536,16 @@
 					tabindex="-1"
 					{@attach manageOverlayFocus}
 				>
-					<div class="arts-mount" data-testid="arts-mount"></div>
+					<div class="arts-mount" data-testid="arts-mount">
+						{#if hud.arts}
+							<ArtsScroll
+								arts={hud.arts}
+								onClose={closeArts}
+								onEquip={equipArt}
+								onInspect={inspectArt}
+							/>
+						{/if}
+					</div>
 				</div>
 			</div>
 		{/if}
@@ -713,10 +735,14 @@
 	}
 	.arts-panel {
 		width: min(1180px, 100%);
-		max-height: 100%;
+		height: 100%;
 		padding: 26px;
-		overflow: auto;
+		overflow: hidden;
 		pointer-events: auto;
+	}
+	.arts-mount {
+		height: 100%;
+		min-height: 0;
 	}
 	.bag-panel {
 		position: absolute;

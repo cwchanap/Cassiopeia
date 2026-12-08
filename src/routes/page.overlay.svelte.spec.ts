@@ -7,7 +7,8 @@ import type { GameRuntime } from '$lib/game/runtime/createGameRuntime';
 import Page from './+page.svelte';
 
 const holder = vi.hoisted(() => ({
-	publish: null as ((snapshot: HudSnapshot) => void) | null
+	publish: null as ((snapshot: HudSnapshot) => void) | null,
+	calls: [] as string[]
 }));
 
 vi.mock('$lib/game/runtime/createGameRuntime', () => ({
@@ -21,10 +22,10 @@ vi.mock('$lib/game/runtime/createGameRuntime', () => ({
 			toggleInventory: () => {},
 			closeInventory: () => {},
 			toggleArts: () => {},
-			closeArts: () => {},
+			closeArts: () => holder.calls.push('closeArts'),
 			readManual: () => {},
-			equipArt: () => {},
-			inspectArt: () => {},
+			equipArt: (discipleId, artId) => holder.calls.push(`equipArt:${discipleId}:${artId}`),
+			inspectArt: (artId) => holder.calls.push(`inspectArt:${artId}`),
 			equipItem: () => {},
 			assignQuickSlot: () => {}
 		};
@@ -48,6 +49,7 @@ function createOpener(): HTMLButtonElement {
 describe('village overlay modal', () => {
 	beforeEach(() => {
 		holder.publish = null;
+		holder.calls.length = 0;
 	});
 
 	it('dims the scene and keeps the background chrome inert behind both overlays', async () => {
@@ -109,17 +111,39 @@ describe('village overlay modal', () => {
 		}
 	});
 
-	it('focuses the arts modal shell while it has no mounted scroll content', async () => {
+	it('focuses the first arts control inside the mounted scroll and traps Tab there', async () => {
 		const view = render(Page);
 		try {
 			publishOverlay('arts');
 			await expect.element(page.getByTestId('arts-panel')).toBeInTheDocument();
+			await expect.element(page.getByTestId('arts-scroll')).toBeInTheDocument();
 			await expect
 				.poll(() => document.activeElement?.getAttribute('data-testid'))
-				.toBe('arts-panel');
+				.toBe('arts-close');
 
 			await userEvent.keyboard('{Tab}');
-			expect(document.activeElement).toBe(document.querySelector('[data-testid="arts-panel"]'));
+			expect(document.activeElement?.getAttribute('data-testid')).toBe('arts-disciple-hero');
+		} finally {
+			await view.unmount();
+		}
+	});
+
+	it('sends close, inspect and equip through the runtime', async () => {
+		const view = render(Page);
+		try {
+			publishOverlay('arts');
+			await expect.element(page.getByTestId('arts-scroll')).toBeInTheDocument();
+
+			await page.getByTestId('arts-close').click();
+			await page.getByTestId('arts-library-sect_sword_form').click();
+			await expect.element(page.getByTestId('arts-equip')).toBeInTheDocument();
+			await page.getByTestId('arts-equip').click();
+
+			expect(holder.calls).toEqual([
+				'closeArts',
+				'inspectArt:sect_sword_form',
+				'equipArt:hero:sect_sword_form'
+			]);
 		} finally {
 			await view.unmount();
 		}
