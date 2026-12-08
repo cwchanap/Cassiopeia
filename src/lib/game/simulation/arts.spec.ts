@@ -162,6 +162,18 @@ describe('arts progression', () => {
 		expect(state.roster).toEqual(before);
 	});
 
+	it('rejects equipping a same-art no-op when the art is not in the derived library', () => {
+		const state = createInitialGameState();
+		// Save v4 rejects this inconsistent roster; the command contract still requires knowledge.
+		state.roster = [
+			{ discipleId: 'hero', externalArtId: 'stone_palm', internalArtId: 'sect_breathing' }
+		];
+		const before = structuredClone(state.roster);
+
+		expect(equipArt(state, 'hero', 'stone_palm').accepted).toBe(false);
+		expect(state.roster).toEqual(before);
+	});
+
 	it('treats equipping the current art as a harmless no-op', () => {
 		const state = createInitialGameState();
 		const entry = state.roster[0];
