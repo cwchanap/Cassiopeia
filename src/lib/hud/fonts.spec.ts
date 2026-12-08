@@ -9,6 +9,7 @@ import {
 	BATTLE_HANZI_LABELS,
 	DEPLOYMENT_HANZI_LABELS,
 	HUD_HANZI_LABELS,
+	ITEM_ART,
 	REGION_TITLES,
 	VILLAGER_TITLES
 } from './labels';
@@ -79,6 +80,17 @@ describe('wuxia hanzi font subset', () => {
 
 	it('covers the deployment banner and companion-medallion glyphs', () => {
 		for (const ch of '布阵梅石岚陶') {
+			expect(manifest, `manifest missing ${ch}`).toContain(ch);
+			expect(coverage.has(ch), `subset font missing ${ch}`).toBe(true);
+		}
+	});
+
+	it('covers every item art Hanzi medallion', () => {
+		const needed = Object.values(ITEM_ART)
+			.filter((itemArt) => itemArt.kind === 'hanzi')
+			.flatMap((itemArt) => cjkChars(itemArt.hanzi));
+		expect(needed).toContain(HUD_HANZI_LABELS.manual);
+		for (const ch of needed) {
 			expect(manifest, `manifest missing ${ch}`).toContain(ch);
 			expect(coverage.has(ch), `subset font missing ${ch}`).toBe(true);
 		}

@@ -70,6 +70,39 @@ describe('BattleResultScroll', () => {
 		}
 	});
 
+	it('renders the Hanzi medallion for a manual reward with no atlas cell', async () => {
+		const battle = resultBattle('victory');
+		battle.result = {
+			outcome: 'victory',
+			rewards: [
+				{
+					itemId: 'manual_stone_palm',
+					count: 1,
+					kind: 'manual',
+					description: 'Teaches the Stone Palm external art.',
+					isNewArt: true
+				}
+			],
+			questAdvanced: false,
+			rounds: 5
+		};
+		const host = createHudHost(1180, 720);
+		const view = render(BattleResultScroll, {
+			target: host,
+			props: { battle, isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+		try {
+			const result = host.querySelector<HTMLElement>('[data-testid="battle-result"]')!;
+			expect(result.textContent).toContain('Manual: Stone Palm x1');
+			const reward = result.querySelector('[data-testid="battle-result-reward"]')!;
+			expect(reward.querySelector('.item-medallion')?.textContent).toBe('秘');
+			expect(reward.querySelector('.item-art')).toBeNull();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('uses the singular round label for a one-round spar', async () => {
 		const battle = resultBattle('defeat');
 		battle.result = { ...battle.result!, rounds: 1 };

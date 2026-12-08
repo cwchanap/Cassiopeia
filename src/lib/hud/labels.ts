@@ -8,7 +8,8 @@ export const HUD_HANZI_LABELS = {
 	qinggong: '轻功',
 	bag: '行囊',
 	dialogue: '对话',
-	north: '北'
+	north: '北',
+	manual: '秘'
 } as const;
 
 export const VILLAGER_TITLES: Partial<Record<VillagerId, string>> = {
@@ -83,17 +84,24 @@ export function battleFallbackHanzi(id: string, side?: BattleSide): string {
 	);
 }
 
-/** hud-atlas.png cells for item icons, shared by the village bag and battle quick slots. */
-export const ITEM_ART_INDEX: Record<ItemId, number> = {
-	lesser_healing_pill: 4,
-	lesser_qi_pill: 5,
-	training_sword: 2,
-	linen_training_robe: 7,
-	tempered_practice_sword: 2,
-	reinforced_training_robe: 7,
-	jade_breathing_charm: 3,
-	// No atlas cell exists for manuals; the bag and result scroll draw their own medallion.
-	manual_stone_palm: 0
+/** One item icon: an unchanged hud-atlas cell or an explicit Hanzi medallion. */
+export type ItemArt =
+	| { readonly kind: 'atlas'; readonly index: number }
+	| { readonly kind: 'hanzi'; readonly hanzi: string };
+
+/**
+ * Exhaustive item art, shared by the village bag, quick slots and the battle result scroll.
+ * Manuals have no atlas cell, so they draw the 秘 medallion instead of borrowing wrong art.
+ */
+export const ITEM_ART: Record<ItemId, ItemArt> = {
+	lesser_healing_pill: { kind: 'atlas', index: 4 },
+	lesser_qi_pill: { kind: 'atlas', index: 5 },
+	training_sword: { kind: 'atlas', index: 2 },
+	linen_training_robe: { kind: 'atlas', index: 7 },
+	tempered_practice_sword: { kind: 'atlas', index: 2 },
+	reinforced_training_robe: { kind: 'atlas', index: 7 },
+	jade_breathing_charm: { kind: 'atlas', index: 3 },
+	manual_stone_palm: { kind: 'hanzi', hanzi: HUD_HANZI_LABELS.manual }
 };
 
 /**

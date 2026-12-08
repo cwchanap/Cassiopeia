@@ -1,0 +1,98 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import type { GameModeKind, HudQuickSlot } from '$lib/game/simulation/types';
+import { ITEM_ART, HUD_HANZI_LABELS } from './labels';
+import TechniqueBar from './TechniqueBar.svelte';
+import './hud.css';
+
+const quickSlots: HudQuickSlot[] = [
+	{ slot: 1, itemId: 'lesser_healing_pill', label: 'Heal Pill', count: 3, usable: false },
+	// Real slots never take a manual; this only exercises the Hanzi descriptor branch.
+	{ slot: 2, itemId: 'manual_stone_palm', label: 'Stone Palm', count: 1, usable: false },
+	{ slot: 3, itemId: null, label: 'Empty', count: 0, usable: false }
+];
+
+function renderBar(mode: GameModeKind = 'explore', isPaused = false) {
+	const host = document.createElement('div');
+	host.className = 'hud-layer';
+	document.body.append(host);
+	const onToggleBag = vi.fn();
+	const onToggleArts = vi.fn();
+	const view = render(TechniqueBar, {
+		target: host,
+		props: {
+			mode,
+			isPaused,
+			dashCooldown: 0,
+			dashCooldownMax: 3,
+			quickSlots,
+			itemArt: ITEM_ART,
+			onToggleBag,
+			onToggleArts
+		}
+	});
+	return { host, view, onToggleBag, onToggleArts };
+}
+
+describe('TechniqueBar', () => {
+	it('adds the Arts button with a U hint beside Qinggong in the widened techniques grid', async () => {
+		const { host, view, onToggleArts } = renderBar();
+		try {
+			const arts = host.querySelector<HTMLButtonElement>('[data-testid="arts-toggle"]')!;
+			expect(arts.getAttribute('aria-label')).toBe('Open arts (U)');
+			expect(arts.getAttribute('aria-keyshortcuts')).toBe('U');
+			expect(arts.textContent).toContain('Arts');
+			expect(arts.textContent).toContain('U');
+
+			const variants = host.querySelectorAll('.technique');
+			expect(variants).toHaveLength(2);
+			expect(
+				getComputedStyle(host.querySelector('.techniques')!).gridTemplateColumns.split(' ')
+			).toHaveLength(2);
+
+			await arts.click();
+			expect(onToggleArts).toHaveBeenCalledOnce();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it.each([
+		['while paused', 'explore', true],
+		['in dialogue', 'dialogue', false]
+	] as const)('disables the Arts and bag buttons %s', async (_label, mode, isPaused) => {
+		const { host, view } = renderBar(mode, isPaused);
+		try {
+			expect(host.querySelector<HTMLButtonElement>('[data-testid="arts-toggle"]')!.disabled).toBe(
+				true
+			);
+			expect(host.querySelector<HTMLButtonElement>('[data-testid="bag-toggle"]')!.disabled).toBe(
+				true
+			);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('keeps the bag control and renders item art descriptors, including Hanzi medallions', async () => {
+		const { host, view, onToggleBag } = renderBar();
+		try {
+			const bag = host.querySelector<HTMLButtonElement>('[data-testid="bag-toggle"]')!;
+			expect(bag.getAttribute('aria-keyshortcuts')).toBe('I B');
+			await bag.click();
+			expect(onToggleBag).toHaveBeenCalledOnce();
+
+			const atlas = host.querySelector('[data-testid="quick-slot-1"] .item-art');
+			expect(atlas).not.toBeNull();
+			const medallion = host.querySelector('[data-testid="quick-slot-2"] .item-medallion');
+			expect(medallion?.textContent).toBe(HUD_HANZI_LABELS.manual);
+			expect(host.querySelector('[data-testid="quick-slot-2"] .item-art')).toBeNull();
+			expect(host.querySelector('[data-testid="quick-slot-3"] .empty-mark')?.textContent).toBe('◇');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+});
