@@ -129,3 +129,49 @@
 	background-size: 400% 200%;
 	background-repeat: no-repeat;
 }
+
+/* Compact north-facing move diagram; the caption carries the accessible description. */
+.hud-layer .move-diagram {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 5px 9px;
+	margin: 5px 0 0;
+}
+.hud-layer .move-diagram-board {
+	display: grid;
+	flex: 0 0 auto;
+	grid-template-columns: repeat(var(--diagram-columns, 5), 11px);
+	grid-auto-rows: 11px;
+	gap: 1px;
+	padding: 3px;
+	border: 1px solid color-mix(in srgb, var(--wood) 32%, transparent);
+	border-radius: 2px;
+	background: rgb(255 255 255 / 22%);
+}
+.hud-layer .move-diagram-cell {
+	border: 1px solid color-mix(in srgb, var(--wood) 22%, transparent);
+	border-radius: 1px;
+}
+.hud-layer .move-diagram-cell[data-mark='aim'] {
+	border-style: dashed;
+	border-color: color-mix(in srgb, var(--ink-soft) 42%, transparent);
+	background: color-mix(in srgb, var(--ink-soft) 14%, transparent);
+}
+.hud-layer .move-diagram-cell[data-mark='affected'] {
+	border-color: var(--cinnabar);
+	background: var(--cinnabar);
+}
+.hud-layer .move-diagram-cell[data-mark='actor'] {
+	border-color: var(--ink);
+	background: var(--ink);
+	box-shadow: inset 0 0 0 2px var(--paper);
+}
+.hud-layer .move-diagram figcaption {
+	flex: 1 1 150px;
+	min-width: 0;
+	color: var(--ink-soft);
+	font-size: 10px;
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+}

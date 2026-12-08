@@ -246,6 +246,48 @@ describe('ArtsScroll', () => {
 		}
 	});
 
+	it('renders a diagram in every current and candidate move card with real costs', async () => {
+		const arts = artsSnapshot({ roster: FULL_ROSTER });
+		const { view, host } = mount(arts);
+		const darts = arts.library.external.find((entry) => entry.artId === 'willow_darts')!.moves;
+		try {
+			expect(host.querySelectorAll('[data-testid="arts-external-card"] .move-card')).toHaveLength(
+				3
+			);
+			for (const card of host.querySelectorAll('.move-card')) {
+				expect(card.querySelectorAll('.move-diagram')).toHaveLength(1);
+				expect(card.querySelector('figcaption')?.textContent).toContain('North is up');
+			}
+
+			await page.getByTestId('arts-library-willow_darts').click();
+			await expect
+				.element(page.getByTestId('arts-preview'))
+				.toHaveAttribute('data-art-id', 'willow_darts');
+			expect(host.querySelectorAll('[data-testid="arts-preview"] .move-card')).toHaveLength(3);
+			for (const move of darts) {
+				const slot = host.querySelector<HTMLElement>(
+					`[data-testid="arts-preview"] [data-testid="arts-move-diagram-${move.moveId}"]`
+				)!;
+				expect(slot.querySelector('.move-diagram')).not.toBeNull();
+				if (move.targeting.shape === 'single') {
+					expect(slot.textContent).toContain(`Range ${move.targeting.range}`);
+				}
+				const card = slot.closest<HTMLElement>('.move-card')!;
+				expect(card.querySelector('.move-cost')?.textContent).toBe(
+					move.qiCost === 0 ? 'No qi' : `${move.qiCost} qi`
+				);
+			}
+			const dartCaption = host.querySelector(
+				'[data-testid="arts-preview"] [data-testid="arts-move-diagram-twin_darts"] figcaption'
+			);
+			expect(dartCaption?.textContent).toContain('Range 4');
+			expect(dartCaption?.textContent).toContain('never the whole ray');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('exposes named regions, keyboard buttons and a working close', async () => {
 		const { view, host, onClose } = mount(artsSnapshot());
 		try {
@@ -284,6 +326,32 @@ describe('ArtsScroll', () => {
 					expect(getComputedStyle(column).overflowY).toBe('auto');
 				}
 				expect(host.scrollWidth).toBeLessThanOrEqual(host.clientWidth);
+
+				const sheet = host.querySelector<HTMLElement>('.sheet')!;
+				const diagrams = [...host.querySelectorAll<HTMLElement>('.move-diagram')];
+				expect(diagrams).toHaveLength(3);
+				for (const diagram of diagrams) {
+					const card = diagram.closest<HTMLElement>('.move-card')!;
+					const cardRect = card.getBoundingClientRect();
+					expect(diagram.getBoundingClientRect().left).toBeGreaterThanOrEqual(cardRect.left - 0.5);
+					for (const part of diagram.querySelectorAll<HTMLElement>(
+						'.move-diagram-board, figcaption'
+					)) {
+						expect(part.getBoundingClientRect().right).toBeLessThanOrEqual(cardRect.right + 0.5);
+					}
+					expect(cardRect.right).toBeLessThanOrEqual(sheet.getBoundingClientRect().right + 0.5);
+				}
+
+				if (height === 640) {
+					expect(sheet.scrollHeight).toBeGreaterThan(sheet.clientHeight);
+				}
+				const last = diagrams.at(-1)!;
+				last.scrollIntoView({ block: 'nearest' });
+				const sheetRect = sheet.getBoundingClientRect();
+				const lastRect = last.getBoundingClientRect();
+				expect(lastRect.height).toBeGreaterThan(0);
+				expect(lastRect.top).toBeGreaterThanOrEqual(sheetRect.top - 0.5);
+				expect(lastRect.bottom).toBeLessThanOrEqual(sheetRect.bottom + 0.5);
 			} finally {
 				await view.unmount();
 				host.remove();
