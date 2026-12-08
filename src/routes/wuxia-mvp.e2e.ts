@@ -694,7 +694,10 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	);
 	await page.keyboard.press('b');
 	await expect(page.getByTestId('bag-panel')).toBeHidden();
-	expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('BODY');
+	// Body was the opener and cannot take programmatic focus, so the scene host takes it.
+	expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe(
+		'scene-host'
+	);
 	await expect(objectiveChip).toContainText('Whispering Bamboo Shrine');
 	markPhase('qin-bag');
 
