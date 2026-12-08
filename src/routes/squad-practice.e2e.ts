@@ -744,7 +744,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	await expect(result).toBeVisible();
 	await expect(result).toHaveAttribute('data-outcome', 'victory');
 	await expect(result).toContainText('Victory');
-	await expect(page.locator('.result-rounds')).toHaveText('9 rounds');
+	await expect(page.locator('.result-rounds')).toHaveText('6 rounds');
 	// Practice never pays a reward and never advances or rewrites the completed quest.
 	await expect(page.getByTestId('battle-result-reward')).toHaveCount(0);
 	await expect(page.getByTestId('battle-result-quest')).toHaveCount(0);

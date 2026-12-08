@@ -2236,7 +2236,7 @@ describe('hud snapshot contract', () => {
 		const hud = toHudSnapshot(state).battle!;
 		expect(hud.moves.map((move) => move.name)).toEqual([
 			'Palm Strike',
-			'Mountain Palm',
+			'Iron Palm',
 			'Stone Breaker'
 		]);
 		expect(hud.moves.every((move) => !move.enabled && move.reason === null)).toBe(true);
@@ -2778,7 +2778,7 @@ describe('squad HUD projection', () => {
 		});
 		expect(hud.moves.map((move) => move.name)).toEqual([
 			'Palm Strike',
-			'Mountain Palm',
+			'Iron Palm',
 			'Stone Breaker'
 		]);
 		expect(hud.moves.every((move) => !move.enabled && move.reason === null)).toBe(true);

@@ -183,7 +183,7 @@ describe('five-discipline practice journey (stepGame + real BattleIntents)', () 
 			outcome: 'victory',
 			reward: null,
 			questAdvanced: false,
-			rounds: 9
+			rounds: 6
 		});
 		expect(fighter(state, 'hero').health).toBeGreaterThan(0);
 		for (const enemy of won.battle.fighters.filter((entry) => entry.side === 'enemy')) {

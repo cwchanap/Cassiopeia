@@ -43,7 +43,7 @@ list-sections/get-documentation before Svelte work and autofixer on changed Svel
       internal art and relevant hero equipment.
 - [ ] Compute frozen MOVE_DIAGRAMS once at module initialization in the simulation
       read model: derive maxRange from catalog (currently 4), query legalAimCells
-      and affectedCells on a centered (2 * maxRange + 1)-square all-ground board
+      and affectedCells on a centered (2 \* maxRange + 1)-square all-ground board
       (currently 9x9). Filter legal aims to the north ray; use farthest north aim
       for single, adjacent north for line/arc. Translate north aims and representative
       affected cells into five columns by maxRange + 1 rows (currently 5x5), origin

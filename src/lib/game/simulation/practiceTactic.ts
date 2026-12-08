@@ -5,9 +5,10 @@ import type { BattleIntent } from './types';
  * Deterministic five-discipline practice deployment and winning tactic (HPA-1317).
  *
  * The roster deploys hero, Lu, Mei, Shi and Tao; Sister Lan stays as the sixth reserve at the
- * five-fighter cap. The hero holds the (1,3) cell and guards or strikes whatever reaches it,
- * while the companions advance and spend finishers. The plan is authored from a stepGame
- * journey and replayed verbatim by the browser victory journey: it is data, not combat AI.
+ * five-fighter cap. Re-authored for HPA-1319: Iron Palm now costs 12 and Stone Breaker 35, so the
+ * enemy Stone Palm users act more often and the recorded public-control steps were replayed until
+ * the squad wins in six rounds. The plan is authored from a stepGame journey and replayed verbatim
+ * by the browser victory journey: it is data, not combat AI.
  */
 export const PRACTICE_DEPLOYMENT: EncounterPlacements = {
 	hero: { x: 1, z: 3 },
@@ -23,10 +24,19 @@ export type PracticeTacticStep = {
 	intents: BattleIntent[];
 };
 
-const act = (slot: MoveSlot): BattleIntent[] => [{ type: 'selectMove', slot }, { type: 'confirm' }];
+const act = (slot: MoveSlot, ...steps: [number, number][]): BattleIntent[] => [
+	{ type: 'selectMove', slot },
+	...steps.map(([dx, dz]): BattleIntent => ({ type: 'cursor', dx, dz })),
+	{ type: 'confirm' }
+];
 const guard: BattleIntent[] = [{ type: 'guard' }];
-const cursor = (dx: number, dz: number): [number, number] => [dx, dz];
+const gatherQi: BattleIntent[] = [{ type: 'gatherQi' }];
 const endTurn: BattleIntent[] = [{ type: 'confirm' }];
+const endFacing = (dx: number, dz: number): BattleIntent[] => [
+	{ type: 'cursor', dx, dz },
+	{ type: 'confirm' }
+];
+const cursor = (dx: number, dz: number): [number, number] => [dx, dz];
 const move = (...steps: [number, number][]): BattleIntent[] => [
 	{ type: 'moveMode' },
 	...steps.map(([dx, dz]): BattleIntent => ({ type: 'cursor', dx, dz })),
@@ -47,82 +57,59 @@ export const PRACTICE_TACTIC: readonly PracticeTacticStep[] = [
 	step(1, 'tao', endTurn),
 	step(1, 'lu', act('finisher')),
 	step(1, 'lu', endTurn),
-	step(1, 'shi', act('finisher')),
+	step(1, 'shi', act('finisher', cursor(1, 0), cursor(0, 1))),
 	step(1, 'shi', endTurn),
+	step(2, 'hero', move(cursor(0, 1), cursor(0, 1), cursor(1, 0), cursor(1, 0))),
 	step(2, 'hero', act('technique')),
 	step(2, 'hero', endTurn),
+	step(2, 'mei', move(cursor(0, 1), cursor(0, 1), cursor(-1, 0))),
 	step(2, 'mei', act('finisher')),
 	step(2, 'mei', endTurn),
-	step(2, 'tao', act('finisher')),
+	step(2, 'tao', move(cursor(1, 0), cursor(1, 0), cursor(0, 1))),
+	step(2, 'tao', act('technique')),
 	step(2, 'tao', endTurn),
-	step(2, 'lu', move(cursor(0, -1))),
-	step(2, 'lu', act('basic')),
+	step(2, 'lu', move(cursor(1, 0), cursor(0, 1))),
+	step(2, 'lu', act('technique')),
 	step(2, 'lu', endTurn),
-	step(2, 'shi', act('basic')),
+	step(2, 'shi', move(cursor(0, -1))),
+	step(2, 'shi', act('technique')),
 	step(2, 'shi', endTurn),
-	step(3, 'hero', act('technique')),
-	step(3, 'hero', endTurn),
-	step(3, 'mei', move(cursor(1, 0), cursor(1, 0), cursor(1, 0), cursor(1, 0))),
-	step(3, 'mei', act('basic')),
+	step(3, 'hero', move(cursor(1, 0), cursor(1, 0), cursor(1, 0), cursor(0, 1))),
+	step(3, 'hero', act('finisher')),
+	step(3, 'hero', endFacing(0, -1)),
+	step(3, 'mei', move(cursor(0, -1), cursor(1, 0))),
+	step(3, 'mei', act('technique')),
 	step(3, 'mei', endTurn),
-	step(3, 'tao', act('finisher')),
-	step(3, 'tao', endTurn),
-	step(3, 'lu', move(cursor(-1, 0), cursor(0, 1))),
-	step(3, 'lu', act('technique')),
-	step(3, 'lu', endTurn),
-	step(3, 'shi', act('basic')),
+	step(3, 'lu', move(cursor(0, -1), cursor(1, 0), cursor(1, 0))),
+	step(3, 'lu', act('basic')),
+	step(3, 'lu', endFacing(0, 1)),
+	step(3, 'shi', move(cursor(0, 1))),
+	step(3, 'shi', guard),
 	step(3, 'shi', endTurn),
+	step(4, 'hero', move(cursor(0, -1), cursor(0, -1), cursor(-1, 0))),
 	step(4, 'hero', act('finisher')),
-	step(4, 'hero', endTurn),
-	step(4, 'mei', act('finisher')),
+	step(4, 'hero', endFacing(0, 1)),
+	step(4, 'mei', move(cursor(0, 1), cursor(0, 1), cursor(1, 0))),
+	step(4, 'mei', act('technique')),
 	step(4, 'mei', endTurn),
-	step(4, 'tao', move(cursor(1, 0), cursor(1, 0), cursor(1, 0))),
-	step(4, 'tao', act('basic')),
-	step(4, 'tao', endTurn),
-	step(4, 'lu', move(cursor(-1, 0), cursor(0, 1), cursor(0, 1))),
-	step(4, 'lu', act('basic')),
+	step(4, 'lu', move(cursor(0, 1))),
+	step(4, 'lu', gatherQi),
 	step(4, 'lu', endTurn),
-	step(4, 'shi', move(cursor(1, 0), cursor(1, 0))),
-	step(4, 'shi', act('finisher')),
+	step(4, 'shi', gatherQi),
 	step(4, 'shi', endTurn),
-	step(5, 'hero', guard),
-	step(5, 'hero', endTurn),
-	step(5, 'tao', act('basic')),
-	step(5, 'tao', endTurn),
-	step(5, 'lu', move(cursor(1, 0), cursor(1, 0), cursor(1, 0))),
-	step(5, 'lu', guard),
+	step(5, 'hero', move(cursor(1, 0), cursor(1, 0), cursor(0, -1))),
+	step(5, 'hero', act('basic')),
+	step(5, 'hero', endFacing(-1, 0)),
+	step(5, 'mei', move(cursor(1, 0), cursor(0, -1), cursor(0, -1))),
+	step(5, 'mei', act('basic')),
+	step(5, 'mei', endTurn),
+	step(5, 'lu', move(cursor(0, -1), cursor(1, 0))),
+	step(5, 'lu', act('finisher')),
 	step(5, 'lu', endTurn),
-	step(5, 'shi', move(cursor(1, 0), cursor(0, 1))),
-	step(5, 'shi', act('basic')),
+	step(5, 'shi', gatherQi),
 	step(5, 'shi', endTurn),
-	step(6, 'hero', guard),
+	step(6, 'hero', act('technique')),
 	step(6, 'hero', endTurn),
-	step(6, 'tao', act('basic')),
-	step(6, 'tao', endTurn),
-	step(6, 'lu', move(cursor(1, 0), cursor(1, 0), cursor(1, 0))),
-	step(6, 'lu', act('basic')),
-	step(6, 'lu', endTurn),
-	step(6, 'shi', move(cursor(1, 0), cursor(1, 0))),
-	step(6, 'shi', guard),
-	step(6, 'shi', endTurn),
-	step(7, 'hero', guard),
-	step(7, 'hero', endTurn),
-	step(7, 'tao', act('finisher')),
-	step(7, 'tao', endTurn),
-	step(7, 'lu', act('finisher')),
-	step(7, 'lu', endTurn),
-	step(7, 'shi', move(cursor(0, -1), cursor(0, -1))),
-	step(7, 'shi', act('basic')),
-	step(7, 'shi', endTurn),
-	step(8, 'hero', guard),
-	step(8, 'hero', endTurn),
-	step(8, 'lu', move(cursor(-1, 0), cursor(0, -1), cursor(0, -1))),
-	step(8, 'lu', act('basic')),
-	step(8, 'lu', endTurn),
-	step(8, 'shi', act('basic')),
-	step(8, 'shi', endTurn),
-	step(9, 'hero', guard),
-	step(9, 'hero', endTurn),
-	step(9, 'lu', move(cursor(1, 0), cursor(0, 1), cursor(0, 1))),
-	step(9, 'lu', act('basic'))
+	step(6, 'mei', move(cursor(1, 0), cursor(1, 0), cursor(0, 1), cursor(1, 0))),
+	step(6, 'mei', act('technique'))
 ];
