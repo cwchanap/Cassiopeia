@@ -158,9 +158,13 @@
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 8px;
-		flex: 1;
+		/* Two controls share the same width as two of the four quick slots. */
+		flex: 2;
+		min-width: 0;
 		padding-right: 10px;
 		border-right: 1px solid rgb(236 226 204 / 25%);
+		/* The HUD layer ignores pointers; this interactive section must restore them. */
+		pointer-events: auto;
 	}
 	.techniques .arts-button {
 		border: 0;
@@ -220,8 +224,11 @@
 	.technique > strong,
 	.quick-slots button > strong {
 		order: 2;
+		max-width: 100%;
+		overflow: hidden;
 		color: var(--paper);
 		font: 600 12px/1.2 var(--font-latin);
+		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.technique-hanzi {
@@ -253,6 +260,7 @@
 		grid-template-columns: repeat(4, minmax(0, 1fr));
 		gap: 8px;
 		flex: 4;
+		min-width: 0;
 		pointer-events: auto;
 	}
 	.quick-slots button {

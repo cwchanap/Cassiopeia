@@ -22,7 +22,7 @@ vi.mock('$lib/game/runtime/createGameRuntime', () => ({
 			togglePause: () => {},
 			toggleInventory: () => {},
 			closeInventory: () => {},
-			toggleArts: () => {},
+			toggleArts: () => holder.calls.push('toggleArts'),
 			closeArts: () => holder.calls.push('closeArts'),
 			readManual: (itemId: string) => holder.calls.push(`readManual:${itemId}`),
 			equipArt: (discipleId, artId) => holder.calls.push(`equipArt:${discipleId}:${artId}`),
@@ -51,6 +51,50 @@ describe('village overlay modal', () => {
 	beforeEach(() => {
 		holder.publish = null;
 		holder.calls.length = 0;
+	});
+
+	it('lets pointer input reach the Arts button through the HUD pointer-events gate', async () => {
+		const view = render(Page);
+		try {
+			const arts = page.getByTestId('arts-toggle').element();
+			expect(getComputedStyle(arts).pointerEvents).toBe('auto');
+			await page.getByTestId('arts-toggle').click();
+			expect(holder.calls).toEqual(['toggleArts']);
+		} finally {
+			await view.unmount();
+		}
+	});
+
+	it('shares the action bar proportionally at 320px without labels spilling', async () => {
+		const original = { width: window.innerWidth, height: window.innerHeight };
+		const view = render(Page);
+		try {
+			await page.viewport(320, 640);
+			const techniques = document.querySelector<HTMLElement>('.techniques')!;
+			const quickSlots = document.querySelector<HTMLElement>('.quick-slots')!;
+			const techniqueBox = techniques.getBoundingClientRect();
+			const quickBox = quickSlots.getBoundingClientRect();
+			expect(techniqueBox.width / (techniqueBox.width + quickBox.width)).toBeGreaterThanOrEqual(
+				0.3
+			);
+			expect(techniqueBox.right).toBeLessThanOrEqual(quickBox.left + 0.5);
+
+			const controls = [...techniques.querySelectorAll<HTMLElement>('.technique')];
+			expect(controls).toHaveLength(2);
+			for (const control of controls) {
+				const controlBox = control.getBoundingClientRect();
+				expect(controlBox.width).toBeGreaterThan(30);
+				const label = control.querySelector<HTMLElement>('strong')!;
+				const labelBox = label.getBoundingClientRect();
+				expect(labelBox.left).toBeGreaterThanOrEqual(controlBox.left - 0.5);
+				expect(labelBox.right).toBeLessThanOrEqual(controlBox.right + 0.5);
+				expect(getComputedStyle(label).overflow).toBe('hidden');
+			}
+			expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+		} finally {
+			await page.viewport(original.width, original.height);
+			await view.unmount();
+		}
 	});
 
 	it('dims the scene and keeps the background chrome inert behind both overlays', async () => {
