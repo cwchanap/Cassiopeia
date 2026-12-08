@@ -149,6 +149,73 @@ describe('village overlay modal', () => {
 		}
 	});
 
+	it('keeps the mounted modal reachable at narrow and both reference sizes', async () => {
+		const original = { width: window.innerWidth, height: window.innerHeight };
+		const view = render(Page);
+		const panel = () => page.getByTestId('arts-panel').element() as HTMLElement;
+		const columns = () =>
+			document.querySelector<HTMLElement>('[data-testid="arts-scroll"] .arts-columns')!;
+		const expectInside = (width: number) => {
+			const rect = panel().getBoundingClientRect();
+			expect(rect.left).toBeGreaterThanOrEqual(-0.5);
+			expect(rect.right).toBeLessThanOrEqual(width + 0.5);
+			expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+		};
+		try {
+			publishOverlay('arts');
+			await expect.element(page.getByTestId('arts-scroll')).toBeInTheDocument();
+
+			// Narrow: one stacked column inside the panel, every section below the previous one.
+			await page.viewport(414, 896);
+			await expect
+				.poll(() => getComputedStyle(columns()).gridTemplateColumns.split(' ').length)
+				.toBe(1);
+			expectInside(414);
+			const [roster, sheet, library] = [...columns().children] as HTMLElement[];
+			expect(sheet.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+				roster.getBoundingClientRect().bottom - 1
+			);
+			expect(library.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+				sheet.getBoundingClientRect().bottom - 1
+			);
+			expect(columns().scrollWidth).toBeLessThanOrEqual(columns().clientWidth);
+
+			// The library and its Equip control stay pointer-reachable after stacking.
+			await page.getByTestId('arts-library-sect_sword_form').click();
+			await expect.element(page.getByTestId('arts-equip')).toBeInTheDocument();
+			await page.getByTestId('arts-equip').click();
+			expect(holder.calls).toContain('equipArt:hero:sect_sword_form');
+
+			// Both reference sizes keep the three non-overlapping, scrollable columns.
+			for (const [width, height] of [
+				[1600, 900],
+				[1180, 720]
+			] as const) {
+				await page.viewport(width, height);
+				await expect
+					.poll(() => getComputedStyle(columns()).gridTemplateColumns.split(' ').length)
+					.toBe(3);
+				expectInside(width);
+				const boxes = [...columns().querySelectorAll<HTMLElement>('.column')];
+				for (const box of boxes) {
+					expect(getComputedStyle(box).overflowY).toBe('auto');
+				}
+				const rects = boxes.map((box) => box.getBoundingClientRect());
+				expect(rects[1].left).toBeGreaterThanOrEqual(rects[0].right - 1);
+				expect(rects[2].left).toBeGreaterThanOrEqual(rects[1].right - 1);
+				expect(columns().scrollWidth).toBeLessThanOrEqual(columns().clientWidth);
+
+				await page.getByTestId('arts-library-sect_breathing').click();
+				await expect
+					.element(page.getByTestId('arts-preview'))
+					.toHaveAttribute('data-art-id', 'sect_breathing');
+			}
+		} finally {
+			await page.viewport(original.width, original.height);
+			await view.unmount();
+		}
+	});
+
 	it('restores a connected opener and falls back to the scene host when it is gone', async () => {
 		const opener = createOpener();
 		const view = render(Page);
