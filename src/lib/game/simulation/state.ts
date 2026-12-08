@@ -68,6 +68,8 @@ import type {
 	RosterEntry
 } from './battle';
 import type {
+	ArtId,
+	BattleResult,
 	BattleSession,
 	GameCommand,
 	GameState,
@@ -78,6 +80,7 @@ import type {
 	HudBattleMove,
 	HudBattlePhase,
 	HudBattleQuickSlot,
+	HudBattleResult,
 	HudBattleStep,
 	HudSnapshot,
 	InputSnapshot,
@@ -326,7 +329,8 @@ export function stepGame(
 export function toHudSnapshot(state: GameState): HudSnapshot {
 	const step = activeQuestStep(state.quest);
 	const session = state.mode.kind === 'battle' ? state.mode.session : null;
-	const battle = session?.phase === 'combat' ? hudBattle(state, session) : null;
+	const known = knownArts(state.roster, state.learnedArtIds);
+	const battle = session?.phase === 'combat' ? hudBattle(state, session, known) : null;
 	const deployment =
 		session?.phase === 'deployment' ? toHudDeployment(session, state.roster) : null;
 	return {
@@ -368,7 +372,7 @@ export function toHudSnapshot(state: GameState): HudSnapshot {
 		isPaused: state.paused,
 		inventory: createHudInventorySnapshot(
 			state.items,
-			knownArts(state.roster, state.learnedArtIds),
+			known,
 			state.inventoryOpen,
 			state.itemFeedback,
 			state.itemFeedbackIsRejection
@@ -401,7 +405,7 @@ function hudQuestTarget(state: GameState): HudSnapshot['questTarget'] {
 	return target ? { id: target.id, position: { ...target.position } } : null;
 }
 
-function hudBattle(state: GameState, session: BattleSession): HudBattle {
+function hudBattle(state: GameState, session: BattleSession, known: ReadonlySet<ArtId>): HudBattle {
 	const battle = session.battle;
 	const activeId = session.shown.activeId ?? '';
 
@@ -576,8 +580,24 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 			session.pending.length === 0 &&
 			session.result === null &&
 			(selection.mode === 'move' || selection.mode === 'aim'),
-		result: session.result,
+		result: session.result ? hudBattleResult(session.result, known) : null,
 		error: session.aiError
+	};
+}
+
+/** Projects the session's actual grants with catalog kind/description and the new-manual flag. */
+function hudBattleResult(result: BattleResult, known: ReadonlySet<ArtId>): HudBattleResult {
+	return {
+		...result,
+		rewards: result.rewards.map((reward) => {
+			const item = ITEM_CATALOG[reward.itemId];
+			return {
+				...reward,
+				kind: item.kind,
+				description: item.description,
+				isNewArt: item.teachesArtId !== undefined && !known.has(item.teachesArtId)
+			};
+		})
 	};
 }
 

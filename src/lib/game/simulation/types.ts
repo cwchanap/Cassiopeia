@@ -419,6 +419,19 @@ export type HudBattleQuickSlot = {
 	usable: boolean;
 };
 
+/** One granted reward as the result scroll presents it; catalog data only, never library state. */
+export type HudBattleReward = ItemReward & {
+	kind: ItemKind;
+	description: string;
+	/** A manual teaching an art the sect does not know yet. */
+	isNewArt: boolean;
+};
+
+/** Granted rewards stay plain `ItemReward[]`; this projection reads them for the HUD. */
+export type HudBattleResult = Omit<BattleResult, 'rewards'> & {
+	rewards: HudBattleReward[];
+};
+
 /** Plain battle HUD data; legal options come from authoritative state, stats from `shown`. */
 export type HudBattle = {
 	round: number;
@@ -451,7 +464,7 @@ export type HudBattle = {
 	faceEnabled: boolean;
 	confirmEnabled: boolean;
 	cancelEnabled: boolean;
-	result: BattleResult | null;
+	result: HudBattleResult | null;
 	error: string | null;
 };
 
