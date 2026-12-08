@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialGameState, ITEM_FEEDBACK_DURATION, stepGame, toHudSnapshot } from './state';
-import { createStarterItemProgress } from './items';
+import { createStarterItemProgress, grantItem } from './items';
+import { isNewArt, knownArts, readManual } from './arts';
 import {
 	DASH_MARKERS,
 	getVillager,
@@ -490,6 +491,98 @@ describe('wuxia simulation state', () => {
 		expect(state.learnedArtIds).toEqual([]);
 		expect(state.seenArtIds).toEqual(['sect_sword_form', 'sect_breathing']);
 		expect(state.firstWinsClaimed).toEqual([]);
+	});
+
+	it('derives the fresh hero scroll before the first day completes', () => {
+		const state = createInitialGameState();
+		const known = knownArts(state.roster, state.learnedArtIds);
+
+		expect(state.quest).toEqual({ stepIndex: 0, stepProgress: 0 });
+		expect([...known]).toEqual(['sect_sword_form', 'sect_breathing']);
+		expect([...known].filter((artId) => isNewArt(artId, known, state.seenArtIds))).toEqual([]);
+		expect(known.has('stone_palm')).toBe(false);
+	});
+
+	it('joins the full roster on first-day victory without writing arts', () => {
+		const state = atSpar();
+		enterSpar(state);
+		const learnedBefore = [...state.learnedArtIds];
+		const seenBefore = [...state.seenArtIds];
+
+		winSpar(state);
+
+		expect(state.roster).toEqual(cloneRoster(FULL_ROSTER));
+		expect(state.learnedArtIds).toEqual(learnedBefore);
+		expect(state.seenArtIds).toEqual(seenBefore);
+
+		const known = knownArts(state.roster, state.learnedArtIds);
+		expect([...known]).toEqual([
+			'sect_sword_form',
+			'monk_staff',
+			'willow_darts',
+			'sect_breathing',
+			'iron_body',
+			'flowing_cloud_steps'
+		]);
+		expect(known.has('stone_palm')).toBe(false);
+		expect(isNewArt('willow_darts', known, state.seenArtIds)).toBe(true);
+		expect(isNewArt('sect_sword_form', known, state.seenArtIds)).toBe(false);
+	});
+
+	it('preserves equipped entries when first-day victory expands the roster', () => {
+		const state = atSpar();
+		state.learnedArtIds.push('willow_darts');
+		state.roster = [
+			{ discipleId: 'hero', externalArtId: 'sect_sword_form', internalArtId: 'sect_breathing' },
+			{ discipleId: 'lu', externalArtId: 'willow_darts', internalArtId: 'iron_body' }
+		];
+		enterSpar(state);
+		winSpar(state);
+
+		expect(state.roster).toHaveLength(6);
+		expect(state.roster[0]).toEqual({
+			discipleId: 'hero',
+			externalArtId: 'sect_sword_form',
+			internalArtId: 'sect_breathing'
+		});
+		expect(state.roster[1]).toEqual({
+			discipleId: 'lu',
+			externalArtId: 'willow_darts',
+			internalArtId: 'iron_body'
+		});
+		expect(state.roster.slice(2)).toEqual(cloneRoster(FULL_ROSTER).slice(2));
+	});
+
+	it('keeps Stone Palm unknown and unequipped until a granted manual is read', () => {
+		const state = atSpar();
+		enterSpar(state);
+		winSpar(state);
+		grantItem(state.items, 'manual_stone_palm', 2);
+
+		let known = knownArts(state.roster, state.learnedArtIds);
+		expect(known.has('stone_palm')).toBe(false);
+		expect(toHudSnapshot(state).inventory.manuals).toEqual([
+			{
+				itemId: 'manual_stone_palm',
+				name: 'Manual: Stone Palm',
+				description: 'Teaches the Stone Palm external art.',
+				count: 2,
+				known: false,
+				readable: true
+			}
+		]);
+
+		expect(readManual(state, 'manual_stone_palm').accepted).toBe(true);
+
+		known = knownArts(state.roster, state.learnedArtIds);
+		expect(known.has('stone_palm')).toBe(true);
+		expect(isNewArt('stone_palm', known, state.seenArtIds)).toBe(true);
+		expect(state.roster).toEqual(cloneRoster(FULL_ROSTER));
+		expect(toHudSnapshot(state).inventory.manuals[0]).toMatchObject({
+			count: 1,
+			known: true,
+			readable: false
+		});
 	});
 
 	it('wins with the recorded real-AI line, finalizes once and returns without a second reward', () => {
