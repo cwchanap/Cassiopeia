@@ -401,10 +401,15 @@ describe('game runtime frame ordering', () => {
 			Math.hypot(clickedGround.x - palmOneBody.x, clickedGround.y - palmOneBody.y)
 		).toBeGreaterThan(snapRadius);
 
-		runtimeMocks.pointer!('click', clickedGround.x, clickedGround.y);
+		runtimeMocks.pointer!('hover', clickedGround.x, clickedGround.y);
 		frame(2000);
 		expect(runtimeMocks.stepGame.mock.calls[1][3]).toEqual([
-			{ type: 'battleIntent', intent: { type: 'clickCell', cell: { x: 4, z: 2 } }, sequence: 1 }
+			{ type: 'battleIntent', intent: { type: 'hoverCell', cell: { x: 4, z: 2 } }, sequence: 1 }
+		]);
+		runtimeMocks.pointer!('click', clickedGround.x, clickedGround.y);
+		frame(3000);
+		expect(runtimeMocks.stepGame.mock.calls[2][3]).toEqual([
+			{ type: 'battleIntent', intent: { type: 'clickCell', cell: { x: 4, z: 2 } }, sequence: 2 }
 		]);
 		runtime.dispose();
 	});
