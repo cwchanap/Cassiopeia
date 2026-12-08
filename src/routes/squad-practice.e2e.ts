@@ -758,7 +758,8 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	await expect(rewardRow).toContainText(ITEM_CATALOG.manual_stone_palm.description);
 	await expect(page.getByTestId('battle-result-quest')).toHaveCount(0);
 	await expect(page.getByTestId('battle-retry')).toContainText('Practice again');
-	// Capture the result at both reference sizes, then restore the combat viewport.
+	// Capture the result at both reference sizes and the smallest supported combat viewport, then
+	// leave the combat viewport in place for the replay.
 	for (const size of REFERENCE_SIZES) {
 		await page.setViewportSize(size);
 		await settleCanvas(size);
@@ -770,6 +771,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	await settleCanvas(VIEWPORT);
 	await page.evaluate(() => document.fonts.ready);
 	await advanceFrame();
+	await attachHudShot(page, testInfo, `practice-result-${VIEWPORT.width}x${VIEWPORT.height}`);
 	await expect(result).toBeVisible();
 
 	// Replay opens a fresh deployment with only the hero; the roster is intact.
