@@ -23,6 +23,7 @@ import {
 	type DiscipleId
 } from './battle';
 import { createBattleSession } from './battleSession';
+import { createDeploymentSession } from './deployment';
 import { PRACTICE_DEPLOYMENT } from './practiceTactic';
 import { loadGameProgress, saveGameProgress } from '$lib/game/runtime/save';
 import type {
@@ -290,7 +291,7 @@ describe('wuxia simulation state', () => {
 		});
 
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
-		expect(state.inventoryOpen).toBe(true);
+		expect(state.overlay).toBe('bag');
 		expect(toHudSnapshot(state).interactTarget).toBeNull();
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
 
@@ -397,32 +398,32 @@ describe('wuxia simulation state', () => {
 		expect(state.mode.kind).toBe('dialogue');
 
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
-		expect(state.inventoryOpen).toBe(false);
+		expect(state.overlay).toBeNull();
 		expect(state.itemFeedback).toBe('Cannot open the bag right now');
 		expect(toHudSnapshot(state).inventory.feedbackIsRejection).toBe(true);
 		stepGame(state, idleInput, 0, [{ type: 'toggleInventory' }]);
-		expect(state.inventoryOpen).toBe(false);
+		expect(state.overlay).toBeNull();
 
 		state.mode = { kind: 'explore' };
-		state.inventoryOpen = true;
+		state.overlay = 'bag';
 		state.paused = true;
 		stepGame(state, idleInput, 0, [{ type: 'toggleInventory' }]);
-		expect(state.inventoryOpen).toBe(false);
+		expect(state.overlay).toBeNull();
 
-		state.inventoryOpen = true;
+		state.overlay = 'bag';
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
-		expect(state.inventoryOpen).toBe(false);
+		expect(state.overlay).toBeNull();
 
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
-		expect(state.inventoryOpen).toBe(false);
+		expect(state.overlay).toBeNull();
 		expect(state.itemFeedback).toBe('Cannot open the bag right now');
 		expect(toHudSnapshot(state).inventory.feedbackIsRejection).toBe(true);
 		stepGame(state, idleInput, 0, [{ type: 'toggleInventory' }]);
-		expect(state.inventoryOpen).toBe(false);
+		expect(state.overlay).toBeNull();
 
 		state.paused = false;
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
-		expect(state.inventoryOpen).toBe(true);
+		expect(state.overlay).toBe('bag');
 		expect(toHudSnapshot(state).inventory.feedbackIsRejection).toBe(false);
 	});
 
@@ -1000,7 +1001,7 @@ describe('wuxia simulation state', () => {
 		expect(state.itemFeedback).toBe('Cannot change your loadout during the spar');
 
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
-		expect(state.inventoryOpen).toBe(false);
+		expect(state.overlay).toBeNull();
 		expect(state.itemFeedback).toBe('Cannot open the bag right now');
 	});
 
@@ -1017,9 +1018,9 @@ describe('wuxia simulation state', () => {
 		state.mode = { kind: 'explore' };
 		state.player.position = { ...PLAYER_SPAWN };
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
-		expect(state.inventoryOpen).toBe(true);
+		expect(state.overlay).toBe('bag');
 		stepGame(state, { ...idleInput, pause: true }, frame);
-		expect(state.inventoryOpen).toBe(false);
+		expect(state.overlay).toBeNull();
 		expect(state.paused).toBe(false);
 
 		const sparr = atSpar();
@@ -2039,13 +2040,13 @@ describe('fetch medicine', () => {
 
 	it('completes the step on a deliberate pill assignment while the bag is open at zero dt', () => {
 		const state = setupMedicine(1);
-		state.inventoryOpen = true;
+		state.overlay = 'bag';
 
 		stepGame(state, idleInput, 0, [
 			{ type: 'assignQuickSlot', slot: 1, itemId: 'lesser_healing_pill' }
 		]);
 
-		expect(state.inventoryOpen).toBe(true);
+		expect(state.overlay).toBe('bag');
 		expect(state.itemFeedback).toBe('Assigned Lesser Healing Pill to slot 1');
 		expect(state.quest).toEqual({ stepIndex: 3, stepProgress: 0 });
 		expect(toHudSnapshot(state).objective).toBe(QUEST_STEPS[3].instruction);
@@ -2053,7 +2054,7 @@ describe('fetch medicine', () => {
 
 	it('ignores assignments of other items and any assignment before the grant', () => {
 		const state = setupMedicine(1);
-		state.inventoryOpen = true;
+		state.overlay = 'bag';
 
 		stepGame(state, idleInput, 0, [{ type: 'assignQuickSlot', slot: 3, itemId: 'lesser_qi_pill' }]);
 		expect(state.quest).toEqual({ stepIndex: 2, stepProgress: 1 });
@@ -2071,7 +2072,7 @@ describe('fetch medicine', () => {
 
 	it('advances the step only when the pill assignment actually lands in the slot', () => {
 		const state = setupMedicine(1);
-		state.inventoryOpen = true;
+		state.overlay = 'bag';
 
 		state.items.inventory.lesser_healing_pill = 0;
 		stepGame(state, idleInput, 0, [
@@ -2106,7 +2107,7 @@ describe('fetch medicine', () => {
 		finishDialogue(state, qin.ambientLines.length);
 		expect(state.items.inventory.lesser_healing_pill).toBe(5);
 
-		state.inventoryOpen = true;
+		state.overlay = 'bag';
 		stepGame(state, idleInput, 0, [
 			{ type: 'assignQuickSlot', slot: 1, itemId: 'lesser_healing_pill' }
 		]);
@@ -2266,13 +2267,13 @@ describe('first-day journey', () => {
 		expect(state.quest).toEqual({ stepIndex: 2, stepProgress: 1 });
 		expect(state.items.inventory.lesser_healing_pill).toBe(5);
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
-		expect(state.inventoryOpen).toBe(true);
+		expect(state.overlay).toBe('bag');
 		stepGame(state, idleInput, 0, [
 			{ type: 'assignQuickSlot', slot: 1, itemId: 'lesser_healing_pill' }
 		]);
 		expect(state.quest).toEqual({ stepIndex: 3, stepProgress: 0 });
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
-		expect(state.inventoryOpen).toBe(false);
+		expect(state.overlay).toBeNull();
 
 		for (const waypoint of [
 			{ x: 0, z: 8.5 },
@@ -2322,9 +2323,9 @@ describe('first-day journey', () => {
 		const inventoryAfterVictory = { ...state.items.inventory };
 		walkTo(state, { x: 4, z: 4 });
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
-		expect(state.inventoryOpen).toBe(true);
+		expect(state.overlay).toBe('bag');
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
-		expect(state.inventoryOpen).toBe(false);
+		expect(state.overlay).toBeNull();
 
 		walkTo(state, { x: lu.position.x - 0.4, z: lu.position.z });
 		stepGame(state, { ...idleInput, interact: true }, frame);
@@ -2926,7 +2927,7 @@ describe('partial-progress reload', () => {
 		expect(state.quest).toEqual({ stepIndex: 2, stepProgress: 1 });
 
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
-		expect(state.inventoryOpen).toBe(true);
+		expect(state.overlay).toBe('bag');
 		stepGame(state, idleInput, 0, [{ type: 'assignQuickSlot', slot: 3, itemId: 'lesser_qi_pill' }]);
 		expect(state.quest).toEqual({ stepIndex: 2, stepProgress: 1 });
 		stepGame(state, idleInput, 0, [
@@ -3166,5 +3167,233 @@ describe('squad HUD projection', () => {
 		expect(toHudSnapshot(state).battle!.prompt).toBe(
 			'Palm 1 could not act · R retry · Enter return'
 		);
+	});
+});
+
+describe('village overlay state machine', () => {
+	function atElder(): GameState {
+		const state = createInitialGameState();
+		state.player.position = { x: elder.position.x + 0.5, z: elder.position.z };
+		stepGame(state, idleInput, frame);
+		return state;
+	}
+
+	function armedState(): GameState {
+		const items = createStarterItemProgress();
+		grantItem(items, 'manual_stone_palm', 1);
+		return createInitialGameState(items);
+	}
+
+	it('keeps at most one overlay and rejects the other from keyboard and HUD alike', () => {
+		const keyboard = createInitialGameState();
+		stepGame(keyboard, { ...idleInput, toggleInventory: true }, frame);
+		const hud = createInitialGameState();
+		stepGame(hud, idleInput, 0, [{ type: 'toggleInventory' }]);
+
+		// Keyboard and HUD bag toggles share one helper, so both open identically.
+		expect({ overlay: keyboard.overlay, feedback: keyboard.itemFeedback }).toEqual({
+			overlay: hud.overlay,
+			feedback: hud.itemFeedback
+		});
+		expect(hud.overlay).toBe('bag');
+		expect(hud.itemFeedback).toBe('Bag opened');
+		expect(hud.itemFeedbackIsRejection).toBe(false);
+
+		stepGame(hud, idleInput, 0, [{ type: 'toggleArts' }]);
+		expect(hud.overlay).toBe('bag');
+		expect(hud.itemFeedback).toBe('Cannot open the arts scroll while the bag is open');
+		expect(hud.itemFeedbackIsRejection).toBe(true);
+
+		stepGame(hud, idleInput, 0, [{ type: 'closeInventory' }]);
+		stepGame(hud, idleInput, 0, [{ type: 'toggleArts' }]);
+		expect(hud.overlay).toBe('arts');
+		expect(hud.itemFeedback).toBe('Arts scroll opened');
+
+		stepGame(hud, { ...idleInput, toggleInventory: true }, frame);
+		expect(hud.overlay).toBe('arts');
+		expect(hud.itemFeedback).toBe('Cannot open the bag while the arts scroll is open');
+		expect(hud.itemFeedbackIsRejection).toBe(true);
+	});
+
+	it('closes only its own overlay so a stale close is a no-op', () => {
+		const state = createInitialGameState();
+		stepGame(state, idleInput, 0, [{ type: 'toggleArts' }]);
+		const feedback = state.itemFeedback;
+
+		stepGame(state, idleInput, 0, [{ type: 'closeInventory' }]);
+		expect(state.overlay).toBe('arts');
+		expect(state.itemFeedback).toBe(feedback);
+
+		stepGame(state, idleInput, 0, [{ type: 'closeArts' }]);
+		expect(state.overlay).toBeNull();
+		expect(state.itemFeedback).toBe('Arts scroll closed');
+
+		stepGame(state, idleInput, 0, [{ type: 'closeArts' }]);
+		expect(state.overlay).toBeNull();
+		expect(state.itemFeedback).toBe('Arts scroll closed');
+	});
+
+	it('closes the current overlay on Escape without pausing and before an explicit pause', () => {
+		const state = createInitialGameState();
+		stepGame(state, idleInput, 0, [{ type: 'toggleArts' }]);
+
+		stepGame(state, { ...idleInput, pause: true }, frame);
+		expect(state.overlay).toBeNull();
+		expect(state.paused).toBe(false);
+
+		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
+		expect(state.overlay).toBe('bag');
+		stepGame(state, idleInput, frame, [{ type: 'togglePause' }]);
+		expect(state.overlay).toBeNull();
+		expect(state.paused).toBe(true);
+		expect(state.prompt).toBe('Paused');
+
+		stepGame(state, idleInput, 0, [{ type: 'toggleArts' }]);
+		expect(state.overlay).toBeNull();
+		expect(state.itemFeedback).toBe('Cannot open the arts scroll right now');
+		expect(state.itemFeedbackIsRejection).toBe(true);
+	});
+
+	it('suppresses movement, dash and interaction while open and on both transitions', () => {
+		const state = atElder();
+		expect(state.interactTarget?.id).toBe('elder_shen');
+
+		const start = { ...state.player.position };
+		stepGame(state, { ...idleInput, toggleInventory: true, moveX: 1, interact: true }, frame);
+		expect(state.overlay).toBe('bag');
+		expect(state.player.position).toEqual(start);
+		expect(state.player.dashCooldown).toBe(0);
+		expect(state.mode).toEqual({ kind: 'explore' });
+		expect(state.interactTarget).toBeNull();
+		expect(state.prompt).toBe('Bag open');
+
+		stepGame(state, { ...idleInput, moveZ: 1, dash: true, interact: true }, frame);
+		expect(state.player.position).toEqual(start);
+		expect(state.mode).toEqual({ kind: 'explore' });
+
+		// The same-frame close + interact edge belongs to the transition, not the world.
+		stepGame(state, { ...idleInput, toggleInventory: true, interact: true }, frame);
+		expect(state.overlay).toBeNull();
+		expect(state.mode).toEqual({ kind: 'explore' });
+
+		stepGame(state, idleInput, frame);
+		expect(state.interactTarget?.id).toBe('elder_shen');
+		expect(state.prompt).toBe(`Press E to speak with ${elder.name}`);
+
+		// A HUD close and an interact in one tick never leak either.
+		stepGame(state, idleInput, 0, [{ type: 'toggleArts' }]);
+		stepGame(state, { ...idleInput, interact: true }, frame, [{ type: 'closeArts' }]);
+		expect(state.overlay).toBeNull();
+		expect(state.mode).toEqual({ kind: 'explore' });
+
+		stepGame(state, { ...idleInput, interact: true }, frame);
+		expect(state.mode.kind).toBe('dialogue');
+	});
+
+	it('rejects stale loadout and arts commands in dialogue, deployment, combat, result and pause', () => {
+		const cases: { name: string; state: GameState; paused: boolean }[] = [];
+		const dialogue = atElder();
+		stepGame(dialogue, { ...idleInput, interact: true }, frame);
+		cases.push({ name: 'dialogue', state: dialogue, paused: false });
+
+		const deployment = createInitialGameState();
+		deployment.mode = {
+			kind: 'battle',
+			session: createDeploymentSession('practice_spar')
+		};
+		cases.push({ name: 'deployment', state: deployment, paused: false });
+
+		const combat = manualBattle();
+		battleState(combat).pending = [{ type: 'holdHit' }];
+		cases.push({ name: 'combat playback', state: combat, paused: false });
+
+		const result = manualBattle();
+		battleState(result).finalized = true;
+		battleState(result).result = {
+			outcome: 'defeat',
+			rewards: [],
+			questAdvanced: false,
+			rounds: 1
+		};
+		cases.push({ name: 'result', state: result, paused: false });
+
+		const paused = createInitialGameState();
+		paused.paused = true;
+		cases.push({ name: 'pause', state: paused, paused: true });
+
+		for (const { name, state, paused: isPaused } of cases) {
+			const itemsBefore = structuredClone(state.items);
+			const rosterBefore = structuredClone(state.roster);
+
+			stepGame(state, idleInput, 0, [{ type: 'readManual', itemId: 'manual_stone_palm' }]);
+			expect(state.itemFeedback, name).toBe(
+				isPaused ? 'Cannot read manuals right now' : 'Cannot read manuals during the spar'
+			);
+			expect(state.itemFeedbackIsRejection, name).toBe(true);
+			expect(state.learnedArtIds, name).toEqual([]);
+
+			stepGame(state, idleInput, 0, [
+				{ type: 'equipArt', discipleId: 'hero', artId: 'stone_palm' }
+			]);
+			expect(state.itemFeedback, name).toBe(
+				isPaused ? 'Cannot equip arts right now' : 'Cannot equip arts during the spar'
+			);
+			expect(state.itemFeedbackIsRejection, name).toBe(true);
+			expect(state.roster, name).toEqual(rosterBefore);
+
+			stepGame(state, idleInput, 0, [{ type: 'toggleArts' }]);
+			expect(state.overlay, name).toBeNull();
+			expect(state.itemFeedback, name).toBe('Cannot open the arts scroll right now');
+			expect(state.itemFeedbackIsRejection, name).toBe(true);
+
+			stepGame(state, idleInput, 0, [{ type: 'toggleInventory' }]);
+			expect(state.overlay, name).toBeNull();
+			expect(state.itemFeedback, name).toBe('Cannot open the bag right now');
+			expect(state.itemFeedbackIsRejection, name).toBe(true);
+
+			expect(state.items, name).toEqual(itemsBefore);
+		}
+	});
+
+	it('applies read, inspect and equip only during unpaused explore', () => {
+		const state = armedState();
+		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
+		expect(state.overlay).toBe('bag');
+
+		stepGame(state, idleInput, 0, [{ type: 'readManual', itemId: 'manual_stone_palm' }]);
+		expect(state.learnedArtIds).toEqual(['stone_palm']);
+		expect(state.items.inventory.manual_stone_palm).toBeUndefined();
+		expect(state.itemFeedback).toBe('Learned Stone Palm');
+		expect(state.itemFeedbackIsRejection).toBe(false);
+
+		stepGame(state, idleInput, 0, [{ type: 'inspectArt', artId: 'stone_palm' }]);
+		expect(state.seenArtIds).toContain('stone_palm');
+		expect(state.itemFeedback).toBe('Inspected Stone Palm');
+
+		stepGame(state, idleInput, 0, [{ type: 'equipArt', discipleId: 'hero', artId: 'stone_palm' }]);
+		expect(state.roster.find((entry) => entry.discipleId === 'hero')?.externalArtId).toBe(
+			'stone_palm'
+		);
+		expect(state.itemFeedback).toBe('Equipped Stone Palm');
+
+		const missing = createInitialGameState();
+		stepGame(missing, idleInput, 0, [{ type: 'readManual', itemId: 'manual_stone_palm' }]);
+		expect(missing.itemFeedback).toBe('Manual: Stone Palm is unavailable');
+		expect(missing.itemFeedbackIsRejection).toBe(true);
+	});
+
+	it('derives the HUD discriminator and the legacy bag flag from one field', () => {
+		const state = createInitialGameState();
+		expect(toHudSnapshot(state).overlay).toBeNull();
+		expect(toHudSnapshot(state).inventory.isOpen).toBe(false);
+
+		stepGame(state, idleInput, 0, [{ type: 'toggleArts' }]);
+		expect(toHudSnapshot(state).overlay).toBe('arts');
+		expect(toHudSnapshot(state).inventory.isOpen).toBe(false);
+
+		stepGame(state, idleInput, 0, [{ type: 'closeArts' }]);
+		stepGame(state, idleInput, 0, [{ type: 'toggleInventory' }]);
+		expect(toHudSnapshot(state).overlay).toBe('bag');
+		expect(toHudSnapshot(state).inventory.isOpen).toBe(true);
 	});
 });
