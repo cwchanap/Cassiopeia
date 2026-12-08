@@ -1,0 +1,192 @@
+import { describe, expect, it } from 'vitest';
+import {
+	cloneRoster,
+	createBattle,
+	createEncounterSetup,
+	EXTERNAL_ARTS,
+	FULL_ROSTER,
+	INTERNAL_ARTS,
+	movementBudget,
+	type EncounterPlacements
+} from './battle';
+import { MOVE_DIAGRAMS } from './moveDiagrams';
+import { createInitialGameState, toHudSnapshot } from './state';
+import type { HudArtsSheet } from './types';
+
+const PRACTICE_CELLS: EncounterPlacements = {
+	hero: { x: 1, z: 2 },
+	lu: { x: 1, z: 3 },
+	mei: { x: 1, z: 4 },
+	shi: { x: 2, z: 2 },
+	lan: { x: 2, z: 3 },
+	tao: { x: 2, z: 4 }
+};
+
+function fullRosterState() {
+	const state = createInitialGameState();
+	state.roster = cloneRoster(FULL_ROSTER);
+	state.overlay = 'arts';
+	return state;
+}
+
+describe('hud arts snapshot', () => {
+	it('projects only while the arts overlay owns focus', () => {
+		const state = createInitialGameState();
+		expect(toHudSnapshot(state).arts).toBeNull();
+
+		state.overlay = 'bag';
+		expect(toHudSnapshot(state).arts).toBeNull();
+
+		state.overlay = 'arts';
+		const arts = toHudSnapshot(state).arts!;
+		expect(arts.roster.map((card) => card.discipleId)).toEqual(['hero']);
+		expect(arts.library.external.map((entry) => entry.artId)).toEqual(['sect_sword_form']);
+		expect(arts.library.internal.map((entry) => entry.artId)).toEqual(['sect_breathing']);
+		expect(arts.roster[0]).toMatchObject({
+			name: 'Initiate',
+			externalArtName: 'Sect Sword Form',
+			internalArtName: 'Sect Breathing Method',
+			sheet: { maxHealth: 110, maxQi: 100, power: 12, agility: 20, qiRegen: 10 }
+		});
+		expect(arts.roster[0].internalSheets.map((preview) => preview.artId)).toEqual([
+			'sect_breathing'
+		]);
+	});
+
+	it('groups the known library by category in catalog order with practitioners and New flags', () => {
+		const library = toHudSnapshot(fullRosterState()).arts!.library;
+
+		expect(library.external.map((entry) => entry.artId)).toEqual([
+			'sect_sword_form',
+			'monk_staff',
+			'willow_darts'
+		]);
+		expect(library.internal.map((entry) => entry.artId)).toEqual([
+			'sect_breathing',
+			'iron_body',
+			'flowing_cloud_steps'
+		]);
+
+		const sword = library.external[0];
+		expect(sword.isNew).toBe(false);
+		expect(sword.description).toBeTruthy();
+		expect(sword.practitioners).toEqual([
+			{ discipleId: 'hero', name: 'Initiate' },
+			{ discipleId: 'lu', name: 'Senior Brother Lu' },
+			{ discipleId: 'lan', name: 'Sister Lan' }
+		]);
+
+		const willow = library.external[2];
+		expect(willow.isNew).toBe(true);
+		expect(willow.practitioners).toEqual([
+			{ discipleId: 'mei', name: 'Junior Sister Mei' },
+			{ discipleId: 'tao', name: 'Brother Tao' }
+		]);
+		expect(willow.moves.map((move) => move.moveId)).toEqual([
+			EXTERNAL_ARTS.willow_darts.moves.basic,
+			EXTERNAL_ARTS.willow_darts.moves.technique,
+			EXTERNAL_ARTS.willow_darts.moves.finisher
+		]);
+		for (const move of willow.moves) {
+			expect(move.description).toBeTruthy();
+			expect(move.diagram).toBe(MOVE_DIAGRAMS[move.moveId]);
+		}
+
+		const iron = library.internal[1];
+		expect(iron.isNew).toBe(true);
+		expect(iron.description).toBeTruthy();
+		expect(iron.passive).toEqual({
+			maxQi: 70,
+			qiRegen: 8,
+			gatherBonus: 0,
+			damageTakenPercent: 80,
+			moveBonus: 0
+		});
+	});
+
+	it('selects move cards by external art without changing any sheet', () => {
+		const state = fullRosterState();
+		const heroBefore = toHudSnapshot(state).arts!.roster[0];
+
+		state.roster[0] = { ...state.roster[0], externalArtId: 'willow_darts' };
+		const after = toHudSnapshot(state).arts!;
+		const heroAfter = after.roster[0];
+
+		expect(heroAfter.externalArtName).toBe('Willow Darts');
+		expect(heroAfter.sheet).toEqual(heroBefore.sheet);
+		expect(heroAfter.internalSheets).toEqual(heroBefore.internalSheets);
+
+		const willow = after.library.external.find((entry) => entry.artId === 'willow_darts')!;
+		expect(willow.moves.map((move) => move.moveId)).toEqual([
+			EXTERNAL_ARTS.willow_darts.moves.basic,
+			EXTERNAL_ARTS.willow_darts.moves.technique,
+			EXTERNAL_ARTS.willow_darts.moves.finisher
+		]);
+	});
+
+	it('matches the next battle sheet for every joined disciple and known internal art', () => {
+		const state = fullRosterState();
+		const cards = toHudSnapshot(state).arts!.roster;
+
+		expect(cards.flatMap((card) => card.internalSheets)).toHaveLength(18);
+
+		for (const card of cards) {
+			expect(card.sheet).toEqual(
+				card.internalSheets.find((preview) => preview.artId === card.internalArtId)!.sheet
+			);
+
+			for (const preview of card.internalSheets) {
+				const roster = state.roster.map((entry) =>
+					entry.discipleId === card.discipleId
+						? { ...entry, internalArtId: preview.artId }
+						: { ...entry }
+				);
+				const setup = createEncounterSetup('practice_spar', PRACTICE_CELLS, roster, state.items);
+				const fighter = createBattle(setup).state.fighters.find(
+					(candidate) => candidate.id === card.discipleId
+				)!;
+				const passive = INTERNAL_ARTS[preview.artId];
+				const expected: HudArtsSheet = {
+					maxHealth: fighter.maxHealth,
+					maxQi: fighter.maxQi,
+					power: fighter.power,
+					agility: fighter.agility,
+					movement: movementBudget(fighter),
+					qiRegen: passive.qiRegen,
+					gatherBonus: passive.gatherBonus,
+					damageTakenPercent: passive.damageTakenPercent,
+					moveBonus: passive.moveBonus
+				};
+
+				expect(preview.sheet, `${card.discipleId} ${preview.artId}`).toEqual(expected);
+			}
+		}
+	});
+
+	it('cannot mutate the roster or inventory through the snapshot', () => {
+		const state = fullRosterState();
+		const rosterBefore = structuredClone(state.roster);
+		const itemsBefore = structuredClone(state.items);
+		const arts = toHudSnapshot(state).arts!;
+
+		arts.roster[0].name = 'Changed';
+		arts.roster[0].sheet.maxHealth = 1;
+		arts.roster[0].internalSheets[0].sheet.moveBonus = 99;
+		arts.roster.push({ ...arts.roster[0] });
+		arts.library.external[0].name = 'Changed';
+		arts.library.external[0].practitioners.push({ discipleId: 'tao', name: 'Changed' });
+		arts.library.external[0].moves[0].name = 'Changed';
+		arts.library.internal[0].passive.maxQi = 1;
+		arts.library.internal.length = 0;
+
+		expect(state.roster).toEqual(rosterBefore);
+		expect(state.items).toEqual(itemsBefore);
+
+		const fresh = toHudSnapshot(state).arts!;
+		expect(fresh.roster[0].name).toBe('Initiate');
+		expect(fresh.roster[0].sheet.maxHealth).toBeGreaterThan(1);
+		expect(fresh.library.external[0].name).toBe('Sect Sword Form');
+		expect(fresh.library.external[0].practitioners).toHaveLength(3);
+		expect(fresh.library.internal[0].passive.maxQi).toBe(100);
+	});
+});
