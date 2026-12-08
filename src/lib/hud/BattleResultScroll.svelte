@@ -141,7 +141,17 @@
 							style:background-position={atlasBackgroundPosition(rewardArt.index)}
 						></span>{:else}<span class="item-medallion">{rewardArt.hanzi}</span>{/if}</span
 				>
-				<span>{formatReward(reward)}</span>
+				<span class="reward-copy">
+					<span class="reward-heading">
+						<span>{formatReward(reward)}</span>
+						{#if reward.kind === 'manual' && reward.isNewArt}
+							<span class="reward-new" data-testid="battle-result-new-art">New art</span>
+						{/if}
+					</span>
+					{#if reward.kind === 'manual'}
+						<span class="reward-description">{reward.description}</span>
+					{/if}
+				</span>
 			</div>
 		{/each}
 		{#if result.questAdvanced}
@@ -230,12 +240,40 @@
 	.reward-art {
 		display: block;
 		width: 38px;
+		flex: none;
 		height: 38px;
 		overflow: hidden;
 		border: 1px solid color-mix(in srgb, var(--wood) 40%, transparent);
 		border-radius: 50%;
 		background: var(--paper-deep);
 		font-size: 22px;
+	}
+	.reward-copy {
+		display: grid;
+		gap: 2px;
+		text-align: left;
+	}
+	.reward-heading {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.reward-new {
+		padding: 1px 5px;
+		border-radius: 999px;
+		background: var(--cinnabar);
+		color: var(--paper);
+		font: 600 9px/1.4 var(--font-latin);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		white-space: nowrap;
+	}
+	.reward-description {
+		color: var(--ink-soft);
+		font-size: 11px;
+		font-weight: 400;
+		line-height: 1.35;
+		overflow-wrap: anywhere;
 	}
 	.item-art {
 		display: block;
