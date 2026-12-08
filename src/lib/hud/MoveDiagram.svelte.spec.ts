@@ -68,11 +68,15 @@ describe('MoveDiagram', () => {
 		}
 	});
 
-	it('captions darts as one chosen cell, never the whole ray', async () => {
+	it('captions darts as one chosen cell four north, never the whole ray', async () => {
 		const { view, host } = mount('twin_darts');
 		try {
 			const text = captionText(host);
 			expect(text).toContain('North is up');
+			expect(text).toContain('The chosen target is 4 cells north of you');
+			expect(text).toContain(
+				'The muted cells 1, 2 and 3 cells north, between you and the target, are other legal aims'
+			);
 			expect(text).toContain('Range 4');
 			expect(text).toContain('only the chosen cinnabar cell is struck');
 			expect(text).toContain('never the whole ray');
@@ -84,11 +88,12 @@ describe('MoveDiagram', () => {
 		}
 	});
 
-	it('captions lines and arcs with their real reach and affected cells', async () => {
+	it('locates every line and arc cell relative to the actor', async () => {
 		const line = mount('piercing_thrust');
 		try {
 			const text = captionText(line.host);
 			expect(text).toContain('Line of 2');
+			expect(text).toContain('The 2 struck cells lie 1 and 2 cells north of you, straight ahead');
 			expect(text).toContain('every cinnabar cell is struck');
 			expect(line.host.querySelectorAll('[data-mark="affected"]')).toHaveLength(2);
 		} finally {
@@ -100,6 +105,9 @@ describe('MoveDiagram', () => {
 		try {
 			const text = captionText(arc.host);
 			expect(text).toContain('arc');
+			expect(text).toContain(
+				'The 3 struck cells sit 1 cell north of you: directly ahead, one cell to the left and one cell to the right'
+			);
 			expect(text).toContain('both flanks are struck');
 			expect(arc.host.querySelectorAll('[data-mark="affected"]')).toHaveLength(3);
 		} finally {
