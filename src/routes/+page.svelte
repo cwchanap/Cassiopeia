@@ -34,6 +34,7 @@
 
 	let runtime: GameRuntime | null = null;
 	let sceneHost: HTMLDivElement | null = null;
+	let bagCloseButton = $state<HTMLButtonElement | null>(null);
 	let overlayReturnFocus: HTMLElement | null = null;
 	let errorMessage = $state<string | null>(null);
 	let hud = $state<HudSnapshot>(toHudSnapshot(createInitialGameState()));
@@ -278,6 +279,8 @@
 
 	function readManual(itemId: ItemId): void {
 		runtime?.readManual(itemId);
+		// Reading removes or disables its own Read button; keep focus inside the dialog.
+		bagCloseButton?.focus();
 	}
 
 	function equipItem(itemId: ItemId): void {
@@ -469,6 +472,7 @@
 							class="close-button"
 							data-testid="bag-close"
 							aria-label="Close bag"
+							bind:this={bagCloseButton}
 							onclick={closeInventory}>Close <kbd>Esc</kbd></button
 						>
 					</header>

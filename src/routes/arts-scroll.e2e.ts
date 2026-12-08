@@ -159,6 +159,18 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 	await expect(externalCard).toHaveAttribute('data-art-id', 'sect_sword_form');
 	await expect(externalCard).toContainText('Sect Sword Form');
 
+	// Capture the uninspected scroll at both reference sizes before any selection.
+	for (const size of REFERENCE_SIZES) {
+		await page.setViewportSize(size);
+		await settleCanvas(size);
+		await page.evaluate(() => document.fonts.ready);
+		await advanceFrame();
+		await attachHudShot(page, testInfo, `arts-scroll-unselected-${size.width}x${size.height}`);
+	}
+	await page.setViewportSize(VIEWPORT);
+	await settleCanvas(VIEWPORT);
+	await page.evaluate(() => document.fonts.ready);
+
 	// Selecting the library row inspects it (New clears) and previews it without equipping:
 	// the current sword art stays in its slot.
 	await stoneRow.click();
@@ -172,21 +184,28 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 	);
 	await expect(externalCard).toHaveAttribute('data-art-id', 'sect_sword_form');
 
-	// Capture the scroll with its candidate preview at both reference sizes.
+	// The ordinary selection itself reveals the preview and its Equip in the visible sheet.
+	await expect(preview).toBeInViewport();
+	await expect(page.getByTestId('arts-equip')).toBeInViewport();
+
+	// Capture the scroll with its candidate preview at both reference sizes without
+	// repositioning it; the reveal above is the behaviour under test.
 	for (const size of REFERENCE_SIZES) {
 		await page.setViewportSize(size);
 		await settleCanvas(size);
 		await page.evaluate(() => document.fonts.ready);
-		await preview.scrollIntoViewIfNeeded();
 		await advanceFrame();
+		await expect(preview).toBeInViewport();
+		await expect(page.getByTestId('arts-equip')).toBeInViewport();
 		await attachHudShot(page, testInfo, `arts-scroll-${size.width}x${size.height}`);
 	}
 	await page.setViewportSize(VIEWPORT);
 	await settleCanvas(VIEWPORT);
 	await page.evaluate(() => document.fonts.ready);
-	await preview.scrollIntoViewIfNeeded();
 	await advanceFrame();
 	await expect(preview).toHaveAttribute('data-art-id', 'stone_palm');
+	await expect(preview).toBeInViewport();
+	await expect(page.getByTestId('arts-equip')).toBeInViewport();
 	await expect(externalCard).toHaveAttribute('data-art-id', 'sect_sword_form');
 
 	// Behind the scroll: held movement stays out, and the bag shortcut is refused rather than

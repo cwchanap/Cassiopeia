@@ -299,6 +299,52 @@ describe('village overlay modal', () => {
 		}
 	});
 
+	it('keeps keyboard focus inside the bag when Read removes or disables its control', async () => {
+		const view = render(Page);
+		try {
+			const owned = createInitialGameState();
+			grantItem(owned.items, 'manual_stone_palm', 2);
+			owned.overlay = 'bag';
+			holder.publish!(toHudSnapshot(owned));
+			await expect.element(page.getByTestId('bag-panel')).toBeInTheDocument();
+			await expect
+				.poll(() => document.activeElement?.getAttribute('data-testid'))
+				.toBe('bag-close');
+
+			const read = page.getByTestId('bag-read-manual_stone_palm').element() as HTMLButtonElement;
+			read.focus();
+			await userEvent.keyboard('{Enter}');
+			expect(holder.calls).toContain('readManual:manual_stone_palm');
+			expect(document.activeElement?.getAttribute('data-testid')).toBe('bag-close');
+
+			// The duplicate remains but its Read control is disabled by the next snapshot.
+			const known = createInitialGameState();
+			grantItem(known.items, 'manual_stone_palm', 1);
+			known.learnedArtIds.push('stone_palm');
+			known.overlay = 'bag';
+			holder.publish!(toHudSnapshot(known));
+			await expect.element(page.getByTestId('bag-read-manual_stone_palm')).toBeDisabled();
+			expect(
+				document.querySelector('[data-testid="bag-panel"]')?.contains(document.activeElement)
+			).toBe(true);
+			expect(document.activeElement).not.toBe(document.body);
+
+			// The last copy disappears from the dialog entirely and focus still stays inside.
+			const empty = createInitialGameState();
+			empty.overlay = 'bag';
+			holder.publish!(toHudSnapshot(empty));
+			await expect
+				.poll(() => document.querySelector('[data-testid="bag-manual-manual_stone_palm"]'))
+				.toBeNull();
+			expect(
+				document.querySelector('[data-testid="bag-panel"]')?.contains(document.activeElement)
+			).toBe(true);
+			expect(document.activeElement).not.toBe(document.body);
+		} finally {
+			await view.unmount();
+		}
+	});
+
 	it('restores a connected opener and falls back to the scene host when it is gone', async () => {
 		const opener = createOpener();
 		const view = render(Page);

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import type { DiscipleId } from '$lib/game/simulation/battle';
 	import type {
 		ArtId,
@@ -34,6 +35,7 @@
 	let selectedDiscipleId = $state<DiscipleId>('hero');
 	let candidateArtId = $state<ArtId | null>(null);
 	let libraryFilter = $state<ArtCategory | null>(null);
+	let previewElement = $state<HTMLElement | null>(null);
 
 	// A vanished selection falls back to the first joined card; joined cards are all that render.
 	const card = $derived(
@@ -66,9 +68,12 @@
 		candidateArtId = null;
 	}
 
-	function selectArt(artId: ArtId): void {
+	async function selectArt(artId: ArtId): Promise<void> {
 		candidateArtId = artId;
 		onInspect(artId);
+		// The sheet scrolls its own column; reveal the candidate and its Equip without hunting.
+		await tick();
+		previewElement?.scrollIntoView({ block: 'nearest' });
 	}
 
 	function equip(): void {
@@ -294,6 +299,7 @@
 					data-testid="arts-preview"
 					data-art-id={candidateId ?? ''}
 					aria-label="Candidate preview"
+					bind:this={previewElement}
 				>
 					<span class="eyebrow">Candidate preview</span>
 					{#if candidateExternal}

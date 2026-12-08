@@ -79,7 +79,7 @@ describe('BattleResultScroll', () => {
 					itemId: 'manual_stone_palm',
 					count: 1,
 					kind: 'manual',
-					description: 'Teaches the Stone Palm external art.',
+					description: 'Sentinel: the first copy reveals Stone Palm.',
 					isNewArt: true
 				}
 			],
@@ -100,7 +100,8 @@ describe('BattleResultScroll', () => {
 			expect(reward.querySelector('[data-testid="battle-result-new-art"]')?.textContent).toBe(
 				'New art'
 			);
-			expect(reward.textContent).toContain('Teaches the Stone Palm external art.');
+			expect(reward.textContent).toContain('Sentinel: the first copy reveals Stone Palm.');
+			expect(reward.textContent).not.toContain('Teaches the Stone Palm external art.');
 		} finally {
 			await view.unmount();
 			host.remove();
@@ -116,7 +117,7 @@ describe('BattleResultScroll', () => {
 					itemId: 'manual_stone_palm',
 					count: 1,
 					kind: 'manual',
-					description: 'Teaches the Stone Palm external art.',
+					description: 'Sentinel: the known art needs no New badge.',
 					isNewArt: false
 				}
 			],
@@ -132,7 +133,8 @@ describe('BattleResultScroll', () => {
 			const reward = host.querySelector('[data-testid="battle-result-reward"]')!;
 			expect(reward.querySelector('[data-testid="battle-result-new-art"]')).toBeNull();
 			expect(reward.textContent).not.toContain('New art');
-			expect(reward.textContent).toContain('Teaches the Stone Palm external art.');
+			expect(reward.textContent).toContain('Sentinel: the known art needs no New badge.');
+			expect(reward.textContent).not.toContain('Teaches the Stone Palm external art.');
 		} finally {
 			await view.unmount();
 			host.remove();

@@ -1096,7 +1096,10 @@ function mutationBlocked(state: GameState, pausedMessage: string, modeMessage: s
 }
 
 function applyArtsResult(state: GameState, result: ArtsCommandResult): void {
-	setItemFeedback(state, result.message, !result.accepted);
+	// A silent accepted result (repeat inspection) leaves the current feedback untouched.
+	if (result.message) {
+		setItemFeedback(state, result.message, !result.accepted);
+	}
 }
 
 function assertNever(command: never): never {
