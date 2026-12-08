@@ -20,7 +20,7 @@ import {
 	sectTrainingYardDimensions,
 	type Cell
 } from '$lib/game/simulation/battle';
-import { createStarterItemProgress } from '$lib/game/simulation/items';
+import { ITEM_CATALOG, createStarterItemProgress } from '$lib/game/simulation/items';
 import { PRACTICE_DEPLOYMENT, PRACTICE_TACTIC } from '$lib/game/simulation/practiceTactic';
 import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import { holdKeys } from '$lib/test-harness/heldKeys';
@@ -31,9 +31,10 @@ import type { BattleIntent } from '$lib/game/simulation/types';
 // keyboard input with the authored stepGame tactic. Software WebGL needs the whole budget.
 const PRACTICE_TEST_TIMEOUT = 900_000;
 // The practice journey runs at the smallest supported combat viewport to keep software WebGL
-// affordable; deployment is captured at both reference sizes and then this viewport is restored.
+// affordable; deployment and the victory result are captured at both reference sizes and then
+// this viewport is restored.
 const VIEWPORT = { width: 960, height: 640 };
-const DEPLOYMENT_SHOTS = [
+const REFERENCE_SIZES = [
 	{ width: 1600, height: 900 },
 	{ width: 1180, height: 720 }
 ];
@@ -111,7 +112,7 @@ function deploymentPoint(cell: Cell, viewport: WuxiaViewport) {
 
 test.use({ viewport: VIEWPORT });
 
-test('deploys five disciples, wins the practice through the authored tactic, and persists the roster', async ({
+test('deploys five disciples, wins the practice through the authored tactic, and persists its first-win manual', async ({
 	page
 }, testInfo) => {
 	test.setTimeout(PRACTICE_TEST_TIMEOUT);
@@ -515,7 +516,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 
 	// Capture the populated deployment at both reference sizes, then restore combat's viewport.
 	const settled = Date.now();
-	for (const size of DEPLOYMENT_SHOTS) {
+	for (const size of REFERENCE_SIZES) {
 		await page.setViewportSize(size);
 		await settleCanvas(size);
 		await page.evaluate(() => document.fonts.ready);
@@ -748,12 +749,28 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	await expect(result).toHaveAttribute('data-outcome', 'victory');
 	await expect(result).toContainText('Victory');
 	await expect(page.locator('.result-rounds')).toHaveText('6 rounds');
-	// Practice never pays a reward and never advances or rewrites the completed quest.
-	await expect(page.getByTestId('battle-result-reward')).toHaveCount(0);
+	// The actual first-win grant, projected from the session result: the manual's catalog name and
+	// description with the New art badge (stone_palm is not known), and no quest advancement.
+	const rewardRow = page.getByTestId('battle-result-reward');
+	await expect(rewardRow).toHaveCount(1);
+	await expect(rewardRow).toContainText('Manual: Stone Palm x1');
+	await expect(page.getByTestId('battle-result-new-art')).toHaveText('New art');
+	await expect(rewardRow).toContainText(ITEM_CATALOG.manual_stone_palm.description);
 	await expect(page.getByTestId('battle-result-quest')).toHaveCount(0);
 	await expect(page.getByTestId('battle-retry')).toContainText('Practice again');
+	// Capture the result at both reference sizes, then restore the combat viewport.
+	for (const size of REFERENCE_SIZES) {
+		await page.setViewportSize(size);
+		await settleCanvas(size);
+		await page.evaluate(() => document.fonts.ready);
+		await advanceFrame();
+		await attachHudShot(page, testInfo, `practice-result-${size.width}x${size.height}`);
+	}
+	await page.setViewportSize(VIEWPORT);
+	await settleCanvas(VIEWPORT);
 	await page.evaluate(() => document.fonts.ready);
-	await attachHudShot(page, testInfo, `practice-result-${VIEWPORT.width}x${VIEWPORT.height}`);
+	await advanceFrame();
+	await expect(result).toBeVisible();
 
 	// Replay opens a fresh deployment with only the hero; the roster is intact.
 	await page.getByTestId('battle-retry').click();
@@ -773,7 +790,8 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	expect(replay.cards.lan).toMatchObject({ placed: false, state: 'Reserve' });
 	await expect(page.getByTestId('battle-turn-order')).toHaveCount(0);
 
-	// Return to the village: no reward reached the bag, and the roster/quest save is unchanged.
+	// Return to the village: the manual reached the bag once, and the completed quest and roster
+	// are unchanged.
 	await page.getByTestId('deployment-return').click();
 	await advanceFrame();
 	await advanceFrame();
@@ -785,10 +803,17 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	await expect(page.getByTestId('bag-item-lesser_healing_pill')).toContainText('x3');
 	await expect(page.getByTestId('bag-item-lesser_qi_pill')).toContainText('x2');
 	await expect(page.getByTestId('bag-item-reinforced_training_robe')).toHaveCount(0);
+	// The first-win manual is one actual bag row, still unknown so it stays readable.
+	const manualRow = page.getByTestId('bag-manual-manual_stone_palm');
+	await expect(manualRow).toBeVisible();
+	await expect(manualRow).toContainText('Manual: Stone Palm');
+	await expect(manualRow).toContainText(ITEM_CATALOG.manual_stone_palm.description);
+	await expect(manualRow.locator('small')).toHaveText('x1');
+	await expect(page.getByTestId('bag-read-manual_stone_palm')).toBeEnabled();
 	await page.getByTestId('bag-close').click();
 	await advanceFrame();
-	// The game itself must have persisted the roster and quest before the reload; the one-shot
-	// fixture is already spent, so a missing or rewritten save is a real failure.
+	// The game itself must have persisted the roster, quest and first-win claim before the reload;
+	// the one-shot fixture is already spent, so a missing or rewritten save is a real failure.
 	const earned = await page.evaluate(() =>
 		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v4') ?? 'null')
 	);
