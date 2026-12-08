@@ -82,6 +82,9 @@ export type DashEffect = {
 	age: number;
 };
 
+/** Any catalog art a disciple can know or equip; the sect library spans both categories. */
+export type ArtId = ExternalArtId | InternalArtId;
+
 export type ItemId =
 	| 'lesser_healing_pill'
 	| 'lesser_qi_pill'
@@ -89,9 +92,10 @@ export type ItemId =
 	| 'linen_training_robe'
 	| 'tempered_practice_sword'
 	| 'reinforced_training_robe'
-	| 'jade_breathing_charm';
+	| 'jade_breathing_charm'
+	| 'manual_stone_palm';
 
-export type ItemKind = 'consumable' | 'equipment';
+export type ItemKind = 'consumable' | 'equipment' | 'manual';
 
 export type EquipmentSlot = 'weapon' | 'robe' | 'accessory';
 
@@ -113,6 +117,8 @@ export type ItemDefinition = {
 	shortName: string;
 	kind: ItemKind;
 	description: string;
+	/** The catalog art a manual teaches; manuals have no use effect or equipment slot. */
+	teachesArtId?: ArtId;
 	consumable?: ConsumableEffect;
 	equipmentSlot?: EquipmentSlot;
 	stats?: EquipmentStats;
@@ -150,6 +156,11 @@ export type GameCommand =
 	| { type: 'closeInventory' }
 	| { type: 'equipItem'; itemId: ItemId }
 	| { type: 'assignQuickSlot'; slot: QuickSlotNumber; itemId: ItemId | null }
+	| { type: 'readManual'; itemId: ItemId }
+	| { type: 'equipArt'; discipleId: DiscipleId; artId: ArtId }
+	| { type: 'inspectArt'; artId: ArtId }
+	| { type: 'toggleArts' }
+	| { type: 'closeArts' }
 	| { type: 'battleIntent'; intent: BattleIntent; sequence: number }
 	| { type: 'togglePause' };
 
@@ -162,6 +173,18 @@ export type HudInventoryItem = {
 	count: number;
 	equipmentSlot: EquipmentSlot | null;
 	isEquipped: boolean;
+};
+
+/** A bag manual: knowledge only, so it has no use or equipment affordance. */
+export type HudInventoryManual = {
+	itemId: ItemId;
+	name: string;
+	description: string;
+	count: number;
+	/** The taught art is already in the derived sect library. */
+	known: boolean;
+	/** Owned and teaching an art the sect does not know yet. */
+	readable: boolean;
 };
 
 export type HudEquipmentSlot = {
@@ -183,6 +206,7 @@ export type HudInventorySnapshot = {
 	isOpen: boolean;
 	consumables: HudInventoryItem[];
 	equipment: HudInventoryItem[];
+	manuals: HudInventoryManual[];
 	equipmentSlots: HudEquipmentSlot[];
 	quickSlots: HudQuickSlot[];
 	feedback: string | null;
@@ -496,6 +520,12 @@ export type GameState = {
 	items: ItemProgress;
 	/** Persistent membership and equipped arts; never derived from quest progress on load. */
 	roster: RosterEntry[];
+	/** Arts learned from manuals; joined disciples' catalog arts are derived, never stored here. */
+	learnedArtIds: ArtId[];
+	/** Arts the disciples have inspected; New is derived as known and unseen. */
+	seenArtIds: ArtId[];
+	/** Encounters whose authored first-win rewards are already granted. */
+	firstWinsClaimed: EncounterId[];
 	inventoryOpen: boolean;
 	itemFeedback: string | null;
 	itemFeedbackRemaining: number;
