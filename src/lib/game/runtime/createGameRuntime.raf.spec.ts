@@ -85,6 +85,7 @@ const idleInput = {
 	interact: false,
 	pause: false,
 	toggleInventory: false,
+	toggleArts: false,
 	battleIntents: [],
 	reducedMotion: true
 };
@@ -829,6 +830,46 @@ describe('game runtime frame ordering', () => {
 		expect(input).toBe(snapshot);
 		expect(commands).toEqual([{ type: 'battleIntent', intent: { type: 'moveMode' }, sequence: 1 }]);
 		expect(runtimeMocks.render).toHaveBeenCalledTimes(1);
+		runtime.dispose();
+	});
+
+	it('queues the arts HUD commands into the same RAF step', () => {
+		const runtime = createRuntime();
+
+		runtime.toggleArts();
+		runtime.closeArts();
+		runtime.readManual('manual_stone_palm');
+		runtime.equipArt('hero', 'stone_palm');
+		runtime.inspectArt('stone_palm');
+		frame();
+
+		expect(runtimeMocks.stepGame.mock.calls[0][3]).toEqual([
+			{ type: 'toggleArts' },
+			{ type: 'closeArts' },
+			{ type: 'readManual', itemId: 'manual_stone_palm' },
+			{ type: 'equipArt', discipleId: 'hero', artId: 'stone_palm' },
+			{ type: 'inspectArt', artId: 'stone_palm' }
+		]);
+		runtime.dispose();
+	});
+
+	it('clears held input when an overlay opens or closes', () => {
+		const runtime = createRuntime();
+
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			state.overlay = 'arts';
+		});
+		frame(1000);
+		expect(runtimeMocks.clear).toHaveBeenCalledTimes(1);
+
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			state.overlay = null;
+		});
+		frame(2000);
+		expect(runtimeMocks.clear).toHaveBeenCalledTimes(2);
+
+		frame(3000);
+		expect(runtimeMocks.clear).toHaveBeenCalledTimes(2);
 		runtime.dispose();
 	});
 

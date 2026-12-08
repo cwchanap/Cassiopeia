@@ -55,6 +55,7 @@ describe('input reset', () => {
 			interact: false,
 			pause: false,
 			toggleInventory: false,
+			toggleArts: false,
 			battleIntents: []
 		});
 
@@ -65,6 +66,57 @@ describe('input reset', () => {
 		expect(repeated.moveZ).toBe(0);
 		expect(repeated.dash).toBe(false);
 		expect(repeated.battleIntents).toEqual([]);
+	});
+
+	it('emits U as a consumable edge and ignores repeats, modifiers and editing', () => {
+		const input = createInputController(new FakeElement() as unknown as HTMLElement);
+		const keydown = listeners.get('keydown')!;
+
+		keydown({ key: 'u', target: null, preventDefault: () => {} });
+		expect(input.getSnapshot().toggleArts).toBe(true);
+		expect(input.getSnapshot().toggleArts).toBe(false);
+
+		keydown({ key: 'u', repeat: true, target: null, preventDefault: () => {} });
+		keydown({ key: 'u', ctrlKey: true, target: null, preventDefault: () => {} });
+		keydown({ key: 'u', metaKey: true, target: null, preventDefault: () => {} });
+		keydown({ key: 'u', altKey: true, target: null, preventDefault: () => {} });
+		expect(input.getSnapshot().toggleArts).toBe(false);
+
+		keydown({ key: 'u', target: null, preventDefault: () => {} });
+		input.clear();
+		expect(input.getSnapshot().toggleArts).toBe(false);
+
+		class Editor {
+			scrollHeight = 0;
+			clientHeight = 0;
+			scrollWidth = 0;
+			clientWidth = 0;
+			matches() {
+				return true;
+			}
+			closest() {
+				return null;
+			}
+		}
+		vi.stubGlobal('HTMLElement', Editor);
+		keydown({ key: 'u', target: new Editor(), preventDefault: () => {} });
+		expect(input.getSnapshot().toggleArts).toBe(false);
+		input.dispose();
+	});
+
+	it('keeps K as the only technique edge in battle without arts noise', () => {
+		const input = createInputController(new FakeElement() as unknown as HTMLElement);
+		const keydown = listeners.get('keydown')!;
+		input.setBattleActive(true);
+
+		keydown({ key: 'k', target: null, preventDefault: () => {} });
+
+		const snapshot = input.getSnapshot();
+		expect(snapshot.battleIntents).toEqual([
+			{ sequence: 1, intent: { type: 'selectMove', slot: 'technique' } }
+		]);
+		expect(snapshot.toggleArts).toBe(false);
+		input.dispose();
 	});
 
 	it('leaves Ctrl, Meta and Alt shortcuts to the browser and OS', () => {
@@ -160,8 +212,14 @@ describe('input reset', () => {
 		const battlePrevent = vi.fn();
 		keydown({ key: 'w', target: button, preventDefault: battlePrevent });
 		keydown({ key: 'e', target: button, preventDefault: battlePrevent });
+		keydown({ key: 'k', target: button, preventDefault: battlePrevent });
 		expect(battlePrevent).not.toHaveBeenCalled();
-		expect(input.getSnapshot()).toMatchObject({ moveZ: 0, interact: false, battleIntents: [] });
+		expect(input.getSnapshot()).toMatchObject({
+			moveZ: 0,
+			interact: false,
+			battleIntents: [],
+			toggleArts: false
+		});
 		input.dispose();
 	});
 

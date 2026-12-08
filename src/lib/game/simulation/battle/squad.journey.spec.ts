@@ -23,6 +23,7 @@ const idleInput: InputSnapshot = {
 	interact: false,
 	pause: false,
 	toggleInventory: false,
+	toggleArts: false,
 	battleIntents: [],
 	reducedMotion: true
 };

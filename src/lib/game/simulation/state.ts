@@ -1078,10 +1078,13 @@ function assertNever(command: never): never {
 }
 
 function processOverlayInput(state: GameState, input: InputSnapshot): boolean {
-	if (!input.toggleInventory) {
-		return false;
+	if (input.toggleInventory) {
+		return toggleOverlay(state, 'bag');
 	}
-	return toggleOverlay(state, 'bag');
+	if (input.toggleArts) {
+		return toggleOverlay(state, 'arts');
+	}
+	return false;
 }
 
 function refreshPlayerStats(state: GameState): void {

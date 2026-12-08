@@ -73,6 +73,8 @@ export type InputSnapshot = {
 	interact: boolean;
 	pause: boolean;
 	toggleInventory: boolean;
+	/** The U arts edge; battle and overlay refusal rules live in stepGame. */
+	toggleArts: boolean;
 	/** Arrival-sequenced raw battle edges; selection rules live in stepGame. */
 	battleIntents: BattleIntentEvent[];
 	reducedMotion: boolean;

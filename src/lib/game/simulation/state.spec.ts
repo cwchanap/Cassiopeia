@@ -57,6 +57,7 @@ const idleInput: InputSnapshot = {
 	interact: false,
 	pause: false,
 	toggleInventory: false,
+	toggleArts: false,
 	battleIntents: [],
 	reducedMotion: true
 };
@@ -3237,6 +3238,24 @@ describe('village overlay state machine', () => {
 		expect(hud.overlay).toBe('arts');
 		expect(hud.itemFeedback).toBe('Cannot open the bag while the arts scroll is open');
 		expect(hud.itemFeedbackIsRejection).toBe(true);
+	});
+
+	it('toggles the arts scroll from the U edge in explore and never in battle', () => {
+		const state = createInitialGameState();
+		stepGame(state, { ...idleInput, toggleArts: true }, frame);
+		expect(state.overlay).toBe('arts');
+		expect(state.itemFeedback).toBe('Arts scroll opened');
+
+		stepGame(state, { ...idleInput, toggleArts: true }, frame);
+		expect(state.overlay).toBeNull();
+		expect(state.itemFeedback).toBe('Arts scroll closed');
+
+		const combat = manualBattle();
+		battleState(combat).pending = [{ type: 'holdHit' }];
+		stepGame(combat, { ...idleInput, toggleArts: true }, frame);
+		expect(combat.overlay).toBeNull();
+		expect(combat.itemFeedback).toBe('Cannot open the arts scroll right now');
+		expect(combat.itemFeedbackIsRejection).toBe(true);
 	});
 
 	it('closes only its own overlay so a stale close is a no-op', () => {

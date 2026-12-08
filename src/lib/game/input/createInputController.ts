@@ -46,6 +46,7 @@ export function createInputController(
 	let interact = false;
 	let pause = false;
 	let toggleInventory = false;
+	let toggleArts = false;
 	let battleIntents: BattleIntentEvent[] = [];
 
 	target.tabIndex = 0;
@@ -93,13 +94,18 @@ export function createInputController(
 			pushBattleIntent(CURSOR_STEPS[key]);
 		}
 
-		// Escape and the existing Bag I/B shortcuts stay usable over focused HUD buttons.
+		// Escape and the existing Bag I/B and Arts U shortcuts stay usable over focused HUD
+		// buttons. U is one-shot; stepGame refuses the arts scroll in battle and other modes.
 		if (key === 'escape') {
 			pause = true;
 			return;
 		}
 		if (!editing && (key === 'i' || key === 'b')) {
 			toggleInventory = true;
+			return;
+		}
+		if (!editing && key === 'u') {
+			toggleArts = true;
 			return;
 		}
 
@@ -163,6 +169,7 @@ export function createInputController(
 			interact,
 			pause,
 			toggleInventory,
+			toggleArts,
 			battleIntents,
 			reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 		};
@@ -171,6 +178,7 @@ export function createInputController(
 		interact = false;
 		pause = false;
 		toggleInventory = false;
+		toggleArts = false;
 		battleIntents = [];
 
 		return snapshot;
@@ -182,6 +190,7 @@ export function createInputController(
 		interact = false;
 		pause = false;
 		toggleInventory = false;
+		toggleArts = false;
 		battleIntents = [];
 	}
 
