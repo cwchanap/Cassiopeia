@@ -140,9 +140,8 @@ function winFirstDay(state: GameState): void {
 	expect(state.firstWinsClaimed).toEqual([]);
 }
 
-/** Walk to Lu's post, open practice and advance through the deployed squad. */
+/** Open practice from the position the village returned the hero to and advance the dialogue. */
 function enterPractice(state: GameState): void {
-	state.player.position = { x: lu.position.x - 0.5, z: lu.position.z };
 	stepGame(state, { ...idleInput, interact: true }, frame);
 	expect(state.mode).toMatchObject({
 		kind: 'dialogue',
