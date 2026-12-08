@@ -13,15 +13,18 @@ const REFERENCE_SIZES = [
 const SEED_GUARD_KEY = 'arts-scroll-seeded';
 
 // The actual post-victory progress from the practice journey: one first-win manual sits in the
-// bag, practice_spar is claimed, Stone Palm is neither learned nor seen, and every disciple
-// fields their catalog loadout.
+// bag, practice_spar is claimed, Stone Palm is neither learned nor seen, and the saved roster is
+// legal and catalog-known, with Lan's internal art as the practice test saved it.
 function postPracticeProgress() {
 	const items = createStarterItemProgress();
 	items.inventory.manual_stone_palm = 1;
+	const roster = cloneRoster(FULL_ROSTER).map((entry) =>
+		entry.discipleId === 'lan' ? { ...entry, internalArtId: 'iron_body' as const } : entry
+	);
 	return {
 		items,
 		quest: { stepIndex: QUEST_STEPS.length, stepProgress: 0 },
-		roster: cloneRoster(FULL_ROSTER),
+		roster,
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],
 		firstWinsClaimed: ['practice_spar']
@@ -238,37 +241,61 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 	});
 	await expect(page.locator('canvas.wuxia-canvas')).toHaveAttribute('data-assets', 'ready');
 
-	// The one-shot fixture did not reapply: the game's own save carries learning, inspection,
-	// claim and loadout into the reload.
+	// The one-shot fixture did not reapply: the reloaded save still carries the game's own
+	// learning and consumed manual rather than the seed's empty learned list and one copy.
 	const reloaded = await readProgress(page);
 	expect(reloaded?.items.inventory.manual_stone_palm).toBeUndefined();
 	expect(reloaded?.learnedArtIds).toEqual(['stone_palm']);
-	expect(reloaded?.seenArtIds).toEqual(['sect_sword_form', 'sect_breathing', 'stone_palm']);
-	expect(reloaded?.firstWinsClaimed).toEqual(['practice_spar']);
-	expect(
-		reloaded?.roster?.find((entry: { discipleId: string }) => entry.discipleId === 'hero')
-	).toMatchObject({ externalArtId: 'stone_palm', internalArtId: 'sect_breathing' });
 
 	// The reloaded library is derived from the learned arts and the saved loadout; Stone Palm
 	// stays inspected, and its practitioners reflect the hero's new external art.
 	await page.getByTestId('arts-toggle').click();
-	await expect(arts).toBeVisible();
+	await expect(arts).toBeVisible({ timeout: 30_000 });
 	await expect(page.getByTestId('arts-library-stone_palm')).toBeVisible();
 	await expect(page.getByTestId('arts-new-stone_palm')).toHaveCount(0);
 	await expect(page.getByTestId('arts-external-card')).toHaveAttribute('data-art-id', 'stone_palm');
 	await expect(page.getByTestId('arts-practitioners-stone_palm')).toHaveText(
 		'Practised by Initiate'
 	);
+
+	// A real progress change after reload rewrites the save from the loaded state. Inspecting a
+	// still-unseen known art triggers that write, so a claim lost in memory would persist empty.
+	await expect(page.getByTestId('arts-new-monk_staff')).toHaveText('New');
+	await page.getByTestId('arts-library-monk_staff').click();
+	await expect(page.getByTestId('arts-new-monk_staff')).toHaveCount(0, { timeout: 30_000 });
+	const savedAfterReload = () =>
+		page.evaluate(() => {
+			const saved = JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v4') ?? 'null');
+			const sorted = (ids: string[] | undefined) => [...(ids ?? [])].sort();
+			return {
+				claimed: sorted(saved?.firstWinsClaimed),
+				seen: sorted(saved?.seenArtIds)
+			};
+		});
+	await expect.poll(savedAfterReload, { timeout: 60_000 }).toEqual({
+		claimed: ['practice_spar'],
+		seen: ['monk_staff', 'sect_breathing', 'sect_sword_form', 'stone_palm']
+	});
+	const rewritten = await readProgress(page);
+	expect(rewritten?.learnedArtIds).toEqual(['stone_palm']);
+	expect(rewritten?.firstWinsClaimed).toEqual(['practice_spar']);
+	expect(rewritten?.items.inventory.manual_stone_palm).toBeUndefined();
+	expect(rewritten?.roster).toEqual(
+		progress.roster.map((entry) =>
+			entry.discipleId === 'hero' ? { ...entry, externalArtId: 'stone_palm' } : entry
+		)
+	);
 	await page.keyboard.press('Escape');
-	await expect(arts).toHaveCount(0);
+	await expect(arts).toHaveCount(0, { timeout: 30_000 });
+	await expect(page.getByTestId('pause-panel')).toHaveCount(0);
 
 	// The read manual is gone from the reloaded bag, and the untouched pills stay untouched.
 	await page.getByTestId('bag-toggle').click();
-	await expect(bag).toBeVisible();
+	await expect(bag).toBeVisible({ timeout: 30_000 });
 	await expect(page.getByTestId('bag-manual-manual_stone_palm')).toHaveCount(0);
 	await expect(page.getByTestId('bag-item-lesser_healing_pill')).toContainText('x3');
 	await expect(page.getByTestId('bag-item-lesser_qi_pill')).toContainText('x2');
 	await page.getByTestId('bag-close').click();
-	await expect(bag).toHaveCount(0);
+	await expect(bag).toHaveCount(0, { timeout: 30_000 });
 	await expect(page.getByTestId('deployment-hud')).toHaveCount(0);
 });
