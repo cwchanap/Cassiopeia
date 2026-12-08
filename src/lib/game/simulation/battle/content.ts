@@ -126,10 +126,10 @@ export const MOVES: Readonly<Record<MoveId, MoveDefinition>> = deepFreeze<
 	},
 	mountain_palm: {
 		id: 'mountain_palm',
-		name: 'Mountain Palm',
+		name: 'Iron Palm',
 		externalArtId: 'stone_palm',
 		baseDamage: 23,
-		qiCost: 25,
+		qiCost: 12,
 		targeting: { shape: 'single', range: 1 },
 		ignoreGuard: false
 	},
@@ -138,7 +138,7 @@ export const MOVES: Readonly<Record<MoveId, MoveDefinition>> = deepFreeze<
 		name: 'Stone Breaker',
 		externalArtId: 'stone_palm',
 		baseDamage: 36,
-		qiCost: 45,
+		qiCost: 35,
 		targeting: { shape: 'single', range: 1 },
 		ignoreGuard: true
 	},

@@ -243,6 +243,67 @@ describe('single-hit projection', () => {
 	});
 });
 
+describe('Stone Palm projection', () => {
+	it('projects Iron Palm at 12 qi for its authored 23 damage', () => {
+		const created = createBattle(duel({ hero: { externalArtId: 'stone_palm' } }));
+		const forecast = forecastOf(
+			forecastMove(created.state, 'hero', 'mountain_palm', { x: 1, z: 0 })
+		);
+
+		expect(forecast).toMatchObject({
+			moveId: 'mountain_palm',
+			qiCost: 12,
+			qiBefore: 100,
+			qiAfter: 88,
+			actorHealthAfter: 100,
+			outcome: 'ongoing'
+		});
+		expect(forecast.hits).toHaveLength(1);
+		expect(forecast.hits[0]).toMatchObject({
+			targetId: 'lu',
+			calculated: 23,
+			applied: 23,
+			guardPercent: 100,
+			healthBefore: 100,
+			healthAfter: 77
+		});
+
+		const applied = accept(
+			applyBattleCommand(created.state, useMove('hero', 'mountain_palm', { x: 1, z: 0 }))
+		);
+		expectForecastToMirror(forecast, applied);
+	});
+
+	it('projects Stone Breaker at 35 qi, through Guard, without a counter', () => {
+		const created = createBattle(duel({ hero: { externalArtId: 'stone_palm' } }));
+		const state = patchFighter(created.state, 'lu', { guarding: true });
+
+		const forecast = forecastOf(forecastMove(state, 'hero', 'stone_breaker', { x: 1, z: 0 }));
+
+		expect(forecast).toMatchObject({
+			moveId: 'stone_breaker',
+			qiCost: 35,
+			qiBefore: 100,
+			qiAfter: 65,
+			counters: [],
+			actorHealthAfter: 100,
+			outcome: 'ongoing'
+		});
+		expect(forecast.hits[0]).toMatchObject({
+			targetId: 'lu',
+			calculated: 36,
+			applied: 36,
+			guardPercent: 100,
+			healthAfter: 64
+		});
+
+		const applied = accept(
+			applyBattleCommand(state, useMove('hero', 'stone_breaker', { x: 1, z: 0 }))
+		);
+		expectForecastToMirror(forecast, applied);
+	});
+});
+
 describe('area projection', () => {
 	it('projects both hits in pattern order, the guard counter and the actor HP after', () => {
 		const created = createBattle(

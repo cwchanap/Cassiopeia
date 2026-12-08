@@ -289,6 +289,49 @@ describe('damage mitigation', () => {
 	});
 });
 
+describe('Stone Palm costs and Guard', () => {
+	it('charges Iron Palm 12 qi for its authored 23 damage and still respects Guard', () => {
+		const created = createBattle(duel({ hero: { externalArtId: 'stone_palm' } }));
+		const state = patchFighter(created.state, 'lu', { guarding: true });
+
+		const result = accept(
+			applyBattleCommand(state, useMove('hero', 'mountain_palm', { x: 1, z: 0 }))
+		);
+		const [attacked] = eventsOfType(result.events, 'attacked');
+		const [damaged] = eventsOfType(result.events, 'damaged');
+
+		expect(attacked).toMatchObject({ moveId: 'mountain_palm', qiBefore: 100, qiAfter: 88 });
+		expect(damaged).toMatchObject({
+			targetId: 'lu',
+			guardPercent: 50,
+			calculated: 11,
+			applied: 11
+		});
+		expect(fighter(result.state, 'hero').qi).toBe(88);
+	});
+
+	it('charges Stone Breaker 35 qi, ignores Guard and never counters', () => {
+		const created = createBattle(duel({ hero: { externalArtId: 'stone_palm' } }));
+		const state = patchFighter(created.state, 'lu', { guarding: true });
+
+		const result = accept(
+			applyBattleCommand(state, useMove('hero', 'stone_breaker', { x: 1, z: 0 }))
+		);
+		const [attacked] = eventsOfType(result.events, 'attacked');
+		const [damaged] = eventsOfType(result.events, 'damaged');
+
+		expect(attacked).toMatchObject({ moveId: 'stone_breaker', qiBefore: 100, qiAfter: 65 });
+		expect(damaged).toMatchObject({
+			targetId: 'lu',
+			guardPercent: 100,
+			calculated: 36,
+			applied: 36
+		});
+		expect(eventsOfType(result.events, 'countered')).toEqual([]);
+		expect(fighter(result.state, 'hero').qi).toBe(65);
+	});
+});
+
 describe('attack validation', () => {
 	it('debits the move qi exactly once and reports it on the attack event', () => {
 		const { state } = createBattle(duel({ luCell: { x: 1, z: 0 } }));

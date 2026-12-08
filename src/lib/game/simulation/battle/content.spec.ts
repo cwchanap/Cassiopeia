@@ -26,6 +26,7 @@ const EXTERNAL_ART_IDS: ExternalArtId[] = [
 ];
 
 type ExpectedMove = {
+	name: string;
 	baseDamage: number;
 	qiCost: number;
 	targeting: MoveTargeting;
@@ -34,72 +35,84 @@ type ExpectedMove = {
 
 const EXPECTED_MOVES: Record<MoveId, ExpectedMove> = {
 	sword_cut: {
+		name: 'Sword Cut',
 		baseDamage: 12,
 		qiCost: 0,
 		targeting: { shape: 'single', range: 1 },
 		ignoreGuard: false
 	},
 	piercing_thrust: {
+		name: 'Piercing Thrust',
 		baseDamage: 17,
 		qiCost: 25,
 		targeting: { shape: 'line', length: 2 },
 		ignoreGuard: false
 	},
 	cloud_sweep: {
+		name: 'Cloud Sweep',
 		baseDamage: 24,
 		qiCost: 45,
 		targeting: { shape: 'arc' },
 		ignoreGuard: false
 	},
 	palm_strike: {
+		name: 'Palm Strike',
 		baseDamage: 15,
 		qiCost: 0,
 		targeting: { shape: 'single', range: 1 },
 		ignoreGuard: false
 	},
 	mountain_palm: {
+		name: 'Iron Palm',
 		baseDamage: 23,
-		qiCost: 25,
+		qiCost: 12,
 		targeting: { shape: 'single', range: 1 },
 		ignoreGuard: false
 	},
 	stone_breaker: {
+		name: 'Stone Breaker',
 		baseDamage: 36,
-		qiCost: 45,
+		qiCost: 35,
 		targeting: { shape: 'single', range: 1 },
 		ignoreGuard: true
 	},
 	staff_sweep: {
+		name: 'Staff Sweep',
 		baseDamage: 9,
 		qiCost: 0,
 		targeting: { shape: 'arc' },
 		ignoreGuard: false
 	},
 	crossing_staff: {
+		name: 'Crossing Staff',
 		baseDamage: 14,
 		qiCost: 25,
 		targeting: { shape: 'arc' },
 		ignoreGuard: false
 	},
 	whirling_staff: {
+		name: 'Whirling Staff',
 		baseDamage: 21,
 		qiCost: 45,
 		targeting: { shape: 'arc' },
 		ignoreGuard: false
 	},
 	dart_toss: {
+		name: 'Dart Toss',
 		baseDamage: 7,
 		qiCost: 0,
 		targeting: { shape: 'single', range: 3 },
 		ignoreGuard: false
 	},
 	twin_darts: {
+		name: 'Twin Darts',
 		baseDamage: 12,
 		qiCost: 20,
 		targeting: { shape: 'single', range: 4 },
 		ignoreGuard: false
 	},
 	falling_willow: {
+		name: 'Falling Willow',
 		baseDamage: 20,
 		qiCost: 40,
 		targeting: { shape: 'single', range: 4 },

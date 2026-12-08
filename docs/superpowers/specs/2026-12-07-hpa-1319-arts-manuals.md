@@ -151,7 +151,7 @@ against createEncounterSetup + createBattle.
 For external move cards, show the catalog name, cost, description of targeting/damage/guard
 behavior and a compact north-oriented grid. Separate engine computation from display:
 derive maxRange from MOVES (single range, line length, arc reach 1; currently 4). Run
-legalAimCells and affectedCells on an unobstructed square of side 2 * maxRange + 1
+legalAimCells and affectedCells on an unobstructed square of side 2 \* maxRange + 1
 (currently 9x9), with origin (maxRange, maxRange), so all four rays fit. Select the
 farthest legal north aim for single-target moves and the adjacent north aim for line/arc.
 Keep north-ray legal aims (same x, smaller z) and affectedCells for that representative
