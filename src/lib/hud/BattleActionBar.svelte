@@ -1,11 +1,6 @@
 <script lang="ts">
 	import type { BattleIntent, HudBattle, HudBattleMove } from '$lib/game/simulation/types';
-	import {
-		BATTLE_HANZI_LABELS,
-		ITEM_ART_INDEX,
-		MOVE_ART_INDEX,
-		atlasBackgroundPosition
-	} from './labels';
+	import { BATTLE_HANZI_LABELS, ITEM_ART, MOVE_ART_INDEX, atlasBackgroundPosition } from './labels';
 
 	let {
 		battle,
@@ -142,10 +137,15 @@
 					>
 						<span class="quick-art medallion" aria-hidden="true">
 							{#if slot.pillId !== null}
-								<span
-									class="item-art"
-									style:background-position={atlasBackgroundPosition(ITEM_ART_INDEX[slot.pillId])}
-								></span>
+								{@const pillArt = ITEM_ART[slot.pillId]}
+								{#if pillArt.kind === 'atlas'}
+									<span
+										class="item-art"
+										style:background-position={atlasBackgroundPosition(pillArt.index)}
+									></span>
+								{:else}
+									<span class="item-medallion">{pillArt.hanzi}</span>
+								{/if}
 							{:else}
 								<span class="empty-mark">◇</span>
 							{/if}
@@ -414,6 +414,7 @@
 		width: calc(var(--battle-actions-height, 132px) * 0.28);
 		height: calc(var(--battle-actions-height, 132px) * 0.28);
 		overflow: visible;
+		font-size: 18px;
 	}
 	.item-art {
 		display: block;

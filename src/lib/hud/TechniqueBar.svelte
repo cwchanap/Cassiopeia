@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { GameModeKind, HudQuickSlot, ItemId } from '$lib/game/simulation/types';
-	import { HUD_HANZI_LABELS, atlasBackgroundPosition } from './labels';
+	import { BATTLE_HANZI_LABELS, HUD_HANZI_LABELS, atlasBackgroundPosition } from './labels';
+	import type { ItemArt } from './labels';
 
 	let {
 		mode,
@@ -9,15 +10,17 @@
 		dashCooldownMax,
 		quickSlots,
 		itemArt,
-		onToggleBag
+		onToggleBag,
+		onToggleArts
 	}: {
 		mode: GameModeKind;
 		isPaused: boolean;
 		dashCooldown: number;
 		dashCooldownMax: number;
 		quickSlots: HudQuickSlot[];
-		itemArt: Record<ItemId, number>;
+		itemArt: Record<ItemId, ItemArt>;
 		onToggleBag: () => void;
+		onToggleArts: () => void;
 	} = $props();
 
 	function cooldownText(value: number): string {
@@ -29,19 +32,23 @@
 	}
 </script>
 
-{#snippet art(index: number)}
-	<span
-		class="item-art"
-		aria-hidden="true"
-		style:background-position={atlasBackgroundPosition(index)}
-	></span>
+{#snippet art(descriptor: ItemArt)}
+	{#if descriptor.kind === 'atlas'}
+		<span
+			class="item-art"
+			aria-hidden="true"
+			style:background-position={atlasBackgroundPosition(descriptor.index)}
+		></span>
+	{:else}
+		<span class="item-medallion" aria-hidden="true">{descriptor.hanzi}</span>
+	{/if}
 {/snippet}
 
 {#snippet medallion(
 	label: string,
 	hanzi: string,
 	key: string,
-	index: number,
+	descriptor: ItemArt,
 	status: string,
 	available: boolean,
 	cooling: boolean,
@@ -50,7 +57,7 @@
 )}
 	<div class={['technique', { unavailable: !available, cooling, busy }]}>
 		<div class="medallion technique-art">
-			{@render art(index)}
+			{@render art(descriptor)}
 			{#if arc > 0}<span class="medallion-sweep" style:--sweep={arc} aria-hidden="true"></span>{/if}
 			<kbd>{key}</kbd>
 		</div>
@@ -66,13 +73,29 @@
 			'Qinggong',
 			HUD_HANZI_LABELS.qinggong,
 			'Space',
-			1,
+			{ kind: 'atlas', index: 1 },
 			isPaused ? 'Paused' : cooldownText(dashCooldown),
 			!isPaused && mode !== 'dialogue',
 			dashCooldown > 0,
 			false,
 			sweep(dashCooldown, dashCooldownMax)
 		)}
+		<button
+			type="button"
+			class="technique arts-button"
+			data-testid="arts-toggle"
+			aria-label="Open arts (U)"
+			aria-keyshortcuts="U"
+			disabled={isPaused || mode === 'dialogue'}
+			onclick={onToggleArts}
+		>
+			<span class="medallion technique-art"
+				>{@render art({ kind: 'atlas', index: 2 })}<kbd>U</kbd></span
+			>
+			<strong>Arts</strong>
+			<span class="hanzi-small technique-hanzi" aria-hidden="true">{BATTLE_HANZI_LABELS.arts}</span>
+			<small>Open</small>
+		</button>
 	</section>
 	<section class="quick-slots" data-testid="quick-slots" aria-label="Quick slots">
 		{#each quickSlots as slot (slot.slot)}
@@ -103,7 +126,8 @@
 			disabled={isPaused || mode === 'dialogue'}
 			onclick={onToggleBag}
 		>
-			<span class="medallion slot-art">{@render art(6)}<kbd>I</kbd></span><strong>Bag</strong>
+			<span class="medallion slot-art">{@render art({ kind: 'atlas', index: 6 })}<kbd>I</kbd></span
+			><strong>Bag</strong>
 			<span class="hanzi-small technique-hanzi" aria-hidden="true">{HUD_HANZI_LABELS.bag}</span>
 			<small>Open</small>
 		</button>
@@ -132,10 +156,17 @@
 	}
 	.techniques {
 		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 8px;
 		flex: 1;
 		padding-right: 10px;
 		border-right: 1px solid rgb(236 226 204 / 25%);
+	}
+	.techniques .arts-button {
+		border: 0;
+		padding: 0;
+		background: transparent;
+		box-shadow: none;
 	}
 	.technique,
 	.quick-slots button {
@@ -164,6 +195,7 @@
 		width: 44px;
 		height: 44px;
 		margin-bottom: 5px;
+		font-size: 26px;
 	}
 	.technique-art kbd,
 	.slot-art kbd {

@@ -2,6 +2,7 @@ import { page, userEvent } from 'vitest/browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
+import { grantItem } from '$lib/game/simulation/items';
 import type { GameOverlay, HudSnapshot } from '$lib/game/simulation/types';
 import type { GameRuntime } from '$lib/game/runtime/createGameRuntime';
 import Page from './+page.svelte';
@@ -23,7 +24,7 @@ vi.mock('$lib/game/runtime/createGameRuntime', () => ({
 			closeInventory: () => {},
 			toggleArts: () => {},
 			closeArts: () => holder.calls.push('closeArts'),
-			readManual: () => {},
+			readManual: (itemId: string) => holder.calls.push(`readManual:${itemId}`),
 			equipArt: (discipleId, artId) => holder.calls.push(`equipArt:${discipleId}:${artId}`),
 			inspectArt: (artId) => holder.calls.push(`inspectArt:${artId}`),
 			equipItem: () => {},
@@ -212,6 +213,44 @@ describe('village overlay modal', () => {
 			}
 		} finally {
 			await page.viewport(original.width, original.height);
+			await view.unmount();
+		}
+	});
+
+	it('lists manuals with Read, a disabled duplicate Read and no assign/equip controls', async () => {
+		const view = render(Page);
+		try {
+			const owned = createInitialGameState();
+			grantItem(owned.items, 'manual_stone_palm', 2);
+			owned.overlay = 'bag';
+			holder.publish!(toHudSnapshot(owned));
+			await expect.element(page.getByTestId('bag-panel')).toBeInTheDocument();
+
+			const manual = page.getByTestId('bag-manual-manual_stone_palm').element();
+			expect(manual.textContent).toContain('Manual: Stone Palm');
+			expect(manual.textContent).toContain('x2');
+			expect(manual.querySelector('.item-medallion')?.textContent).toBe('秘');
+			expect(manual.querySelector('.item-art')).toBeNull();
+			expect(manual.querySelector('[data-testid^="bag-assign-"]')).toBeNull();
+			expect(manual.querySelector('[data-testid^="bag-equip-"]')).toBeNull();
+			await page.getByTestId('bag-read-manual_stone_palm').click();
+			expect(holder.calls).toEqual(['readManual:manual_stone_palm']);
+
+			// One copy left plus the newly learned art projects the duplicate Read as disabled.
+			const known = createInitialGameState();
+			grantItem(known.items, 'manual_stone_palm', 1);
+			known.learnedArtIds.push('stone_palm');
+			known.itemFeedback = 'Learned Stone Palm';
+			known.overlay = 'bag';
+			holder.publish!(toHudSnapshot(known));
+			await expect.element(page.getByTestId('bag-read-manual_stone_palm')).toBeDisabled();
+			await expect
+				.element(page.getByTestId('bag-read-manual_stone_palm'))
+				.toHaveTextContent('Already known');
+			await expect
+				.element(page.getByTestId('item-feedback'))
+				.toHaveTextContent('Learned Stone Palm');
+		} finally {
 			await view.unmount();
 		}
 	});

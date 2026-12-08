@@ -2,7 +2,7 @@
 	import { formatReward } from '$lib/game/simulation/items';
 	import type { BattleIntent, HudBattle } from '$lib/game/simulation/types';
 	import type { Attachment } from 'svelte/attachments';
-	import { BATTLE_HANZI_LABELS, ITEM_ART_INDEX, atlasBackgroundPosition } from './labels';
+	import { BATTLE_HANZI_LABELS, ITEM_ART, atlasBackgroundPosition } from './labels';
 
 	let {
 		battle,
@@ -133,12 +133,13 @@
 		<span class="result-rounds">{result.rounds} {result.rounds === 1 ? 'round' : 'rounds'}</span>
 
 		{#each result.rewards as reward, index (index)}
+			{@const rewardArt = ITEM_ART[reward.itemId]}
 			<div class="result-reward" data-testid="battle-result-reward">
 				<span class="reward-art" aria-hidden="true"
-					><span
-						class="item-art"
-						style:background-position={atlasBackgroundPosition(ITEM_ART_INDEX[reward.itemId])}
-					></span></span
+					>{#if rewardArt.kind === 'atlas'}<span
+							class="item-art"
+							style:background-position={atlasBackgroundPosition(rewardArt.index)}
+						></span>{:else}<span class="item-medallion">{rewardArt.hanzi}</span>{/if}</span
 				>
 				<span>{formatReward(reward)}</span>
 			</div>
@@ -234,6 +235,7 @@
 		border: 1px solid color-mix(in srgb, var(--wood) 40%, transparent);
 		border-radius: 50%;
 		background: var(--paper-deep);
+		font-size: 22px;
 	}
 	.item-art {
 		display: block;

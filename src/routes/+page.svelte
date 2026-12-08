@@ -14,9 +14,10 @@
 	import {
 		BATTLE_HANZI_LABELS,
 		DEPLOYMENT_HANZI_LABELS,
-		ITEM_ART_INDEX,
+		ITEM_ART,
 		atlasBackgroundPosition
 	} from '$lib/hud/labels';
+	import type { ItemArt } from '$lib/hud/labels';
 	import Vitals from '$lib/hud/Vitals.svelte';
 	import TechniqueBar from '$lib/hud/TechniqueBar.svelte';
 	import BattleHud from '$lib/hud/BattleHud.svelte';
@@ -271,6 +272,14 @@
 		runtime?.closeInventory();
 	}
 
+	function toggleArts(): void {
+		runtime?.toggleArts();
+	}
+
+	function readManual(itemId: ItemId): void {
+		runtime?.readManual(itemId);
+	}
+
 	function equipItem(itemId: ItemId): void {
 		runtime?.equipItem(itemId);
 	}
@@ -300,12 +309,16 @@
 	/>
 </svelte:head>
 
-{#snippet art(index: number)}
-	<span
-		class="item-art"
-		aria-hidden="true"
-		style:background-position={atlasBackgroundPosition(index)}
-	></span>
+{#snippet art(descriptor: ItemArt)}
+	{#if descriptor.kind === 'atlas'}
+		<span
+			class="item-art"
+			aria-hidden="true"
+			style:background-position={atlasBackgroundPosition(descriptor.index)}
+		></span>
+	{:else}
+		<span class="item-medallion" aria-hidden="true">{descriptor.hanzi}</span>
+	{/if}
 {/snippet}
 
 <main class="game-shell" data-testid="game-shell">
@@ -416,8 +429,9 @@
 					dashCooldown={hud.dashCooldown}
 					dashCooldownMax={hud.dashCooldownMax}
 					quickSlots={hud.inventory.quickSlots}
-					itemArt={ITEM_ART_INDEX}
+					itemArt={ITEM_ART}
 					onToggleBag={toggleInventory}
+					onToggleArts={toggleArts}
 				/>
 			{/if}
 		</div>
@@ -464,7 +478,7 @@
 							<h2>Consumables</h2>
 							{#each hud.inventory.consumables as item (item.itemId)}
 								<article class="bag-row" data-testid={`bag-item-${item.itemId}`}>
-									<span class="bag-art">{@render art(ITEM_ART_INDEX[item.itemId])}</span>
+									<span class="bag-art">{@render art(ITEM_ART[item.itemId])}</span>
 									<div class="item-description">
 										<strong>{item.name}</strong>
 										<span>{item.description}</span>
@@ -501,7 +515,7 @@
 							</div>
 							{#each hud.inventory.equipment as item (item.itemId)}
 								<article class="bag-row" data-testid={`bag-item-${item.itemId}`}>
-									<span class="bag-art">{@render art(ITEM_ART_INDEX[item.itemId])}</span>
+									<span class="bag-art">{@render art(ITEM_ART[item.itemId])}</span>
 									<div class="item-description">
 										<strong>{item.name}</strong>
 										<span>{item.description}</span>
@@ -518,6 +532,30 @@
 								</article>
 							{:else}
 								<p class="empty-list">No equipment</p>
+							{/each}
+						</section>
+
+						<section class="bag-section bag-manuals" aria-label="Manuals">
+							<h2>Manuals</h2>
+							{#each hud.inventory.manuals as manual (manual.itemId)}
+								<article class="bag-row" data-testid={`bag-manual-${manual.itemId}`}>
+									<span class="bag-art">{@render art(ITEM_ART[manual.itemId])}</span>
+									<div class="item-description">
+										<strong>{manual.name}</strong>
+										<span>{manual.description}</span>
+									</div>
+									<small>x{manual.count}</small>
+									<button
+										type="button"
+										data-testid={`bag-read-${manual.itemId}`}
+										disabled={manual.known}
+										onclick={() => readManual(manual.itemId)}
+									>
+										{manual.known ? 'Already known' : 'Read'}
+									</button>
+								</article>
+							{:else}
+								<p class="empty-list">No manuals</p>
 							{/each}
 						</section>
 					</div>
@@ -789,6 +827,9 @@
 		align-content: start;
 		gap: 12px;
 	}
+	.bag-manuals {
+		grid-column: 1 / -1;
+	}
 	.bag-section h2 {
 		margin: 0 0 4px;
 		color: var(--cinnabar);
@@ -815,6 +856,7 @@
 		border: 1px solid color-mix(in srgb, var(--wood) 40%, transparent);
 		border-radius: 4px;
 		overflow: hidden;
+		font-size: 28px;
 	}
 	.item-description {
 		display: grid;
