@@ -208,7 +208,8 @@ function moveCard(slot: MoveSlot, moveId: MoveId): HudArtsMoveCard {
 function describeMove(move: MoveDefinition): string {
 	const cost = move.qiCost === 0 ? 'no qi' : `${move.qiCost} qi`;
 	const guard = move.ignoreGuard ? 'ignores Guard' : 'Guard applies';
-	return `${targetingText(move.targeting)}; ${move.baseDamage} damage; ${cost}; ${guard}`;
+	const damage = `${move.baseDamage} base damage, actual varies with combat modifiers`;
+	return `${targetingText(move.targeting)}; ${damage}; ${cost}; ${guard}`;
 }
 
 function targetingText(targeting: MoveTargeting): string {
