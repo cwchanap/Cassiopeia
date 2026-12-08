@@ -1044,7 +1044,7 @@ function mutableFighter(state: BattleState, source: BattleState, fighterId: stri
 }
 
 /** Movement points from agility and the internal art; public so the HUD can tag a cell's budget. */
-export function movementBudget(fighter: BattleFighter): number {
+export function movementBudget(fighter: Pick<BattleFighter, 'agility' | 'internalArtId'>): number {
 	return 2 + Math.floor(fighter.agility / 10) + INTERNAL_ARTS[fighter.internalArtId].moveBonus;
 }
 

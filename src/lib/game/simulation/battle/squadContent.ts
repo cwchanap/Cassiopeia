@@ -1,5 +1,5 @@
 import { derivePlayerItemStats } from '../items';
-import type { ItemProgress } from '../types';
+import type { ItemProgress, ItemReward } from '../types';
 import {
 	deepFreeze,
 	EXTERNAL_ARTS,
@@ -9,6 +9,7 @@ import {
 	SECT_TRAINING_YARD_TERRAIN,
 	SENIOR_BROTHER_LU_TEMPLATE
 } from './content';
+import { movementBudget } from './rules';
 import type {
 	BattlePillId,
 	BattleSetup,
@@ -64,6 +65,8 @@ export type EncounterEnemy = {
 export type EncounterOutcomePolicy = {
 	/** The first win pays the matching quest step's reward and advances that step. */
 	readonly grantsQuestReward: boolean;
+	/** Extra rewards paid once when this encounter is first won; session-only otherwise. */
+	readonly firstWinRewards?: readonly ItemReward[];
 };
 
 /** One authored encounter: its board, deployable slots, fixed enemies and result copy. */
@@ -372,12 +375,55 @@ export const ENCOUNTERS: Readonly<Record<EncounterId, Encounter>> = deepFreeze({
 				tint: 0x4f6470
 			}
 		],
-		outcomePolicy: { grantsQuestReward: false }
+		outcomePolicy: {
+			grantsQuestReward: false,
+			firstWinRewards: [{ itemId: 'manual_stone_palm', count: 1 }]
+		}
 	}
 });
 
 /** Deployed ally cells keyed by disciple; the hero falls back to the encounter default. */
 export type EncounterPlacements = Partial<Record<DiscipleId, Cell>>;
+
+/**
+ * One roster slot's battle template: catalog stats plus the entry's equipped arts. Equipment is
+ * hero-only; companions always field their catalog stats.
+ */
+export function allyTemplate(entry: RosterEntry, items: ItemProgress): FighterTemplate {
+	const disciple = DISCIPLES[entry.discipleId];
+	const equipment =
+		entry.discipleId === 'hero'
+			? derivePlayerItemStats(items)
+			: { maxHealthBonus: 0, powerBonus: 0 };
+	return {
+		...disciple.template,
+		externalArtId: entry.externalArtId,
+		internalArtId: entry.internalArtId,
+		maxHealth: disciple.template.maxHealth + equipment.maxHealthBonus,
+		power: disciple.template.power + equipment.powerBonus
+	};
+}
+
+/** The exact numbers a preview sheet shows, before any battle exists. */
+export type AllySheet = {
+	readonly maxHealth: number;
+	readonly maxQi: number;
+	readonly power: number;
+	readonly agility: number;
+	readonly movement: number;
+};
+
+/** Projects one roster slot's next-battle sheet from the same template the setup fields. */
+export function projectAllySheet(entry: RosterEntry, items: ItemProgress): AllySheet {
+	const template = allyTemplate(entry, items);
+	return {
+		maxHealth: template.maxHealth,
+		maxQi: INTERNAL_ARTS[template.internalArtId].maxQi,
+		power: template.power,
+		agility: template.agility,
+		movement: movementBudget(template)
+	};
+}
 
 /**
  * Fresh battle setup for one authored encounter. Only deployable encounters read placements;
@@ -391,7 +437,6 @@ export function createEncounterSetup(
 	items: ItemProgress
 ): BattleSetup {
 	const encounter = ENCOUNTERS[encounterId];
-	const stats = derivePlayerItemStats(items);
 	const deployed = encounter.deploy ? placements : {};
 	const squadBag: Partial<Record<BattlePillId, number>> = {
 		lesser_healing_pill: safePillCount(items.inventory.lesser_healing_pill),
@@ -408,20 +453,10 @@ export function createEncounterSetup(
 			continue;
 		}
 
-		const disciple = DISCIPLES[entry.discipleId];
-		// Equipment is hero-only; companions always field their catalog stats.
-		const equipment = entry.discipleId === 'hero' ? stats : { maxHealthBonus: 0, powerBonus: 0 };
-		const template: FighterTemplate = {
-			...disciple.template,
-			externalArtId: entry.externalArtId,
-			internalArtId: entry.internalArtId,
-			maxHealth: disciple.template.maxHealth + equipment.maxHealthBonus,
-			power: disciple.template.power + equipment.powerBonus
-		};
 		fighters.push({
 			id: entry.discipleId,
 			side: 'squad',
-			template,
+			template: allyTemplate(entry, items),
 			cell: { x: cell.x, z: cell.z },
 			facing: 'E'
 		});
