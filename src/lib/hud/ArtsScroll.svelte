@@ -15,6 +15,7 @@
 		atlasBackgroundPosition,
 		battleFallbackHanzi
 	} from './labels';
+	import MoveDiagram from './MoveDiagram.svelte';
 
 	let {
 		arts,
@@ -117,7 +118,9 @@
 			class="move-diagram-slot"
 			data-testid={`arts-move-diagram-${move.moveId}`}
 			data-move-id={move.moveId}
-		></div>
+		>
+			<MoveDiagram {move} />
+		</div>
 	</li>
 {/snippet}
 
