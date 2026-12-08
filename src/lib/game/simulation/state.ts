@@ -405,6 +405,17 @@ function hudBattle(state: GameState, session: BattleSession): HudBattle {
 	for (const fighter of battle.fighters) {
 		fighters[fighter.id] = hudBattleFighter(session, fighter);
 	}
+	const nameCounts = new Map<string, number>();
+	for (const fighter of Object.values(fighters)) {
+		nameCounts.set(fighter.name, (nameCounts.get(fighter.name) ?? 0) + 1);
+	}
+	for (const fighter of Object.values(fighters)) {
+		// Grouped opponent names are useful in deployment, but simultaneous combat labels must
+		// identify which duplicate is taking a hit or holding a plate.
+		if ((nameCounts.get(fighter.name) ?? 0) > 1) {
+			fighter.name = fighter.shortName;
+		}
+	}
 	const activeFighter = activeId === '' ? undefined : fighters[activeId];
 	// Identity fallback only: the hero is never assumed to own the active turn.
 	const displayFighter = activeFighter ?? fighters[battle.heroId];

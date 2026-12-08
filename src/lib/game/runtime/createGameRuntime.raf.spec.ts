@@ -339,6 +339,76 @@ describe('game runtime frame ordering', () => {
 		runtime.dispose();
 	});
 
+	it('keeps an exact legal ground aim when another fighter body projects closer', () => {
+		const viewport = { width: 960, height: 640 };
+		const pose = computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: { x: 0, z: 0 },
+			battle: { centre: { x: 0, z: 0 }, active: { x: 0, z: 0 }, width: 12, depth: 12 }
+		});
+		const runtime = createRuntime(vi.fn(), battleHost(viewport));
+		const battle = createBattle(
+			createEncounterSetup(
+				'practice_spar',
+				{ hero: { x: 4, z: 3 } },
+				FULL_ROSTER,
+				createStarterItemProgress()
+			)
+		).state;
+		battle.fighters.find((fighter) => fighter.id === 'practice_palm_1')!.cell = { x: 4, z: 2 };
+		battle.turnOrder = ['hero', ...battle.turnOrder.filter((id) => id !== 'hero')];
+		battle.turnIndex = 0;
+		battle.hasMoved = false;
+		battle.hasActed = false;
+		const session = createBattleSession(battle, 'practice_spar');
+		session.selection = {
+			...session.selection,
+			mode: 'aim',
+			cursor: { x: 4, z: 2 },
+			moveId: 'sword_cut',
+			aim: { x: 4, z: 2 }
+		};
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			state.mode = { kind: 'battle', session };
+		});
+		runtimeMocks.render.mockReturnValue({ pose, viewport });
+		frame();
+
+		const clickedGround = projectWorldToScreen(
+			{ ...sectTrainingYardCellCentre({ x: 4, z: 2 }), y: 0 },
+			pose,
+			viewport
+		);
+		const palmOneBody = projectWorldToScreen(
+			{ ...sectTrainingYardCellCentre({ x: 4, z: 2 }), y: 1.1 },
+			pose,
+			viewport
+		);
+		const palmTwoBody = projectWorldToScreen(
+			{ ...sectTrainingYardCellCentre({ x: 5, z: 3 }), y: 1.1 },
+			pose,
+			viewport
+		);
+		const snapRadius = (0.65 * viewport.height) / pose.viewHeight;
+		expect(sectTrainingYardCellAt(unprojectToGround(clickedGround, pose, viewport)!)).toEqual({
+			x: 4,
+			z: 2
+		});
+		expect(
+			Math.hypot(clickedGround.x - palmTwoBody.x, clickedGround.y - palmTwoBody.y)
+		).toBeLessThan(snapRadius);
+		expect(
+			Math.hypot(clickedGround.x - palmOneBody.x, clickedGround.y - palmOneBody.y)
+		).toBeGreaterThan(snapRadius);
+
+		runtimeMocks.pointer!('click', clickedGround.x, clickedGround.y);
+		frame(2000);
+		expect(runtimeMocks.stepGame.mock.calls[1][3]).toEqual([
+			{ type: 'battleIntent', intent: { type: 'clickCell', cell: { x: 4, z: 2 } }, sequence: 1 }
+		]);
+		runtime.dispose();
+	});
+
 	it('does not snap a hero body click to the hero cell in aim mode', () => {
 		const viewport = { width: 960, height: 640 };
 		const pose = computeWuxiaCameraPose({

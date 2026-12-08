@@ -298,7 +298,7 @@ describe('BattleFighterPanel', () => {
 				battle: {
 					...battle,
 					activeId: 'practice_palm_2',
-					activeName: 'Sparring Disciple',
+					activeName: 'Palm 2',
 					activeIsSquad: false
 				}
 			}
@@ -309,7 +309,7 @@ describe('BattleFighterPanel', () => {
 			expect(panel.dataset.side).toBe('enemy');
 			expect(panel.textContent).toContain('Opponent');
 			expect(panel.textContent).not.toContain('Sparring senior');
-			expect(panel.textContent).toContain('Sparring Disciple');
+			expect(panel.textContent).toContain('Palm 2');
 			expect(panel.textContent).toContain('Stone Palm');
 			expect(host.querySelector('[data-testid="battle-active-health"]')?.textContent).toBe('75/75');
 
