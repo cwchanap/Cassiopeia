@@ -17,11 +17,11 @@ list-sections/get-documentation before Svelte work and autofixer on changed Svel
       squad journey. Do not change AI weights or enemy stats to make a fixture pass.
 - [ ] In simulation/types.ts add ArtId, learnedArtIds, seenArtIds and firstWinsClaimed
       to the relevant progress/state types, manual item kind/teachesArtId, and command
-      types. In items.ts
-      add manual_stone_palm (name Manual: Stone Palm), exclude it from pills, slots,
-      equipment and random reward table. Update item parser and snapshot to include
-      manuals with count/known/readability. Use the same inventory count source; do not
-      store duplicate manual counts in arts.
+      types. In items.ts add manual_stone_palm (name Manual: Stone Palm), exclude it
+      from pills, slots, equipment and random reward table. Update item parser and
+      createHudInventorySnapshot to include manuals with count/known/readability.
+      Pass known: ReadonlySet<ArtId> from toHudSnapshot; do not import arts.ts in
+      items.ts (arts.ts -> squadContent.ts -> items.ts). Use existing inventory counts.
 - [ ] Create simulation/arts.ts and arts.spec.ts: knownArts(roster, learnedArtIds)
       derives catalog starting arts from joined disciples plus learned IDs; isNew is
       known and not seen. Fresh learned list is empty; hero starting arts are seen.
@@ -42,9 +42,15 @@ list-sections/get-documentation before Svelte work and autofixer on changed Svel
       against createEncounterSetup + createBattle for all joined disciples, each
       internal art and relevant hero equipment.
 - [ ] Compute frozen MOVE_DIAGRAMS once at module initialization in the simulation
-      read model from legalAimCells and affectedCells on an unobstructed board sized
-      for max catalog range. Test every move, including single/line/arc shapes, against
-      engine output on the same board. No parallel attack-shape table.
+      read model: derive maxRange from catalog (currently 4), query legalAimCells
+      and affectedCells on a centered (2 * maxRange + 1)-square all-ground board
+      (currently 9x9). Filter legal aims to the north ray; use farthest north aim
+      for single, adjacent north for line/arc. Translate north aims and representative
+      affected cells into five columns by maxRange + 1 rows (currently 5x5), origin
+      displayed at (2, maxRange). Distinguish actual affected cells from other legal
+      aims. Test every move against engine output, all four rays before projection,
+      range-4 dart single-hit semantics, arc flanks and no clipping in the display.
+      No parallel attack-shape table.
 
 ## 2. Simulation lifecycle, rewards and persistence
 
@@ -62,6 +68,15 @@ list-sections/get-documentation before Svelte work and autofixer on changed Svel
       retry/return and practice replay. Test first-day gets usual random reward only,
       practice first win receives one manual, repeat wins (before and after read), defeat,
       repeated ticks and reload cannot regrant. Result array reflects actual grants.
+- [ ] Keep BattleResult.rewards as ItemReward[] and project HudBattleResult in
+      hudBattle(state, session, known), retaining other result fields and replacing
+      rewards with HudBattleReward (ItemReward + kind, description, isNewArt).
+      Derive knownArts once in toHudSnapshot and pass the set into hudBattle,
+      createHudInventorySnapshot and the arts projection. Map kind and description
+      from ITEM_CATALOG, isNewArt = manual whose teachesArtId is absent from known;
+      false for nonmanuals and known manuals. Test projected flag/description for
+      unknown and known arts, nonmanuals, null/empty result and closed arts overlay.
+      Update HUD fixtures to the projected type; never calculate library state in UI.
 - [ ] Replace GameState.inventoryOpen with overlay: 'bag' | 'arts' | null. Refactor
       processInventoryCommands into an exhaustive switch on GameCommand.type with a
       never default; explicitly handle every existing and new command, leaving
@@ -94,11 +109,15 @@ list-sections/get-documentation before Svelte work and autofixer on changed Svel
 ## 3. Runtime, input and HUD projection
 
 - [ ] Add toggleArts/closeArts/readManual/equipArt/inspectArt methods to GameRuntime
-      using queueCommand. In createInputController.ts add edge-triggered K shortcut and
-      toggleArts InputSnapshot field, reset on blur/dispose/snapshot consumption.
-      Ensure native focused controls own activation, K is not triggered by text editing,
-      and a modal transition clears held gameplay input. Update input controller specs,
-      runtime mocks and all InputSnapshot factories. No new global event bus.
+      using queueCommand. In createInputController.ts add edge-triggered U shortcut
+      next to I/B (unused by existing controls); leave K/J/L combat bindings intact.
+      Add toggleArts to InputSnapshot and reset it in getSnapshot() and clear();
+      retain existing listener cleanup on dispose, no new blur listener. Respect
+      editing, modifier keys, repeats and native focused-control activation. Test
+      U over focused non-editing controls, suppression when editing/modified/held,
+      reset on consumption and clear, and K in battle emits only selectMove technique
+      (no toggleArts or rejection); U in battle cannot open Arts. Clear held input
+      on overlay transitions. Update runtime mocks and InputSnapshot factories.
 - [ ] In toHudSnapshot when overlay is 'arts', emit HudArtsSnapshot with actual joined
       roster cards, current slots and sheets, library grouped by category, practitioners,
       derived New flags, move cards with precomputed MOVE_DIAGRAMS, and per-disciple
@@ -110,9 +129,13 @@ list-sections/get-documentation before Svelte work and autofixer on changed Svel
       parameter with overlay; derive any inventory isOpen read flag from it. Hide or
       inert underlying controls, anchors, prompt/quest and other overlays as appropriate;
       update layout.spec.ts. Wire +page.svelte snapshot, modal mount/focus capture and
-      callbacks. Reuse/generalize the existing bag focus attachment: trap Tab, restore
-      prior opener if still connected or scene host, prevent scrim clicks and background
-      gameplay. Clear held input via existing controller.clear on overlay transitions.
+      callbacks. Generalize manageBagFocus and capture opener before inert. Add
+      explicit scrim wrappers to both village overlays and attach/remove a scrim-only
+      pointerdown preventDefault guard using BattleResultScroll's pattern; don't
+      block panel children. Trap Tab/focus; on teardown restore a connected,
+      focusable opener, otherwise sceneHost, provided no new overlay/pause owns
+      focus. Test scrim, disconnected/disabled opener fallback, focus trap/restore
+      and no background gameplay. Clear held input via controller.clear on transitions.
 
 ## 4. Village arts scroll, bag manuals and result scroll
 
@@ -127,24 +150,27 @@ list-sections/get-documentation before Svelte work and autofixer on changed Svel
       absence of unjoined entries, accessibility and close. Keep previews visually distinct
       (dashed cinnabar border) and visible without requiring an equip.
 - [ ] Render a compact move diagram using derived cells (actor ink, target cinnabar,
-      optional reachable aims muted) with text accessible description; do not claim darts
-      strike an entire ray. Use actual qi costs, internal pool/regen/passive and stats.
+      other legal aims muted) with accessible description, using projected 5x5
+      north-facing data for the current catalog; do not claim darts strike an entire ray. Use actual qi costs, internal pool/regen/passive and stats.
       Shared styles in hud.css and existing typography/tokens; use responsive column
       scrolling at 1180x720 rather than clipping or shrinking text excessively.
-- [ ] Add Arts button and K hint to TechniqueBar.svelte, adjust its existing grid
+- [ ] Add Arts button and U hint to TechniqueBar.svelte, adjust its existing grid
       for the extra button and update component tests. Add Manuals section in the bag
       in +page.svelte, disabled duplicate Read, feedback, no assign/equip control for
       manuals. Keep an exhaustive Record<ItemId, ItemArt> with explicit atlas-index or
       Hanzi-medallion variants (rename ITEM_ART_INDEX accordingly); map manual to 秘,
-      preserve existing atlas indices and update all consumers to branch on descriptor.
-      No partial map or silent fallback. Put new Hanzi in labels.ts, add to glyph
+      preserve existing atlas indices and update +page.svelte, TechniqueBar.svelte,
+      BattleActionBar.svelte (battle pill row) and BattleResultScroll.svelte to
+      branch on descriptor. No partial map or silent fallback. Put new Hanzi in labels.ts, add to glyph
       manifest, regenerate subset from AGENTS.md pinned source, and extend fonts.spec.ts
       coverage to include all new labels and medallions. No generated image/SFX.
-- [ ] Update BattleResultScroll.svelte to display zero/one/many rewards from array;
-      manual row uses 秘 medallion and New art tag when unknown, existing reward row
-      for pills/equipment and actual count. Preserve quest label only on real quest
-      advancement and existing Return/Retry keyboard focus. Add/update component specs
-      for defeat/no reward, first-day reward, manual, mixed rewards and focus behavior.
+- [ ] Update BattleResultScroll.svelte to display zero/one/many projected rewards;
+      manual row uses 秘 medallion, New art only if isNewArt, and description from
+      HudBattleReward; existing reward row for pills/equipment and actual count.
+      Preserve quest label only on real advancement and Return/Retry keyboard focus.
+      Component specs cover defeat/no reward, first-day reward, unknown manual
+      with badge, known manual without badge (both descriptions), mixed rewards,
+      and focus behavior.
 - [ ] Run Svelte autofixer on changed Svelte components, bun run check, focused client
       tests, and bun run lint. Update AGENTS.md architecture/save/shortcut notes.
 
@@ -155,14 +181,15 @@ list-sections/get-documentation before Svelte work and autofixer on changed Svel
       empty learnedArtIds, hero starting seen arts, no manual, empty firstWinsClaimed.
       Preserve HPA-1317 five-fighter deployment, tactic win and visual checks; if costs
       change the tactic share the verified replacement with the headless squad journey.
-      Confirm actual victory result row Manual: Stone Palm, no quest advancement,
+      Confirm actual victory result row Manual: Stone Palm with New art badge and
+      catalog description, no quest advancement,
       inventory count = 1 and practice_spar claim persisted; return to village and
       confirm actual bag row. Capture result at 1600x900 and 1180x720.
 - [ ] Test B: new src/routes/arts-scroll.e2e.ts starts from a separate valid one-shot v4
       completed-quest seed representing the actual post-win progress from A (one manual
       in bag, practice_spar in firstWinsClaimed, no Stone Palm in learned or seen,
       legal default loadouts). Guard seed against reapplying after reload. Open bag,
-      read manual and verify count disappears. Open Arts by K and button; verify focus,
+      read manual and verify count disappears. Open Arts by U and button; verify focus,
       Escape closes without pause, no movement or inventory behind it. Capture New flag
       before selection and preview before equip; ensure current sword slot unchanged.
       Equip Stone Palm, then reload and verify learned/seen, derived library, claim and
@@ -172,24 +199,25 @@ list-sections/get-documentation before Svelte work and autofixer on changed Svel
       (other fighters as needed), verify roster card reflects loadout. Action bar has
       Palm Strike/0, Iron Palm/12, Stone Breaker/35. Move into legal adjacent range and
       execute Palm Strike; assert target HP decreases and presentation advances.
+      Existing combat input tests prove K still selects technique, without opening Arts.
       Stop after the move resolves; no second full victory required. Headless journey
       exercises award-to-use and duplicate reward, replay before/after reading, defeat,
       reload, guard bypass, qi spending. No forced completion, live state mutation or
       test hooks beyond initial one-shot seeds and existing clock controls.
-- [ ] Browser/Playwright MCP functional acceptance: drive the targeted B journey on
-      real Chromium (or execute that real browser test through MCP where supported);
-      verify manual reading, preview/equip, reload, deployment and attack, keyboard
-      focus and screenshot states. Do not re-drive the expensive A full victory or
-      duplicate/replay checks through MCP; use automated A and headless evidence.
-      Compare actual screenshots against Linear battle-hud-4-victory.jpg and
-      battle-hud-5-arts.jpg at 1600x900 and verify readability at 1180x720. Check
-      proportions, paper/ink styling, move grids, New tag, selection/preview, stat
-      strip, close/equip and return controls. Note deliberate differences: joined
-      roster only, actual stats/costs, no extra pill or quest reward, badge clears
-      after inspection, medallions until HPA-1312. Attach screenshots as CI/PR
-      artifacts and summarize functional MCP and visual evidence in the PR, not
-      binary files in git. Single web platform is sufficient.
-
+- [ ] Browser/Playwright MCP acceptance: reuse Test B as the functional acceptance
+      scenario. Execute the real B browser test via MCP where supported, not a
+      separate standalone run plus interactive replay. If the available MCP browser
+      cannot run the test script, execute the targeted B UI path once through MCP.
+      Verify read, preview/equip, reload, deployment, attack and focus. Do not
+      re-drive expensive A or duplicate/replay checks; use automated A and headless
+      evidence. Compare real screenshot artifacts through MCP against Linear
+      battle-hud-4-victory.jpg and battle-hud-5-arts.jpg at 1600x900, readability
+      at 1180x720. Check proportions, paper/ink styling, compact move diagrams, New
+      tag, selection/preview, stat strip and close/equip/return controls. Note
+      deliberate differences: joined roster only, actual stats/costs, no extra pill
+      or quest reward, badge clears after inspection, medallions until HPA-1312.
+      Attach screenshot artifacts and summarize MCP functional and visual evidence
+      in the PR; no committed screenshots. Single web platform sufficient.
 - [ ] Run bun run check, bun run lint, bun run test and bun run build; verify all pass,
       including existing first-day, squad, deployment, input/focus and save regressions.
       MCP acceptance plus automated tests are required before marking this PR ready;
