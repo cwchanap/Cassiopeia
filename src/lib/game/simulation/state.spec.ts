@@ -531,18 +531,21 @@ describe('wuxia simulation state', () => {
 
 	it('preserves equipped entries when first-day victory expands the roster', () => {
 		const state = atSpar();
+		enterSpar(state);
+
+		// The spar captured the catalog hero at setup; the persistent entries field learned and
+		// non-default arts by the time the victory finalizes.
 		state.learnedArtIds.push('willow_darts');
 		state.roster = [
-			{ discipleId: 'hero', externalArtId: 'sect_sword_form', internalArtId: 'sect_breathing' },
+			{ discipleId: 'hero', externalArtId: 'willow_darts', internalArtId: 'sect_breathing' },
 			{ discipleId: 'lu', externalArtId: 'willow_darts', internalArtId: 'iron_body' }
 		];
-		enterSpar(state);
 		winSpar(state);
 
 		expect(state.roster).toHaveLength(6);
 		expect(state.roster[0]).toEqual({
 			discipleId: 'hero',
-			externalArtId: 'sect_sword_form',
+			externalArtId: 'willow_darts',
 			internalArtId: 'sect_breathing'
 		});
 		expect(state.roster[1]).toEqual({
