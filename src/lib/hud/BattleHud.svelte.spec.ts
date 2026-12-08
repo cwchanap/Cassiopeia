@@ -69,6 +69,41 @@ function resultBattle(outcome: 'victory' | 'defeat'): HudBattle {
 	return battle;
 }
 
+function createPalmArcBattleHud(): HudBattle {
+	const state = createInitialGameState();
+	state.mode = {
+		kind: 'battle',
+		session: createBattleSession(
+			createBattle(
+				createEncounterSetup(
+					'practice_spar',
+					{ hero: { x: 4, z: 3 } },
+					DEFAULT_HERO_ROSTER,
+					state.items
+				)
+			).state,
+			'practice_spar'
+		)
+	};
+	const session = state.mode.session;
+	if (session.phase !== 'combat') throw new Error('expected a combat session');
+	stepBattleSession(
+		session,
+		[{ type: 'selectMove', slot: 'finisher' }],
+		1 / 60,
+		true,
+		state.items.quickSlots
+	);
+	stepBattleSession(
+		session,
+		[{ type: 'hoverCell', cell: { x: 5, z: 3 } }],
+		1 / 60,
+		true,
+		state.items.quickSlots
+	);
+	return toHudSnapshot(state).battle!;
+}
+
 describe('BattleHud', () => {
 	it('shows the round, active resources, prompt and forwards one intent per activation', async () => {
 		const onIntent = vi.fn();
@@ -168,6 +203,32 @@ describe('BattleHud', () => {
 		await view.rerender({ battle, isPaused: false });
 		await expect.element(page.getByTestId('battle-confirm')).not.toBeDisabled();
 		await expect.element(page.getByTestId('battle-cancel')).not.toBeDisabled();
+	});
+
+	it('labels repeated Palm opponents distinctly in matching forecast rows and plates', async () => {
+		const battle = createPalmArcBattleHud();
+		const palmIds = ['practice_palm_2', 'practice_palm_1', 'practice_palm_3'];
+		expect(battle.forecast?.targetIds).toEqual(palmIds);
+		const frame = frameFor(battle, 960, 640);
+		const host = createHudHost(960, 640);
+		const view = render(BattleHud, {
+			target: host,
+			props: { battle, frame, isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+		try {
+			const rows = [...host.querySelectorAll<HTMLElement>('[data-testid="battle-forecast-hit"]')];
+			expect(rows.map((row) => row.dataset.targetId)).toEqual(palmIds);
+			for (const [index, id] of palmIds.entries()) {
+				const label = battle.fighters[id].shortName;
+				expect(rows[index].querySelector('.row-head strong')?.textContent).toBe(label);
+				const plate = host.querySelector<HTMLElement>(`[data-testid="battle-plate-card-${id}"]`)!;
+				expect(plate.querySelector('.plate-head strong')?.textContent).toBe(label);
+				expect(plate.querySelector('meter')?.getAttribute('aria-label')).toBe(`${label} health`);
+			}
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
 	});
 
 	it.each(['victory', 'defeat'] as const)(

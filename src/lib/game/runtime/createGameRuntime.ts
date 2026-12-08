@@ -210,25 +210,31 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 			pointerOnBoard = false;
 			return;
 		}
-		let cell = sectTrainingYardCellAt(ground);
+		const groundCell = sectTrainingYardCellAt(ground);
+		let cell = groundCell;
 		const session = state.mode.session;
 		if (session.phase === 'combat') {
 			const selection = session.selection;
 			if (selection.mode === 'aim' && selection.moveId) {
 				const targets = getMoveTargets(session.battle, selection.moveId);
-				let closest = (0.65 * frame.viewport.height) / frame.pose.viewHeight;
-				for (const [fighterId, fighter] of Object.entries(session.shown.fighters)) {
-					if (fighter.health <= 0) continue;
-					// Resolve the fighter's legal aim first: allies and out-of-range enemies have no
-					// entry, so they must not consume the closest-body budget.
-					const aim = targets.find((target) => target.targetIds.includes(fighterId))?.aim;
-					if (!aim) continue;
-					const position = sectTrainingYardCellCentre(fighter.cell);
-					const body = projectWorldToScreen({ ...position, y: 1.1 }, frame.pose, frame.viewport);
-					const distance = Math.hypot(point.x - body.x, point.y - body.y);
-					if (body.inView && distance < closest) {
-						closest = distance;
-						cell = aim;
+				const legalGroundAim =
+					groundCell !== null &&
+					targets.some((target) => target.aim.x === groundCell.x && target.aim.z === groundCell.z);
+				if (!legalGroundAim) {
+					let closest = (0.65 * frame.viewport.height) / frame.pose.viewHeight;
+					for (const [fighterId, fighter] of Object.entries(session.shown.fighters)) {
+						if (fighter.health <= 0) continue;
+						// Resolve the fighter's legal aim first: allies and out-of-range enemies have no
+						// entry, so they must not consume the closest-body budget.
+						const aim = targets.find((target) => target.targetIds.includes(fighterId))?.aim;
+						if (!aim) continue;
+						const position = sectTrainingYardCellCentre(fighter.cell);
+						const body = projectWorldToScreen({ ...position, y: 1.1 }, frame.pose, frame.viewport);
+						const distance = Math.hypot(point.x - body.x, point.y - body.y);
+						if (body.inView && distance < closest) {
+							closest = distance;
+							cell = aim;
+						}
 					}
 				}
 			}

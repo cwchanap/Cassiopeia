@@ -2754,7 +2754,7 @@ describe('squad HUD projection', () => {
 		});
 	});
 
-	it('reports an active enemy as busy with its catalog identity and art', () => {
+	it('reports an active enemy as busy with its distinct combat label and art', () => {
 		const state = manualSquadPracticeBattle();
 		const session = battleState(state);
 		session.battle.turnOrder = ['practice_palm_2', 'hero'];
@@ -2765,13 +2765,13 @@ describe('squad HUD projection', () => {
 		expect(hud).toMatchObject({
 			activeId: 'practice_palm_2',
 			heroId: 'hero',
-			activeName: 'Sparring Disciple',
+			activeName: 'Palm 2',
 			activeIsSquad: false,
 			phase: 'busy',
 			step: null
 		});
 		expect(hud.fighters.practice_palm_2).toMatchObject({
-			name: 'Sparring Disciple',
+			name: 'Palm 2',
 			shortName: 'Palm 2',
 			side: 'enemy',
 			externalArtName: 'Stone Palm'
