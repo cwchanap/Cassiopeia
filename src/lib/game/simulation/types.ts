@@ -261,8 +261,8 @@ export type BattleSelection = {
 
 export type BattleResult = {
 	outcome: Exclude<BattleOutcome, 'ongoing'>;
-	/** The reward this session actually granted; null for defeats and quest replays. */
-	reward: ItemReward | null;
+	/** Rewards this session actually granted; empty for defeats and rewardless replays. */
+	rewards: ItemReward[];
 	/** True only when this win advanced the active first-day battle step. */
 	questAdvanced: boolean;
 	rounds: number;

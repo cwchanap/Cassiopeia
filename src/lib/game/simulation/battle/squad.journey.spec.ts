@@ -181,7 +181,7 @@ describe('five-discipline practice journey (stepGame + real BattleIntents)', () 
 		expect(won.battle.outcome).toBe('victory');
 		expect(won.result).toMatchObject({
 			outcome: 'victory',
-			reward: null,
+			rewards: [{ itemId: 'manual_stone_palm', count: 1 }],
 			questAdvanced: false,
 			rounds: 6
 		});
@@ -189,7 +189,9 @@ describe('five-discipline practice journey (stepGame + real BattleIntents)', () 
 		for (const enemy of won.battle.fighters.filter((entry) => entry.side === 'enemy')) {
 			expect(enemy.health).toBe(0);
 		}
-		// Practice pays no reward and never advances or rewrites the completed quest.
+		// The practice first win pays the manual and never advances or rewrites the quest.
+		expect(state.items.inventory.manual_stone_palm).toBe(1);
+		expect(state.firstWinsClaimed).toEqual(['practice_spar']);
 		expect(state.quest).toEqual(questBefore);
 		expect(state.roster).toEqual(rosterBefore);
 		expect(state.items.lastReward).toEqual(itemsBefore.lastReward);
@@ -217,6 +219,7 @@ describe('five-discipline practice journey (stepGame + real BattleIntents)', () 
 		expect(progress.quest).toEqual(questBefore);
 		expect(progress.roster).toEqual(rosterBefore);
 		expect(progress.items.lastReward).toEqual(itemsBefore.lastReward);
+		expect(progress.items.inventory.manual_stone_palm).toBe(1);
 
 		const reloaded = createInitialGameState(progress.items, progress.quest, progress.roster);
 		expect(reloaded.mode).toEqual({ kind: 'explore' });

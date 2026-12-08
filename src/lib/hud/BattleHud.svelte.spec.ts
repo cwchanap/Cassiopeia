@@ -61,11 +61,11 @@ function resultBattle(outcome: 'victory' | 'defeat'): HudBattle {
 		outcome === 'victory'
 			? {
 					outcome,
-					reward: { itemId: 'reinforced_training_robe', count: 1 },
+					rewards: [{ itemId: 'reinforced_training_robe', count: 1 }],
 					questAdvanced: true,
 					rounds: 5
 				}
-			: { outcome, reward: null, questAdvanced: false, rounds: 3 };
+			: { outcome, rewards: [], questAdvanced: false, rounds: 3 };
 	return battle;
 }
 
@@ -288,7 +288,7 @@ describe('BattleHud', () => {
 				expect(onIntent).toHaveBeenCalledTimes(2);
 
 				await view.rerender({
-					battle: { ...battle, result: { ...battle.result!, reward: null, questAdvanced: false } }
+					battle: { ...battle, result: { ...battle.result!, rewards: [], questAdvanced: false } }
 				});
 				expect(result.textContent).not.toContain('Reinforced Training Robe');
 				expect(result.textContent).not.toContain('Objective complete');
