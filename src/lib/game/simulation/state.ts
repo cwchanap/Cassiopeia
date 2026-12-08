@@ -20,7 +20,8 @@ import {
 	createBattleSession,
 	stepBattleSession
 } from './battleSession';
-import { knownArts } from './arts';
+import { equipArt, inspectArt, knownArts, readManual } from './arts';
+import type { ArtsCommandResult } from './arts';
 import { activeDialogueLine, advanceDialogue, practiceLinesFor } from './dialogue';
 import {
 	createDeploymentSession,
@@ -72,6 +73,7 @@ import type {
 	BattleResult,
 	BattleSession,
 	GameCommand,
+	GameOverlay,
 	GameState,
 	HudBattle,
 	HudBattleCellTag,
@@ -139,7 +141,7 @@ export function createInitialGameState(
 		learnedArtIds: [],
 		seenArtIds: [DISCIPLES.hero.template.externalArtId, DISCIPLES.hero.template.internalArtId],
 		firstWinsClaimed: [],
-		inventoryOpen: false,
+		overlay: null,
 		itemFeedback: null,
 		itemFeedbackRemaining: 0,
 		itemFeedbackIsRejection: false,
@@ -175,13 +177,16 @@ export function stepGame(
 		session.queuedIntents.push(...battleEvents);
 	};
 
-	// Loadout commands are independent of battle playback and must not be lost to a pause edge.
-	processInventoryCommands(state, commands);
+	// Loadout and overlay commands are independent of battle playback and must not be lost to a
+	// pause edge.
+	const overlayCommandChanged = processInventoryCommands(state, commands);
 
 	if (explicitPause) {
 		if (!state.paused) {
 			queueBattleEvents();
 		}
+		// An explicit pause closes the modal before pausing; a pause never strands an overlay.
+		state.overlay = null;
 		state.paused = !state.paused;
 		updatePrompt(state);
 		return;
@@ -193,8 +198,8 @@ export function stepGame(
 			updatePrompt(state);
 			return;
 		}
-		if (state.inventoryOpen) {
-			state.inventoryOpen = false;
+		if (state.overlay !== null) {
+			state.overlay = null;
 			updatePrompt(state);
 			return;
 		}
@@ -215,18 +220,24 @@ export function stepGame(
 		// Escape cancelled the selection instead of pausing, so the rest of the frame still runs.
 	}
 
-	processInventoryInput(state, input);
+	const overlayInputChanged = processOverlayInput(state, input);
 
 	if (state.paused) {
 		updatePrompt(state);
 		return;
 	}
 
-	if (!state.inventoryOpen) {
+	if (state.overlay === null) {
 		updateItemFeedback(state, dt);
 	}
 
-	if (state.inventoryOpen) {
+	if (state.overlay !== null) {
+		updatePrompt(state);
+		return;
+	}
+
+	// A close edge consumes the rest of the frame so the same press cannot also reach the world.
+	if (overlayCommandChanged || overlayInputChanged) {
 		updatePrompt(state);
 		return;
 	}
@@ -370,10 +381,11 @@ export function toHudSnapshot(state: GameState): HudSnapshot {
 		battle,
 		deployment,
 		isPaused: state.paused,
+		overlay: state.overlay,
 		inventory: createHudInventorySnapshot(
 			state.items,
 			known,
-			state.inventoryOpen,
+			state.overlay === 'bag',
 			state.itemFeedback,
 			state.itemFeedbackIsRejection
 		)
@@ -896,82 +908,171 @@ function updateItemFeedback(state: GameState, deltaTime: number): void {
 	}
 }
 
-function processInventoryCommands(state: GameState, commands: GameCommand[]): void {
+const OVERLAY_TEXT: Record<
+	GameOverlay,
+	{ name: string; prompt: string; opened: string; closed: string }
+> = {
+	bag: { name: 'bag', prompt: 'Bag open', opened: 'Bag opened', closed: 'Bag closed' },
+	arts: {
+		name: 'arts scroll',
+		prompt: 'Arts scroll open',
+		opened: 'Arts scroll opened',
+		closed: 'Arts scroll closed'
+	}
+};
+
+/** One command switch for every command; only battleIntent and togglePause keep other owners. */
+function processInventoryCommands(state: GameState, commands: GameCommand[]): boolean {
+	let overlayChanged = false;
 	for (const command of commands) {
-		if (command.type === 'togglePause' || command.type === 'battleIntent') {
-			continue;
-		}
-
-		if (command.type === 'closeInventory') {
-			state.inventoryOpen = false;
-			setItemFeedback(state, 'Bag closed');
-			continue;
-		}
-
-		if (command.type === 'toggleInventory') {
-			if (bagOpenBlocked(state)) {
-				setItemFeedback(state, 'Cannot open the bag right now', true);
-				continue;
-			}
-			state.inventoryOpen = !state.inventoryOpen;
-			setItemFeedback(state, state.inventoryOpen ? 'Bag opened' : 'Bag closed');
-			continue;
-		}
-
-		if (state.paused) {
-			setItemFeedback(
-				state,
-				command.type === 'equipItem'
-					? 'Cannot equip items right now'
-					: 'Cannot assign quick slots right now',
-				true
-			);
-			continue;
-		}
-
-		if (state.mode.kind !== 'explore') {
-			setItemFeedback(state, 'Cannot change your loadout during the spar', true);
-			continue;
-		}
-
-		if (command.type === 'equipItem') {
-			setItemFeedback(state, equipItem(state.items, command.itemId));
-			refreshPlayerStats(state);
-			continue;
-		}
-
-		if (command.type !== 'assignQuickSlot') {
-			continue;
-		}
-
-		setItemFeedback(state, assignQuickSlot(state.items, command.slot, command.itemId));
-		if (command.itemId !== null && state.items.quickSlots[command.slot] === command.itemId) {
-			state.quest = advanceQuest(state.quest, {
-				type: 'quickSlotAssigned',
-				itemId: command.itemId
-			});
+		switch (command.type) {
+			case 'battleIntent':
+			case 'togglePause':
+				// Battle edges and pause edges run through stepGame's own pipelines above.
+				break;
+			case 'toggleInventory':
+				overlayChanged = toggleOverlay(state, 'bag') || overlayChanged;
+				break;
+			case 'closeInventory':
+				overlayChanged = closeOverlay(state, 'bag') || overlayChanged;
+				break;
+			case 'toggleArts':
+				overlayChanged = toggleOverlay(state, 'arts') || overlayChanged;
+				break;
+			case 'closeArts':
+				overlayChanged = closeOverlay(state, 'arts') || overlayChanged;
+				break;
+			case 'equipItem':
+				if (
+					mutationBlocked(
+						state,
+						'Cannot equip items right now',
+						'Cannot change your loadout during the spar'
+					)
+				) {
+					break;
+				}
+				setItemFeedback(state, equipItem(state.items, command.itemId));
+				refreshPlayerStats(state);
+				break;
+			case 'assignQuickSlot':
+				if (
+					mutationBlocked(
+						state,
+						'Cannot assign quick slots right now',
+						'Cannot change your loadout during the spar'
+					)
+				) {
+					break;
+				}
+				setItemFeedback(state, assignQuickSlot(state.items, command.slot, command.itemId));
+				if (command.itemId !== null && state.items.quickSlots[command.slot] === command.itemId) {
+					state.quest = advanceQuest(state.quest, {
+						type: 'quickSlotAssigned',
+						itemId: command.itemId
+					});
+				}
+				break;
+			case 'readManual':
+				if (
+					mutationBlocked(
+						state,
+						'Cannot read manuals right now',
+						'Cannot read manuals during the spar'
+					)
+				) {
+					break;
+				}
+				applyArtsResult(state, readManual(state, command.itemId));
+				break;
+			case 'equipArt':
+				if (
+					mutationBlocked(state, 'Cannot equip arts right now', 'Cannot equip arts during the spar')
+				) {
+					break;
+				}
+				applyArtsResult(state, equipArt(state, command.discipleId, command.artId));
+				break;
+			case 'inspectArt':
+				if (
+					mutationBlocked(
+						state,
+						'Cannot inspect arts right now',
+						'Cannot inspect arts during the spar'
+					)
+				) {
+					break;
+				}
+				applyArtsResult(state, inspectArt(state, command.artId));
+				break;
+			default:
+				assertNever(command);
 		}
 	}
+	return overlayChanged;
 }
 
-function processInventoryInput(state: GameState, input: InputSnapshot): void {
+/** Keyboard and HUD toggles share this rule; returns true when the overlay actually changed. */
+function toggleOverlay(state: GameState, overlay: GameOverlay): boolean {
+	const text = OVERLAY_TEXT[overlay];
+	if (state.overlay === overlay) {
+		state.overlay = null;
+		setItemFeedback(state, text.closed);
+		return true;
+	}
+	if (state.overlay !== null) {
+		setItemFeedback(
+			state,
+			`Cannot open the ${text.name} while the ${OVERLAY_TEXT[state.overlay].name} is open`,
+			true
+		);
+		return false;
+	}
+	if (state.paused || state.mode.kind !== 'explore') {
+		setItemFeedback(state, `Cannot open the ${text.name} right now`, true);
+		return false;
+	}
+	state.overlay = overlay;
+	setItemFeedback(state, text.opened);
+	return true;
+}
+
+/** A close command only closes its own overlay; closing anything else is a no-op. */
+function closeOverlay(state: GameState, overlay: GameOverlay): boolean {
+	if (state.overlay !== overlay) {
+		return false;
+	}
+	state.overlay = null;
+	setItemFeedback(state, OVERLAY_TEXT[overlay].closed);
+	return true;
+}
+
+/** Mutations run only during unpaused explore, overlays included; each command names its refusal. */
+function mutationBlocked(state: GameState, pausedMessage: string, modeMessage: string): boolean {
+	if (state.paused) {
+		setItemFeedback(state, pausedMessage, true);
+		return true;
+	}
+	if (state.mode.kind !== 'explore') {
+		setItemFeedback(state, modeMessage, true);
+		return true;
+	}
+	return false;
+}
+
+function applyArtsResult(state: GameState, result: ArtsCommandResult): void {
+	setItemFeedback(state, result.message, !result.accepted);
+}
+
+function assertNever(command: never): never {
+	throw new Error(`Unhandled game command: ${JSON.stringify(command)}`);
+}
+
+function processOverlayInput(state: GameState, input: InputSnapshot): boolean {
 	if (!input.toggleInventory) {
-		return;
+		return false;
 	}
-
-	if (bagOpenBlocked(state)) {
-		setItemFeedback(state, 'Cannot open the bag right now', true);
-		return;
-	}
-	state.inventoryOpen = !state.inventoryOpen;
-	setItemFeedback(state, state.inventoryOpen ? 'Bag opened' : 'Bag closed');
-}
-
-function bagOpenBlocked(state: GameState): boolean {
-	return (
-		!state.inventoryOpen &&
-		(state.paused || state.mode.kind === 'dialogue' || state.mode.kind === 'battle')
-	);
+	return toggleOverlay(state, 'bag');
 }
 
 function refreshPlayerStats(state: GameState): void {
@@ -984,12 +1085,12 @@ function refreshPlayerStats(state: GameState): void {
 
 function updatePrompt(state: GameState): void {
 	state.markerProgress = markerProgress(state.quest);
-	if (state.mode.kind !== 'explore' || state.paused || state.inventoryOpen) {
+	if (state.mode.kind !== 'explore' || state.paused || state.overlay !== null) {
 		state.interactTarget = null;
 	}
 
-	if (state.inventoryOpen) {
-		state.prompt = 'Bag open';
+	if (state.overlay !== null) {
+		state.prompt = OVERLAY_TEXT[state.overlay].prompt;
 		return;
 	}
 

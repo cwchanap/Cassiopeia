@@ -42,6 +42,9 @@ export type GameMode =
 
 export type GameModeKind = GameMode['kind'];
 
+/** The one modal village overlay; the legacy bag isOpen flag derives from this, never stored. */
+export type GameOverlay = 'bag' | 'arts';
+
 export type QuestProgress = {
 	stepIndex: number;
 	stepProgress: number;
@@ -539,7 +542,8 @@ export type GameState = {
 	seenArtIds: ArtId[];
 	/** Encounters whose authored first-win rewards are already granted. */
 	firstWinsClaimed: EncounterId[];
-	inventoryOpen: boolean;
+	/** The one open modal village overlay; at most one owns focus at a time. */
+	overlay: GameOverlay | null;
 	itemFeedback: string | null;
 	itemFeedbackRemaining: number;
 	itemFeedbackIsRejection: boolean;
@@ -610,5 +614,7 @@ export type HudSnapshot = {
 	battle: HudBattle | null;
 	deployment: HudDeployment | null;
 	isPaused: boolean;
+	/** Which modal overlay owns focus; the legacy bag isOpen is derived from this. */
+	overlay: GameOverlay | null;
 	inventory: HudInventorySnapshot;
 };
