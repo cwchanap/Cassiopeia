@@ -30,6 +30,7 @@ import type {
 	BattleIntent,
 	BattleSession,
 	DeploymentSession,
+	GameCommand,
 	GameState,
 	InputSnapshot,
 	Vec2
@@ -3254,6 +3255,28 @@ describe('village overlay state machine', () => {
 		expect(state.itemFeedbackIsRejection).toBe(true);
 	});
 
+	it('consumes Escape as the overlay close even when a queued close already ran', () => {
+		for (const overlay of ['bag', 'arts'] as const) {
+			const open: GameCommand =
+				overlay === 'bag' ? { type: 'toggleInventory' } : { type: 'toggleArts' };
+			const closes: GameCommand[] = [
+				overlay === 'bag' ? { type: 'closeInventory' } : { type: 'closeArts' },
+				open
+			];
+
+			for (const close of closes) {
+				const state = createInitialGameState();
+				stepGame(state, idleInput, 0, [open]);
+				expect(state.overlay).toBe(overlay);
+
+				stepGame(state, { ...idleInput, pause: true }, frame, [close]);
+
+				expect(state.overlay, `${overlay} ${close.type}`).toBeNull();
+				expect(state.paused, `${overlay} ${close.type}`).toBe(false);
+			}
+		}
+	});
+
 	it('suppresses movement, dash and interaction while open and on both transitions', () => {
 		const state = atElder();
 		expect(state.interactTarget?.id).toBe('elder_shen');
@@ -3322,15 +3345,27 @@ describe('village overlay state machine', () => {
 		cases.push({ name: 'pause', state: paused, paused: true });
 
 		for (const { name, state, paused: isPaused } of cases) {
+			// A known-unseen art and an owned item so each stale command would be legal elsewhere.
+			state.learnedArtIds = ['stone_palm'];
+			state.items.inventory.tempered_practice_sword = 1;
 			const itemsBefore = structuredClone(state.items);
 			const rosterBefore = structuredClone(state.roster);
+			const seenBefore = [...state.seenArtIds];
 
 			stepGame(state, idleInput, 0, [{ type: 'readManual', itemId: 'manual_stone_palm' }]);
 			expect(state.itemFeedback, name).toBe(
 				isPaused ? 'Cannot read manuals right now' : 'Cannot read manuals during the spar'
 			);
 			expect(state.itemFeedbackIsRejection, name).toBe(true);
-			expect(state.learnedArtIds, name).toEqual([]);
+			expect(state.learnedArtIds, name).toEqual(['stone_palm']);
+
+			stepGame(state, idleInput, 0, [{ type: 'inspectArt', artId: 'stone_palm' }]);
+			expect(state.itemFeedback, name).toBe(
+				isPaused ? 'Cannot inspect arts right now' : 'Cannot inspect arts during the spar'
+			);
+			expect(state.itemFeedbackIsRejection, name).toBe(true);
+			expect(state.seenArtIds, name).toEqual(seenBefore);
+			expect(state.seenArtIds, name).not.toContain('stone_palm');
 
 			stepGame(state, idleInput, 0, [
 				{ type: 'equipArt', discipleId: 'hero', artId: 'stone_palm' }
@@ -3340,6 +3375,24 @@ describe('village overlay state machine', () => {
 			);
 			expect(state.itemFeedbackIsRejection, name).toBe(true);
 			expect(state.roster, name).toEqual(rosterBefore);
+
+			stepGame(state, idleInput, 0, [{ type: 'equipItem', itemId: 'tempered_practice_sword' }]);
+			expect(state.itemFeedback, name).toBe(
+				isPaused ? 'Cannot equip items right now' : 'Cannot change your loadout during the spar'
+			);
+			expect(state.itemFeedbackIsRejection, name).toBe(true);
+			expect(state.items, name).toEqual(itemsBefore);
+
+			stepGame(state, idleInput, 0, [
+				{ type: 'assignQuickSlot', slot: 3, itemId: 'lesser_qi_pill' }
+			]);
+			expect(state.itemFeedback, name).toBe(
+				isPaused
+					? 'Cannot assign quick slots right now'
+					: 'Cannot change your loadout during the spar'
+			);
+			expect(state.itemFeedbackIsRejection, name).toBe(true);
+			expect(state.items, name).toEqual(itemsBefore);
 
 			stepGame(state, idleInput, 0, [{ type: 'toggleArts' }]);
 			expect(state.overlay, name).toBeNull();

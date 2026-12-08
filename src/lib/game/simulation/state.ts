@@ -179,6 +179,7 @@ export function stepGame(
 
 	// Loadout and overlay commands are independent of battle playback and must not be lost to a
 	// pause edge.
+	const overlayAtFrameStart = state.overlay;
 	const overlayCommandChanged = processInventoryCommands(state, commands);
 
 	if (explicitPause) {
@@ -198,7 +199,9 @@ export function stepGame(
 			updatePrompt(state);
 			return;
 		}
-		if (state.overlay !== null) {
+		// Escape closes whatever overlay owned focus this frame, even when a queued close or
+		// toggle already removed it; the same Escape must never fall through to pause.
+		if (state.overlay !== null || overlayAtFrameStart !== null) {
 			state.overlay = null;
 			updatePrompt(state);
 			return;
