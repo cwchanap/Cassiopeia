@@ -121,13 +121,42 @@
 		};
 	};
 
-	function isFocusable(element: HTMLElement | null): element is HTMLElement {
+	const restorableFocus = [
+		'a[href]',
+		'button',
+		'input',
+		'select',
+		'textarea',
+		'summary',
+		'[tabindex]',
+		'[contenteditable="true"]'
+	].join(',');
+
+	// Body and document can end up active without being real openers; focus() on them is a no-op.
+	function isRestorableFocus(element: HTMLElement | null): element is HTMLElement {
 		return Boolean(
 			element?.isConnected &&
-			element.getClientRects().length > 0 &&
+			element !== document.body &&
+			element !== document.documentElement &&
+			element.matches(restorableFocus) &&
 			!element.matches(':disabled') &&
+			element.getClientRects().length > 0 &&
 			!element.closest('[inert]')
 		);
+	}
+
+	function restoreOpenerFocus(opener: HTMLElement | null): void {
+		if (!sceneHost) {
+			return;
+		}
+		if (isRestorableFocus(opener)) {
+			opener.focus({ preventScroll: true });
+			// A visible, enabled node can still refuse focus; the scene host is the safe fallback.
+			if (document.activeElement === opener) {
+				return;
+			}
+		}
+		sceneHost.focus({ preventScroll: true });
 	}
 
 	const manageOverlayFocus: Attachment<HTMLDivElement> = (node) => {
@@ -224,14 +253,10 @@
 
 			queueMicrotask(() => {
 				// A new overlay, the pause panel or a torn-down page owns focus; leave it alone.
-				if (!sceneHost || hud.overlay !== null || hud.isPaused) {
+				if (hud.overlay !== null || hud.isPaused) {
 					return;
 				}
-				if (isFocusable(previouslyFocused)) {
-					previouslyFocused.focus({ preventScroll: true });
-				} else {
-					sceneHost.focus({ preventScroll: true });
-				}
+				restoreOpenerFocus(previouslyFocused);
 			});
 		};
 	};
@@ -497,7 +522,9 @@
 					aria-label="Martial arts"
 					tabindex="-1"
 					{@attach manageOverlayFocus}
-				></div>
+				>
+					<div class="arts-mount" data-testid="arts-mount"></div>
+				</div>
 			</div>
 		{/if}
 

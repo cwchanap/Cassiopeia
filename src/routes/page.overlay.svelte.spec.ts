@@ -53,28 +53,28 @@ describe('village overlay modal', () => {
 	it('dims the scene and keeps the background chrome inert behind both overlays', async () => {
 		const view = render(Page);
 		try {
-			publishOverlay('bag');
-			await expect.element(page.getByTestId('bag-panel')).toBeInTheDocument();
-			expect(page.getByTestId('objective-chip').all()).toHaveLength(0);
-			expect(page.getByTestId('mini-map').all()).toHaveLength(0);
-			expect(page.getByTestId('status-cluster').all()).toHaveLength(0);
-			expect(document.querySelector('.bottom-hud')?.hasAttribute('inert')).toBe(true);
+			for (const [overlay, scrimId, panelId, childId] of [
+				['bag', 'bag-overlay', 'bag-panel', 'bag-close'],
+				['arts', 'arts-overlay', 'arts-panel', 'arts-mount']
+			] as const) {
+				publishOverlay(overlay);
+				await expect.element(page.getByTestId(panelId)).toBeInTheDocument();
+				expect(page.getByTestId('objective-chip').all()).toHaveLength(0);
+				expect(page.getByTestId('mini-map').all()).toHaveLength(0);
+				expect(page.getByTestId('status-cluster').all()).toHaveLength(0);
+				expect(document.querySelector('.bottom-hud')?.hasAttribute('inert')).toBe(true);
 
-			const scrim = page.getByTestId('bag-overlay').element();
-			expect(getComputedStyle(scrim).pointerEvents).toBe('auto');
-			const scrimPress = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
-			scrim.dispatchEvent(scrimPress);
-			expect(scrimPress.defaultPrevented).toBe(true);
+				const scrim = page.getByTestId(scrimId).element();
+				expect(getComputedStyle(scrim).pointerEvents).toBe('auto');
+				const scrimPress = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
+				scrim.dispatchEvent(scrimPress);
+				expect(scrimPress.defaultPrevented).toBe(true);
 
-			// A press on a panel child still reaches the control.
-			const closePress = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
-			page.getByTestId('bag-close').element().dispatchEvent(closePress);
-			expect(closePress.defaultPrevented).toBe(false);
-
-			publishOverlay('arts');
-			await expect.element(page.getByTestId('arts-panel')).toBeInTheDocument();
-			expect(page.getByTestId('objective-chip').all()).toHaveLength(0);
-			expect(document.querySelector('.bottom-hud')?.hasAttribute('inert')).toBe(true);
+				// A press on a panel child still reaches the control.
+				const childPress = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
+				page.getByTestId(childId).element().dispatchEvent(childPress);
+				expect(childPress.defaultPrevented).toBe(false);
+			}
 
 			publishOverlay(null);
 			await expect.element(page.getByTestId('objective-chip')).toBeInTheDocument();
