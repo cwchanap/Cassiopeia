@@ -13,10 +13,10 @@
 		HudDeploymentEnemy
 	} from '$lib/game/simulation/types';
 	import {
-		BATTLE_FIGHTER_FALLBACK_HANZI,
 		BATTLE_PORTRAIT_INDEX,
 		DEPLOYMENT_HANZI_LABELS,
-		atlasBackgroundPosition
+		atlasBackgroundPosition,
+		battleFallbackHanzi
 	} from './labels';
 
 	let {
@@ -219,7 +219,7 @@
 								<span class="portrait" style:background-position={atlasBackgroundPosition(portrait)}
 								></span>
 							{:else}
-								<span class="fallback hanzi">{BATTLE_FIGHTER_FALLBACK_HANZI[card.discipleId]}</span>
+								<span class="fallback hanzi">{battleFallbackHanzi(card.discipleId, 'squad')}</span>
 							{/if}
 						</span>
 						<span class="card-copy">

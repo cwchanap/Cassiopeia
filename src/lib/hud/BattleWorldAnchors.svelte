@@ -14,7 +14,7 @@
 
 	type PlateEntry = { fighter: HudBattleFighter; screen: WuxiaScreenPoint };
 
-	const layout = $derived(frame ? battleLayout(frame.viewport) : null);
+	const layout = $derived(frame ? battleLayout(frame.viewport, 'combat') : null);
 
 	function project(point: { x: number; z: number }, height: number): WuxiaScreenPoint | null {
 		if (!frame) return null;

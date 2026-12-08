@@ -333,6 +333,26 @@ describe('deployment session', () => {
 		expect(result.session.placements).toEqual({ hero: HERO_CELL });
 	});
 
+	it('lets a new same-frame selection consume a confirm after a cancel', () => {
+		const { session, roster } = setup();
+		step(session, roster, { type: 'selectDisciple', discipleId: 'lu' });
+
+		const result = stepDeploymentSession(
+			session,
+			[
+				{ type: 'cancel' },
+				{ type: 'selectDisciple', discipleId: 'mei' },
+				{ type: 'hoverCell', cell: { x: 2, z: 2 } },
+				{ type: 'confirm' }
+			],
+			roster
+		);
+
+		expect(result.signal).toBeNull();
+		expect(result.session.selectedDiscipleId).toBeNull();
+		expect(result.session.placements).toEqual({ hero: HERO_CELL, mei: { x: 2, z: 2 } });
+	});
+
 	it('ignores combat-only intents during deployment', () => {
 		const { session, roster } = setup();
 		step(session, roster, { type: 'selectDisciple', discipleId: 'lu' });
