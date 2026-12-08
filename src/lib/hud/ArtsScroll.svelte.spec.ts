@@ -1,0 +1,293 @@
+import { page, userEvent } from 'vitest/browser';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import { cloneRoster, FULL_ROSTER } from '$lib/game/simulation/battle';
+import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
+import type { ArtId, HudArtsSnapshot } from '$lib/game/simulation/types';
+import ArtsScroll from './ArtsScroll.svelte';
+import './hud.css';
+
+/** The real projection, not a hand-built fixture; only the roster and seen arts vary. */
+function artsSnapshot(
+	options: { roster?: typeof FULL_ROSTER; seen?: ArtId[] } = {}
+): HudArtsSnapshot {
+	const state = createInitialGameState(
+		undefined,
+		undefined,
+		options.roster ? cloneRoster(options.roster) : undefined,
+		[],
+		options.seen
+	);
+	state.overlay = 'arts';
+	return toHudSnapshot(state).arts!;
+}
+
+function createHost(width = 1128, height = 818): HTMLDivElement {
+	const host = document.createElement('div');
+	host.className = 'hud-layer';
+	host.style.cssText = `position:fixed;top:0;left:0;width:${width}px;height:${height}px;`;
+	document.body.append(host);
+	return host;
+}
+
+function mount(arts: HudArtsSnapshot, host = createHost()) {
+	const onClose = vi.fn();
+	const onEquip = vi.fn();
+	const onInspect = vi.fn();
+	const view = render(ArtsScroll, {
+		target: host,
+		props: { arts, onClose, onEquip, onInspect }
+	});
+	return { view, host, onClose, onEquip, onInspect };
+}
+
+describe('ArtsScroll', () => {
+	beforeAll(async () => {
+		// Pointer-driven tests need the full scroll on screen (the default page is mobile-sized).
+		await page.viewport(1280, 900);
+	});
+
+	it('defaults to the hero and shows only joined disciples and their known library', async () => {
+		const { view, host } = mount(artsSnapshot());
+		try {
+			expect(host.querySelectorAll('.disciple-row')).toHaveLength(1);
+			expect(
+				host.querySelector('[data-testid="arts-disciple-hero"]')?.getAttribute('aria-pressed')
+			).toBe('true');
+			expect(host.querySelector('#arts-sheet-title')?.textContent).toBe('Initiate');
+			expect(host.textContent).toContain('Sect Sword Form');
+			expect(host.textContent).toContain('Sect Breathing Method');
+			expect(host.querySelectorAll('[data-testid="arts-external-card"] .move-card')).toHaveLength(
+				3
+			);
+			expect(host.querySelector('[data-testid="arts-library-sect_sword_form"]')).not.toBeNull();
+			expect(host.querySelector('[data-testid="arts-library-sect_breathing"]')).not.toBeNull();
+			expect(host.querySelector('[data-testid="arts-library-monk_staff"]')).toBeNull();
+			expect(host.querySelector('[data-testid="arts-library-willow_darts"]')).toBeNull();
+			expect(host.textContent).not.toContain('Junior Sister Mei');
+			expect(host.textContent).not.toContain('Brother Shi');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('lists two joined disciples without unrecruited cards or their arts', async () => {
+		const { view, host } = mount(artsSnapshot({ roster: FULL_ROSTER.slice(0, 2) }));
+		try {
+			const rows = [...host.querySelectorAll('.disciple-row')].map((row) =>
+				row.getAttribute('data-testid')
+			);
+			expect(rows).toEqual(['arts-disciple-hero', 'arts-disciple-lu']);
+			expect(host.querySelector('[data-testid="arts-disciple-mei"]')).toBeNull();
+			expect(host.querySelector('[data-testid="arts-library-iron_body"]')).not.toBeNull();
+			expect(host.querySelector('[data-testid="arts-library-willow_darts"]')).toBeNull();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('resets the candidate when the disciple or the changed slot changes', async () => {
+		const { view, host } = mount(artsSnapshot({ roster: FULL_ROSTER }));
+		try {
+			await page.getByTestId('arts-library-willow_darts').click();
+			expect(host.querySelector('[data-testid="arts-preview"]')?.getAttribute('data-art-id')).toBe(
+				'willow_darts'
+			);
+			expect(host.querySelector('[data-testid="arts-equip"]')).not.toBeNull();
+
+			await page.getByTestId('arts-disciple-mei').click();
+			expect(host.querySelector('[data-testid="arts-preview"]')?.getAttribute('data-art-id')).toBe(
+				''
+			);
+			expect(host.querySelector('[data-testid="arts-equip"]')).toBeNull();
+			expect(
+				host.querySelector('[data-testid="arts-disciple-mei"]')?.getAttribute('aria-pressed')
+			).toBe('true');
+
+			await page.getByTestId('arts-library-willow_darts').click();
+			await page.getByTestId('arts-change-external').click();
+			expect(host.querySelector('[data-testid="arts-preview"]')?.getAttribute('data-art-id')).toBe(
+				''
+			);
+			expect(host.querySelector('[data-testid="arts-equip"]')).toBeNull();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('filters the library to the changed category', async () => {
+		const { view, host } = mount(artsSnapshot({ roster: FULL_ROSTER }));
+		try {
+			await page.getByTestId('arts-change-internal').click();
+			await expect.element(page.getByTestId('arts-library-iron_body')).toBeInTheDocument();
+			expect(host.querySelectorAll('[data-category="internal"]')).toHaveLength(3);
+			expect(host.querySelectorAll('[data-category="external"]')).toHaveLength(0);
+
+			await page.getByTestId('arts-change-external').click();
+			await expect.element(page.getByTestId('arts-library-monk_staff')).toBeInTheDocument();
+			expect(host.querySelectorAll('[data-category="external"]')).toHaveLength(3);
+			expect(host.querySelectorAll('[data-category="internal"]')).toHaveLength(0);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('previews the candidate in its own slot and equips exactly that art', async () => {
+		const arts = artsSnapshot({ roster: FULL_ROSTER });
+		const { view, host, onEquip, onInspect } = mount(arts);
+		const lan = arts.roster.find((entry) => entry.discipleId === 'lan')!;
+		const ironBody = lan.internalSheets.find((entry) => entry.artId === 'iron_body')!;
+		try {
+			await page.getByTestId('arts-disciple-lan').click();
+
+			await page.getByTestId('arts-change-external').click();
+			await page.getByTestId('arts-library-monk_staff').click();
+			expect(onInspect).toHaveBeenLastCalledWith('monk_staff');
+			const preview = host.querySelector<HTMLElement>('[data-testid="arts-preview"]')!;
+			await expect
+				.element(page.getByTestId('arts-preview'))
+				.toHaveAttribute('data-art-id', 'monk_staff');
+			expect(preview.textContent).toContain('Monk Staff');
+			expect(preview.textContent).toContain('Staff Sweep');
+			// The current card is unchanged until the explicit Equip command is sent.
+			expect(
+				host.querySelector('[data-testid="arts-external-card"]')?.getAttribute('data-art-id')
+			).toBe('sect_sword_form');
+			await page.getByTestId('arts-equip').click();
+			expect(onEquip).toHaveBeenLastCalledWith('lan', 'monk_staff');
+
+			await page.getByTestId('arts-change-internal').click();
+			await page.getByTestId('arts-library-iron_body').click();
+			expect(onInspect).toHaveBeenLastCalledWith('iron_body');
+			await expect
+				.element(page.getByTestId('arts-preview'))
+				.toHaveAttribute('data-art-id', 'iron_body');
+			const values = [...preview.querySelectorAll('.stats dd')].map((cell) =>
+				cell.textContent?.trim()
+			);
+			expect(values).toEqual([
+				String(ironBody.sheet.maxHealth),
+				String(ironBody.sheet.maxQi),
+				String(ironBody.sheet.power),
+				String(ironBody.sheet.agility),
+				String(ironBody.sheet.movement)
+			]);
+			expect(preview.textContent).toContain(`${ironBody.sheet.qiRegen}`);
+			await page.getByTestId('arts-equip').click();
+			expect(onEquip).toHaveBeenLastCalledWith('lan', 'iron_body');
+			expect(
+				host.querySelector('[data-testid="arts-internal-card"]')?.getAttribute('data-art-id')
+			).toBe('flowing_cloud_steps');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('shows New until the inspected snapshot clears it and labels shared practitioners', async () => {
+		const { view, host, onInspect } = mount(
+			artsSnapshot({ roster: FULL_ROSTER, seen: ['sect_sword_form'] })
+		);
+		try {
+			expect(
+				host.querySelector('[data-testid="arts-library-sect_sword_form"] .new-pill')
+			).toBeNull();
+			expect(host.querySelector('[data-testid="arts-library-iron_body"] .new-pill')).not.toBeNull();
+			expect(
+				host.querySelector('[data-testid="arts-practitioners-sect_sword_form"]')?.textContent
+			).toBe('Practised by Initiate, Senior Brother Lu, Sister Lan');
+			expect(
+				host.querySelector('[data-testid="arts-practitioners-willow_darts"]')?.textContent
+			).toBe('Practised by Junior Sister Mei, Brother Tao');
+
+			await page.getByTestId('arts-library-iron_body').click();
+			expect(onInspect).toHaveBeenCalledWith('iron_body');
+			expect(host.querySelector('[data-testid="arts-library-iron_body"] .new-pill')).not.toBeNull();
+
+			await view.rerender({
+				arts: artsSnapshot({ roster: FULL_ROSTER, seen: ['sect_sword_form', 'iron_body'] })
+			});
+			expect(host.querySelector('[data-testid="arts-library-iron_body"] .new-pill')).toBeNull();
+			expect(
+				host.querySelector('[data-testid="arts-library-monk_staff"] .new-pill')
+			).not.toBeNull();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('shows the candidate preview before any equip with a dashed cinnabar border', async () => {
+		const { view, host, onEquip } = mount(artsSnapshot());
+		try {
+			const preview = host.querySelector<HTMLElement>('[data-testid="arts-preview"]')!;
+			expect(preview).not.toBeNull();
+			expect(preview.textContent).toContain('Choose an art');
+			expect(getComputedStyle(preview).borderStyle).toBe('dashed');
+			expect(getComputedStyle(preview).borderTopColor).toBe('rgb(168, 44, 34)');
+			expect(host.querySelector('[data-testid="arts-equip"]')).toBeNull();
+
+			await page.getByTestId('arts-library-sect_sword_form').click();
+			await expect
+				.element(page.getByTestId('arts-preview'))
+				.toHaveAttribute('data-art-id', 'sect_sword_form');
+			expect(preview.textContent).toContain('Sword Cut');
+			expect(host.querySelector('[data-testid="arts-equip"]')).not.toBeNull();
+			await page.getByTestId('arts-equip').click();
+			expect(onEquip).toHaveBeenCalledWith('hero', 'sect_sword_form');
+			expect(host.querySelector('[data-testid="arts-preview"]')).not.toBeNull();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('exposes named regions, keyboard buttons and a working close', async () => {
+		const { view, host, onClose } = mount(artsSnapshot());
+		try {
+			expect(host.querySelector('[aria-label="Joined disciples"]')).not.toBeNull();
+			expect(host.querySelector('[aria-label="Sect library"]')).not.toBeNull();
+			expect(host.querySelector('[data-testid="arts-preview"]')?.getAttribute('aria-label')).toBe(
+				'Candidate preview'
+			);
+			expect(host.querySelectorAll('button').length).toBeGreaterThan(0);
+			for (const button of host.querySelectorAll('button')) {
+				expect(button.getAttribute('type')).toBe('button');
+			}
+
+			const close = host.querySelector<HTMLButtonElement>('[data-testid="arts-close"]')!;
+			expect(close.textContent).toContain('Close');
+			close.focus();
+			await userEvent.keyboard('{Enter}');
+			expect(onClose).toHaveBeenCalledOnce();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('keeps three columns that scroll at the 1600x900 and 1180x720 reference sizes', async () => {
+		for (const [width, height] of [
+			[1128, 818],
+			[1100, 640]
+		] as const) {
+			const host = createHost(width, height);
+			const { view } = mount(artsSnapshot({ roster: FULL_ROSTER }), host);
+			try {
+				const columns = host.querySelector<HTMLElement>('.arts-columns')!;
+				expect(getComputedStyle(columns).gridTemplateColumns.split(' ')).toHaveLength(3);
+				for (const column of host.querySelectorAll<HTMLElement>('.column')) {
+					expect(getComputedStyle(column).overflowY).toBe('auto');
+				}
+				expect(host.scrollWidth).toBeLessThanOrEqual(host.clientWidth);
+			} finally {
+				await view.unmount();
+				host.remove();
+			}
+		}
+	});
+});
