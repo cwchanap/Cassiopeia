@@ -853,23 +853,17 @@ describe('game runtime frame ordering', () => {
 		runtime.dispose();
 	});
 
-	it('clears held input when an overlay opens or closes', () => {
+	it('clears held input when stepGame reports an overlay transition', () => {
 		const runtime = createRuntime();
 
-		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
-			state.overlay = 'arts';
-		});
+		runtimeMocks.stepGame.mockImplementationOnce(() => true);
 		frame(1000);
 		expect(runtimeMocks.clear).toHaveBeenCalledTimes(1);
 
-		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
-			state.overlay = null;
-		});
+		runtimeMocks.stepGame.mockImplementationOnce(() => false);
 		frame(2000);
-		expect(runtimeMocks.clear).toHaveBeenCalledTimes(2);
+		expect(runtimeMocks.clear).toHaveBeenCalledTimes(1);
 
-		frame(3000);
-		expect(runtimeMocks.clear).toHaveBeenCalledTimes(2);
 		runtime.dispose();
 	});
 

@@ -7,6 +7,7 @@ import { createInputController } from '$lib/game/input/createInputController';
 import { getBattleInsets } from '$lib/hud/layout';
 import { createDeploymentSnapshot, createSquadBattleSnapshot } from '$lib/hud/battleFixture';
 import type { HudSnapshot } from '$lib/game/simulation/types';
+import type { GameRuntime } from '$lib/game/runtime/createGameRuntime';
 import Page from './+page.svelte';
 import '$lib/hud/hud.css';
 
@@ -21,7 +22,7 @@ const holder = vi.hoisted(() => ({
 vi.mock('$lib/game/runtime/createGameRuntime', () => ({
 	createGameRuntime: (options: {
 		onHudUpdate: (snapshot: HudSnapshot, frame?: WuxiaProjectionFrame) => void;
-	}) => {
+	}): GameRuntime => {
 		holder.publish = (snapshot, frame) => options.onHudUpdate(snapshot, frame);
 		return {
 			start: () => options.onHudUpdate(holder.snapshot!, holder.frame!),
@@ -30,6 +31,11 @@ vi.mock('$lib/game/runtime/createGameRuntime', () => ({
 			togglePause: holder.togglePause,
 			toggleInventory: () => {},
 			closeInventory: () => {},
+			toggleArts: () => {},
+			closeArts: () => {},
+			readManual: () => {},
+			equipArt: () => {},
+			inspectArt: () => {},
 			equipItem: () => {},
 			assignQuickSlot: () => {}
 		};
