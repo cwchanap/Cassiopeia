@@ -3290,6 +3290,8 @@ describe('village overlay state machine', () => {
 		stepGame(state, { ...idleInput, pause: true }, frame);
 		expect(state.overlay).toBeNull();
 		expect(state.paused).toBe(false);
+		expect(state.itemFeedback).toBe('Arts scroll closed');
+		expect(state.itemFeedbackIsRejection).toBe(false);
 
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
 		expect(state.overlay).toBe('bag');
@@ -3297,6 +3299,8 @@ describe('village overlay state machine', () => {
 		expect(state.overlay).toBeNull();
 		expect(state.paused).toBe(true);
 		expect(state.prompt).toBe('Paused');
+		expect(state.itemFeedback).toBe('Bag closed');
+		expect(state.itemFeedbackIsRejection).toBe(false);
 
 		stepGame(state, idleInput, 0, [{ type: 'toggleArts' }]);
 		expect(state.overlay).toBeNull();

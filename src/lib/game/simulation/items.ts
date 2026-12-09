@@ -316,11 +316,11 @@ export function createHudInventorySnapshot(
 		.map(([itemId, count]) => toHudInventoryItem(progress, itemId, count));
 	const manuals: HudInventoryManual[] = [];
 	for (const { itemId, name, description, count } of items) {
-		const teachesArtId = ITEM_CATALOG[itemId].teachesArtId;
-		if (!teachesArtId) {
+		const item = ITEM_CATALOG[itemId];
+		if (item.kind !== 'manual' || !item.teachesArtId) {
 			continue;
 		}
-		const known = knownArtIds.has(teachesArtId);
+		const known = knownArtIds.has(item.teachesArtId);
 		manuals.push({
 			itemId,
 			name,

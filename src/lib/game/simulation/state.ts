@@ -213,9 +213,9 @@ function stepGameFrame(
 		}
 		// An explicit pause closes the modal before pausing; a pause never strands an overlay.
 		if (state.overlay !== null) {
+			closeOverlay(state, state.overlay);
 			frame.overlayChanged = true;
 		}
-		state.overlay = null;
 		state.paused = !state.paused;
 		updatePrompt(state);
 		return;
@@ -230,8 +230,10 @@ function stepGameFrame(
 		// Escape closes whatever overlay owned focus this frame, even when a queued close or
 		// toggle already removed it; the same Escape must never fall through to pause.
 		if (state.overlay !== null || overlayAtFrameStart !== null) {
+			if (state.overlay !== null) {
+				closeOverlay(state, state.overlay);
+			}
 			frame.overlayChanged = true;
-			state.overlay = null;
 			updatePrompt(state);
 			return;
 		}
@@ -917,7 +919,7 @@ function finalizeBattleIfNeeded(state: GameState): void {
 	}
 
 	const firstWinRewards = encounter.outcomePolicy.firstWinRewards;
-	if (!firstWinRewards || state.firstWinsClaimed.includes(session.encounterId)) {
+	if (!firstWinRewards?.length || state.firstWinsClaimed.includes(session.encounterId)) {
 		return;
 	}
 	for (const reward of firstWinRewards) {
