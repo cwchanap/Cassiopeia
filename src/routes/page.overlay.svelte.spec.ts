@@ -286,6 +286,36 @@ describe('village overlay modal', () => {
 		}
 	});
 
+	it('keeps narrow arts scrolling outside overlay feedback', async () => {
+		const original = { width: window.innerWidth, height: window.innerHeight };
+		const view = render(Page);
+		try {
+			await page.viewport(320, 640);
+			const state = createInitialGameState();
+			state.overlay = 'arts';
+			state.itemFeedback = 'Cannot open the bag while the arts scroll is open';
+			holder.publish!(toHudSnapshot(state));
+			await expect.element(page.getByTestId('arts-panel')).toBeInTheDocument();
+			await expect
+				.element(page.getByTestId('item-feedback'))
+				.toHaveTextContent('Cannot open the bag while the arts scroll is open');
+
+			const panel = page.getByTestId('arts-panel').element() as HTMLElement;
+			const mount = page.getByTestId('arts-mount').element() as HTMLElement;
+			const scroller = [panel, mount].find(
+				(element) => element.scrollHeight > element.clientHeight
+			)!;
+			scroller.scrollTop = scroller.scrollHeight;
+			await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+
+			const feedbackBox = page.getByTestId('item-feedback').element().getBoundingClientRect();
+			expect(scroller.getBoundingClientRect().bottom).toBeLessThanOrEqual(feedbackBox.top + 1);
+		} finally {
+			await page.viewport(original.width, original.height);
+			await view.unmount();
+		}
+	});
+
 	it('lists manuals with Read, a disabled duplicate Read and no assign/equip controls', async () => {
 		const view = render(Page);
 		try {

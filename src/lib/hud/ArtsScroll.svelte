@@ -739,7 +739,7 @@
 		line-height: 1.3;
 		overflow-wrap: anywhere;
 	}
-	/* Below the three-column reference width, stack the columns and let the panel scroll. */
+	/* Below the three-column reference width, stack the columns and let the mount scroll. */
 	@media (max-width: 900px) {
 		.arts-scroll {
 			height: auto;
