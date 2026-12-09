@@ -1,0 +1,34 @@
+HPA-1312 battle portraits and martial art icons.
+Prompts are copied verbatim from the generation run, so a later pass can reproduce or extend them.
+Style reference for every prompt: static/images/wuxia/ink-portraits.png and ink-icons.png.
+Palette: paper #ece2cc, ink #1b1815, cinnabar #a82c22, jade #4fa58f.
+
+Robe colours that are not cinnabar or jade (pale rose, slate blue, ochre, plum) are painted as
+thin diluted washes of ink, cinnabar and paper tone so the sheet still reads as black ink with
+cinnabar and jade accents.
+
+Cell order is the contract with src/lib/hud/labels.ts; do not reorder without updating it.
+
+Portraits, battle atlas (static/images/wuxia/ink-portraits-battle.png, 4 x 2 cells of 512 px):
+  0 Junior Sister Mei    1 Brother Shi        2 Sister Lan          3 Brother Tao
+  4 Sparring Disciple    5 Senior Disciple    6 Dart Thrower        7 Gate Bandit
+
+Portrait, Bandit Chief (composited into cell 6 of static/images/wuxia/ink-portraits.png):
+  generated as one single square image, then resized to a 512 px cell.
+
+Icons, battle atlas (static/images/wuxia/ink-icons-battle.png, 4 x 2 cells of 512 px):
+  0 Stone Palm           1 Monk Staff         2 Willow Darts        3 Sect Breathing Method
+  4 Iron Body            5 Flowing Cloud Steps 6 Manual (秘籍)       7 Guard (守)
+  Sect Sword Form reuses the existing sword icon (hud-atlas.png cell 2), so it has no cell here.
+
+=== Portraits: battle atlas ===
+
+Use case: stylized-concept. Asset type: game HUD portrait sprite atlas. Paint eight distinct Chinese wuxia character busts in Chinese ink wash on aged rice paper, matching the existing wuxia ink portraits: loose dry-brush hair, bold black ink shadow shapes in the robes, soft watercolour washes, black ink with only cinnabar red #a82c22 and jade green #4fa58f accents, paper #ece2cc. Layout precisely 4 columns by 2 rows of equal square cells, image aspect 2:1, no gutters or lines, each bust centered inside its cell, head and shoulders, readable inside a 92 px circle and still recognisable at 46 px, so each face has a strong simple silhouette and one clear colour block of robe, clear empty space around each head, no art crossing cell boundaries. Robe colours are thin diluted washes only. Row 1 left to right: Junior Sister Mei, a young woman with a neat black bun, pale rose robe, a few small steel throwing darts tucked in her sash; Brother Shi, a sturdy broad-shouldered young man with short topknot, grey-green robe, a wooden monk staff rising behind his shoulder; Sister Lan, a young woman with a long black ponytail, slate blue robe, a sword hilt with a jade tassel over her shoulder; Brother Tao, a cheerful grinning young man with tousled hair, ochre robe. Row 2 left to right: Sparring Disciple, a generic sect disciple with black topknot and a dark training robe with a cinnabar sash; Senior Disciple, an older stern disciple with a greying topknot and short beard, plum robe, a wooden staff behind his shoulder; Dart Thrower, a lean sharp-eyed disciple with a cloth headband, olive robe, darts in his hand; Gate Bandit, a rough outsider with unkempt hair, a patched dark ragged coat and a dirty cloth wrapped across his face below the eyes. No text, numerals, frames, circles or borders.
+
+=== Portrait: Bandit Chief ===
+
+Use case: stylized-concept. Asset type: game HUD portrait. Paint one Chinese wuxia character bust in Chinese ink wash on aged rice paper, matching the existing wuxia ink portraits: loose dry-brush hair, bold black ink shadow shapes, soft watercolour washes, black ink with only cinnabar red #a82c22 and jade green #4fa58f accents, paper #ece2cc. Square image, bust centered, head and shoulders, readable inside a 92 px circle and still recognisable at 46 px, clear empty space around the head. Bandit Chief: a heavy broad outsider, scarred cheek and brow, wild dark hair, a fur collar over a dark coat with a cinnabar sash, a menacing grin. No text, numerals, frames, circles or borders.
+
+=== Icons: battle atlas ===
+
+Use case: stylized-concept. Asset type: game HUD icon sprite atlas. Chinese ink wash on aged rice paper #ece2cc, matching the existing wuxia ink icons: bold brush strokes, soft washes, black ink #1b1815 with only cinnabar #a82c22 and jade #4fa58f accents. Exactly 4 columns by 2 rows of equal square cells, aspect 2:1, no borders or gutters. One bold, centered, separate symbol safely within each cell, readable inside a 60 px circle. Top row left to right: Stone Palm, a single open palm strike thrust forward with ink-dust shockwave lines; Monk Staff, a long wooden staff with a jade-green cloth tie and metal ring caps; Willow Darts, three steel throwing darts fanned out with a few jade willow leaves; Sect Breathing Method, a calm seated meditating figure in profile with a jade breath swirl rising from the lips. Bottom row left to right: Iron Body, a flexed clenched fist and forearm braced like iron with dark ink cracks; Flowing Cloud Steps, two bare feet stepping lightly over jade-washed swirling clouds; Manual, a bound martial arts booklet with a cinnabar red cover, stitched spine and a jade cord; Guard, two crossed forearms braced in a defensive block. No letters, numbers, frames or UI.
