@@ -56,6 +56,7 @@ function buildDiagram(targeting: MoveTargeting): MoveDiagram {
 	);
 	const mark = (cell: Cell, kind: Exclude<MoveDiagramMark, null>) => {
 		const display = displayOf(cell);
+		/* v8 ignore next -- unreachable: the spec proves every catalog move stays in bounds */
 		if (display.x < 0 || display.x >= COLUMNS || display.z < 0 || display.z > MAX_RANGE) {
 			throw new Error(
 				`Move diagram cell (${display.x}, ${display.z}) exceeds ${COLUMNS}x${MAX_RANGE + 1} grid`
