@@ -787,14 +787,10 @@
 		height: 100%;
 		min-height: 0;
 	}
-	/* Stacked scroll body at narrow widths; the panel owns the vertical scroll. */
+	/* Stacked scroll body at narrow widths; the mount scrolls above the reserved feedback lane. */
 	@media (max-width: 900px) {
-		.arts-panel {
-			overflow: auto;
-		}
 		.arts-mount {
-			height: auto;
-			min-height: 100%;
+			overflow-y: auto;
 		}
 	}
 	.bag-panel {
