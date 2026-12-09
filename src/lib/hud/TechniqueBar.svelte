@@ -172,6 +172,17 @@
 		background: transparent;
 		box-shadow: none;
 	}
+	.techniques .arts-button:not(:disabled),
+	.quick-slots button:not(:disabled) {
+		cursor: pointer;
+	}
+	.techniques .arts-button:not(:disabled):hover .technique-art {
+		border-color: var(--cinnabar);
+		box-shadow: 0 0 12px color-mix(in srgb, var(--cinnabar) 40%, transparent);
+	}
+	.techniques .arts-button:disabled {
+		opacity: 0.55;
+	}
 	.technique,
 	.quick-slots button {
 		display: flex;

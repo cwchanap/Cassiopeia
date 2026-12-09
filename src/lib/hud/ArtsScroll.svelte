@@ -118,7 +118,6 @@
 			<span class="move-cost">{move.qiCost === 0 ? 'No qi' : `${move.qiCost} qi`}</span>
 		</div>
 		<p class="move-description">{move.description}</p>
-		<!-- T16 renders the compact move diagram in this slot, not a second move-card markup. -->
 		<div
 			class="move-diagram-slot"
 			data-testid={`arts-move-diagram-${move.moveId}`}
@@ -625,9 +624,6 @@
 		font-size: 10px;
 		line-height: 1.35;
 		overflow-wrap: anywhere;
-	}
-	.move-diagram-slot:empty {
-		display: none;
 	}
 	.candidate-preview {
 		display: grid;
