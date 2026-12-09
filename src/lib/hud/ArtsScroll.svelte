@@ -250,7 +250,7 @@
 				</ul>
 			</nav>
 
-			<section class="column sheet" aria-labelledby="arts-sheet-title">
+			<section class="column sheet" aria-labelledby="arts-sheet-title" data-testid="arts-sheet">
 				<div class="sheet-head">
 					<h3 id="arts-sheet-title">{card.name}</h3>
 					<span>Next battle</span>

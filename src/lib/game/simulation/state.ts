@@ -978,26 +978,14 @@ function processInventoryCommands(state: GameState, commands: GameCommand[]): bo
 				overlayChanged = closeOverlay(state, 'arts') || overlayChanged;
 				break;
 			case 'equipItem':
-				if (
-					mutationBlocked(
-						state,
-						'Cannot equip items right now',
-						'Cannot change your loadout during the spar'
-					)
-				) {
+				if (mutationBlocked(state, 'Cannot equip items right now')) {
 					break;
 				}
 				setItemFeedback(state, equipItem(state.items, command.itemId));
 				refreshPlayerStats(state);
 				break;
 			case 'assignQuickSlot':
-				if (
-					mutationBlocked(
-						state,
-						'Cannot assign quick slots right now',
-						'Cannot change your loadout during the spar'
-					)
-				) {
+				if (mutationBlocked(state, 'Cannot assign quick slots right now')) {
 					break;
 				}
 				setItemFeedback(state, assignQuickSlot(state.items, command.slot, command.itemId));
@@ -1009,33 +997,19 @@ function processInventoryCommands(state: GameState, commands: GameCommand[]): bo
 				}
 				break;
 			case 'readManual':
-				if (
-					mutationBlocked(
-						state,
-						'Cannot read manuals right now',
-						'Cannot read manuals during the spar'
-					)
-				) {
+				if (mutationBlocked(state, 'Cannot read manuals right now')) {
 					break;
 				}
 				applyArtsResult(state, readManual(state, command.itemId));
 				break;
 			case 'equipArt':
-				if (
-					mutationBlocked(state, 'Cannot equip arts right now', 'Cannot equip arts during the spar')
-				) {
+				if (mutationBlocked(state, 'Cannot equip arts right now')) {
 					break;
 				}
 				applyArtsResult(state, equipArt(state, command.discipleId, command.artId));
 				break;
 			case 'inspectArt':
-				if (
-					mutationBlocked(
-						state,
-						'Cannot inspect arts right now',
-						'Cannot inspect arts during the spar'
-					)
-				) {
+				if (mutationBlocked(state, 'Cannot inspect arts right now')) {
 					break;
 				}
 				applyArtsResult(state, inspectArt(state, command.artId));
@@ -1083,13 +1057,13 @@ function closeOverlay(state: GameState, overlay: GameOverlay): boolean {
 }
 
 /** Mutations run only during unpaused explore, overlays included; each command names its refusal. */
-function mutationBlocked(state: GameState, pausedMessage: string, modeMessage: string): boolean {
+function mutationBlocked(state: GameState, message: string): boolean {
 	if (state.paused) {
-		setItemFeedback(state, pausedMessage, true);
+		setItemFeedback(state, message, true);
 		return true;
 	}
 	if (state.mode.kind !== 'explore') {
-		setItemFeedback(state, modeMessage, true);
+		setItemFeedback(state, message, true);
 		return true;
 	}
 	return false;

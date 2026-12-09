@@ -184,9 +184,24 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 	);
 	await expect(externalCard).toHaveAttribute('data-art-id', 'sect_sword_form');
 
-	// The ordinary selection itself reveals the preview and its Equip in the visible sheet.
-	await expect(preview).toBeInViewport();
-	await expect(page.getByTestId('arts-equip')).toBeInViewport();
+	// The ordinary selection itself reveals the preview and its Equip fully inside the
+	// visible sheet — partial intersection is not enough.
+	const expectInsideSheet = async (testId: string) => {
+		const sheetBox = await page.getByTestId('arts-sheet').boundingBox();
+		const box = await page.getByTestId(testId).boundingBox();
+		expect(sheetBox, `${testId} sheet box`).not.toBeNull();
+		expect(box, `${testId} box`).not.toBeNull();
+		expect(box!.x, `${testId} left`).toBeGreaterThanOrEqual(sheetBox!.x - 1);
+		expect(box!.y, `${testId} top`).toBeGreaterThanOrEqual(sheetBox!.y - 1);
+		expect(box!.x + box!.width, `${testId} right`).toBeLessThanOrEqual(
+			sheetBox!.x + sheetBox!.width + 1
+		);
+		expect(box!.y + box!.height, `${testId} bottom`).toBeLessThanOrEqual(
+			sheetBox!.y + sheetBox!.height + 1
+		);
+	};
+	await expectInsideSheet('arts-preview');
+	await expectInsideSheet('arts-equip');
 
 	// Capture the scroll with its candidate preview at both reference sizes without
 	// repositioning it; the reveal above is the behaviour under test.
@@ -195,8 +210,8 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 		await settleCanvas(size);
 		await page.evaluate(() => document.fonts.ready);
 		await advanceFrame();
-		await expect(preview).toBeInViewport();
-		await expect(page.getByTestId('arts-equip')).toBeInViewport();
+		await expectInsideSheet('arts-preview');
+		await expectInsideSheet('arts-equip');
 		await attachHudShot(page, testInfo, `arts-scroll-${size.width}x${size.height}`);
 	}
 	await page.setViewportSize(VIEWPORT);
@@ -204,8 +219,8 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 	await page.evaluate(() => document.fonts.ready);
 	await advanceFrame();
 	await expect(preview).toHaveAttribute('data-art-id', 'stone_palm');
-	await expect(preview).toBeInViewport();
-	await expect(page.getByTestId('arts-equip')).toBeInViewport();
+	await expectInsideSheet('arts-preview');
+	await expectInsideSheet('arts-equip');
 	await expect(externalCard).toHaveAttribute('data-art-id', 'sect_sword_form');
 
 	// Behind the scroll: held movement stays out, and the bag shortcut is refused rather than

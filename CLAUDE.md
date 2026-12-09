@@ -82,11 +82,6 @@ The page-level Svelte component uses Svelte 5 runes (`$state`, `$derived`, `$pro
 - **`$lib` alias** is the only configured path alias (SvelteKit default). Use `$lib/game/...` rather than relative paths from routes.
 - **Adapter is `adapter-auto`** — no specific deployment target is committed; switch adapters in `svelte.config.js` when targeting a real environment.
 
-## Deferred minors (HPA-1319)
-
-- Arts and loadout rejection copy still says "during the spar" when a command lands during dialogue; refine when the copy is next touched (`state.ts`).
-- The input controller's `focusin` clears held movement through `INTERACTIVE`, whose `[contenteditable="true"]` selector misses bare/plaintext-only editors; `keydown` already covers them with `isContentEditable` (pre-existing).
-
 ## Svelte MCP
 
 The `svelte` MCP server (`.mcp.json`) provides authoritative Svelte 5 / SvelteKit docs. Prefer it over training knowledge.
