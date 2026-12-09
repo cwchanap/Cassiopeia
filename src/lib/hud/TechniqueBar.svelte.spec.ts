@@ -15,6 +15,7 @@ const quickSlots: HudQuickSlot[] = [
 function renderBar(mode: GameModeKind = 'explore', isPaused = false) {
 	const host = document.createElement('div');
 	host.className = 'hud-layer';
+	host.style.pointerEvents = 'none';
 	document.body.append(host);
 	const onToggleBag = vi.fn();
 	const onToggleArts = vi.fn();
@@ -52,6 +53,22 @@ describe('TechniqueBar', () => {
 
 			await arts.click();
 			expect(onToggleArts).toHaveBeenCalledOnce();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('lets the passive Qinggong medallion pass pointers through while Arts stays clickable', async () => {
+		const { host, view } = renderBar();
+		try {
+			const techniques = host.querySelector('.techniques')!;
+			const qinggong = host.querySelector('.technique:not(.arts-button)')!;
+			const arts = host.querySelector('.arts-button')!;
+
+			expect(getComputedStyle(techniques).pointerEvents).toBe('none');
+			expect(getComputedStyle(qinggong).pointerEvents).toBe('none');
+			expect(getComputedStyle(arts).pointerEvents).toBe('auto');
 		} finally {
 			await view.unmount();
 			host.remove();

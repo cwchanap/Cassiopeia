@@ -158,7 +158,10 @@ describe('arts progression', () => {
 
 		expect(equipArt(state, 'hero', 'shadow_fist' as ArtId).accepted).toBe(false);
 		expect(equipArt(state, 'hero', 'stone_palm').accepted).toBe(false);
-		expect(equipArt(state, 'mei', 'sect_sword_form').accepted).toBe(false);
+		expect(equipArt(state, 'lu', 'sect_sword_form')).toEqual({
+			accepted: false,
+			message: 'Senior Brother Lu has not joined the sect'
+		});
 		expect(state.roster).toEqual(before);
 	});
 

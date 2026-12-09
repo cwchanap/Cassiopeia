@@ -455,6 +455,25 @@ describe('game progress save adapter', () => {
 		expect(progress.firstWinsClaimed).toEqual(['practice_spar']);
 	});
 
+	it('copies persistent records and arrays so later state mutations cannot rewrite progress', () => {
+		const state = createInitialGameState();
+		const progress = progressOf(state);
+
+		state.items.inventory.lesser_healing_pill = 1;
+		state.quest.stepIndex = 99;
+		state.roster[0] = { ...state.roster[0], externalArtId: 'willow_darts' };
+		state.learnedArtIds.push('stone_palm');
+		state.seenArtIds.push('stone_palm');
+		state.firstWinsClaimed.push('practice_spar');
+
+		expect(progress.items.inventory.lesser_healing_pill).toBe(3);
+		expect(progress.quest).toEqual({ stepIndex: 0, stepProgress: 0 });
+		expect(progress.roster[0].externalArtId).toBe('sect_sword_form');
+		expect(progress.learnedArtIds).toEqual([]);
+		expect(progress.seenArtIds).toEqual(HERO_SEEN_ART_IDS);
+		expect(progress.firstWinsClaimed).toEqual([]);
+	});
+
 	it('returns false when storage writes fail', () => {
 		const storage = createMemoryStorage();
 		storage.setItem = () => {

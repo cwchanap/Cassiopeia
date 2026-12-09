@@ -167,30 +167,44 @@ describe('hud arts snapshot', () => {
 		}
 	});
 
-	it('cannot mutate the roster or inventory through the snapshot', () => {
+	it('reuses the arts projection until one of its persistent inputs changes', () => {
+		const state = fullRosterState();
+		const first = toHudSnapshot(state).arts!;
+		expect(toHudSnapshot(state).arts).toBe(first);
+
+		state.seenArtIds.push('monk_staff');
+		const seen = toHudSnapshot(state).arts!;
+		expect(seen).not.toBe(first);
+		expect(seen.library.external.find((entry) => entry.artId === 'monk_staff')?.isNew).toBe(false);
+		expect(toHudSnapshot(state).arts).toBe(seen);
+
+		state.items.equipment.weapon = 'tempered_practice_sword';
+		const equipped = toHudSnapshot(state).arts!;
+		expect(equipped).not.toBe(seen);
+		expect(equipped.roster[0].sheet.power).toBe(first.roster[0].sheet.power + 2);
+	});
+
+	it('freezes the reusable projection away from authoritative state', () => {
 		const state = fullRosterState();
 		const rosterBefore = structuredClone(state.roster);
 		const itemsBefore = structuredClone(state.items);
 		const arts = toHudSnapshot(state).arts!;
 
-		arts.roster[0].name = 'Changed';
-		arts.roster[0].sheet.maxHealth = 1;
-		arts.roster[0].internalSheets[0].sheet.moveBonus = 99;
-		arts.roster.push({ ...arts.roster[0] });
-		arts.library.external[0].name = 'Changed';
-		arts.library.external[0].practitioners.push({ discipleId: 'tao', name: 'Changed' });
-		arts.library.external[0].moves[0].name = 'Changed';
-		arts.library.internal[0].passive.maxQi = 1;
-		arts.library.internal.length = 0;
+		expect(Object.isFrozen(arts)).toBe(true);
+		expect(Object.isFrozen(arts.roster)).toBe(true);
+		expect(Object.isFrozen(arts.roster[0].sheet)).toBe(true);
+		expect(Object.isFrozen(arts.library.external)).toBe(true);
+		expect(Object.isFrozen(arts.library.external[0].practitioners)).toBe(true);
+		expect(Object.isFrozen(arts.library.internal[0].passive)).toBe(true);
+		expect(() => {
+			arts.roster[0].name = 'Changed';
+		}).toThrow(TypeError);
+		expect(() => {
+			arts.library.external[0].practitioners.push({ discipleId: 'tao', name: 'Changed' });
+		}).toThrow(TypeError);
 
 		expect(state.roster).toEqual(rosterBefore);
 		expect(state.items).toEqual(itemsBefore);
-
-		const fresh = toHudSnapshot(state).arts!;
-		expect(fresh.roster[0].name).toBe('Initiate');
-		expect(fresh.roster[0].sheet.maxHealth).toBeGreaterThan(1);
-		expect(fresh.library.external[0].name).toBe('Sect Sword Form');
-		expect(fresh.library.external[0].practitioners).toHaveLength(3);
-		expect(fresh.library.internal[0].passive.maxQi).toBe(100);
+		expect(toHudSnapshot(state).arts).toBe(arts);
 	});
 });

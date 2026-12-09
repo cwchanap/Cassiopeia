@@ -64,7 +64,7 @@
 	}
 
 	function changeSlot(category: ArtCategory): void {
-		libraryFilter = category;
+		libraryFilter = libraryFilter === category ? null : category;
 		candidateArtId = null;
 	}
 

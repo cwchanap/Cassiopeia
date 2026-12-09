@@ -43,7 +43,7 @@ export type GameMode =
 
 export type GameModeKind = GameMode['kind'];
 
-/** The one modal village overlay; the legacy bag isOpen flag derives from this, never stored. */
+/** The one modal village overlay. */
 export type GameOverlay = 'bag' | 'arts';
 
 export type QuestProgress = {
@@ -189,8 +189,6 @@ export type HudInventoryManual = {
 	count: number;
 	/** The taught art is already in the derived sect library. */
 	known: boolean;
-	/** Owned and teaching an art the sect does not know yet. */
-	readable: boolean;
 };
 
 export type HudEquipmentSlot = {
@@ -209,7 +207,6 @@ export type HudQuickSlot = {
 };
 
 export type HudInventorySnapshot = {
-	isOpen: boolean;
 	consumables: HudInventoryItem[];
 	equipment: HudInventoryItem[];
 	manuals: HudInventoryManual[];
@@ -711,7 +708,7 @@ export type HudSnapshot = {
 	/** The arts scroll projection; null unless the arts overlay owns focus. */
 	arts: HudArtsSnapshot | null;
 	isPaused: boolean;
-	/** Which modal overlay owns focus; the legacy bag isOpen is derived from this. */
+	/** Which modal overlay owns focus. */
 	overlay: GameOverlay | null;
 	inventory: HudInventorySnapshot;
 };

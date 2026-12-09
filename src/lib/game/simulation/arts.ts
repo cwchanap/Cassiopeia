@@ -263,7 +263,7 @@ export function equipArt(
 ): ArtsCommandResult {
 	const index = progress.roster.findIndex((entry) => entry.discipleId === discipleId);
 	if (index < 0) {
-		return reject(`${discipleId} has not joined the sect`);
+		return reject(`${DISCIPLES[discipleId]?.name ?? discipleId} has not joined the sect`);
 	}
 
 	const found = findArt(artId);

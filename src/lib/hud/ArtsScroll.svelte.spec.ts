@@ -118,13 +118,20 @@ describe('ArtsScroll', () => {
 		}
 	});
 
-	it('filters the library to the changed category', async () => {
+	it('filters the library to the changed category and clears an active filter', async () => {
 		const { view, host } = mount(artsSnapshot({ roster: FULL_ROSTER }));
 		try {
 			await page.getByTestId('arts-change-internal').click();
 			await expect.element(page.getByTestId('arts-library-iron_body')).toBeInTheDocument();
 			expect(host.querySelectorAll('[data-category="internal"]')).toHaveLength(3);
 			expect(host.querySelectorAll('[data-category="external"]')).toHaveLength(0);
+
+			await page.getByTestId('arts-change-internal').click();
+			expect(host.querySelectorAll('[data-category="internal"]')).toHaveLength(3);
+			expect(host.querySelectorAll('[data-category="external"]')).toHaveLength(3);
+			expect(
+				host.querySelector('[data-testid="arts-change-internal"]')?.getAttribute('aria-pressed')
+			).toBe('false');
 
 			await page.getByTestId('arts-change-external').click();
 			await expect.element(page.getByTestId('arts-library-monk_staff')).toBeInTheDocument();

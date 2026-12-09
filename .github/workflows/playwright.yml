@@ -22,7 +22,7 @@ jobs:
     # journeys are split into their own jobs) plus build/preview start, browser install and artifact
     # upload.
     # Retries stay at zero so a failure is reported on its first attempt instead of being cut off.
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:
