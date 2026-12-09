@@ -17,9 +17,9 @@ export default defineConfig({
 	// One browser at a time: this suite renders the whole Three.js scene through software WebGL,
 	// so parallel workers only starve each other's animation frames and layout effects.
 	workers: 1,
-	// The declared test budgets total about 35 min; a retry can exceed the 40-minute workflow
-	// ceiling. Fail fast and let the uploaded report capture the first attempt instead of claiming
-	// retries that would be killed by the job timeout.
+	// The default project's declared test budgets total about 40 min; a retry can exceed its
+	// 40-minute workflow ceiling. Fail fast and let the uploaded report capture the first attempt
+	// instead of claiming retries that would be killed by the job timeout.
 	retries: 0,
 	reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
 	use: { baseURL: previewUrl, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
@@ -34,17 +34,21 @@ export default defineConfig({
 		reuseExistingServer: false
 	},
 	testMatch: '**/*.e2e.{ts,js}',
-	// Two projects keep the heavyweight five-discipline practice journey in its own CI job while
-	// the default job still discovers every other E2E spec by pattern (demo, future specs), not by
-	// a positional allowlist. Local `bun run test:e2e`/`bun run test` runs both projects.
+	// Dedicated projects keep the heavyweight practice and arts journeys in their own CI jobs
+	// while the default job still discovers every other E2E spec by pattern (demo, future specs),
+	// not by a positional allowlist. Local `bun run test:e2e`/`bun run test` runs all projects.
 	projects: [
 		{
 			name: 'default',
-			testIgnore: ['**/squad-practice.e2e.{ts,js}']
+			testIgnore: ['**/squad-practice.e2e.{ts,js}', '**/arts-scroll.e2e.{ts,js}']
 		},
 		{
 			name: 'squad-practice',
 			testMatch: '**/squad-practice.e2e.{ts,js}'
+		},
+		{
+			name: 'arts-scroll',
+			testMatch: '**/arts-scroll.e2e.{ts,js}'
 		}
 	]
 });

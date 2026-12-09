@@ -18,8 +18,9 @@ jobs:
   playwright:
     # Playwright 1.60 does not support Ubuntu 26.04.
     runs-on: ubuntu-24.04
-    # Ceiling: the default suite's declared test budgets (the five-discipline practice journey is
-    # split into its own job) plus build/preview start, browser install and artifact upload.
+    # Ceiling: the default suite's declared test budgets (the five-discipline practice and arts
+    # journeys are split into their own jobs) plus build/preview start, browser install and artifact
+    # upload.
     # Retries stay at zero so a failure is reported on its first attempt instead of being cut off.
     timeout-minutes: 40
     steps:
@@ -71,6 +72,37 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report-squad-practice
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
+  arts-scroll:
+    # The arts browser journey has its own 10-minute test budget and runs isolated from the
+    # default serial suite on the same Ubuntu 24.04 image; one worker at a time.
+    runs-on: ubuntu-24.04
+    # 15-minute ceiling: 10 min test budget plus build/preview startup, browser install and
+    # reports.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Install Chromium
+        run: bun x playwright install --with-deps chromium
+      - name: Run Playwright arts scroll journey
+        run: bun x playwright test --project=arts-scroll
+      - name: Upload Playwright report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-arts-scroll
           path: |
             playwright-report/
             test-results/
