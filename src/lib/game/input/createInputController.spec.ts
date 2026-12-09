@@ -179,6 +179,28 @@ describe('input reset', () => {
 		input.dispose();
 	});
 
+	it('stops held movement when focus moves into a bare contenteditable editor', () => {
+		class BareEditor {
+			isContentEditable = true;
+			matches() {
+				return false;
+			}
+			closest() {
+				return null;
+			}
+		}
+		vi.stubGlobal('HTMLElement', BareEditor);
+		const editor = new BareEditor();
+		const input = createInputController(new FakeElement() as unknown as HTMLElement);
+		const keydown = listeners.get('keydown')!;
+
+		keydown({ key: 'w', preventDefault: () => {} });
+		expect(input.getSnapshot().moveZ).toBeCloseTo(-Math.SQRT1_2);
+		listeners.get('focusin')?.({ target: editor });
+		expect(input.getSnapshot()).toMatchObject({ moveX: 0, moveZ: 0 });
+		input.dispose();
+	});
+
 	it('keeps movement and E live over a focused HUD button while Enter and Space stay native', () => {
 		class HudButton {
 			matches() {

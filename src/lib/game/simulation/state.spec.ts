@@ -1015,7 +1015,7 @@ describe('wuxia simulation state', () => {
 
 		expect(state.items.equipment).toEqual(itemsBefore.equipment);
 		expect(state.items.quickSlots).toEqual(itemsBefore.quickSlots);
-		expect(state.itemFeedback).toBe('Cannot change your loadout during the spar');
+		expect(state.itemFeedback).toBe('Cannot assign quick slots right now');
 
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
 		expect(state.overlay).toBeNull();
@@ -3356,21 +3356,21 @@ describe('village overlay state machine', () => {
 	});
 
 	it('rejects stale loadout and arts commands in dialogue, deployment, combat, result and pause', () => {
-		const cases: { name: string; state: GameState; paused: boolean }[] = [];
+		const cases: { name: string; state: GameState }[] = [];
 		const dialogue = atElder();
 		stepGame(dialogue, { ...idleInput, interact: true }, frame);
-		cases.push({ name: 'dialogue', state: dialogue, paused: false });
+		cases.push({ name: 'dialogue', state: dialogue });
 
 		const deployment = createInitialGameState();
 		deployment.mode = {
 			kind: 'battle',
 			session: createDeploymentSession('practice_spar')
 		};
-		cases.push({ name: 'deployment', state: deployment, paused: false });
+		cases.push({ name: 'deployment', state: deployment });
 
 		const combat = manualBattle();
 		battleState(combat).pending = [{ type: 'holdHit' }];
-		cases.push({ name: 'combat playback', state: combat, paused: false });
+		cases.push({ name: 'combat playback', state: combat });
 
 		const result = manualBattle();
 		battleState(result).finalized = true;
@@ -3380,13 +3380,13 @@ describe('village overlay state machine', () => {
 			questAdvanced: false,
 			rounds: 1
 		};
-		cases.push({ name: 'result', state: result, paused: false });
+		cases.push({ name: 'result', state: result });
 
 		const paused = createInitialGameState();
 		paused.paused = true;
-		cases.push({ name: 'pause', state: paused, paused: true });
+		cases.push({ name: 'pause', state: paused });
 
-		for (const { name, state, paused: isPaused } of cases) {
+		for (const { name, state } of cases) {
 			// A known-unseen art and an owned item so each stale command would be legal elsewhere.
 			state.learnedArtIds = ['stone_palm'];
 			state.items.inventory.tempered_practice_sword = 1;
@@ -3395,16 +3395,12 @@ describe('village overlay state machine', () => {
 			const seenBefore = [...state.seenArtIds];
 
 			stepGame(state, idleInput, 0, [{ type: 'readManual', itemId: 'manual_stone_palm' }]);
-			expect(state.itemFeedback, name).toBe(
-				isPaused ? 'Cannot read manuals right now' : 'Cannot read manuals during the spar'
-			);
+			expect(state.itemFeedback, name).toBe('Cannot read manuals right now');
 			expect(state.itemFeedbackIsRejection, name).toBe(true);
 			expect(state.learnedArtIds, name).toEqual(['stone_palm']);
 
 			stepGame(state, idleInput, 0, [{ type: 'inspectArt', artId: 'stone_palm' }]);
-			expect(state.itemFeedback, name).toBe(
-				isPaused ? 'Cannot inspect arts right now' : 'Cannot inspect arts during the spar'
-			);
+			expect(state.itemFeedback, name).toBe('Cannot inspect arts right now');
 			expect(state.itemFeedbackIsRejection, name).toBe(true);
 			expect(state.seenArtIds, name).toEqual(seenBefore);
 			expect(state.seenArtIds, name).not.toContain('stone_palm');
@@ -3412,27 +3408,19 @@ describe('village overlay state machine', () => {
 			stepGame(state, idleInput, 0, [
 				{ type: 'equipArt', discipleId: 'hero', artId: 'stone_palm' }
 			]);
-			expect(state.itemFeedback, name).toBe(
-				isPaused ? 'Cannot equip arts right now' : 'Cannot equip arts during the spar'
-			);
+			expect(state.itemFeedback, name).toBe('Cannot equip arts right now');
 			expect(state.itemFeedbackIsRejection, name).toBe(true);
 			expect(state.roster, name).toEqual(rosterBefore);
 
 			stepGame(state, idleInput, 0, [{ type: 'equipItem', itemId: 'tempered_practice_sword' }]);
-			expect(state.itemFeedback, name).toBe(
-				isPaused ? 'Cannot equip items right now' : 'Cannot change your loadout during the spar'
-			);
+			expect(state.itemFeedback, name).toBe('Cannot equip items right now');
 			expect(state.itemFeedbackIsRejection, name).toBe(true);
 			expect(state.items, name).toEqual(itemsBefore);
 
 			stepGame(state, idleInput, 0, [
 				{ type: 'assignQuickSlot', slot: 3, itemId: 'lesser_qi_pill' }
 			]);
-			expect(state.itemFeedback, name).toBe(
-				isPaused
-					? 'Cannot assign quick slots right now'
-					: 'Cannot change your loadout during the spar'
-			);
+			expect(state.itemFeedback, name).toBe('Cannot assign quick slots right now');
 			expect(state.itemFeedbackIsRejection, name).toBe(true);
 			expect(state.items, name).toEqual(itemsBefore);
 

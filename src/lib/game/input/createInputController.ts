@@ -138,7 +138,10 @@ export function createInputController(
 	}
 
 	function onFocusin(event: FocusEvent): void {
-		if (event.target instanceof HTMLElement && event.target.closest(INTERACTIVE)) {
+		const target = event.target instanceof HTMLElement ? event.target : null;
+		// isContentEditable covers bare and plaintext-only hosts and their descendants,
+		// which the INTERACTIVE selector alone misses — same predicate as keydown.
+		if (target !== null && (target.isContentEditable || target.closest(INTERACTIVE) !== null)) {
 			heldKeys.clear();
 		}
 	}
