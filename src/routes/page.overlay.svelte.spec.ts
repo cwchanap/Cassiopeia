@@ -261,6 +261,31 @@ describe('village overlay modal', () => {
 		}
 	});
 
+	it('keeps the arts sheet clear of overlay feedback', async () => {
+		const original = { width: window.innerWidth, height: window.innerHeight };
+		const view = render(Page);
+		try {
+			await page.viewport(1180, 720);
+			const state = createInitialGameState();
+			state.overlay = 'arts';
+			state.itemFeedback = 'Learned Stone Palm';
+			holder.publish!(toHudSnapshot(state));
+			await expect.element(page.getByTestId('arts-panel')).toBeInTheDocument();
+			await expect
+				.element(page.getByTestId('item-feedback'))
+				.toHaveTextContent('Learned Stone Palm');
+
+			const columnsBox = document
+				.querySelector<HTMLElement>('[data-testid="arts-scroll"] .arts-columns')!
+				.getBoundingClientRect();
+			const feedbackBox = page.getByTestId('item-feedback').element().getBoundingClientRect();
+			expect(columnsBox.bottom).toBeLessThanOrEqual(feedbackBox.top + 1);
+		} finally {
+			await page.viewport(original.width, original.height);
+			await view.unmount();
+		}
+	});
+
 	it('lists manuals with Read, a disabled duplicate Read and no assign/equip controls', async () => {
 		const view = render(Page);
 		try {

@@ -778,7 +778,8 @@
 	.arts-panel {
 		width: min(1180px, 100%);
 		height: 100%;
-		padding: 26px;
+		/* The overlay feedback toast owns the lower lane while the modal is open. */
+		padding: 26px 26px 76px;
 		overflow: hidden;
 		pointer-events: auto;
 	}
