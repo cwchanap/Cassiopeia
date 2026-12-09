@@ -308,7 +308,6 @@ export function formatReward(reward: ItemReward | null): string | null {
 export function createHudInventorySnapshot(
 	progress: ItemProgress,
 	knownArtIds: ReadonlySet<ArtId>,
-	isOpen: boolean,
 	feedback: string | null,
 	feedbackIsRejection = false
 ): HudInventorySnapshot {
@@ -327,13 +326,11 @@ export function createHudInventorySnapshot(
 			name,
 			description,
 			count,
-			known,
-			readable: !known
+			known
 		});
 	}
 
 	return {
-		isOpen,
 		consumables: items.filter((item) => item.kind === 'consumable'),
 		equipment: items.filter((item) => item.kind === 'equipment'),
 		manuals,

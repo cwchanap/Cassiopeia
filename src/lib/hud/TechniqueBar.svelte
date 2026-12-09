@@ -163,10 +163,10 @@
 		min-width: 0;
 		padding-right: 10px;
 		border-right: 1px solid rgb(236 226 204 / 25%);
-		/* The HUD layer ignores pointers; this interactive section must restore them. */
-		pointer-events: auto;
 	}
 	.techniques .arts-button {
+		/* The HUD layer ignores pointers; this interactive control must restore them. */
+		pointer-events: auto;
 		border: 0;
 		padding: 0;
 		background: transparent;

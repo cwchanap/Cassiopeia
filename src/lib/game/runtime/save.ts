@@ -36,12 +36,18 @@ function createFreshGameProgress(): GameProgress {
 /** The only projection from live state to persisted progress; used for dirty checks and writes. */
 export function progressOf(state: GameState): GameProgress {
 	return {
-		items: state.items,
-		quest: state.quest,
-		roster: state.roster,
-		learnedArtIds: state.learnedArtIds,
-		seenArtIds: state.seenArtIds,
-		firstWinsClaimed: state.firstWinsClaimed
+		items: {
+			...state.items,
+			inventory: { ...state.items.inventory },
+			equipment: { ...state.items.equipment },
+			quickSlots: { ...state.items.quickSlots },
+			lastReward: state.items.lastReward ? { ...state.items.lastReward } : null
+		},
+		quest: { ...state.quest },
+		roster: state.roster.map((entry) => ({ ...entry })),
+		learnedArtIds: [...state.learnedArtIds],
+		seenArtIds: [...state.seenArtIds],
+		firstWinsClaimed: [...state.firstWinsClaimed]
 	};
 }
 

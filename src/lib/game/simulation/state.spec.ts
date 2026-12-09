@@ -597,8 +597,7 @@ describe('wuxia simulation state', () => {
 				name: 'Manual: Stone Palm',
 				description: 'Teaches the Stone Palm external art.',
 				count: 2,
-				known: false,
-				readable: true
+				known: false
 			}
 		]);
 
@@ -610,8 +609,7 @@ describe('wuxia simulation state', () => {
 		expect(state.roster).toEqual(cloneRoster(FULL_ROSTER));
 		expect(toHudSnapshot(state).inventory.manuals[0]).toMatchObject({
 			count: 1,
-			known: true,
-			readable: false
+			known: true
 		});
 	});
 
@@ -2437,7 +2435,6 @@ describe('battle result reward projection', () => {
 			rounds: 2
 		};
 		const hud = toHudSnapshot(state);
-		expect(hud.inventory.isOpen).toBe(false);
 		expect(hud.battle?.result).toEqual({
 			outcome: 'victory',
 			rewards: [
@@ -3240,6 +3237,16 @@ describe('village overlay state machine', () => {
 		expect(hud.itemFeedbackIsRejection).toBe(true);
 	});
 
+	it('keeps a same-frame arts edge visible as a rejection after the bag opens', () => {
+		const state = createInitialGameState();
+
+		stepGame(state, { ...idleInput, toggleInventory: true, toggleArts: true }, frame);
+
+		expect(state.overlay).toBe('bag');
+		expect(state.itemFeedback).toBe('Cannot open the arts scroll while the bag is open');
+		expect(state.itemFeedbackIsRejection).toBe(true);
+	});
+
 	it('toggles the arts scroll from the U edge in explore and never in battle', () => {
 		const state = createInitialGameState();
 		stepGame(state, { ...idleInput, toggleArts: true }, frame);
@@ -3465,18 +3472,15 @@ describe('village overlay state machine', () => {
 		expect(missing.itemFeedbackIsRejection).toBe(true);
 	});
 
-	it('derives the HUD discriminator and the legacy bag flag from one field', () => {
+	it('derives the HUD discriminator from one overlay field', () => {
 		const state = createInitialGameState();
 		expect(toHudSnapshot(state).overlay).toBeNull();
-		expect(toHudSnapshot(state).inventory.isOpen).toBe(false);
 
 		stepGame(state, idleInput, 0, [{ type: 'toggleArts' }]);
 		expect(toHudSnapshot(state).overlay).toBe('arts');
-		expect(toHudSnapshot(state).inventory.isOpen).toBe(false);
 
 		stepGame(state, idleInput, 0, [{ type: 'closeArts' }]);
 		stepGame(state, idleInput, 0, [{ type: 'toggleInventory' }]);
 		expect(toHudSnapshot(state).overlay).toBe('bag');
-		expect(toHudSnapshot(state).inventory.isOpen).toBe(true);
 	});
 });

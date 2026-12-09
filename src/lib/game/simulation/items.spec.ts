@@ -259,34 +259,27 @@ describe('item system rules', () => {
 		expect(progress.quickSlots[3]).toBeNull();
 	});
 
-	it('projects manuals with count and derived known/readable flags', () => {
+	it('projects manuals with count and the derived known flag', () => {
 		const progress = createStarterItemProgress();
 		grantItem(progress, 'manual_stone_palm', 1);
 
-		const unread = createHudInventorySnapshot(progress, new Set<ArtId>(), false, null);
+		const unread = createHudInventorySnapshot(progress, new Set<ArtId>(), null);
 		expect(unread.manuals).toEqual([
 			{
 				itemId: 'manual_stone_palm',
 				name: 'Manual: Stone Palm',
 				description: 'Teaches the Stone Palm external art.',
 				count: 1,
-				known: false,
-				readable: true
+				known: false
 			}
 		]);
 		expect(unread.consumables.map((item) => item.itemId)).not.toContain('manual_stone_palm');
 		expect(unread.equipment.map((item) => item.itemId)).not.toContain('manual_stone_palm');
 
-		const known = createHudInventorySnapshot(
-			progress,
-			new Set<ArtId>(['stone_palm']),
-			true,
-			null,
-			true
-		);
-		expect(known.manuals[0]).toMatchObject({ count: 1, known: true, readable: false });
+		const known = createHudInventorySnapshot(progress, new Set<ArtId>(['stone_palm']), null);
+		expect(known.manuals[0]).toMatchObject({ count: 1, known: true });
 
 		progress.inventory.manual_stone_palm = 0;
-		expect(createHudInventorySnapshot(progress, new Set<ArtId>(), false, null).manuals).toEqual([]);
+		expect(createHudInventorySnapshot(progress, new Set<ArtId>(), null).manuals).toEqual([]);
 	});
 });

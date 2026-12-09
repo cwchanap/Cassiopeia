@@ -143,6 +143,16 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 	await expect(page.getByTestId('scene-host')).toBeFocused();
 	expect(await mapSignature()).toBe(atRest);
 
+	// The passive Qinggong medallion is visual only: a click at its pixels reaches the scene.
+	await page.getByTestId('arts-toggle').focus();
+	const qinggongBox = await page.locator('.technique:not(.arts-button)').boundingBox();
+	expect(qinggongBox).not.toBeNull();
+	await page.mouse.click(
+		qinggongBox!.x + qinggongBox!.width / 2,
+		qinggongBox!.y + qinggongBox!.height / 2
+	);
+	await expect(page.getByTestId('scene-host')).toBeFocused();
+
 	// Arts by button: the HUD opener works too and owns focus on close.
 	await page.getByTestId('arts-toggle').click();
 	await advanceFrame();

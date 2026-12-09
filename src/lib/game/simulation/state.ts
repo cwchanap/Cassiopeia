@@ -8,6 +8,7 @@ import {
 	cloneRoster,
 	createBattle,
 	createEncounterSetup,
+	deepFreeze,
 	forecastMove,
 	getMoveTargets,
 	movementBudget,
@@ -75,6 +76,7 @@ import type {
 	GameCommand,
 	GameOverlay,
 	GameState,
+	HudArtsSnapshot,
 	HudBattle,
 	HudBattleCellTag,
 	HudBattleFighter,
@@ -368,6 +370,33 @@ function stepGameFrame(
 	updatePrompt(state);
 }
 
+type HudArtsCacheEntry = {
+	key: string;
+	snapshot: HudArtsSnapshot;
+};
+
+const hudArtsCache = new WeakMap<GameState, HudArtsCacheEntry>();
+
+/** Rebuild only when roster, knowledge, inspection or hero equipment inputs actually change. */
+function cachedHudArtsSnapshot(state: GameState, known: ReadonlySet<ArtId>): HudArtsSnapshot {
+	const key = JSON.stringify([
+		state.roster,
+		state.learnedArtIds,
+		state.seenArtIds,
+		state.items.equipment
+	]);
+	const cached = hudArtsCache.get(state);
+	if (cached?.key === key) {
+		return cached.snapshot;
+	}
+
+	const snapshot = deepFreeze(
+		createHudArtsSnapshot(state.roster, state.items, known, state.seenArtIds)
+	);
+	hudArtsCache.set(state, { key, snapshot });
+	return snapshot;
+}
+
 export function toHudSnapshot(state: GameState): HudSnapshot {
 	const step = activeQuestStep(state.quest);
 	const session = state.mode.kind === 'battle' ? state.mode.session : null;
@@ -411,16 +440,12 @@ export function toHudSnapshot(state: GameState): HudSnapshot {
 		dashCooldownMax: DASH_COOLDOWN,
 		battle,
 		deployment,
-		arts:
-			state.overlay === 'arts'
-				? createHudArtsSnapshot(state.roster, state.items, known, state.seenArtIds)
-				: null,
+		arts: state.overlay === 'arts' ? cachedHudArtsSnapshot(state, known) : null,
 		isPaused: state.paused,
 		overlay: state.overlay,
 		inventory: createHudInventorySnapshot(
 			state.items,
 			known,
-			state.overlay === 'bag',
 			state.itemFeedback,
 			state.itemFeedbackIsRejection
 		)
@@ -1081,13 +1106,14 @@ function assertNever(command: never): never {
 }
 
 function processOverlayInput(state: GameState, input: InputSnapshot): boolean {
+	let overlayChanged = false;
 	if (input.toggleInventory) {
-		return toggleOverlay(state, 'bag');
+		overlayChanged = toggleOverlay(state, 'bag');
 	}
 	if (input.toggleArts) {
-		return toggleOverlay(state, 'arts');
+		overlayChanged = toggleOverlay(state, 'arts') || overlayChanged;
 	}
-	return false;
+	return overlayChanged;
 }
 
 function refreshPlayerStats(state: GameState): void {

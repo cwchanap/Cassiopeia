@@ -18,7 +18,7 @@ export default defineConfig({
 	// so parallel workers only starve each other's animation frames and layout effects.
 	workers: 1,
 	// The default project's declared test budgets total about 40 min; a retry can exceed its
-	// 40-minute workflow ceiling. Fail fast and let the uploaded report capture the first attempt
+	// 60-minute workflow ceiling. Fail fast and let the uploaded report capture the first attempt
 	// instead of claiming retries that would be killed by the job timeout.
 	retries: 0,
 	reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
