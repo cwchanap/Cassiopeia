@@ -23,6 +23,10 @@ Portraits, battle atlas (static/images/wuxia/ink-portraits-battle.png, 4 x 2 cel
 Portrait, Bandit Chief (composited into cell 6 of static/images/wuxia/ink-portraits.png):
   generated as one single square image, then resized to a 512 px cell.
 
+Icon, Monk Staff (composited into cell 1 of static/images/wuxia/ink-icons-battle.png):
+  the first sheet's staff read as a grey sword-like rod in the HUD circle, so cell 1 is redone as
+  one single square image, then resized to a 512 px cell. See "Icon: Monk Staff, redo" below.
+
 Icons, battle atlas (static/images/wuxia/ink-icons-battle.png, 4 x 2 cells of 512 px):
   0 Stone Palm           1 Monk Staff         2 Willow Darts        3 Sect Breathing Method
   4 Iron Body            5 Flowing Cloud Steps 6 Manual (秘籍)       7 Guard (守)
@@ -34,8 +38,12 @@ Use case: stylized-concept. Asset type: game HUD portrait sprite atlas. Paint ei
 
 === Portrait: Bandit Chief ===
 
-Use case: stylized-concept. Asset type: game HUD portrait. Paint one Chinese wuxia character bust in Chinese ink wash on aged rice paper, matching the existing wuxia ink portraits: loose dry-brush hair, bold black ink shadow shapes, soft watercolour washes, black ink with only cinnabar red #a82c22 and jade green #4fa58f accents, paper #ece2cc. Square image, bust centered, head and shoulders, readable inside a 92 px circle and still recognisable at 46 px, clear empty space around the head. Bandit Chief: a heavy broad outsider, scarred cheek and brow, wild dark hair, a fur collar over a dark coat with a cinnabar sash, a menacing grin. No text, numerals, frames, circles or borders.
+Use case: stylized-concept. Asset type: game HUD portrait. Paint one Chinese wuxia character bust in Chinese ink wash on aged rice paper, matching the existing wuxia ink portraits: loose dry-brush hair, bold black ink shadow shapes, soft watercolour washes, black ink with only cinnabar red #a82c22 and jade green #4fa58f accents, paper #ece2cc. Square image, bust centered, head and shoulders, readable inside a 92 px circle and still recognisable at 46 px, clear empty space around the head. Bandit Chief: a heavy broad outsider, scarred cheek and brow, wild dark hair, a fur collar over a dark coat with a cinnabar sash, mouth closed in a hard scowl, narrowed eyes glaring straight at the viewer, chin lowered, no smile and no teeth, clearly unlike the laughing Peddler Wei. No text, numerals, frames, circles or borders.
 
 === Icons: battle atlas ===
 
 Use case: stylized-concept. Asset type: game HUD icon sprite atlas. Chinese ink wash on aged rice paper #ece2cc, matching the existing wuxia ink icons: bold brush strokes, soft washes, black ink #1b1815 with only cinnabar #a82c22 and jade #4fa58f accents. Exactly 4 columns by 2 rows of equal square cells, aspect 2:1, no borders or gutters. One bold, centered, separate symbol safely within each cell, readable inside a 60 px circle. Top row left to right: Stone Palm, a single open palm strike thrust forward with ink-dust shockwave lines; Monk Staff, a long wooden staff with a jade-green cloth tie and metal ring caps; Willow Darts, three steel throwing darts fanned out with a few jade willow leaves; Sect Breathing Method, a calm seated meditating figure in profile with a jade breath swirl rising from the lips. Bottom row left to right: Iron Body, a flexed clenched fist and forearm braced like iron with dark ink cracks; Flowing Cloud Steps, two bare feet stepping lightly over jade-washed swirling clouds; Manual, a bound martial arts booklet with a cinnabar red cover, stitched spine and a jade cord; Guard, two crossed forearms braced in a defensive block. No letters, numbers, frames or UI.
+
+=== Icon: Monk Staff, redo (replaces cell 1 of the battle icon atlas) ===
+
+Use case: stylized-concept. Asset type: game HUD icon. Chinese ink wash on aged rice paper #ece2cc, matching the existing wuxia ink icons: bold brush strokes, soft washes, black ink #1b1815 with only cinnabar #a82c22 and jade #4fa58f accents. Square image, one bold, centered symbol safely inside the frame, readable inside a 36 px circle. Monk Staff: a plain thick brown wooden staff with clearly visible wood grain and knots, no metal parts and no caps, bound with a cinnabar red cord at the grip. Draw it standing near-vertical, slightly tilted, with a few ink swoosh lines showing a short spinning arc, so its silhouette is a tall upright pole and never a diagonal blade. No letters, numbers, frames or UI.
