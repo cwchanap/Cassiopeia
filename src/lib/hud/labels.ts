@@ -1,5 +1,5 @@
 import type { BattleSide, MoveId } from '$lib/game/simulation/battle';
-import type { ItemId, VillagerId } from '$lib/game/simulation/types';
+import type { ArtId, ItemId, VillagerId } from '$lib/game/simulation/types';
 
 export const HUD_HANZI_LABELS = {
 	health: '气血',
@@ -36,10 +36,33 @@ export function atlasBackgroundPosition(index: number): string {
 	return `${((index % 4) * 100) / 3}% ${index < 4 ? 0 : 100}%`;
 }
 
-/** ink-portraits.png cells: one atlas for portraits, distinct from hud-atlas.png below. */
-export const BATTLE_PORTRAIT_INDEX: Record<string, number> = {
-	hero: 0,
-	lu: VILLAGER_PORTRAIT_INDEX.senior_brother_lu
+/**
+ * Every atlas is a 4 x 2 grid of equal square cells. A portrait cell names its sheet:
+ * 'village' is ink-portraits.png and 'battle' is ink-portraits-battle.png; hud.css maps the
+ * sheet to its image through the `data-atlas` attribute on the drawing element.
+ */
+export type PortraitCell = { readonly atlas: 'village' | 'battle'; readonly index: number };
+
+const villagePortrait = (index: number): PortraitCell => ({ atlas: 'village', index });
+const battlePortrait = (index: number): PortraitCell => ({ atlas: 'battle', index });
+
+/**
+ * Portrait cell per fighter id; a fighter without an entry draws its hanzi medallion instead.
+ * Cell order is fixed by assets/wuxia/battle-art-prompts.txt. The painted Gate Bandit
+ * (battle 7) and Bandit Chief (village 6) have no fighter id yet; the bandit encounter maps them.
+ */
+export const BATTLE_PORTRAITS: Record<string, PortraitCell> = {
+	hero: villagePortrait(0),
+	lu: villagePortrait(VILLAGER_PORTRAIT_INDEX.senior_brother_lu),
+	mei: battlePortrait(0),
+	shi: battlePortrait(1),
+	lan: battlePortrait(2),
+	tao: battlePortrait(3),
+	practice_palm_1: battlePortrait(4),
+	practice_palm_2: battlePortrait(4),
+	practice_palm_3: battlePortrait(4),
+	practice_senior: battlePortrait(5),
+	practice_darts: battlePortrait(6)
 };
 
 /** Supported hanzi for battle chrome; every value is in the shipped font subset. */
@@ -84,33 +107,77 @@ export function battleFallbackHanzi(id: string, side?: BattleSide): string {
 	);
 }
 
-/** One item icon: an unchanged hud-atlas cell or an explicit Hanzi medallion. */
+/**
+ * Icon sheets: 'hud' is hud-atlas.png and 'battle' is ink-icons-battle.png, selected the same way
+ * as portraits. Sect Sword Form has no battle cell because it reuses the sword at hud cell 2.
+ */
+export type IconCell = { readonly atlas: 'hud' | 'battle'; readonly index: number };
+
+const hudIcon = (index: number): IconCell => ({ atlas: 'hud', index });
+
+/** ink-icons-battle.png cells, in the order fixed by assets/wuxia/battle-art-prompts.txt. */
+export const BATTLE_ICON_CELLS = {
+	stonePalm: 0,
+	monkStaff: 1,
+	willowDarts: 2,
+	sectBreathing: 3,
+	ironBody: 4,
+	flowingCloudSteps: 5,
+	manual: 6,
+	guard: 7
+} as const;
+
+const battleIcon = (index: number): IconCell => ({ atlas: 'battle', index });
+
+/** One icon per art, drawn on the arts scroll library rows. */
+export const ART_ICON: Record<ArtId, IconCell> = {
+	sect_sword_form: hudIcon(2),
+	stone_palm: battleIcon(BATTLE_ICON_CELLS.stonePalm),
+	monk_staff: battleIcon(BATTLE_ICON_CELLS.monkStaff),
+	willow_darts: battleIcon(BATTLE_ICON_CELLS.willowDarts),
+	sect_breathing: battleIcon(BATTLE_ICON_CELLS.sectBreathing),
+	iron_body: battleIcon(BATTLE_ICON_CELLS.ironBody),
+	flowing_cloud_steps: battleIcon(BATTLE_ICON_CELLS.flowingCloudSteps)
+};
+
+/** One item icon: an icon cell or an explicit Hanzi medallion for items that have no art yet. */
 export type ItemArt =
-	| { readonly kind: 'atlas'; readonly index: number }
+	| ({ readonly kind: 'atlas' } & IconCell)
 	| { readonly kind: 'hanzi'; readonly hanzi: string };
+
+const atlasArt = (cell: IconCell): ItemArt => ({ kind: 'atlas', ...cell });
 
 /**
  * Exhaustive item art, shared by the village bag, quick slots and the battle result scroll.
- * Manuals have no atlas cell, so they draw the 秘 medallion instead of borrowing wrong art.
+ * An item without a painted icon draws a Hanzi medallion instead of borrowing wrong art.
  */
 export const ITEM_ART: Record<ItemId, ItemArt> = {
-	lesser_healing_pill: { kind: 'atlas', index: 4 },
-	lesser_qi_pill: { kind: 'atlas', index: 5 },
-	training_sword: { kind: 'atlas', index: 2 },
-	linen_training_robe: { kind: 'atlas', index: 7 },
-	tempered_practice_sword: { kind: 'atlas', index: 2 },
-	reinforced_training_robe: { kind: 'atlas', index: 7 },
-	jade_breathing_charm: { kind: 'atlas', index: 3 },
-	manual_stone_palm: { kind: 'hanzi', hanzi: HUD_HANZI_LABELS.manual }
+	lesser_healing_pill: atlasArt(hudIcon(4)),
+	lesser_qi_pill: atlasArt(hudIcon(5)),
+	training_sword: atlasArt(hudIcon(2)),
+	linen_training_robe: atlasArt(hudIcon(7)),
+	tempered_practice_sword: atlasArt(hudIcon(2)),
+	reinforced_training_robe: atlasArt(hudIcon(7)),
+	jade_breathing_charm: atlasArt(hudIcon(3)),
+	manual_stone_palm: atlasArt(battleIcon(BATTLE_ICON_CELLS.manual))
 };
 
 /**
- * hud-atlas.png cells for the sword arts used by the spar: 2 straight jian (Sword Cut),
- * 1 motion trail (Piercing Thrust), 3 qi/cloud burst (Cloud Sweep). Unmapped future moves
- * fall back to no icon rather than wrong art.
+ * Move icons. The sword moves keep their own hud-atlas cells (2 straight jian for Sword Cut,
+ * 1 motion trail for Piercing Thrust, 3 qi burst for Cloud Sweep); the other arts draw one icon
+ * for all three of their moves. A future move without an entry draws no icon rather than wrong art.
  */
-export const MOVE_ART_INDEX: Partial<Record<MoveId, number>> = {
-	sword_cut: 2,
-	piercing_thrust: 1,
-	cloud_sweep: 3
+export const MOVE_ART: Partial<Record<MoveId, IconCell>> = {
+	sword_cut: hudIcon(2),
+	piercing_thrust: hudIcon(1),
+	cloud_sweep: hudIcon(3),
+	palm_strike: ART_ICON.stone_palm,
+	mountain_palm: ART_ICON.stone_palm,
+	stone_breaker: ART_ICON.stone_palm,
+	staff_sweep: ART_ICON.monk_staff,
+	crossing_staff: ART_ICON.monk_staff,
+	whirling_staff: ART_ICON.monk_staff,
+	dart_toss: ART_ICON.willow_darts,
+	twin_darts: ART_ICON.willow_darts,
+	falling_willow: ART_ICON.willow_darts
 };

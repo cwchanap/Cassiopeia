@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-svelte';
 import type { HudBattle } from '$lib/game/simulation/types';
 import { createBattleHud, createHudHost, createSquadBattleHud } from './battleFixture';
 import BattleResultScroll from './BattleResultScroll.svelte';
+import { BATTLE_ICON_CELLS, atlasBackgroundPosition } from './labels';
 import './hud.css';
 
 function resultBattle(outcome: 'victory' | 'defeat' = 'victory'): HudBattle {
@@ -95,8 +96,15 @@ describe('BattleResultScroll', () => {
 			const result = host.querySelector<HTMLElement>('[data-testid="battle-result"]')!;
 			expect(result.textContent).toContain('Manual: Stone Palm x1');
 			const reward = result.querySelector('[data-testid="battle-result-reward"]')!;
-			expect(reward.querySelector('.item-medallion')?.textContent).toBe('秘');
-			expect(reward.querySelector('.item-art')).toBeNull();
+			const manualArt = reward.querySelector<HTMLElement>('.item-art');
+			expect(manualArt?.dataset.atlas).toBe('battle');
+			expect(parseFloat(manualArt!.style.backgroundPosition)).toBeCloseTo(
+				parseFloat(atlasBackgroundPosition(BATTLE_ICON_CELLS.manual)),
+				3
+			);
+			expect(manualArt!.style.backgroundPosition.endsWith('100%')).toBe(true);
+			expect(getComputedStyle(manualArt!).backgroundImage).toContain('ink-icons-battle.png');
+			expect(reward.querySelector('.item-medallion')).toBeNull();
 			expect(reward.querySelector('[data-testid="battle-result-new-art"]')?.textContent).toBe(
 				'New art'
 			);
@@ -183,7 +191,8 @@ describe('BattleResultScroll', () => {
 			expect(rows[0].querySelector('.item-art')).not.toBeNull();
 			expect(rows[0].textContent).not.toContain('New art');
 			expect(rows[1].textContent).toContain('Manual: Stone Palm x1');
-			expect(rows[1].querySelector('.item-medallion')?.textContent).toBe('秘');
+			expect(rows[1].querySelector<HTMLElement>('.item-art')?.dataset.atlas).toBe('battle');
+			expect(rows[1].querySelector('.item-medallion')).toBeNull();
 			expect(rows[1].querySelector('[data-testid="battle-result-new-art"]')?.textContent).toBe(
 				'New art'
 			);

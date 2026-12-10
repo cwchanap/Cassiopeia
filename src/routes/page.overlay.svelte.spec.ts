@@ -328,8 +328,8 @@ describe('village overlay modal', () => {
 			const manual = page.getByTestId('bag-manual-manual_stone_palm').element();
 			expect(manual.textContent).toContain('Manual: Stone Palm');
 			expect(manual.textContent).toContain('x2');
-			expect(manual.querySelector('.item-medallion')?.textContent).toBe('秘');
-			expect(manual.querySelector('.item-art')).toBeNull();
+			expect(manual.querySelector<HTMLElement>('.item-art')?.dataset.atlas).toBe('battle');
+			expect(manual.querySelector('.item-medallion')).toBeNull();
 			expect(manual.querySelector('[data-testid^="bag-assign-"]')).toBeNull();
 			expect(manual.querySelector('[data-testid^="bag-equip-"]')).toBeNull();
 			await page.getByTestId('bag-read-manual_stone_palm').click();

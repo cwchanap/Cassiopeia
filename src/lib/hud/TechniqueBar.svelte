@@ -37,6 +37,7 @@
 		<span
 			class="item-art"
 			aria-hidden="true"
+			data-atlas={descriptor.atlas}
 			style:background-position={atlasBackgroundPosition(descriptor.index)}
 		></span>
 	{:else}
@@ -73,7 +74,7 @@
 			'Qinggong',
 			HUD_HANZI_LABELS.qinggong,
 			'Space',
-			{ kind: 'atlas', index: 1 },
+			{ kind: 'atlas', atlas: 'hud', index: 1 },
 			isPaused ? 'Paused' : cooldownText(dashCooldown),
 			!isPaused && mode !== 'dialogue',
 			dashCooldown > 0,
@@ -90,7 +91,7 @@
 			onclick={onToggleArts}
 		>
 			<span class="medallion technique-art"
-				>{@render art({ kind: 'atlas', index: 2 })}<kbd>U</kbd></span
+				>{@render art({ kind: 'atlas', atlas: 'hud', index: 2 })}<kbd>U</kbd></span
 			>
 			<strong>Arts</strong>
 			<span class="hanzi-small technique-hanzi" aria-hidden="true">{BATTLE_HANZI_LABELS.arts}</span>
@@ -126,7 +127,8 @@
 			disabled={isPaused || mode === 'dialogue'}
 			onclick={onToggleBag}
 		>
-			<span class="medallion slot-art">{@render art({ kind: 'atlas', index: 6 })}<kbd>I</kbd></span
+			<span class="medallion slot-art"
+				>{@render art({ kind: 'atlas', atlas: 'hud', index: 6 })}<kbd>I</kbd></span
 			><strong>Bag</strong>
 			<span class="hanzi-small technique-hanzi" aria-hidden="true">{HUD_HANZI_LABELS.bag}</span>
 			<small>Open</small>

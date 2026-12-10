@@ -2,7 +2,7 @@
 	import type { HudBattle } from '$lib/game/simulation/types';
 	import {
 		BATTLE_HANZI_LABELS,
-		BATTLE_PORTRAIT_INDEX,
+		BATTLE_PORTRAITS,
 		atlasBackgroundPosition,
 		battleFallbackHanzi
 	} from './labels';
@@ -13,7 +13,7 @@
 	const fighter = $derived(
 		(battle.activeId ? battle.fighters[battle.activeId] : undefined) ?? hero
 	);
-	const portrait = $derived(BATTLE_PORTRAIT_INDEX[fighter.id]);
+	const portrait = $derived(BATTLE_PORTRAITS[fighter.id]);
 	const fallback = $derived(battleFallbackHanzi(fighter.id, fighter.side));
 	const healthPercent = $derived(
 		fighter.maxHealth > 0
@@ -35,13 +35,14 @@
 	<div
 		class={['portrait-frame', { 'fallback-frame': portrait === undefined }]}
 		data-testid="battle-portrait"
-		data-portrait-index={portrait ?? ''}
+		data-portrait-index={portrait?.index ?? ''}
 	>
 		{#if portrait !== undefined}
 			<span
 				class="portrait"
 				aria-hidden="true"
-				style:background-position={atlasBackgroundPosition(portrait)}
+				data-atlas={portrait.atlas}
+				style:background-position={atlasBackgroundPosition(portrait.index)}
 			></span>
 		{:else}
 			<span class="fallback hanzi" aria-hidden="true">{fallback}</span>

@@ -144,6 +144,15 @@
 	background-repeat: no-repeat;
 }
 
+/* Second sheets: battle-only portraits and the martial art icons (see labels.ts). */
+.hud-layer .portrait[data-atlas='battle'] {
+	background-image: url('/images/wuxia/ink-portraits-battle.png');
+}
+.hud-layer .item-art[data-atlas='battle'],
+.hud-layer .move-art[data-atlas='battle'] {
+	background-image: url('/images/wuxia/ink-icons-battle.png');
+}
+
 /* Compact north-facing move diagram; the caption carries the accessible description. */
 .hud-layer .move-diagram {
 	display: flex;

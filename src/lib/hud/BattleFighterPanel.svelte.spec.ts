@@ -96,6 +96,34 @@ describe('BattleFighterPanel', () => {
 		}
 	});
 
+	it('draws a companion from the battle portrait sheet', async () => {
+		const battle = createBattleHud();
+		const mei = { ...battle.fighters.hero, id: 'mei', name: 'Junior Sister Mei', shortName: 'Mei' };
+		const host = createHudHost(1180, 720);
+		const view = render(BattleFighterPanel, {
+			target: host,
+			props: {
+				battle: {
+					...battle,
+					activeId: 'mei',
+					activeName: 'Junior Sister Mei',
+					fighters: { ...battle.fighters, mei }
+				}
+			}
+		});
+		try {
+			const frame = host.querySelector<HTMLElement>('[data-testid="battle-portrait"]')!;
+			expect(frame.getAttribute('data-portrait-index')).toBe('0');
+			const portrait = frame.querySelector<HTMLElement>('.portrait');
+			expect(portrait?.dataset.atlas).toBe('battle');
+			expect(getComputedStyle(portrait!).backgroundImage).toContain('ink-portraits-battle.png');
+			expect(frame.querySelector('.fallback')).toBeNull();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('renders empty strings for missing display fields instead of leaking undefined', async () => {
 		const battle = createBattleHud();
 		const host = createHudHost(1180, 720);

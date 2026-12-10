@@ -13,7 +13,7 @@
 		HudDeploymentEnemy
 	} from '$lib/game/simulation/types';
 	import {
-		BATTLE_PORTRAIT_INDEX,
+		BATTLE_PORTRAITS,
 		DEPLOYMENT_HANZI_LABELS,
 		atlasBackgroundPosition,
 		battleFallbackHanzi
@@ -195,7 +195,7 @@
 	<footer class="tray ink-panel" data-testid="deployment-tray" aria-label="Squad roster">
 		<ol class="roster">
 			{#each deployment.roster as card (card.discipleId)}
-				{@const portrait = BATTLE_PORTRAIT_INDEX[card.discipleId]}
+				{@const portrait = BATTLE_PORTRAITS[card.discipleId]}
 				{@const state = cardState(card)}
 				<li
 					class={['card', { selected: card.selected, placed: card.placed }]}
@@ -216,7 +216,10 @@
 					>
 						<span class="portrait-frame" aria-hidden="true">
 							{#if portrait !== undefined}
-								<span class="portrait" style:background-position={atlasBackgroundPosition(portrait)}
+								<span
+									class="portrait"
+									data-atlas={portrait.atlas}
+									style:background-position={atlasBackgroundPosition(portrait.index)}
 								></span>
 							{:else}
 								<span class="fallback hanzi">{battleFallbackHanzi(card.discipleId, 'squad')}</span>

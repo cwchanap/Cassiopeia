@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Attachment } from 'svelte/attachments';
 	import type { HudBattle } from '$lib/game/simulation/types';
-	import { BATTLE_PORTRAIT_INDEX, atlasBackgroundPosition, battleFallbackHanzi } from './labels';
+	import { BATTLE_PORTRAITS, atlasBackgroundPosition, battleFallbackHanzi } from './labels';
 
 	let { battle }: { battle: HudBattle } = $props();
 
@@ -35,7 +35,7 @@
 
 {#snippet token(id: string, small = false)}
 	{@const fighter = battle.fighters[id]}
-	{@const portrait = fighter ? BATTLE_PORTRAIT_INDEX[fighter.id] : undefined}
+	{@const portrait = fighter ? BATTLE_PORTRAITS[fighter.id] : undefined}
 	{@const active = !small && id === battle.activeId}
 	{@const acted = !small && battle.actedIds.includes(id)}
 	<li
@@ -52,7 +52,8 @@
 				<span
 					class="portrait"
 					aria-hidden="true"
-					style:background-position={atlasBackgroundPosition(portrait)}
+					data-atlas={portrait.atlas}
+					style:background-position={atlasBackgroundPosition(portrait.index)}
 				></span>
 			{:else}
 				<span class="fallback hanzi" aria-hidden="true"

@@ -9,6 +9,13 @@ cinnabar and jade accents.
 
 Cell order is the contract with src/lib/hud/labels.ts; do not reorder without updating it.
 
+Runtime preparation: scripts/build_battle_art_atlases.py resizes both sheets from their native
+1774x887 to 2048x1024 (512 px cells) and resizes the 1254x1254 Bandit Chief to one 512 px cell.
+Generated with Codex built-in image generation (gpt-6-luna, xhigh effort) with
+static/images/wuxia/ink-portraits.png and ink-icons.png attached as the style reference. The icon
+sheet needed two attempts because the first was refused by the image violence filter; the other
+two images needed one each.
+
 Portraits, battle atlas (static/images/wuxia/ink-portraits-battle.png, 4 x 2 cells of 512 px):
   0 Junior Sister Mei    1 Brother Shi        2 Sister Lan          3 Brother Tao
   4 Sparring Disciple    5 Senior Disciple    6 Dart Thrower        7 Gate Bandit
