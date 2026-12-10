@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { battleLayout } from './layout';
 import { createBattleHud, createBattleHudWithForecast, createHudHost } from './battleFixture';
-import { MOVE_ART_INDEX, atlasBackgroundPosition } from './labels';
+import { MOVE_ART, atlasBackgroundPosition } from './labels';
 import BattleActionBar from './BattleActionBar.svelte';
 import './hud.css';
 
@@ -51,10 +51,10 @@ describe('BattleActionBar', () => {
 					qi
 				);
 			}
-			expect(MOVE_ART_INDEX).toMatchObject({
-				sword_cut: 2,
-				piercing_thrust: 1,
-				cloud_sweep: 3
+			expect(MOVE_ART).toMatchObject({
+				sword_cut: { atlas: 'hud', index: 2 },
+				piercing_thrust: { atlas: 'hud', index: 1 },
+				cloud_sweep: { atlas: 'hud', index: 3 }
 			});
 			for (const [slot, moveId] of [
 				['basic', 'sword_cut'],
@@ -67,7 +67,7 @@ describe('BattleActionBar', () => {
 				expect(art).not.toBeNull();
 				expect(art!.closest('.move-circle')?.getAttribute('aria-hidden')).toBe('true');
 				expect(parseFloat(art!.style.backgroundPosition)).toBeCloseTo(
-					parseFloat(atlasBackgroundPosition(MOVE_ART_INDEX[moveId]!)),
+					parseFloat(atlasBackgroundPosition(MOVE_ART[moveId]!.index)),
 					3
 				);
 				expect(art!.style.backgroundPosition.endsWith('0%')).toBe(true);
@@ -465,10 +465,53 @@ describe('BattleActionBar', () => {
 		}
 	});
 
+	it('draws the battle icon sheet for the palm, staff and dart arts', async () => {
+		const battle = createBattleHud();
+		const moveIds = ['palm_strike', 'staff_sweep', 'twin_darts'] as const;
+		const moves = battle.moves.map((move, index) => ({
+			...move,
+			moveId: moveIds[index],
+			enabled: true,
+			reason: null
+		}));
+		const host = createHudHost(1180, 720);
+		const view = render(BattleActionBar, {
+			target: host,
+			props: {
+				battle: { ...battle, moves },
+				isPaused: false,
+				onIntent: () => {},
+				onPause: () => {}
+			}
+		});
+		try {
+			for (const [slot, moveId] of [
+				['basic', 'palm_strike'],
+				['technique', 'staff_sweep'],
+				['finisher', 'twin_darts']
+			] as const) {
+				const art = host.querySelector<HTMLElement>(
+					`[data-testid="battle-move-${slot}"] .move-art`
+				);
+				expect(art?.dataset.atlas).toBe('battle');
+				expect(parseFloat(art!.style.backgroundPosition)).toBeCloseTo(
+					parseFloat(atlasBackgroundPosition(MOVE_ART[moveId]!.index)),
+					3
+				);
+				expect(getComputedStyle(art!).backgroundImage).toContain('ink-icons-battle.png');
+			}
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('omits the move art for a move with no atlas mapping', async () => {
 		const battle = createBattleHud();
 		const moves = battle.moves.map((move, index) =>
-			index === 0 ? { ...move, moveId: 'palm_strike' as const, enabled: true, reason: null } : move
+			index === 0
+				? { ...move, moveId: 'unpainted_move' as unknown as typeof move.moveId, enabled: true }
+				: move
 		);
 		const host = createHudHost(1180, 720);
 		const view = render(BattleActionBar, {

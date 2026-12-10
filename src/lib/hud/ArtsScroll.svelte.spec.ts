@@ -64,6 +64,13 @@ describe('ArtsScroll', () => {
 			expect(host.querySelector('[data-testid="arts-library-sect_breathing"]')).not.toBeNull();
 			expect(host.querySelector('[data-testid="arts-library-monk_staff"]')).toBeNull();
 			expect(host.querySelector('[data-testid="arts-library-willow_darts"]')).toBeNull();
+			// The sword form reuses the hud sword icon; the breathing method has its own battle icon.
+			expect(
+				host.querySelector<HTMLElement>('[data-testid="arts-icon-sect_sword_form"]')?.dataset.atlas
+			).toBe('hud');
+			const breathing = host.querySelector<HTMLElement>('[data-testid="arts-icon-sect_breathing"]');
+			expect(breathing?.dataset.atlas).toBe('battle');
+			expect(getComputedStyle(breathing!).backgroundImage).toContain('ink-icons-battle.png');
 			expect(host.textContent).not.toContain('Junior Sister Mei');
 			expect(host.textContent).not.toContain('Brother Shi');
 		} finally {

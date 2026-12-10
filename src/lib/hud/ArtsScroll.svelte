@@ -11,10 +11,11 @@
 	} from '$lib/game/simulation/types';
 	import {
 		BATTLE_HANZI_LABELS,
-		BATTLE_PORTRAIT_INDEX,
+		BATTLE_PORTRAITS,
 		HUD_HANZI_LABELS,
 		atlasBackgroundPosition,
-		battleFallbackHanzi
+		battleFallbackHanzi,
+		ART_ICON
 	} from './labels';
 	import MoveDiagram from './MoveDiagram.svelte';
 
@@ -98,11 +99,13 @@
 </script>
 
 {#snippet portrait(discipleId: DiscipleId)}
+	{@const cell = BATTLE_PORTRAITS[discipleId]}
 	<span class="portrait-frame" aria-hidden="true">
-		{#if BATTLE_PORTRAIT_INDEX[discipleId] !== undefined}
+		{#if cell !== undefined}
 			<span
 				class="portrait"
-				style:background-position={atlasBackgroundPosition(BATTLE_PORTRAIT_INDEX[discipleId])}
+				data-atlas={cell.atlas}
+				style:background-position={atlasBackgroundPosition(cell.index)}
 			></span>
 		{:else}
 			<span class="fallback hanzi">{battleFallbackHanzi(discipleId, 'squad')}</span>
@@ -193,9 +196,14 @@
 			aria-controls="arts-preview"
 			onclick={() => selectArt(entry.artId)}
 		>
-			<span class="medallion category-medallion hanzi" aria-hidden="true"
-				>{category === 'external' ? BATTLE_HANZI_LABELS.arts : HUD_HANZI_LABELS.qi}</span
-			>
+			<span class="medallion category-medallion art-medallion" aria-hidden="true">
+				<span
+					class="item-art"
+					data-testid={`arts-icon-${entry.artId}`}
+					data-atlas={ART_ICON[entry.artId].atlas}
+					style:background-position={atlasBackgroundPosition(ART_ICON[entry.artId].index)}
+				></span>
+			</span>
 			<span class="library-copy">
 				<span class="library-name"
 					>{entry.name}{#if entry.isNew}<span
@@ -680,6 +688,12 @@
 		color: var(--gold);
 		font-size: 12px;
 		line-height: 1;
+	}
+	.art-medallion .item-art {
+		display: block;
+		width: 100%;
+		height: 100%;
+		border-radius: 50%;
 	}
 	.library-group-title .category-medallion {
 		width: 24px;

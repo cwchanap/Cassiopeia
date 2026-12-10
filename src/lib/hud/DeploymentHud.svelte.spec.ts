@@ -151,20 +151,20 @@ describe('DeploymentHud', () => {
 			await expect.element(page.getByTestId('deployment-begin')).toHaveTextContent('Begin battle');
 			await expect.element(page.getByTestId('deployment-return')).toHaveTextContent('Return');
 
-			// Hero and Lu reuse the authored ink portraits; companions get their hanzi medallions.
-			for (const id of ['hero', 'lu'] as const) {
-				expect(card(id).querySelector('.portrait')).not.toBeNull();
-				expect(card(id).querySelector('.fallback')).toBeNull();
-			}
-			const medallions: [DiscipleId, string][] = [
-				['mei', '梅'],
-				['shi', '石'],
-				['lan', '岚'],
-				['tao', '陶']
+			// Every disciple draws a painted portrait; the hero and Lu stay on the village sheet and
+			// the four companions come from the battle sheet.
+			const sheets: [DiscipleId, 'village' | 'battle'][] = [
+				['hero', 'village'],
+				['lu', 'village'],
+				['mei', 'battle'],
+				['shi', 'battle'],
+				['lan', 'battle'],
+				['tao', 'battle']
 			];
-			for (const [id, glyph] of medallions) {
-				expect(card(id).querySelector('.portrait')).toBeNull();
-				expect(card(id).querySelector('.fallback')?.textContent).toBe(glyph);
+			for (const [id, atlas] of sheets) {
+				const portrait = card(id).querySelector<HTMLElement>('.portrait');
+				expect(portrait?.dataset.atlas).toBe(atlas);
+				expect(card(id).querySelector('.fallback')).toBeNull();
 			}
 
 			view.rerender({

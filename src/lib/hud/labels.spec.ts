@@ -1,0 +1,78 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { DISCIPLES, ENCOUNTERS } from '$lib/game/simulation/battle/squadContent';
+import { ART_ICON, BATTLE_ICON_CELLS, BATTLE_PORTRAITS, ITEM_ART, MOVE_ART } from './labels';
+import type { IconCell, PortraitCell } from './labels';
+
+/** Width and height from a PNG's IHDR chunk. */
+function pngSize(path: string): { width: number; height: number } {
+	const header = readFileSync(path);
+	return { width: header.readUInt32BE(16), height: header.readUInt32BE(20) };
+}
+
+const CELLS_PER_SHEET = 8;
+
+describe('battle portrait and icon atlas mapping', () => {
+	it('ships every sheet as a 4 x 2 grid of 512 px cells', () => {
+		for (const sheet of [
+			'ink-portraits.png',
+			'ink-portraits-battle.png',
+			'ink-icons-battle.png',
+			'hud-atlas.png'
+		]) {
+			expect(pngSize(`static/images/wuxia/${sheet}`), sheet).toEqual({ width: 2048, height: 1024 });
+		}
+	});
+
+	it('gives every disciple and every authored encounter fighter a portrait', () => {
+		const fighterIds = [
+			...Object.keys(DISCIPLES),
+			...Object.values(ENCOUNTERS).flatMap((encounter) => encounter.enemies.map(({ id }) => id))
+		];
+		for (const id of fighterIds) {
+			expect(BATTLE_PORTRAITS[id], id).toBeDefined();
+		}
+	});
+
+	it('never shares a cell between different painted characters', () => {
+		// The three Sparring Disciples are one authored look on purpose.
+		const sharedLook = ['practice_palm_1', 'practice_palm_2', 'practice_palm_3'];
+		const cells = Object.entries(BATTLE_PORTRAITS)
+			.filter(([id]) => !sharedLook.slice(1).includes(id))
+			.map(([, cell]: [string, PortraitCell]) => `${cell.atlas}:${cell.index}`);
+		expect(new Set(cells).size).toBe(cells.length);
+		for (const cell of Object.values(BATTLE_PORTRAITS)) {
+			expect(Number.isInteger(cell.index) && cell.index >= 0 && cell.index < CELLS_PER_SHEET).toBe(
+				true
+			);
+		}
+		// Cell 6 of the village sheet holds the painted Bandit Chief; no live fighter uses it yet.
+		expect(cells).not.toContain('village:6');
+	});
+
+	it('keeps every art, move and item icon inside its sheet', () => {
+		const iconCells: IconCell[] = [
+			...Object.values(ART_ICON),
+			...Object.values(MOVE_ART),
+			...Object.values(ITEM_ART).flatMap((art) => (art.kind === 'atlas' ? [art] : []))
+		];
+		for (const cell of iconCells) {
+			expect(Number.isInteger(cell.index) && cell.index >= 0 && cell.index < CELLS_PER_SHEET).toBe(
+				true
+			);
+		}
+	});
+
+	it('keeps the eight painted battle icons distinct and in the authored order', () => {
+		expect(Object.values(BATTLE_ICON_CELLS)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+		expect(ART_ICON.sect_sword_form).toEqual({ atlas: 'hud', index: 2 });
+		expect(ITEM_ART.manual_stone_palm).toEqual({
+			kind: 'atlas',
+			atlas: 'battle',
+			index: BATTLE_ICON_CELLS.manual
+		});
+		for (const move of ['palm_strike', 'mountain_palm', 'stone_breaker'] as const) {
+			expect(MOVE_ART[move]).toBe(ART_ICON.stone_palm);
+		}
+	});
+});

@@ -13,7 +13,10 @@ Created with Blender 5.2 and the built-in image-generation tool, September 2026.
 - `hud-concept.png`: generated HUD reference using the rendered village screenshot.
 - `../../static/images/wuxia/hud-atlas.png`: generated portrait, technique, and inventory art.
 - `ink-portraits-original.png`, `ink-icons-original.png`, `rice-paper-original.png`: generated ink HUD source sheets and paper; prompts and runtime preparation are in `ink-hud-prompts.txt`.
-- `../../static/images/wuxia/ink-portraits.png`: 4×2 portrait atlas. Cells 0–5: Initiate, Elder Shen, Senior Brother Lu, Auntie Qin, Old Zhu, Peddler Wei; 6–7 are blank.
+- `../../static/images/wuxia/ink-portraits.png`: 4×2 portrait atlas. Cells 0–5: Initiate, Elder Shen, Senior Brother Lu, Auntie Qin, Old Zhu, Peddler Wei; 6: Bandit Chief; 7 is blank.
+- `../../static/images/wuxia/ink-portraits-battle.png`: 4×2 battle portrait atlas. Cells 0–7: Junior Sister Mei, Brother Shi, Sister Lan, Brother Tao, Sparring Disciple, Senior Disciple, Dart Thrower, Gate Bandit.
+- `../../static/images/wuxia/ink-icons-battle.png`: 4×2 martial art icon atlas. Cells 0–7: Stone Palm, Monk Staff, Willow Darts, Sect Breathing Method, Iron Body, Flowing Cloud Steps, Manual, Guard. Sect Sword Form reuses the sword in `hud-atlas.png`.
+- `ink-portraits-battle-original.png`, `ink-portrait-bandit-chief-original.png`, `ink-icons-battle-original.png`: generated sources for the three files above; prompts and cell order are in `battle-art-prompts.txt`, and `../../scripts/build_battle_art_atlases.py` rebuilds the runtime atlases (and pastes the Bandit Chief into cell 6 of `ink-portraits.png`).
 - `../../static/images/wuxia/ink-icons.png`: 4×2 icon atlas. Cells 0–6: Qinggong, Strike, Qi burst, healing pill, qi pill, bag, training robe; 7 is blank. The existing HUD atlas combines Initiate and these seven icons in its original order.
 - `../../static/images/wuxia/rice-paper.png`: seamless 1024×1024 rice-paper tile for scroll and dialogue panels.
   The HUD displays the eight cells with CSS; `hud-prompts.txt` preserves both exact prompts.
@@ -92,7 +95,9 @@ tends the bell, take the eastern bypass around the ancestral hall to the monaste
 the west riverbank south and cross the final bridge to Jadebank Market where Peddler Wei works
 the boardwalk. The far northern bridge loops back to the rice farms.
 
-The runtime HUD (`src/lib/hud/`) consumes these atlases directly: `ink-portraits.png` cells
+The runtime HUD (`src/lib/hud/`) consumes these atlases directly. Every portrait and icon cell
+names its sheet in `src/lib/hud/labels.ts` (`BATTLE_PORTRAITS`, `ART_ICON`, `MOVE_ART`, `ITEM_ART`),
+and `hud.css` maps the `data-atlas` attribute to the battle sheets. `ink-portraits.png` cells
 0–5 map Initiate, Elder Shen, Senior Brother Lu, Auntie Qin, Old Zhu and Peddler Wei to the
 dialogue scroll portrait and vitals portrait, while `../../static/images/wuxia/hud-atlas.png`
 combines cell 0 (Initiate) with the seven `ink-icons.png` cells in order — cells 1–7 are

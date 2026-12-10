@@ -317,6 +317,7 @@
 		<span
 			class="item-art"
 			aria-hidden="true"
+			data-atlas={descriptor.atlas}
 			style:background-position={atlasBackgroundPosition(descriptor.index)}
 		></span>
 	{:else}

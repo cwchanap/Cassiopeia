@@ -138,6 +138,7 @@
 				<span class="reward-art" aria-hidden="true"
 					>{#if rewardArt.kind === 'atlas'}<span
 							class="item-art"
+							data-atlas={rewardArt.atlas}
 							style:background-position={atlasBackgroundPosition(rewardArt.index)}
 						></span>{:else}<span class="item-medallion">{rewardArt.hanzi}</span>{/if}</span
 				>

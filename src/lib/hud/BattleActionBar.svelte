@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { BattleIntent, HudBattle, HudBattleMove } from '$lib/game/simulation/types';
-	import { BATTLE_HANZI_LABELS, ITEM_ART, MOVE_ART_INDEX, atlasBackgroundPosition } from './labels';
+	import { BATTLE_HANZI_LABELS, ITEM_ART, MOVE_ART, atlasBackgroundPosition } from './labels';
 
 	let {
 		battle,
@@ -93,7 +93,7 @@
 			<div class="moves" role="group" aria-label="Art moves">
 				{#each battle.moves as move (move.slot)}
 					{@const selected = battle.selection.moveId === move.moveId}
-					{@const artIndex = MOVE_ART_INDEX[move.moveId]}
+					{@const moveArt = MOVE_ART[move.moveId]}
 					<button
 						type="button"
 						class={['move', { selected }]}
@@ -107,8 +107,11 @@
 						onclick={(event) => send(event, { type: 'selectMove', slot: move.slot })}
 					>
 						<span class="move-circle medallion" aria-hidden="true">
-							{#if artIndex !== undefined}
-								<span class="move-art" style:background-position={atlasBackgroundPosition(artIndex)}
+							{#if moveArt !== undefined}
+								<span
+									class="move-art"
+									data-atlas={moveArt.atlas}
+									style:background-position={atlasBackgroundPosition(moveArt.index)}
 								></span>
 							{/if}
 							<span class="move-key">{slotKey(move)}</span>
@@ -141,6 +144,7 @@
 								{#if pillArt.kind === 'atlas'}
 									<span
 										class="item-art"
+										data-atlas={pillArt.atlas}
 										style:background-position={atlasBackgroundPosition(pillArt.index)}
 									></span>
 								{:else}

@@ -85,10 +85,14 @@ describe('wuxia hanzi font subset', () => {
 		}
 	});
 
-	it('covers every item art Hanzi medallion', () => {
-		const needed = Object.values(ITEM_ART)
-			.filter((itemArt) => itemArt.kind === 'hanzi')
-			.flatMap((itemArt) => cjkChars(itemArt.hanzi));
+	it('covers every item art Hanzi medallion and the manual fallback glyph', () => {
+		// Manuals have painted art now; 秘 stays the medallion for an item that has none yet.
+		const needed = [
+			...cjkChars(HUD_HANZI_LABELS.manual),
+			...Object.values(ITEM_ART)
+				.filter((itemArt) => itemArt.kind === 'hanzi')
+				.flatMap((itemArt) => cjkChars(itemArt.hanzi))
+		];
 		expect(needed).toContain(HUD_HANZI_LABELS.manual);
 		for (const ch of needed) {
 			expect(manifest, `manifest missing ${ch}`).toContain(ch);

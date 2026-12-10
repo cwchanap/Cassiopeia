@@ -1,18 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { GameModeKind, HudQuickSlot } from '$lib/game/simulation/types';
-import { ITEM_ART, HUD_HANZI_LABELS } from './labels';
+import { BATTLE_ICON_CELLS, HUD_HANZI_LABELS, ITEM_ART, atlasBackgroundPosition } from './labels';
+import type { ItemArt } from './labels';
 import TechniqueBar from './TechniqueBar.svelte';
 import './hud.css';
 
 const quickSlots: HudQuickSlot[] = [
 	{ slot: 1, itemId: 'lesser_healing_pill', label: 'Heal Pill', count: 3, usable: false },
-	// Real slots never take a manual; this only exercises the Hanzi descriptor branch.
+	// Real slots never take a manual; it is the one item whose art sits on the battle icon sheet.
 	{ slot: 2, itemId: 'manual_stone_palm', label: 'Stone Palm', count: 1, usable: false },
 	{ slot: 3, itemId: null, label: 'Empty', count: 0, usable: false }
 ];
 
-function renderBar(mode: GameModeKind = 'explore', isPaused = false) {
+function renderBar(
+	mode: GameModeKind = 'explore',
+	isPaused = false,
+	itemArt: Record<string, ItemArt> = ITEM_ART
+) {
 	const host = document.createElement('div');
 	host.className = 'hud-layer';
 	host.style.pointerEvents = 'none';
@@ -27,7 +32,7 @@ function renderBar(mode: GameModeKind = 'explore', isPaused = false) {
 			dashCooldown: 0,
 			dashCooldownMax: 3,
 			quickSlots,
-			itemArt: ITEM_ART,
+			itemArt,
 			onToggleBag,
 			onToggleArts
 		}
@@ -93,7 +98,7 @@ describe('TechniqueBar', () => {
 		}
 	});
 
-	it('keeps the bag control and renders item art descriptors, including Hanzi medallions', async () => {
+	it('keeps the bag control and draws item art from the hud and battle icon sheets', async () => {
 		const { host, view, onToggleBag } = renderBar();
 		try {
 			const bag = host.querySelector<HTMLButtonElement>('[data-testid="bag-toggle"]')!;
@@ -103,10 +108,31 @@ describe('TechniqueBar', () => {
 
 			const atlas = host.querySelector('[data-testid="quick-slot-1"] .item-art');
 			expect(atlas).not.toBeNull();
-			const medallion = host.querySelector('[data-testid="quick-slot-2"] .item-medallion');
-			expect(medallion?.textContent).toBe(HUD_HANZI_LABELS.manual);
-			expect(host.querySelector('[data-testid="quick-slot-2"] .item-art')).toBeNull();
+			expect((atlas as HTMLElement).dataset.atlas).toBe('hud');
+			const manual = host.querySelector<HTMLElement>('[data-testid="quick-slot-2"] .item-art');
+			expect(manual?.dataset.atlas).toBe('battle');
+			expect(parseFloat(manual!.style.backgroundPosition)).toBeCloseTo(
+				parseFloat(atlasBackgroundPosition(BATTLE_ICON_CELLS.manual)),
+				3
+			);
+			expect(manual!.style.backgroundPosition.endsWith('100%')).toBe(true);
+			expect(host.querySelector('[data-testid="quick-slot-2"] .item-medallion')).toBeNull();
 			expect(host.querySelector('[data-testid="quick-slot-3"] .empty-mark')?.textContent).toBe('◇');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('draws a Hanzi medallion for an item that has no painted icon yet', async () => {
+		const { host, view } = renderBar('explore', false, {
+			...ITEM_ART,
+			manual_stone_palm: { kind: 'hanzi', hanzi: HUD_HANZI_LABELS.manual }
+		});
+		try {
+			const slot = host.querySelector('[data-testid="quick-slot-2"]')!;
+			expect(slot.querySelector('.item-medallion')?.textContent).toBe(HUD_HANZI_LABELS.manual);
+			expect(slot.querySelector('.item-art')).toBeNull();
 		} finally {
 			await view.unmount();
 			host.remove();
