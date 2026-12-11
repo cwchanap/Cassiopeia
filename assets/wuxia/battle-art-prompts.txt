@@ -16,6 +16,13 @@ static/images/wuxia/ink-portraits.png and ink-icons.png attached as the style re
 sheet needed two attempts because the first was refused by the image violence filter; the other
 two images needed one each.
 
+Review follow-up: in the HUD circle the sheet's Monk Staff (metal rod on a diagonal) was
+indistinguishable from the sword icon, and the Bandit Chief laughed like Peddler Wei. The staff was
+regenerated as a single upright wooden pole (ink-icon-monk-staff-original.png, pasted into cell 1)
+and the Bandit Chief was regenerated with a scowl (ink-portrait-bandit-chief-original.png).
+Both took one attempt each. The Bandit Chief prompt below is the rewritten one; the staff line in
+the icon sheet prompt is kept as the record of the first pass and is superseded by the redo prompt.
+
 Portraits, battle atlas (static/images/wuxia/ink-portraits-battle.png, 4 x 2 cells of 512 px):
   0 Junior Sister Mei    1 Brother Shi        2 Sister Lan          3 Brother Tao
   4 Sparring Disciple    5 Senior Disciple    6 Dart Thrower        7 Gate Bandit
