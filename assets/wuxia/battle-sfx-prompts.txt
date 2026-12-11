@@ -1,0 +1,78 @@
+HPA-1313 battle sound effects.
+Generated 2026-12-11 with the ElevenLabs Sound Effects API (POST /v1/sound-generation),
+model eleven_text_to_sound_v3, prompt_influence 0.5, output wav_44100, one take per sound.
+Prompts are exact; duration_seconds is what was requested.
+
+Runtime preparation: trim leading silence (5 ms pre-roll) and the tail below -50 dB of peak,
+2 ms fade-in and 40 ms fade-out, mono for effects (stereo for the two stings), gain to the
+per-sound loudness below (max 400 ms momentary, LUFS) with a -1.5 dBFS peak ceiling, then
+LAME mp3 (96 kbps effects, 128 kbps stings). Impacts reach the peak ceiling before the
+loudness target, so short hits end up peak-matched rather than loudness-matched.
+
+== static/audio/battle/sword-cut.mp3 ==
+duration_seconds: 1.0   loudness target: -14 LUFS
+Prompt: Single quick sword cut, light steel jian blade slicing through cloth with a short sharp whoosh, dry and close, no reverb
+
+== static/audio/battle/sword-thrust.mp3 ==
+duration_seconds: 1.2   loudness target: -14 LUFS
+Prompt: Heavy single sword thrust, steel jian lunging forward with a forceful whoosh and a dull impact into padded cloth armor, dry, no reverb
+
+== static/audio/battle/palm-strike.mp3 ==
+duration_seconds: 0.8   loudness target: -14 LUFS
+Prompt: Open palm striking a body hard, blunt meaty thud with a cloth snap of a martial arts robe, dry and close, no reverb
+
+== static/audio/battle/staff-sweep.mp3 ==
+duration_seconds: 1.4   loudness target: -14 LUFS
+Prompt: Long wooden staff sweeping through the air with a deep whoosh, ending in a solid wooden hit, dry, no reverb
+
+== static/audio/battle/dart-throw.mp3 ==
+duration_seconds: 0.7   loudness target: -16 LUFS
+Prompt: Small steel dart thrown fast, a short thin whistle through the air, dry, no reverb
+
+== static/audio/battle/dart-hit.mp3 ==
+duration_seconds: 0.5   loudness target: -16 LUFS
+Prompt: Small steel dart striking a wooden post, a tiny sharp thunk, dry, no reverb
+
+== static/audio/battle/guard-up.mp3 ==
+duration_seconds: 0.9   loudness target: -16 LUFS
+Prompt: Fighter snapping into a defensive kung fu stance, quick robe cloth rustle and a firm foot plant on stone, dry, no reverb
+
+== static/audio/battle/guard-block.mp3 ==
+duration_seconds: 1.4   loudness target: -14 LUFS
+Prompt: Heavy blow stopped by a forearm block, solid cloth and wood thud, followed by a quick counter strike whoosh, dry, no reverb
+
+== static/audio/battle/gather-qi.mp3 ==
+duration_seconds: 1.4   loudness target: -16 LUFS
+Prompt: Soft airy wind drawn inward like a deep calm breath, a gentle rising shimmer of energy, no voice, dry
+
+== static/audio/battle/footstep-stone.mp3 ==
+duration_seconds: 0.5   loudness target: -20 LUFS
+Prompt: Single soft cloth-soled shoe footstep on a stone path, close and dry, no reverb
+
+== static/audio/battle/fighter-falls.mp3 ==
+duration_seconds: 1.4   loudness target: -14 LUFS
+Prompt: Body falling heavily onto a stone courtyard, cloth robe rustle and a dull thud, no voice, dry, no reverb
+
+== static/audio/battle/turn-chime.mp3 ==
+duration_seconds: 1.2   loudness target: -22 LUFS
+Prompt: Single soft plucked guqin note, warm and clear, short natural decay, no reverb
+
+== static/audio/battle/ui-select.mp3 ==
+duration_seconds: 0.5   loudness target: -22 LUFS
+Prompt: Tiny soft wooden tick, interface click
+
+== static/audio/battle/ui-confirm.mp3 ==
+duration_seconds: 0.5   loudness target: -20 LUFS
+Prompt: Bright short wood block knock, positive interface confirm click
+
+== static/audio/battle/ui-cancel.mp3 ==
+duration_seconds: 0.5   loudness target: -22 LUFS
+Prompt: Soft low muted wooden knock, gentle interface cancel click
+
+== static/audio/battle/victory-sting.mp3 ==
+duration_seconds: 4.0   loudness target: -16 LUFS
+Prompt: Short rising phrase on dizi bamboo flute over plucked guqin with a small hand drum hit, triumphant Chinese wuxia victory sting, clean ending, no voices
+
+== static/audio/battle/defeat-sting.mp3 ==
+duration_seconds: 4.0   loudness target: -16 LUFS
+Prompt: Short somber falling phrase on solo erhu over a low plucked guqin note, sad Chinese wuxia defeat sting, quiet clean ending, no voices
