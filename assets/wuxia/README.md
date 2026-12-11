@@ -20,6 +20,7 @@ Created with Blender 5.2 and the built-in image-generation tool, September 2026.
 - `../../static/images/wuxia/ink-icons.png`: 4×2 icon atlas. Cells 0–6: Qinggong, Strike, Qi burst, healing pill, qi pill, bag, training robe; 7 is blank. The existing HUD atlas combines Initiate and these seven icons in its original order.
 - `../../static/images/wuxia/rice-paper.png`: seamless 1024×1024 rice-paper tile for scroll and dialogue panels.
   The HUD displays the eight cells with CSS; `hud-prompts.txt` preserves both exact prompts.
+- `../../static/audio/battle/music-battle-loop.mp3`, `music-result-loop.mp3`: 60 s seamless battle and result music loops (ElevenLabs Music); prompts, loop points and loudness are in `battle-music-prompts.txt`.
 
 The ivory disciple, jade-robed elder, and burgundy rival have separate arm/leg pivots,
 layered robes, hair, facial features, and accessories. The disciples carry jian swords.
