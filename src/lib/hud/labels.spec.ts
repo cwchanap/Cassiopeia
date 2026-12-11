@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { EXTERNAL_ARTS, MOVES } from '$lib/game/simulation/battle/content';
 import { DISCIPLES, ENCOUNTERS } from '$lib/game/simulation/battle/squadContent';
 import { ART_ICON, BATTLE_ICON_CELLS, BATTLE_PORTRAITS, ITEM_ART, MOVE_ART } from './labels';
 import type { IconCell, PortraitCell } from './labels';
@@ -36,9 +37,12 @@ describe('battle portrait and icon atlas mapping', () => {
 
 	it('never shares a cell between different painted characters', () => {
 		// The three Sparring Disciples are one authored look on purpose.
-		const sharedLook = ['practice_palm_1', 'practice_palm_2', 'practice_palm_3'];
+		const [anchor, ...copies] = ['practice_palm_1', 'practice_palm_2', 'practice_palm_3'];
+		for (const id of copies) {
+			expect(BATTLE_PORTRAITS[id], id).toEqual(BATTLE_PORTRAITS[anchor]);
+		}
 		const cells = Object.entries(BATTLE_PORTRAITS)
-			.filter(([id]) => !sharedLook.slice(1).includes(id))
+			.filter(([id]) => !copies.includes(id))
 			.map(([, cell]: [string, PortraitCell]) => `${cell.atlas}:${cell.index}`);
 		expect(new Set(cells).size).toBe(cells.length);
 		for (const cell of Object.values(BATTLE_PORTRAITS)) {
@@ -71,8 +75,20 @@ describe('battle portrait and icon atlas mapping', () => {
 			atlas: 'battle',
 			index: BATTLE_ICON_CELLS.manual
 		});
-		for (const move of ['palm_strike', 'mountain_palm', 'stone_breaker'] as const) {
-			expect(MOVE_ART[move]).toBe(ART_ICON.stone_palm);
+	});
+
+	it("draws today's authored moves: sword moves keep their cells, other arts use their art icon", () => {
+		// MOVE_ART is Partial on purpose (a new move draws no icon rather than wrong art), but
+		// every move authored today must be painted.
+		for (const moveId of Object.keys(MOVES) as (keyof typeof MOVES)[]) {
+			expect(MOVE_ART[moveId], moveId).toBeDefined();
 		}
+		for (const art of Object.values(EXTERNAL_ARTS)) {
+			if (art.id === 'sect_sword_form') continue;
+			for (const moveId of Object.values(art.moves)) {
+				expect(MOVE_ART[moveId], `${art.id} / ${moveId}`).toBe(ART_ICON[art.id]);
+			}
+		}
+		expect(MOVE_ART.sword_cut).toEqual(ART_ICON.sect_sword_form);
 	});
 });

@@ -89,6 +89,34 @@ describe('BattleTurnOrder', () => {
 		}
 	});
 
+	it('draws squad companions and practice enemies from the battle portrait sheet', async () => {
+		const battle = createSquadBattleHud();
+		const host = createHudHost(1180, 720);
+		const view = render(BattleTurnOrder, { target: host, props: { battle } });
+		try {
+			const current = host.querySelector<HTMLElement>('.initiative:not(.next)')!;
+			for (const id of ['mei', 'practice_senior']) {
+				const portrait = current.querySelector<HTMLElement>(
+					`[data-fighter-id="${id}"] .token-art .portrait`
+				)!;
+				expect(portrait, id).not.toBeNull();
+				expect(portrait.dataset.atlas, id).toBe('battle');
+				expect(getComputedStyle(portrait).backgroundImage, id).toContain(
+					'ink-portraits-battle.png'
+				);
+			}
+			// The hero and Lu stay on the village sheet.
+			const hero = current.querySelector<HTMLElement>(
+				'[data-fighter-id="hero"] .token-art .portrait'
+			)!;
+			expect(hero.dataset.atlas).toBe('village');
+			expect(getComputedStyle(hero).backgroundImage).toContain('ink-portraits.png');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('falls back to a side-coloured hanzi medallion for an unknown fighter', async () => {
 		const battle = { ...createBattleHud(), order: ['hero', 'stray_blade'], nextRound: [] };
 		const host = createHudHost(1180, 720);
