@@ -32,7 +32,8 @@ MONK_STAFF_CELL = 1
 
 
 def resized(path: Path, size: tuple[int, int]) -> Image.Image:
-    return Image.open(path).convert("RGB").resize(size, Image.LANCZOS)
+    with Image.open(path) as source:
+        return source.convert("RGB").resize(size, Image.LANCZOS)
 
 
 def paste_cell(sheet: Image.Image, original: Path, index: int) -> None:
@@ -51,7 +52,9 @@ def main() -> None:
     icons.save(OUT / "ink-icons-battle.png", optimize=True)
 
     village_path = OUT / "ink-portraits.png"
-    village = Image.open(village_path).convert("RGB")
+    # Load fully and close the file before saving over it in place.
+    with Image.open(village_path) as source:
+        village = source.convert("RGB")
     if village.size != SHEET_SIZE:
         raise SystemExit(f"{village_path} is {village.size}, expected {SHEET_SIZE}")
     paste_cell(village, ASSETS / "ink-portrait-bandit-chief-original.png", BANDIT_CHIEF_CELL)
