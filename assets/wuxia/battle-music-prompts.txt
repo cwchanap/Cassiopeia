@@ -1,0 +1,33 @@
+HPA-1314 battle music loops.
+Generated 2026-12-11 with the ElevenLabs Music API (POST /v1/music), model music_v2_5,
+force_instrumental true, music_length_ms 72000, default output (mp3 48 kHz 192 kbps).
+The API has no loop switch, so each 72 s take was cut into a bar-aligned 60 s loop (see below).
+
+== static/audio/battle/music-battle-loop.mp3 (plays through deployment and the battle) ==
+Prompt:
+Seamless looping instrumental background music for a turn-based wuxia tactics battle. Traditional Chinese ensemble: guqin, dizi bamboo flute, erhu, hand drums and wood block percussion. Focused, steady and contemplative, moderate tempo around 90 BPM held constant from first bar to last, steady pulse that supports thinking without rushing. Even dynamics throughout, no build-ups, no big climax, no intro, no fade-in, no ending, no fade-out, no final cadence. The last bar leads straight back into the first bar so the track can loop forever without the ear tiring. No vocals.
+
+== static/audio/battle/music-result-loop.mp3 (plays under the victory or defeat scroll) ==
+Prompt:
+Seamless looping calm instrumental music for a wuxia battle result screen. Traditional Chinese instruments: gentle guqin, soft dizi bamboo flute and a little erhu, very light wood percussion. Calm, open and reflective, like mountain mist after a duel. Slow steady tempo around 70 BPM held constant, even dynamics, no intro, no fade-in, no ending, no fade-out, no final cadence. The last bar leads straight back into the first bar so it loops forever. No vocals.
+
+== Loop preparation ==
+1. Beat-track the take (librosa) and search beat-aligned start/end pairs whose distance is a
+   whole number of bars closest to 60 s, scoring how closely chroma, mel spectrum and onset
+   pattern after the end match those after the start.
+     battle: 180 beats (~90.7 BPM), take 0.373 s to 60.369 s, loop 59.996 s
+     result: 140 beats, take 1.333 s to 61.330 s, loop 59.997 s
+2. Align the end to the start at sample accuracy by waveform cross-correlation (±15 ms).
+3. Fold the 1.5 s of audio after the end onto the first 1.5 s with an equal-power crossfade, so the
+   last sample flows into the first.
+4. Apply one fixed gain to -20 LUFS integrated (sits under the sound effects), then encode with
+   LAME at 160 kbps, 48 kHz. The LAME gapless header keeps the decoded length exact; ffmpeg
+   decodes both files to the same sample count as the prepared loop.
+
+== Seam check (three passes, decoded mp3) ==
+battle: seam sample jump inside the normal range of its neighbours (it lands on a drum attack),
+        50 ms level step 1.4 dB (66th percentile of the track's own steps).
+result: seam sample jump 0.001, below the 25th percentile of its neighbours; level step 2.0 dB
+        (71st percentile).
+Known musical point: the battle take gets about 3 dB fuller from 42 s, so each pass eases back
+to the lighter opening at the seam. No click or tempo jump, but it is audible as a phrase restart.
