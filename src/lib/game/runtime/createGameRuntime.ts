@@ -1,4 +1,6 @@
 import { createInputController, type InputController } from '$lib/game/input/createInputController';
+import { createBattleAudio, type BattleAudio } from '$lib/game/audio/createBattleAudio';
+import { cueFor, desiredTrack } from '$lib/game/audio/battleAudioCues';
 import {
 	projectWorldToScreen,
 	unprojectToGround,
@@ -22,6 +24,7 @@ import {
 import type {
 	ArtId,
 	BattleIntent,
+	BattlePresentationNotice,
 	GameCommand,
 	GameState,
 	HudSnapshot,
@@ -68,6 +71,7 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 	let lastSavedProgress = JSON.stringify(progressOf(state));
 	let input: InputController | null = null;
 	let scene: WuxiaScene | null = null;
+	let audio: BattleAudio | null = null;
 	let frameId: number | null = null;
 	let previousTime = 0;
 	let disposed = false;
@@ -137,15 +141,40 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		const inputSnapshot = battleBlocked
 			? { ...snapshot, pause: false, battleIntents: [] }
 			: snapshot;
-		const overlayChanged = stepGame(state, inputSnapshot, deltaTime, commands);
+		const notices: BattlePresentationNotice[] = [];
+		const overlayChanged = stepGame(state, inputSnapshot, deltaTime, commands, notices);
 
 		const session = state.mode.kind === 'battle' ? state.mode.session : null;
+		const sessionChanged = state.mode.kind !== previousMode || session !== previousSession;
 		if (state.mode.kind !== previousMode || session !== previousSession || overlayChanged) {
 			pointerOnBoard = false;
 			// Enter, Retry, Return and overlay opens/closes discard held movement and edges;
 			// otherwise a key held through the change would move the village on the next frame.
 			input.clear();
 			input.setBattleActive(state.mode.kind === 'battle');
+		}
+
+		if (audio) {
+			// Session identity changes stop old effects (not music) and mark initial combat.
+			if (sessionChanged) audio.stopEffects();
+			audio.setTrack(desiredTrack(state));
+			const combat =
+				state.mode.kind === 'battle' && state.mode.session.phase === 'combat'
+					? state.mode.session
+					: null;
+			for (const notice of notices) {
+				const id = cueFor(notice, combat?.battle ?? null);
+				if (id) audio.play(id);
+			}
+			// createBattleSession replays no startup events, so the first combat frame chimes once
+			// when the shown active fighter is on the squad; enemy-first sessions stay silent.
+			if (sessionChanged && combat) {
+				const activeId = combat.shown?.activeId ?? null;
+				const actor = activeId
+					? combat.battle.fighters.find((fighter) => fighter.id === activeId)
+					: undefined;
+				if (actor?.side === 'squad') audio.play('turn-chime');
+			}
 		}
 
 		const frame = scene.render(state, deltaTime);
@@ -169,6 +198,8 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		try {
 			input = createInputController(options.host, nextBattleSequence, onPointer);
 			scene = createWuxiaScene(options.host, { getBattleInsets: options.getBattleInsets });
+			// Audio exists only after a successful scene init; a failed init installs no listeners.
+			audio = createBattleAudio();
 			publish();
 			frameId = window.requestAnimationFrame(loop);
 		} catch (error) {
@@ -315,9 +346,11 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 
 		input?.dispose();
 		scene?.dispose();
+		audio?.dispose();
 		pendingCommands = [];
 		input = null;
 		scene = null;
+		audio = null;
 	}
 
 	return {

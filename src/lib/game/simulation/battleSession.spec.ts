@@ -27,7 +27,13 @@ import {
 } from './battleSession';
 import { createStarterItemProgress } from './items';
 import { PRACTICE_DEPLOYMENT } from './practiceTactic';
-import type { BattleIntent, BattleSession, BattleSelection, QuickSlotLoadout } from './types';
+import type {
+	BattleIntent,
+	BattlePresentationNotice,
+	BattleSession,
+	BattleSelection,
+	QuickSlotLoadout
+} from './types';
 
 const frame = 1 / 60;
 
@@ -1488,5 +1494,105 @@ describe('squad combat session', () => {
 			rewards: [],
 			questAdvanced: false
 		});
+	});
+});
+
+describe('presentation notices', () => {
+	function stepWithNotices(
+		session: BattleSession,
+		intents: BattleIntent[],
+		quickSlots: QuickSlotLoadout,
+		notices: BattlePresentationNotice[],
+		reducedMotion = true
+	): BattleSessionSignal {
+		return stepBattleSession(session, intents, frame, reducedMotion, quickSlots, notices);
+	}
+
+	function drainWithNotices(
+		session: BattleSession,
+		quickSlots: QuickSlotLoadout,
+		notices: BattlePresentationNotice[],
+		reducedMotion = true
+	): void {
+		for (let index = 0; index < 400 && session.pending.length > 0; index += 1) {
+			stepWithNotices(session, [], quickSlots, notices, reducedMotion);
+		}
+		expect(session.pending).toHaveLength(0);
+	}
+
+	it('keeps a pending event silent until it is applied', () => {
+		const { session, quickSlots } = newSession();
+		const notices: BattlePresentationNotice[] = [];
+
+		stepWithNotices(
+			session,
+			[{ type: 'moveMode' }, cursor(1, 0), cursor(1, 0), cursor(1, 0), { type: 'confirm' }],
+			quickSlots,
+			notices,
+			false
+		);
+
+		expect(session.pending.length).toBeGreaterThan(0);
+		expect(notices).toEqual([]);
+
+		drainWithNotices(session, quickSlots, notices, false);
+		expect(notices.map((notice) => notice.type)).toContain('moved');
+	});
+
+	it('emits each applied event once across repeated frames', () => {
+		const { session, quickSlots } = newSession();
+		const notices: BattlePresentationNotice[] = [];
+
+		stepWithNotices(
+			session,
+			[{ type: 'moveMode' }, cursor(1, 0), cursor(1, 0), cursor(1, 0), { type: 'confirm' }],
+			quickSlots,
+			notices
+		);
+		const moveCount = notices.filter((notice) => notice.type === 'moved').length;
+		expect(moveCount).toBe(1);
+
+		// Idle frames after the drain must not duplicate anything.
+		stepWithNotices(session, [], quickSlots, notices);
+		stepWithNotices(session, [], quickSlots, notices);
+		expect(notices.filter((notice) => notice.type === 'moved')).toHaveLength(moveCount);
+	});
+
+	it('emits all real events in order under reduced motion', () => {
+		const { session, quickSlots } = newSession();
+		const notices: BattlePresentationNotice[] = [];
+
+		stepWithNotices(
+			session,
+			[{ type: 'moveMode' }, cursor(1, 0), cursor(1, 0), cursor(1, 0), { type: 'confirm' }],
+			quickSlots,
+			notices
+		);
+
+		expect(notices.map((notice) => notice.type)).toEqual(['moved']);
+	});
+
+	it('never emits the holdHit pacing beat', () => {
+		const items = createStarterItemProgress();
+		const session = createBattleSession(
+			createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, items)).state,
+			'first_day_spar'
+		);
+		const lu = session.battle.fighters.find((fighter) => fighter.id === 'lu')!;
+		lu.cell = { x: 2, z: 3 };
+		const notices: BattlePresentationNotice[] = [];
+
+		stepBattleSession(
+			session,
+			[{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }],
+			frame,
+			false,
+			items.quickSlots,
+			notices
+		);
+		drainWithNotices(session, items.quickSlots, notices, false);
+
+		expect(notices.some((notice) => notice.type === 'damaged')).toBe(true);
+		expect(notices.some((notice) => (notice as { type: string }).type === 'holdHit')).toBe(false);
 	});
 });

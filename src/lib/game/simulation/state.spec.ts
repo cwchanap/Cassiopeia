@@ -28,6 +28,7 @@ import { PRACTICE_DEPLOYMENT } from './practiceTactic';
 import { loadGameProgress, progressOf, saveGameProgress } from '$lib/game/runtime/save';
 import type {
 	BattleIntent,
+	BattlePresentationNotice,
 	BattleSession,
 	DeploymentSession,
 	GameCommand,
@@ -3486,5 +3487,38 @@ describe('village overlay state machine', () => {
 		stepGame(state, idleInput, 0, [{ type: 'closeArts' }]);
 		stepGame(state, idleInput, 0, [{ type: 'toggleInventory' }]);
 		expect(toHudSnapshot(state).overlay).toBe('bag');
+	});
+});
+
+describe('battle presentation notices through stepGame', () => {
+	function animatedInput(intents: BattleIntent[]): InputSnapshot {
+		return {
+			...idleInput,
+			reducedMotion: false,
+			battleIntents: intents.map((intent, index) => ({ sequence: index + 1, intent }))
+		};
+	}
+
+	it('freezes battle notices while paused and resumes them after', () => {
+		const state = atSpar();
+		enterSpar(state);
+		const notices: BattlePresentationNotice[] = [];
+
+		stepGame(state, animatedInput(moveTo(state, 2, 3)), frame, [], notices);
+		expect(battleState(state).pending.length).toBeGreaterThan(0);
+		expect(notices).toEqual([]);
+
+		stepGame(state, { ...idleInput, pause: true }, frame, [], notices);
+		expect(state.paused).toBe(true);
+		stepGame(state, animatedInput([]), frame, [], notices);
+		stepGame(state, animatedInput([]), frame, [], notices);
+		expect(notices).toEqual([]);
+
+		stepGame(state, { ...idleInput, pause: true }, frame, [], notices);
+		expect(state.paused).toBe(false);
+		for (let index = 0; index < 10 && notices.length === 0; index += 1) {
+			stepGame(state, animatedInput([]), frame, [], notices);
+		}
+		expect(notices.map((notice) => notice.type)).toContain('moved');
 	});
 });
