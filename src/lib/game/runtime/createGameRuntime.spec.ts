@@ -80,7 +80,9 @@ describe('game runtime progress persistence', () => {
 				browserMocks.raf = callback;
 				return 1;
 			}),
-			cancelAnimationFrame: vi.fn()
+			cancelAnimationFrame: vi.fn(),
+			addEventListener: vi.fn(),
+			removeEventListener: vi.fn()
 		});
 		browserMocks.getSnapshot.mockReset();
 		browserMocks.clear.mockReset();

@@ -1,0 +1,340 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GameState, HudSnapshot } from '$lib/game/simulation/types';
+import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
+import {
+	createBattle,
+	createEncounterSetup,
+	DEFAULT_HERO_ROSTER,
+	cloneRoster
+} from '$lib/game/simulation/battle';
+import { createBattleSession } from '$lib/game/simulation/battleSession';
+import { createStarterItemProgress } from '$lib/game/simulation/items';
+import type {
+	BattleModeSession,
+	BattlePresentationNotice,
+	BattleSession
+} from '$lib/game/simulation/types';
+import type { GameProgress } from './save';
+
+const audioMocks = vi.hoisted(() => {
+	const controller = {
+		setTrack: vi.fn(),
+		play: vi.fn(),
+		stopEffects: vi.fn(),
+		setAudioSettings: vi.fn(),
+		dispose: vi.fn()
+	};
+	return { controller, createBattleAudio: vi.fn(() => controller) };
+});
+
+const runtimeMocks = vi.hoisted(() => ({
+	stepGame: vi.fn(),
+	toHudSnapshot: vi.fn(() => ({}) as HudSnapshot),
+	getSnapshot: vi.fn(),
+	clear: vi.fn(),
+	disposeInput: vi.fn(),
+	render: vi.fn<() => WuxiaProjectionFrame | null>(() => null),
+	disposeScene: vi.fn(),
+	saveGameProgress: vi.fn(),
+	loadGameProgress: vi.fn(),
+	raf: null as FrameRequestCallback | null
+}));
+
+vi.mock('$lib/game/audio/createBattleAudio', () => audioMocks);
+
+vi.mock('$lib/game/runtime/save', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('$lib/game/runtime/save')>();
+	return {
+		...actual,
+		loadGameProgress: runtimeMocks.loadGameProgress,
+		saveGameProgress: runtimeMocks.saveGameProgress
+	};
+});
+
+vi.mock('$lib/game/simulation/state', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('$lib/game/simulation/state')>();
+	return {
+		...actual,
+		stepGame: runtimeMocks.stepGame,
+		toHudSnapshot: runtimeMocks.toHudSnapshot
+	};
+});
+
+vi.mock('$lib/game/input/createInputController', () => ({
+	createInputController: () => ({
+		getSnapshot: runtimeMocks.getSnapshot,
+		setBattleActive: vi.fn(),
+		clear: runtimeMocks.clear,
+		dispose: runtimeMocks.disposeInput
+	})
+}));
+
+const sceneMocks = vi.hoisted(() => ({
+	factory: vi.fn(() => ({
+		render: runtimeMocks.render,
+		dispose: runtimeMocks.disposeScene
+	}))
+}));
+
+vi.mock('$lib/game/render/createWuxiaScene', () => ({
+	createWuxiaScene: sceneMocks.factory
+}));
+
+import { createGameRuntime } from './createGameRuntime';
+
+const idleInput = {
+	moveX: 0,
+	moveZ: 0,
+	dash: false,
+	interact: false,
+	pause: false,
+	toggleInventory: false,
+	toggleArts: false,
+	battleIntents: [],
+	reducedMotion: true
+};
+
+function freshProgress(): GameProgress {
+	return {
+		items: createStarterItemProgress(),
+		quest: { stepIndex: 0, stepProgress: 0 },
+		roster: cloneRoster(DEFAULT_HERO_ROSTER),
+		learnedArtIds: [],
+		seenArtIds: ['sect_sword_form', 'sect_breathing'],
+		firstWinsClaimed: []
+	};
+}
+
+function sparSession(): BattleSession {
+	return createBattleSession(
+		createBattle(
+			createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, freshProgress().items)
+		).state,
+		'first_day_spar'
+	);
+}
+
+function deploymentSession(): BattleModeSession {
+	return {
+		phase: 'deployment',
+		encounterId: 'practice_spar',
+		placements: {},
+		selectedDiscipleId: null,
+		cursor: { x: 1, z: 3 },
+		queuedIntents: []
+	};
+}
+
+function audioCalls(): { track: unknown[]; play: unknown[]; stopEffects: number } {
+	return {
+		track: audioMocks.controller.setTrack.mock.calls.map((call) => call[0]),
+		play: audioMocks.controller.play.mock.calls.map((call) => call[0]),
+		stopEffects: audioMocks.controller.stopEffects.mock.calls.length
+	};
+}
+
+function frame(now = 1000): void {
+	const callback = runtimeMocks.raf;
+	if (!callback) throw new Error('runtime did not request an animation frame');
+	runtimeMocks.raf = null;
+	callback(now);
+}
+
+describe('game runtime audio', () => {
+	let script: ((state: GameState, notices: BattlePresentationNotice[]) => void) | null;
+
+	beforeEach(() => {
+		vi.stubGlobal('window', {
+			requestAnimationFrame: vi.fn((callback: FrameRequestCallback) => {
+				runtimeMocks.raf = callback;
+				return 1;
+			}),
+			cancelAnimationFrame: vi.fn(),
+			addEventListener: vi.fn(),
+			removeEventListener: vi.fn()
+		});
+		runtimeMocks.stepGame.mockReset();
+		runtimeMocks.stepGame.mockImplementation(
+			(state: GameState, _input, _dt, _commands, notices: BattlePresentationNotice[]) => {
+				script?.(state, notices);
+				return false;
+			}
+		);
+		runtimeMocks.getSnapshot.mockReset();
+		runtimeMocks.getSnapshot.mockReturnValue(idleInput);
+		runtimeMocks.render.mockReset();
+		runtimeMocks.render.mockReturnValue(null);
+		runtimeMocks.loadGameProgress.mockReset();
+		runtimeMocks.loadGameProgress.mockReturnValue(freshProgress());
+		runtimeMocks.raf = null;
+		audioMocks.createBattleAudio.mockClear();
+		for (const mock of Object.values(audioMocks.controller)) {
+			mock.mockReset();
+		}
+		script = null;
+	});
+
+	function startRuntime(): ReturnType<typeof createGameRuntime> {
+		const runtime = createGameRuntime({
+			host: {} as HTMLElement,
+			onHudUpdate: vi.fn(),
+			onError: vi.fn()
+		});
+		runtime.start();
+		return runtime;
+	}
+
+	it('chimes the first squad turn once and stays silent on idle frames', () => {
+		let entered = false;
+		script = (state) => {
+			if (!entered) {
+				entered = true;
+				state.mode = { kind: 'battle', session: sparSession() };
+			}
+		};
+		const runtime = startRuntime();
+
+		expect(audioMocks.createBattleAudio).toHaveBeenCalledTimes(1);
+		frame(1000);
+		let calls = audioCalls();
+		expect(calls.stopEffects).toBe(1);
+		expect(calls.track).toEqual(['music-battle-loop']);
+		expect(calls.play).toEqual(['turn-chime']);
+
+		frame(1100);
+		frame(1200);
+		calls = audioCalls();
+		expect(calls.play).toEqual(['turn-chime']);
+		runtime.dispose();
+		expect(audioMocks.controller.dispose).toHaveBeenCalledTimes(1);
+	});
+
+	it('stays silent when the first shown turn belongs to an enemy', () => {
+		let entered = false;
+		script = (state) => {
+			if (!entered) {
+				entered = true;
+				const session = sparSession();
+				session.shown.activeId = 'lu';
+				state.mode = { kind: 'battle', session };
+			}
+		};
+		const runtime = startRuntime();
+		frame(1000);
+
+		expect(audioCalls().play).toEqual([]);
+		runtime.dispose();
+	});
+
+	it('preserves battle music across the deployment-to-combat session change', () => {
+		let deploymentPhase = true;
+		script = (state) => {
+			if (deploymentPhase) {
+				deploymentPhase = false;
+				state.mode = { kind: 'battle', session: deploymentSession() };
+				return;
+			}
+			if (state.mode.kind === 'battle' && state.mode.session.phase === 'deployment') {
+				state.mode = { kind: 'battle', session: sparSession() };
+			}
+		};
+		const runtime = startRuntime();
+		frame(1000);
+		frame(1100);
+
+		const calls = audioCalls();
+		// Entering deployment, then replacing the deployment session with combat both stop old
+		// effects; the identical track keeps the same music source in real audio.
+		expect(calls.track).toEqual(['music-battle-loop', 'music-battle-loop']);
+		expect(calls.stopEffects).toBe(2);
+		expect(calls.play).toEqual(['turn-chime']);
+		runtime.dispose();
+	});
+
+	it('plays result stings and switches to result music, then resets on retry', () => {
+		let phase = 'combat' as 'combat' | 'result' | 'retry';
+		script = (state, notices) => {
+			if (phase === 'combat') {
+				phase = 'result';
+				const session = sparSession();
+				state.mode = { kind: 'battle', session };
+				return;
+			}
+			if (phase === 'result') {
+				phase = 'retry';
+				const session = state.mode.kind === 'battle' ? state.mode.session : null;
+				if (session && session.phase === 'combat') {
+					session.result = { outcome: 'victory', rewards: [], questAdvanced: false, rounds: 3 };
+					session.shown.outcome = 'victory';
+					notices.push({ type: 'battleEnded', outcome: 'victory' });
+				}
+				return;
+			}
+			// Retry: a fresh session identity replaces the finished one.
+			phase = 'combat';
+			state.mode = { kind: 'battle', session: sparSession() };
+		};
+		const runtime = startRuntime();
+		frame(1000); // combat enters
+		frame(1100); // result announced: sting + result music
+		frame(1200); // retry replaces the session
+
+		let calls = audioCalls();
+		expect(calls.play).toContain('victory-sting');
+		expect(calls.track).toEqual(['music-battle-loop', 'music-result-loop', 'music-battle-loop']);
+		// Combat entry and retry both count as new sessions.
+		expect(calls.stopEffects).toBe(2);
+
+		// Return to exploration stops effects and clears the track.
+		script = (state) => {
+			state.mode = { kind: 'explore' };
+		};
+		frame(1300);
+		calls = audioCalls();
+		expect(calls.track.at(-1)).toBeNull();
+		expect(calls.stopEffects).toBe(3);
+		runtime.dispose();
+	});
+
+	it('does not duplicate audio on repeated frames with an unchanged session', () => {
+		let entered = false;
+		const session = sparSession();
+		script = (state) => {
+			if (!entered) {
+				entered = true;
+				state.mode = { kind: 'battle', session };
+			}
+		};
+		const runtime = startRuntime();
+		frame(1000);
+		const after = audioCalls();
+		frame(1100);
+		frame(1200);
+		const final = audioCalls();
+		expect(final.play).toEqual(after.play);
+		expect(final.stopEffects).toBe(after.stopEffects);
+		// Identical tracks repeat as setTrack calls but never restart the real source.
+		expect(new Set(final.track)).toEqual(new Set(['music-battle-loop']));
+		runtime.dispose();
+	});
+
+	it('never constructs audio or plays when the scene initialization fails', () => {
+		sceneMocks.factory.mockImplementationOnce(() => {
+			throw new Error('webgl unavailable');
+		});
+		const onError = vi.fn();
+		const runtime = createGameRuntime({
+			host: {} as HTMLElement,
+			onHudUpdate: vi.fn(),
+			onError
+		});
+		runtime.start();
+
+		expect(onError).toHaveBeenCalled();
+		expect(runtimeMocks.raf).toBeNull();
+		expect(audioMocks.createBattleAudio).not.toHaveBeenCalled();
+		expect(audioMocks.controller.setTrack).not.toHaveBeenCalled();
+		expect(audioMocks.controller.play).not.toHaveBeenCalled();
+		runtime.dispose();
+	});
+});

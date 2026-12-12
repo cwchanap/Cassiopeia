@@ -1,0 +1,468 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_AUDIO_SETTINGS, createBattleAudio } from './createBattleAudio';
+
+type FakeSource = {
+	buffer: unknown;
+	loop: boolean;
+	started: boolean;
+	stopped: boolean;
+	onended: (() => void) | null;
+	connect(node: unknown): void;
+	start(): void;
+	stop(): void;
+	disconnect(): void;
+};
+
+type FakeGain = { gain: { value: number }; connect(node: unknown): void };
+
+type FakeContext = {
+	state: 'suspended' | 'running' | 'closed';
+	destination: object;
+	resumeCalls: number;
+	closeCalls: number;
+	resume(): Promise<void>;
+	close(): Promise<void>;
+	createGain(): FakeGain;
+	createBufferSource(): FakeSource;
+	decodeAudioData(data: { id: string }): Promise<AudioBuffer>;
+};
+
+type Harness = {
+	listeners: Map<string, ((event?: unknown) => void)[]>;
+	contexts: FakeContext[];
+	sources: FakeSource[];
+	gains: FakeGain[];
+	fetchUrls: string[];
+	pendingDecodes: Map<string, Promise<AudioBuffer>>;
+	resolveDecodes: Map<string, (buffer: AudioBuffer) => void>;
+	rejectDecodes: Map<string, (error: unknown) => void>;
+	blocked: boolean;
+	failFetch: Set<string>;
+	failDecode: Set<string>;
+	win: {
+		addEventListener(type: string, listener: (event?: unknown) => void): void;
+		removeEventListener(type: string, listener: (event?: unknown) => void): void;
+	};
+};
+
+const ALL_IDS = [
+	'footstep-stone',
+	'sword-cut',
+	'sword-thrust',
+	'palm-strike',
+	'staff-sweep',
+	'dart-throw',
+	'dart-hit',
+	'guard-block',
+	'guard-up',
+	'gather-qi',
+	'fighter-falls',
+	'turn-chime',
+	'victory-sting',
+	'defeat-sting',
+	'ui-select',
+	'ui-confirm',
+	'ui-cancel',
+	'music-battle-loop',
+	'music-result-loop'
+];
+
+let harness: Harness;
+
+function makeSource(): FakeSource {
+	const source: FakeSource = {
+		buffer: null,
+		loop: false,
+		started: false,
+		stopped: false,
+		onended: null,
+		connect() {},
+		start() {
+			source.started = true;
+			harness.sources.push(source);
+		},
+		stop() {
+			source.stopped = true;
+		},
+		disconnect() {}
+	};
+	return source;
+}
+
+function makeContext(): FakeContext {
+	const context: FakeContext = {
+		state: 'suspended',
+		destination: {},
+		resumeCalls: 0,
+		closeCalls: 0,
+		resume() {
+			context.resumeCalls += 1;
+			if (harness.blocked) return Promise.reject(new Error('blocked'));
+			context.state = 'running';
+			return Promise.resolve();
+		},
+		close() {
+			context.closeCalls += 1;
+			context.state = 'closed';
+			return Promise.resolve();
+		},
+		createGain() {
+			const gain: FakeGain = { gain: { value: 1 }, connect() {} };
+			harness.gains.push(gain);
+			return gain;
+		},
+		createBufferSource: makeSource,
+		decodeAudioData(data: { id: string }) {
+			if (harness.failDecode.has(data.id)) {
+				return Promise.reject(new Error('decode failed'));
+			}
+			const promise = new Promise<AudioBuffer>((resolve, reject) => {
+				harness.resolveDecodes.set(data.id, resolve);
+				harness.rejectDecodes.set(data.id, reject);
+			});
+			harness.pendingDecodes.set(data.id, promise);
+			return promise;
+		}
+	};
+	harness.contexts.push(context);
+	return context;
+}
+
+function installHarness(): void {
+	const listeners = new Map<string, ((event?: unknown) => void)[]>();
+	harness = {
+		listeners,
+		contexts: [],
+		sources: [],
+		gains: [],
+		fetchUrls: [],
+		pendingDecodes: new Map(),
+		resolveDecodes: new Map(),
+		rejectDecodes: new Map(),
+		blocked: false,
+		failFetch: new Set(),
+		failDecode: new Set(),
+		win: {
+			addEventListener(type, listener) {
+				const existing = listeners.get(type) ?? [];
+				existing.push(listener);
+				listeners.set(type, existing);
+			},
+			removeEventListener(type, listener) {
+				const existing = listeners.get(type) ?? [];
+				const index = existing.indexOf(listener);
+				if (index >= 0) existing.splice(index, 1);
+				listeners.set(type, existing);
+			}
+		}
+	};
+	vi.stubGlobal('window', harness.win);
+	vi.stubGlobal('AudioContext', function AudioContextStub() {
+		return makeContext();
+	});
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async (url: string | URL | Request) => {
+			const text = String(url);
+			harness.fetchUrls.push(text);
+			const id = /audio\/battle\/([^/]+)\.mp3$/.exec(text)?.[1] ?? '';
+			if (harness.failFetch.has(id)) {
+				return { ok: false, status: 404, statusText: 'Not Found' };
+			}
+			return { ok: true, status: 200, statusText: 'OK', arrayBuffer: async () => ({ id }) };
+		})
+	);
+}
+
+function dispatch(type: string): void {
+	for (const listener of [...(harness.listeners.get(type) ?? [])]) {
+		listener({ isTrusted: true });
+	}
+}
+
+async function flush(times = 8): Promise<void> {
+	for (let index = 0; index < times; index += 1) {
+		await Promise.resolve();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+	}
+}
+
+function unlockAndLoad(): Promise<void> {
+	dispatch('pointerdown');
+	return flush();
+}
+
+function decodeAll(): Promise<void> {
+	for (const [id, resolve] of harness.resolveDecodes) {
+		resolve({ id, duration: 1 } as unknown as AudioBuffer);
+	}
+	return flush();
+}
+
+function musicSources(): FakeSource[] {
+	return harness.sources.filter((source) => source.loop);
+}
+
+describe('createBattleAudio', () => {
+	let warnSpy: ReturnType<typeof vi.spyOn>;
+
+	beforeEach(() => {
+		installHarness();
+		warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+	});
+
+	afterEach(() => {
+		warnSpy.mockRestore();
+		vi.unstubAllGlobals();
+	});
+
+	it('never fetches, creates a context or starts sound without activation', () => {
+		const audio = createBattleAudio();
+		audio.setTrack('music-battle-loop');
+		audio.play('sword-cut');
+		audio.stopEffects();
+
+		expect(harness.contexts).toHaveLength(0);
+		expect(harness.fetchUrls).toHaveLength(0);
+		expect(harness.sources).toHaveLength(0);
+		audio.dispose();
+	});
+
+	it('creates and resumes the context inside the gesture, then loads once', async () => {
+		const audio = createBattleAudio();
+
+		expect(harness.contexts).toHaveLength(0);
+		dispatch('pointerdown');
+
+		expect(harness.contexts).toHaveLength(1);
+		expect(harness.contexts[0].resumeCalls).toBe(1);
+
+		await decodeAll();
+
+		expect(harness.fetchUrls).toHaveLength(ALL_IDS.length);
+		for (const id of ALL_IDS) {
+			expect(harness.fetchUrls.filter((url) => url.endsWith(`/${id}.mp3`))).toHaveLength(1);
+		}
+		// Listeners are removed once running.
+		expect(harness.listeners.get('pointerdown')).toHaveLength(0);
+		expect(harness.listeners.get('pointerup')).toHaveLength(0);
+		expect(harness.listeners.get('keydown')).toHaveLength(0);
+		audio.dispose();
+	});
+
+	it('keeps listeners after a blocked resume and unlocks on a later gesture', async () => {
+		harness.blocked = true;
+		const audio = createBattleAudio();
+		dispatch('keydown');
+		await flush();
+
+		expect(harness.contexts).toHaveLength(1);
+		expect(harness.contexts[0].state).toBe('suspended');
+		expect(harness.listeners.get('pointerdown')).toHaveLength(1);
+
+		harness.blocked = false;
+		dispatch('pointerup');
+		await decodeAll();
+
+		expect(harness.contexts[0].state).toBe('running');
+		expect(harness.fetchUrls).toHaveLength(ALL_IDS.length);
+		expect(harness.listeners.get('pointerdown')).toHaveLength(0);
+		audio.dispose();
+	});
+
+	it('drops one-shots until the context is running and their buffer is decoded', async () => {
+		const audio = createBattleAudio();
+		await unlockAndLoad();
+		await decodeAll();
+
+		audio.play('sword-cut');
+		expect(harness.sources.filter((source) => !source.loop)).toHaveLength(1);
+		audio.dispose();
+	});
+
+	it('starts the desired looping track once it decodes', async () => {
+		const audio = createBattleAudio();
+		audio.setTrack('music-battle-loop');
+		await unlockAndLoad();
+		await decodeAll();
+
+		const music = musicSources();
+		expect(music).toHaveLength(1);
+		expect((music[0].buffer as { id: string }).id).toBe('music-battle-loop');
+		expect(music[0].loop).toBe(true);
+		audio.dispose();
+	});
+
+	it('respects the latest desired track when music loads late', async () => {
+		const audio = createBattleAudio();
+		audio.setTrack('music-battle-loop');
+		dispatch('pointerdown');
+		audio.setTrack('music-result-loop');
+		await flush();
+
+		// Resolve battle first: it must not start; result is still pending.
+		harness.resolveDecodes.get('music-battle-loop')!({
+			id: 'music-battle-loop',
+			duration: 1
+		} as unknown as AudioBuffer);
+		await flush();
+		expect(musicSources()).toHaveLength(0);
+
+		harness.resolveDecodes.get('music-result-loop')!({
+			id: 'music-result-loop',
+			duration: 1
+		} as unknown as AudioBuffer);
+		await flush();
+
+		const music = musicSources();
+		expect(music).toHaveLength(1);
+		expect((music[0].buffer as { id: string }).id).toBe('music-result-loop');
+		audio.dispose();
+	});
+
+	it('does not restart music for the same track', async () => {
+		const audio = createBattleAudio();
+		audio.setTrack('music-battle-loop');
+		await unlockAndLoad();
+		await decodeAll();
+
+		const before = musicSources();
+		audio.setTrack('music-battle-loop');
+		audio.setTrack('music-battle-loop');
+
+		const after = musicSources();
+		expect(after).toHaveLength(1);
+		expect(after[0]).toBe(before[0]);
+		expect(after[0].started).toBe(true);
+		audio.dispose();
+	});
+
+	it('warns once for an independently failed file and never retries it', async () => {
+		harness.failFetch.add('sword-cut');
+		const audio = createBattleAudio();
+		await unlockAndLoad();
+		await decodeAll();
+
+		expect(warnSpy).toHaveBeenCalledTimes(1);
+		expect(String(warnSpy.mock.calls[0][0])).toContain('sword-cut');
+		expect(harness.fetchUrls.filter((url) => url.endsWith('/sword-cut.mp3'))).toHaveLength(1);
+
+		audio.play('sword-cut');
+		expect(harness.sources.filter((source) => !source.loop)).toHaveLength(0);
+
+		// Another gesture after activation attempts nothing again.
+		dispatch('pointerup');
+		await flush();
+		expect(warnSpy).toHaveBeenCalledTimes(1);
+		expect(harness.fetchUrls.filter((url) => url.endsWith('/sword-cut.mp3'))).toHaveLength(1);
+		audio.dispose();
+	});
+
+	it('continues loading other files after one decode failure', async () => {
+		harness.failDecode.add('guard-up');
+		const audio = createBattleAudio();
+		await unlockAndLoad();
+		await decodeAll();
+
+		expect(warnSpy).toHaveBeenCalledTimes(1);
+		expect(String(warnSpy.mock.calls[0][0])).toContain('guard-up');
+		audio.dispose();
+	});
+
+	it('cleans up ended one-shots and stops live effects on session stop', async () => {
+		const audio = createBattleAudio();
+		await unlockAndLoad();
+		await decodeAll();
+
+		audio.play('sword-cut');
+		const effect = harness.sources.filter((source) => !source.loop)[0];
+		effect.onended?.();
+		audio.play('guard-up');
+		const live = harness.sources.filter((source) => !source.loop).at(-1)!;
+		expect(live.stopped).toBe(false);
+
+		audio.stopEffects();
+		expect(live.stopped).toBe(true);
+		expect(live.onended).toBeNull();
+
+		// The already-ended effect is not touched again.
+		effect.stopped = false;
+		audio.stopEffects();
+		expect(effect.stopped).toBe(false);
+		audio.dispose();
+	});
+
+	it('changes mute and volume on the master gain without restarting music', async () => {
+		const audio = createBattleAudio();
+		audio.setTrack('music-battle-loop');
+		await unlockAndLoad();
+		await decodeAll();
+
+		const music = musicSources()[0];
+		const gains = harness.gains;
+		// master, musicGain, effectGain in creation order; master receives volume.
+		const master = gains[0];
+		expect(master.gain.value).toBeCloseTo(DEFAULT_AUDIO_SETTINGS.volume);
+
+		audio.setAudioSettings({ muted: true, volume: 0.7 });
+		expect(master.gain.value).toBe(0);
+		expect(musicSources()).toHaveLength(1);
+		expect(musicSources()[0]).toBe(music);
+		expect(music.started).toBe(true);
+
+		audio.setAudioSettings({ muted: false, volume: 0.3 });
+		expect(master.gain.value).toBeCloseTo(0.3);
+		expect(musicSources()).toHaveLength(1);
+		expect(musicSources()[0]).toBe(music);
+		audio.dispose();
+	});
+
+	it('applies supplied settings at construction', async () => {
+		const audio = createBattleAudio({ muted: true, volume: 0.2 });
+		dispatch('pointerdown');
+		await flush();
+		expect(harness.gains[0].gain.value).toBe(0);
+		audio.dispose();
+	});
+
+	it('stops music and closes the context on dispose; safe twice and late-safe', async () => {
+		const audio = createBattleAudio();
+		audio.setTrack('music-battle-loop');
+		await unlockAndLoad();
+		await decodeAll();
+		audio.play('sword-cut');
+
+		const music = musicSources()[0];
+		const effects = harness.sources.filter((source) => !source.loop);
+		const context = harness.contexts[0];
+		expect(harness.listeners.get('keydown')).toHaveLength(0);
+
+		audio.dispose();
+		expect(music.stopped).toBe(true);
+		expect(effects[0].stopped).toBe(true);
+		expect(context.closeCalls).toBe(1);
+
+		// Late completions after dispose are ignored, not unhandled rejections.
+		harness.resolveDecodes.get('ui-select')!({
+			id: 'ui-select',
+			duration: 1
+		} as unknown as AudioBuffer);
+		await flush();
+		audio.dispose();
+
+		expect(context.closeCalls).toBe(1);
+		expect(harness.sources.filter((source) => source.started && !source.stopped)).toHaveLength(0);
+	});
+
+	it('stays inert when disposed before any gesture', () => {
+		const audio = createBattleAudio();
+		audio.dispose();
+		expect(harness.listeners.get('pointerdown')).toHaveLength(0);
+		expect(harness.listeners.get('pointerup')).toHaveLength(0);
+		expect(harness.listeners.get('keydown')).toHaveLength(0);
+
+		dispatch('pointerdown');
+		expect(harness.contexts).toHaveLength(0);
+		expect(harness.fetchUrls).toHaveLength(0);
+	});
+});

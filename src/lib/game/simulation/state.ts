@@ -71,6 +71,7 @@ import type {
 } from './battle';
 import type {
 	ArtId,
+	BattlePresentationNotice,
 	BattleResult,
 	BattleSession,
 	GameCommand,
@@ -166,10 +167,11 @@ export function stepGame(
 	state: GameState,
 	input: InputSnapshot,
 	deltaTime: number,
-	commands: GameCommand[] = []
+	commands: GameCommand[] = [],
+	notices: BattlePresentationNotice[] = []
 ): boolean {
 	const frame: OverlayTransitions = { overlayChanged: false };
-	stepGameFrame(state, input, deltaTime, commands, frame);
+	stepGameFrame(state, input, deltaTime, commands, frame, notices);
 	return frame.overlayChanged;
 }
 
@@ -181,7 +183,8 @@ function stepGameFrame(
 	input: InputSnapshot,
 	deltaTime: number,
 	commands: GameCommand[],
-	frame: OverlayTransitions
+	frame: OverlayTransitions,
+	notices: BattlePresentationNotice[]
 ): void {
 	const dt = Math.min(Math.max(deltaTime, 0), 0.05);
 	const explicitPause = commands.some((command) => command.type === 'togglePause');
@@ -339,7 +342,8 @@ function stepGameFrame(
 			intents,
 			dt,
 			input.reducedMotion,
-			state.items.quickSlots
+			state.items.quickSlots,
+			notices
 		);
 		if (signal?.type === 'feedback') {
 			setItemFeedback(state, signal.message, true);
