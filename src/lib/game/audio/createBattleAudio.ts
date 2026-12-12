@@ -81,8 +81,9 @@ export function createBattleAudio(settings: AudioSettings = DEFAULT_AUDIO_SETTIN
 		}
 	};
 
-	const unlock = (): void => {
-		if (disposed || activated) return;
+	const unlock = (event: Event): void => {
+		// Autoplay policy: only a real user gesture may create or resume the context.
+		if (disposed || activated || !event.isTrusted) return;
 		try {
 			if (!context) {
 				const Ctor = globalThis.AudioContext;
@@ -117,6 +118,8 @@ export function createBattleAudio(settings: AudioSettings = DEFAULT_AUDIO_SETTIN
 	};
 
 	const activate = (): void => {
+		// Overlapping pending resumes settle together; only the first may activate and load.
+		if (activated) return;
 		activated = true;
 		removeUnlockListeners();
 		loadAll();

@@ -1560,16 +1560,19 @@ describe('presentation notices', () => {
 
 	it('emits all real events in order under reduced motion', () => {
 		const { session, quickSlots } = newSession();
+		const lu = session.battle.fighters.find((fighter) => fighter.id === 'lu')!;
+		lu.cell = { x: 2, z: 3 };
 		const notices: BattlePresentationNotice[] = [];
 
+		// One real multi-event command: strike and its damage land in a single batch.
 		stepWithNotices(
 			session,
-			[{ type: 'moveMode' }, cursor(1, 0), cursor(1, 0), cursor(1, 0), { type: 'confirm' }],
+			[{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }],
 			quickSlots,
 			notices
 		);
 
-		expect(notices.map((notice) => notice.type)).toEqual(['moved']);
+		expect(notices.map((notice) => notice.type)).toEqual(['attacked', 'damaged']);
 	});
 
 	it('never emits the holdHit pacing beat', () => {

@@ -145,7 +145,9 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		const overlayChanged = stepGame(state, inputSnapshot, deltaTime, commands, notices);
 
 		const session = state.mode.kind === 'battle' ? state.mode.session : null;
-		const sessionChanged = state.mode.kind !== previousMode || session !== previousSession;
+		// Audio follows session identity only: explore→dialogue keeps both identities null and
+		// must not stop an exit cue that is still playing out.
+		const audioSessionChanged = session !== previousSession;
 		if (state.mode.kind !== previousMode || session !== previousSession || overlayChanged) {
 			pointerOnBoard = false;
 			// Enter, Retry, Return and overlay opens/closes discard held movement and edges;
@@ -156,7 +158,7 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 
 		if (audio) {
 			// Session identity changes stop old effects (not music) and mark initial combat.
-			if (sessionChanged) audio.stopEffects();
+			if (audioSessionChanged) audio.stopEffects();
 			audio.setTrack(desiredTrack(state));
 			const combat =
 				state.mode.kind === 'battle' && state.mode.session.phase === 'combat'
@@ -168,7 +170,7 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 			}
 			// createBattleSession replays no startup events, so the first combat frame chimes once
 			// when the shown active fighter is on the squad; enemy-first sessions stay silent.
-			if (sessionChanged && combat) {
+			if (audioSessionChanged && combat) {
 				const activeId = combat.shown?.activeId ?? null;
 				const actor = activeId
 					? combat.battle.fighters.find((fighter) => fighter.id === activeId)

@@ -318,6 +318,22 @@ describe('game runtime audio', () => {
 		runtime.dispose();
 	});
 
+	it('keeps effects playing across an exploration-to-dialogue mode change', () => {
+		script = (state) => {
+			state.mode = { kind: 'dialogue', villagerId: 'elder_shen', lineIndex: 0 };
+		};
+		const runtime = startRuntime();
+		frame(1000);
+
+		const calls = audioCalls();
+		// Both session identities are null, so audio sees no session change.
+		expect(calls.stopEffects).toBe(0);
+		expect(calls.play).toEqual([]);
+		// The mode change still clears held input.
+		expect(runtimeMocks.clear).toHaveBeenCalled();
+		runtime.dispose();
+	});
+
 	it('never constructs audio or plays when the scene initialization fails', () => {
 		sceneMocks.factory.mockImplementationOnce(() => {
 			throw new Error('webgl unavailable');
