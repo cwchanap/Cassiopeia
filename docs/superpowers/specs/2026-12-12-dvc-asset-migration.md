@@ -1,34 +1,35 @@
 # Cassiopeia DVC asset migration — design specification
 
-**Status:** Draft; planning only. Implement on this same PR.  
+**Status:** Draft; planning only. Implement in this same PR.  
 **Baseline:** main at `ee463ae87b2dbf05a9236793233eaf826acdb77b` (2026-12-12).  
-**Source:** [Game Repo Slimming & DVC Migration Plan v2 (Agent Handoff)](https://docs.google.com/document/d/1MKEc9hkkty_HKuxxFdxRgTguSHZXxXJA0EsLyZBUUxI/edit?tab=t.0#heading=h.jqvxb0yc6ziv). CI installation is explicitly overridden to use uv, not standalone pip.  
+**Source:** [Game Repo Slimming & DVC Migration Plan v2](https://docs.google.com/document/d/1MKEc9hkkty_HKuxxFdxRgTguSHZXxXJA0EsLyZBUUxI/edit?tab=t.0#heading=h.jqvxb0yc6ziv). CI uses uv instead of standalone pip.  
+**Review:** [2026-12-12 design review](https://github.com/cwchanap/Cassiopeia/pull/16#pullrequestreview-6315269772).  
 **Companion:** [Implementation plan](../plans/2026-12-12-dvc-asset-migration.md).
 
-## 1. Objective and non-goals
+## 1. Objective and scope
 
-Move heavy runtime and editable binary assets into content-addressed DVC storage on personal Google Drive; preserve their current repository-relative paths, bytes, source-art rebuild recipes, runtime URLs, and gameplay. Git owns code, text, manifests, small fonts and DVC metadata; Drive owns versioned payloads. Complete phases 0–3 in this single draft-to-implementation PR. Phases 4–5 are separately authorized, post-merge operational steps, not a second PR. Historical commits before migration need not build outside the immutable backup; all retained post-migration asset revisions must remain restorable.
+Move heavy runtime and editable binary assets into content-addressed DVC storage on personal Google Drive without changing paths, bytes, URLs, rebuild recipes, or gameplay. Keep code, prompts, small fonts, textual manifests and pointer files in Git. Stop future Git binary growth and provide a predictable, fast asset restoration path for developer/agent worktrees and CI.
 
-No runtime asset loader changes, new game mechanics/art/audio, packing, atlas regeneration, DVC pipelines, remote GC, custom caching service, automatic history rewrite, or new paid storage. R2 is a documented future backend only.
+**Scope adjustment after review:** defer the destructive history rewrite. The reviewer measured a full local clone at 115 MiB packed across 333 commits and only eight superseded binary versions; those measurements are reported evidence, not independently reproduced by this planning session. Rewriting all retained branches/tags and disrupting active worktrees is disproportionate here. Existing Git history remains intact and recoverable, so this PR will not reduce the historical Git pack/fresh-clone size; it prevents future binary bloat. Revisit rewriting if pack size approaches 1 GiB or clone cost becomes material. If later authorized, follow the source plan's complete phases 0, 4 and 5 (verified external mirrors including LFS if applicable, exact path/OID and ref inventories, write freeze, explicit leases, fresh-clone verification and rollback). Do not rewrite history, freeze writes, delete refs, or create rewrite-specific backup/analysis artifacts now.
 
-## 2. Repository audit
+No changes to runtime loading, asset art/audio generation, asset packing, DVC pipelines, paid storage, automatic remote GC, custom download services, or CI orchestration. Implement phases 0–3 in this single PR. R2 remains a possible future remote, not an implementation requirement.
 
-Cassiopeia is a SvelteKit 2/Svelte 5, Three.js and Bun web game, not Godot. GitHub reports repository size 89,587 KB (provider metadata, not measured clone size). The complete recursive main tree contains 249 tracked files; there is no current .dvc directory, requirements-dvc.txt, or .gitattributes. This does **not** establish that Git LFS was never used. Sixteen visible branches (including main) and one open draft PR, [#15 HPA-1318](https://github.com/cwchanap/Cassiopeia/pull/15), were found. The tag-list API was not accessible during planning; actual tags, stashes, full ref history, historic path classification, pack sizes and credentials must be checked locally in phase 0.
+## 2. Current inventory and path classification
 
-| Current path | Count | Bytes | Proposed classification |
+Cassiopeia uses SvelteKit 2/Svelte 5, Three.js and Bun. GitHub reports 89,587 KB repository size (not a clone measurement). The main tree has 249 tracked files, no current DVC or .gitattributes. The reviewer reports no historical LFS config or attributes in a local clone; do a cheap, fail-closed LFS check at implementation, not a full historical blob audit. One open draft [PR #15 HPA-1318](https://github.com/cwchanap/Cassiopeia/pull/15) plans playback of existing audio. No branch reconciliation is necessary without rewriting history; normal merge/rebase applies.
+
+| Current path | Files | Bytes | Strategy |
 | --- | ---: | ---: | --- |
-| assets/wuxia (binary subset) | 12 | 46,464,859 | DVC individual file targets, preserve source layout |
-| static/images/wuxia | 6 | 19,452,358 | DVC directory |
-| static/models/wuxia | 1 | 19,084,596 | DVC directory |
-| static/audio/battle | 19 | 2,622,926 | DVC directory |
-| static/fonts/wuxia (entire directory) | 7 | 51,718 | Git, includes 42,364 bytes of WOFF2 |
+| assets/wuxia (binary subset) | 12 | 46,464,859 | Per-file DVC |
+| static/images/wuxia | 6 | 19,452,358 | Per-file DVC |
+| static/models/wuxia | 1 | 19,084,596 | Per-file DVC |
+| static/audio/battle | 19 | 2,622,926 | Per-file DVC |
+| static/fonts/wuxia | 7 | 51,718 | Git |
 | assets/wuxia (text subset) | 8 | 34,664 | Git |
 
-38 migrated files, 87,624,739 bytes (~83.6 MiB) of current Git blob content, before any deduplication/compression. This is an inventory, not a promised Git size saving. Three directory manifests plus twelve file pointers; no path moves. Main-tree asset-related contents total about 87.7 MB including retained text/fonts. Historical savings require a real clone and the post-merge rewrite.
+Total migrated: 38 binaries, 87,624,739 bytes (~83.6 MiB), before deduplication/compression. Use **38 per-file pointers**, each next to its asset, with generated ignore entries. No directory outputs or parent-directory ignore patterns. This reuses Phoenix's tested per-file MD5 checker, avoids a new directory-manifest walker and allows text to coexist anywhere with binaries. Recheck inventory on the implementation base; new files follow the same rule.
 
-### Exact proposed DVC targets
-
-The three binary-only directories above may be tracked as a whole after rechecking that no text, licenses, metadata or new files have appeared. Do not add the entire assets/wuxia directory; it contains the asset README and eight total text files.
+### Exact baseline targets
 
 - assets/wuxia/ground-earth.png
 - assets/wuxia/ground-grass.png
@@ -42,52 +43,63 @@ The three binary-only directories above may be tracked as a whole after rechecki
 - assets/wuxia/material-atlas.png
 - assets/wuxia/mountain-sect.blend
 - assets/wuxia/rice-paper-original.png
+- static/images/wuxia/{hud-atlas,ink-icons-battle,ink-icons,ink-portraits-battle,ink-portraits,rice-paper}.png
+- static/models/wuxia/mountain-sect.glb
+- static/audio/battle/{dart-hit,dart-throw,defeat-sting,fighter-falls,footstep-stone,gather-qi,guard-block,guard-up,music-battle-loop,music-result-loop,palm-strike,staff-sweep,sword-cut,sword-thrust,turn-chime,ui-cancel,ui-confirm,ui-select,victory-sting}.mp3
 
-**Deliberate exception to the source plan's generic exclusion of working .blend files:** this editable Blender scene is a required input to the existing ground-only recipe, which opens the saved scene, and the exporter can update that source with compression. It must be version-locked with the other original textures, not lost or stored separately in an unversioned working folder. Keep the current bytes, even for generated runtime GLB/PNG output; do not rebuild the assets as part of this migration. See [asset pack README](../../../assets/wuxia/README.md) and [Blender recipe](../../../scripts/build_wuxia_assets.py).
+The brace notation above denotes individual existing paths, not directory pointers. Preserve the editable .blend despite the generic source plan's exclusion of working files: the ground-only recipe opens this scene and the exporter may save it back. Keep original PNGs used by art scripts, plus exact current runtime assets (no regeneration). See [asset README](../../../assets/wuxia/README.md), [Blender recipe](../../../scripts/build_wuxia_assets.py), [atlas recipe](../../../scripts/build_battle_art_atlases.py).
 
-Keep the small WOFF2 files and their OFL licenses, glyph inventory, subset coverage, and SHA-256 manifest together in Git. The font test directly reads both WOFF2s and checks the committed checksum. Keep all prompts, source recipes (including scripts/build_battle_art_atlases.py and scripts/build_wuxia_fonts.py), world-layout.json, TS/Svelte/CSS, all existing docs and configs. Exclude node_modules, .svelte-kit, build, .output, coverage, reports and other reproducible caches/outputs; strip only approved historical occurrences. No blanket extension or parent-directory history deletion: identify actual obsolete paths and OIDs and preserve retained text, fonts, pointer and ignore files. Future text metadata added to a binary-only directory must be kept outside that DVC target or the target narrowed.
+Keep both WOFF2 subsets (~41 KiB together), licenses, glyph inventory, coverage and SHA-256 metadata in Git, as well as prompts, scripts, world-layout.json, docs, configs, TS/Svelte/CSS. Build outputs, node_modules, .svelte-kit, coverage, reports and disposable evidence remain ignored. Do not remove historical blobs in this PR.
 
-### Real dependency boundaries
+### Dependency boundaries
 
-- src/lib/game/render/wuxiaAssets.ts loads /models/wuxia/mountain-sect.glb. A missing pack silently yields a procedural scene, so a successful app launch/build is insufficient.
-- src/lib/game/render/wuxiaAssets.spec.ts reads the actual GLB and checks the four roots, geometry and export contract. Unit tests are therefore asset-dependent, despite being named "Unit tests".
-- HUD CSS and labels consume the PNG atlases and the Git-retained fonts. E2E explicitly requires canvas data-assets=ready, not fallback. Existing art scripts rely on original PNGs and the Blender source at their present paths.
-- Nineteen MP3s already exist on main. PR #15 plans gameplay playback. Do not implement playback as part of DVC. If #15 is not merged at the migration baseline, prove representative BGM/SFX bytes decode and actually play directly in a browser MCP session, without changing gameplay. If merged, exercise its actual in-game audio cues too.
+- `wuxiaAssets.ts` loads the GLB and warns/falls back to a procedural scene if missing; launch/build alone is not proof of real assets.
+- `wuxiaAssets.spec.ts` reads the real GLB and validates its roots/export contract. The unit suite is asset-dependent. HUD CSS uses the image atlases and retained fonts; existing E2E tests require canvas `data-assets=ready`.
+- `fonts.spec.ts` directly checks the small WOFF2 files and subset SHA-256.
+- Audio files already exist; gameplay playback is separately planned in #15. Do not implement audio or generate art in the migration. If playback has landed when implementing, verify it in-game; otherwise verify the served representative BGM/SFX bytes and browser decode/playback directly without changing game code.
 
-## 3. Storage and tooling
+## 3. DVC tooling, auth and local workflow
 
-Use one committed requirements-dvc.txt containing exact DVC and dvc-gdrive pins. Start from the proven sibling Phoenix configuration (dvc==3.67.1, dvc-gdrive==3.0.1), Python 3.12, uv 0.13.8; confirm clean installation and remote smoke test at implementation, changing both local/CI together if compatibility demands it. Use astral-sh/setup-uv with the existing sibling's immutable action pin or a verified equivalent. CI installs with uv venv and uv pip install --python <venv>/bin/python -r requirements-dvc.txt into RUNNER_TEMP, not a repository virtualenv or standalone pip. Local instructions use the same uv commands/pins; no Node/Bun dependency changes.
+Use root requirements-dvc.txt with exact tested pins: dvc==3.67.1, dvc-gdrive==3.0.1, Python 3.12 and uv 0.13.8, matching Phoenix's currently verified configuration. If smoke testing requires a change, update local/CI pins together. Use `uv venv` and `uv pip install --python <venv>/bin/python -r requirements-dvc.txt`; no standalone pip. Local venv is outside all worktrees (e.g. $HOME/.cache/cassiopeia/dvc-venv); runner venv is outside checkout in RUNNER_TEMP. No Bun dependency changes.
 
-DVC default remote gdrive_storage = gdrive://<dedicated-folder-id>, jobs 4, gdrive_acknowledge_abuse true, core.autostage true; use copy/reflink (not hardlink/symlink) to avoid modifying cache objects while editing. Public folder ID is an identifier, not permission. Dedicated non-public folder shared only with the developer and read-only service account; no credential in the repo or PR. Developer write access is via local OAuth Desktop credentials; CI reads via GDRIVE_CREDENTIALS_DATA only during fallback (gdrive_use_service_account set with --local, remove override afterward). Git ignores .dvc/cache, config.local and temp/auth artifacts. No automatic remote GC; dvc push -j 4 must succeed before publishing pointer commits. Source art updates must preserve both editable sources and their resulting runtime assets in the same logical change. Local agents inspect dvc status before any restore and never auto-force checkout over changes.
+Default remote gdrive_storage = gdrive://<dedicated-folder-id>, jobs 4, gdrive_acknowledge_abuse true, core.autostage true. Dedicated private Drive folder, developer writes via local OAuth Desktop credentials, CI Viewer service account reads using GDRIVE_CREDENTIALS_DATA only in conditional fallback; remove local override afterward. Never commit credential JSON, OAuth cache or .dvc/config.local. Real nonempty auth smoke (upload via developer, download in clean cache via Viewer and checksum) before migrating actual assets.
 
-## 4. CI architecture
+### Developer and agent worktrees
 
-Reuse the existing three workflow files, five jobs, Node 22, Bun lockfile, Playwright project split, Codecov OIDC, report uploads, push/main and pull_request triggers, concurrency and compatible runner images. No workflow consolidation or new mandatory checks unless necessary. Add one small local composite action .github/actions/restore-dvc-assets/action.yml based on the tested Phoenix pattern; invoke after repository checkout, prior to consuming assets. Avoid five duplicated blocks.
+Follow [Phoenix's existing workflow](https://github.com/cwchanap/phoenix/blob/d4d045a60a7250cad44ce99cbf7cff142cd6119c/CLAUDE.md#L835-L905).
 
-| Workflow/job | Integration |
+- Each primary checkout and new clean worktree runs `dvc cache dir --local "$HOME/.cache/cassiopeia/dvc-cache"`, then `dvc checkout`. Share the venv and content-addressed cache only, never writable workspace files or local auth. Copy/reflink only, no hardlink/symlink: the atlas script edits a runtime PNG in place.
+- On a cache miss, use authorized local OAuth to pull, or seed the required revision into the same cache from an authorized checkout. Existing workspaces must run dvc status before restoration; preserve pending intentional edits, never auto-force checkout/pull over them. Run dvc add on changed files and dvc push -j 4 before pushing pointer commits.
+- **No developer/shared-cache GC**, since another worktree may hold unpushed objects. Only disposable CI cache may run local GC; no remote GC ever.
+- Cloud agents without the shared cache or authorized Drive access can work on code-only tasks (typecheck/lint and explicitly selected asset-independent tests). They cannot run dev/build/full unit/E2E or claim gameplay/visual acceptance until provisioned with an authorized cache or read-only access. Do not automatically distribute service account keys to agents.
+- Add a dependency-free Bun/Node asset preflight to dev and build. Enumerate per-file .dvc sidecars under assets/ and static/ and check corresponding same-name outputs (strip .dvc; enforced naming contract); fail if pointers are absent, targets missing/not files/empty, or naming convention not supported. No DVC executable, auth, network, hashing or auto-restore during launch. Permit intentional nonempty local edits, preserve normal Vite arguments and preview workflow. In CI the full hash verifier still runs. Error: "DVC assets missing: see CLAUDE.md (DVC assets)" with offending paths.
+
+### Prevent reintroducing Git binaries
+
+One fail-closed, asset-free build-and-lint check uses Git's tracked-file list (NUL-delimited, check command exit) and a case-insensitive media extension policy across the repository. Reject new tracked PNG/JPEG/WebP/GIF/BMP/TIFF/AVIF, GLB/GLTF/BLEND, MP3/WAV/OGG/FLAC/M4A, video and source TTF/OTF files, including new art/audio directories. Keep WOFF2 subsets, text and .dvc pointers permitted. Do not add speculative blanket .gitignore patterns that hide new assets before dvc add; report paths with instructions to track in DVC. Evidence screenshots belong in artifacts, not Git. A small shared Bun script with guard mode and preflight mode is sufficient; no custom DVC wrapper.
+
+## 4. CI — reuse the existing Phoenix action
+
+Reuse the public sibling's [restore action](https://github.com/cwchanap/phoenix/blob/d4d045a60a7250cad44ce99cbf7cff142cd6119c/.github/actions/restore-dvc-assets/action.yml) by immutable commit SHA at five call sites, rather than copying its orchestration. At that revision the action explicitly invokes caller-workspace `tools/check_dvc_hashes.py`, so vendor the [matching tested checker](https://github.com/cwchanap/phoenix/blob/d4d045a60a7250cad44ce99cbf7cff142cd6119c/tools/check_dvc_hashes.py) at that exact path (record source SHA and retain --self-test). This needs no Phoenix change or second PR and provides the checker for local verification too. The runner temp venv's Phoenix-specific name is harmless; it is isolated per runner. Update the action/checker together when intentionally upgrading. If the pin is unavailable because of upstream history rewriting, use the identical verified implementation locally until a durable shared action ref exists; do not depend on a moving main branch. A generic shared tooling repo can be a separate future task, not a dependency here.
+
+The pinned action installs via setup-uv and uv pip from caller requirements-dvc.txt; it computes the pointer/config cache key once before materialization, restores .dvc/cache with dvc-cache-v1- prefix, attempts dvc checkout and clean dvc status --json plus actual per-file MD5 verification without credentials. On failure only, it configures local Viewer auth, pulls and re-verifies; invalid runner-local caches can be repaired on disposable runners, not dev. A non-exact restored hit gets local-only GC and immediate cache save before tests. An invalid exact immutable key must be deleted through standard cache controls before it can be replaced. Cache save races are benign; restoration failures are not. No pull_request_target, secret escalation, remote writes or automatic cache cleanup workflow.
+
+| Workflow/job | Placement |
 | --- | --- |
-| build-and-lint.yml / build-and-lint | Keep check/lint asset-free; restore immediately before build (move earlier only if typecheck actually requires assets). |
-| unit-tests.yml / unit-tests | Restore before coverage suite; real GLB test and browser HUD components require asset files. Preserve Codecov and permissions. |
-| playwright.yml / playwright | Restore before default E2E builds and starts preview. |
-| playwright.yml / squad-practice | Same restoration; preserve dedicated project. |
-| playwright.yml / arts-scroll | Same restoration; preserve dedicated project. |
+| build-and-lint.yml / build-and-lint | Binary guard before checks; restore after check/lint, before build |
+| unit-tests.yml / unit-tests | Restore before existing coverage suite |
+| playwright.yml / playwright | Restore before default browser journey |
+| playwright.yml / squad-practice | Restore before dedicated journey |
+| playwright.yml / arts-scroll | Restore before dedicated journey |
 
-All five asset-consuming jobs restore the full small snapshot to keep a single key and clean whole-repo DVC status. Do not split Vitest or add job orchestration purely for this migration. If cold misses fan out concurrently, record duplicate download/API volume and save races; a benign immutable-key save collision must not fail tests or hide actual restoration failures. Existing 10/10/60/20/15 minute job ceilings are starting budgets; adjust only based on measured added installation/download time and keep browser timeouts/projects unchanged.
+Retain existing triggers on main/PR/manual, runner versions, Node 22/Bun, Chromium setup, concurrency, Codecov OIDC, report uploads, and project split. All five jobs restore one small snapshot; no extra coordinator job or Vitest split. Existing job timeouts are starting budgets; adjust only if actual added restoration time requires it. A fork with complete warm cache can run; cold/incomplete cache fails clearly without credentials. Trusted main seeds warm cache for subsequent PRs.
 
-1. Install pinned tooling in RUNNER_TEMP. Verify Git-tracked pointer/config presence. Compute one versioned cache key dvc-cache-v1-<hash of tracked pointers and .dvc/config, optionally requirements pins>, before restoring or materializing assets. Reuse the exact saved output key, prefix dvc-cache-v1-. Never hash Git SHA or runtime assets. Cache only .dvc/cache, not credentials, .dvc/config.local, working trees or the venv.
-2. Restore with separate actions/cache/restore; no credential available to the cache-checkout step. Run dvc checkout and require parsed dvc status --json == {}. Also verify actual restored file hashes against .dvc pointer hashes and directory manifests, using a small tested integrity checker adapted from the sibling implementation if needed (not a DVC wrapper). DVC status alone is insufficient to detect a poisoned cache object under its expected name. Fail on malformed/missing metadata or LFS stubs; no network on success.
-3. Only on failed local validation, use read-only credentials, set local service-account mode, dvc pull -j 4, revalidate status and content hashes. On invalid exact cache or corrupt prefix cache, clear only the disposable runner-local cache and retry once with forced checkout/pull as appropriate; never do this in developer workspaces. Fail clearly if missing credentials (including a fork PR with incomplete cache) or still invalid. No pull_request_target, secret elevation, unauthenticated remote call or placeholder success; trusted main warm cache can serve unchanged fork PRs; a maintainer-controlled branch with uploaded objects is required for new binary revisions.
-4. If restored and not an exact cache hit, run local-only dvc gc -w -f and save immediately before build/test, even if later tests fail. A bad exact immutable cache must be invalidated using standard cache controls before it can be repopulated. Preserve existing main push workflow seeding and fork trust boundaries. No automated cache deletion.
-5. SvelteKit static files remain exactly in their original directories; DVC puts directory pointers adjacent to those dirs. Public repo metadata may appear in static build output under the framework's normal copy behavior; this is acceptable non-secret metadata for this public prototype, not a reason to add a staging pipeline. Verify no auth/config/credential/cache files in deployed static output and verify exact runtime asset bytes/URLs. Exclude .dvc cache/venv from formatter traversal if needed; don't broadly exclude code.
+Per-file pointers/ignore files below static/ may be copied by SvelteKit; they contain public non-secret metadata, not credentials. Keep asset URLs and bytes unchanged; verify no credential or cache material served. Keep generated cache outside Prettier traversal. No staging pipeline.
 
-## 5. Operational boundaries, prerequisites and evidence
+## 5. Verification and cost discipline
 
-Before execution: obtain dedicated Drive folder ID, enabled API, developer OAuth desktop credentials (appropriate consent/app status), Viewer service account JSON in GitHub Actions secret, and approved exact path classification, including LFS/history. No credentials or external backups were inspected/created during planning. Approval is a prerequisite for migration and especially the destructive phase, not an automated acceptance criterion.
+Use the existing GLB test, three E2E projects and Phoenix checker self-test rather than creating another engine or DVC test suite. Require fresh-clone SHA-256 parity for all baseline targets; verify cold and exact warm CI runs with fallback skipped; combine the incremental and two-revision exercise into one tiny disposable scratch branch (tests caller key/remote integration, not DVC internals). Add focused tests only for new guard/preflight behavior. Run the existing full checks and a **short browser MCP smoke** with a matched before/after screenshot of the real loaded village/HUD (and a representative battle screen if reached in the same run). Reuse existing first-day gameplay E2E rather than duplicating the entire quest by MCP. Check representative audio as described above. Screenshot/MCP are retained by the user's acceptance convention, not a second full suite.
 
-Phase 0 creates an immutable verified external mirror and complete LFS store when applicable, records baseline clone/pack sizes, refs, approved unwanted historical blob OIDs, SHA-256 manifests and baseline screenshots. Phase 3 proves fresh restoration, cache modes, all checks and gameplay/visual parity before merge. After merge and main CI, reconcile active pre-DVC branches/PR #15 (merge first or rebase onto migrated main and preserve any branch-specific assets); archive obsolete branches only with explicit handling. Obtain separate authorization to freeze writes and rewrite heads/tags with exact leases; do not mutate main/history in this PR. Keep freeze through post-rewrite cold/warm verification and rollback if it fails.
+Record actual cold/warm/incremental outcome and durations from CI logs, cache size if available, and pre-migration inventory/checksums. No separate metrics infrastructure, repeated clone-size experiments, Drive API instrumentation or post-rewrite runbook execution; state what was not measured. Do not claim history size reduction. Future remote revisions remain restorable; no remote garbage collection. Full history rewrite prerequisites and recovery procedure apply only if separately authorized later.
 
-Record before/after clone and Git object sizes, per-job cold/warm/incremental restore time, cache bytes/hits, Drive API metrics or explicit inability to measure, actual checksums and CI URLs. Distinguish server storage reclamation (PR refs/GC may keep old objects) from fresh-clone reduction. Retain both backup points; no remote garbage collection. Future R2 cutover must replicate every post-migration object including intermediate revisions, verify historical pulls with a local remote override, and retire Drive only after parity; no R2 provisioning in this task.
-
-## 6. Acceptance
-
-All executable criteria in the companion plan must pass; no human acceptance as DoD. One Chromium browser MCP session is sufficient (no native/platform-specific work); compare pre/post screenshots at matched state, viewport, DPR and camera; require real model ready and no missing atlas/font/audio responses, not merely a visible fallback. A planning-only PR is not a completed migration.
+Prerequisites: private dedicated Drive folder ID, API enabled, developer OAuth Desktop credentials, Viewer service account shared on folder and GitHub Actions secret. No Drive credentials or live assets were accessed during planning. No human acceptance as DoD; automated evidence and MCP on one Chromium platform suffice. See companion plan for checklist.
