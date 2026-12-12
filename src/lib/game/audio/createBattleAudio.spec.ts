@@ -37,6 +37,8 @@ type Harness = {
 	resolveDecodes: Map<string, (buffer: AudioBuffer) => void>;
 	rejectDecodes: Map<string, (error: unknown) => void>;
 	blocked: boolean;
+	holdResume: boolean;
+	resumeResolvers: (() => void)[];
 	failFetch: Set<string>;
 	failDecode: Set<string>;
 	win: {
@@ -98,6 +100,14 @@ function makeContext(): FakeContext {
 		resume() {
 			context.resumeCalls += 1;
 			if (harness.blocked) return Promise.reject(new Error('blocked'));
+			if (harness.holdResume) {
+				return new Promise<void>((resolve) => {
+					harness.resumeResolvers.push(() => {
+						context.state = 'running';
+						resolve();
+					});
+				});
+			}
 			context.state = 'running';
 			return Promise.resolve();
 		},
@@ -140,6 +150,8 @@ function installHarness(): void {
 		resolveDecodes: new Map(),
 		rejectDecodes: new Map(),
 		blocked: false,
+		holdResume: false,
+		resumeResolvers: [],
 		failFetch: new Set(),
 		failDecode: new Set(),
 		win: {
@@ -174,9 +186,9 @@ function installHarness(): void {
 	);
 }
 
-function dispatch(type: string): void {
+function dispatch(type: string, isTrusted = true): void {
 	for (const listener of [...(harness.listeners.get(type) ?? [])]) {
-		listener({ isTrusted: true });
+		listener({ isTrusted });
 	}
 }
 
@@ -196,6 +208,17 @@ function decodeAll(): Promise<void> {
 	for (const [id, resolve] of harness.resolveDecodes) {
 		resolve({ id, duration: 1 } as unknown as AudioBuffer);
 	}
+	return flush();
+}
+
+function decodeOne(id: string): void {
+	harness.resolveDecodes.get(id)!({ id, duration: 1 } as unknown as AudioBuffer);
+}
+
+function releaseResumes(): Promise<void> {
+	const resolvers = harness.resumeResolvers;
+	harness.resumeResolvers = [];
+	for (const resolve of resolvers) resolve();
 	return flush();
 }
 
@@ -270,11 +293,60 @@ describe('createBattleAudio', () => {
 		audio.dispose();
 	});
 
+	it('ignores synthetic gestures and unlocks only on trusted events', async () => {
+		const audio = createBattleAudio();
+
+		// Script-dispatched events are never user gestures: no context, no fetch, no sound.
+		dispatch('pointerdown', false);
+		dispatch('pointerup', false);
+		dispatch('keydown', false);
+		await flush();
+
+		expect(harness.contexts).toHaveLength(0);
+		expect(harness.fetchUrls).toHaveLength(0);
+		expect(harness.sources).toHaveLength(0);
+
+		dispatch('keydown', true);
+		await decodeAll();
+
+		expect(harness.contexts).toHaveLength(1);
+		expect(harness.fetchUrls).toHaveLength(ALL_IDS.length);
+		expect(harness.listeners.get('keydown')).toHaveLength(0);
+		audio.dispose();
+	});
+
+	it('loads every asset once when overlapping gestures settle pending resumes', async () => {
+		harness.holdResume = true;
+		const audio = createBattleAudio();
+
+		dispatch('pointerdown');
+		dispatch('pointerup'); // arrives while the first resume is still pending
+		await flush();
+
+		expect(harness.contexts).toHaveLength(1);
+		expect(harness.contexts[0].resumeCalls).toBe(2);
+		expect(harness.fetchUrls).toHaveLength(0);
+
+		await releaseResumes();
+		await decodeAll();
+
+		expect(harness.fetchUrls).toHaveLength(ALL_IDS.length);
+		for (const id of ALL_IDS) {
+			expect(harness.fetchUrls.filter((url) => url.endsWith(`/${id}.mp3`))).toHaveLength(1);
+		}
+		expect(harness.listeners.get('pointerdown')).toHaveLength(0);
+		audio.dispose();
+	});
+
 	it('drops one-shots until the context is running and their buffer is decoded', async () => {
 		const audio = createBattleAudio();
 		await unlockAndLoad();
-		await decodeAll();
 
+		// Playing while the buffer is genuinely still decoding drops the one-shot.
+		audio.play('sword-cut');
+		expect(harness.sources.filter((source) => !source.loop)).toHaveLength(0);
+
+		await decodeAll();
 		audio.play('sword-cut');
 		expect(harness.sources.filter((source) => !source.loop)).toHaveLength(1);
 		audio.dispose();
@@ -429,7 +501,10 @@ describe('createBattleAudio', () => {
 		const audio = createBattleAudio();
 		audio.setTrack('music-battle-loop');
 		await unlockAndLoad();
-		await decodeAll();
+		// Resolve only the buffers this test uses, leaving a decode genuinely pending.
+		decodeOne('music-battle-loop');
+		decodeOne('sword-cut');
+		await flush();
 		audio.play('sword-cut');
 
 		const music = musicSources()[0];
@@ -442,15 +517,13 @@ describe('createBattleAudio', () => {
 		expect(effects[0].stopped).toBe(true);
 		expect(context.closeCalls).toBe(1);
 
-		// Late completions after dispose are ignored, not unhandled rejections.
-		harness.resolveDecodes.get('ui-select')!({
-			id: 'ui-select',
-			duration: 1
-		} as unknown as AudioBuffer);
+		// A decode that genuinely settles after dispose starts no late source.
+		decodeOne('ui-select');
 		await flush();
 		audio.dispose();
 
 		expect(context.closeCalls).toBe(1);
+		expect(harness.sources).toHaveLength(2);
 		expect(harness.sources.filter((source) => source.started && !source.stopped)).toHaveLength(0);
 	});
 
