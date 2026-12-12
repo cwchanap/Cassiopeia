@@ -55,16 +55,20 @@ expanding UI cue coverage.
       cleanup and session stop, mute/gain changes without source restart;
       dispose before/after unlock and twice, ignore late completions. Keep
       the test seam narrow, no separate dependency framework.
-- [ ] Integrate with runtime/createGameRuntime.ts: collect frame notices,
-      stop old effects at session identity changes, set desired track from
+- [ ] Integrate with runtime/createGameRuntime.ts: construct the controller in
+      start() after createWuxiaScene succeeds and before publish; no audio or
+      activation listeners on scene init failure. Hold a nullable controller
+      until creation. Collect frame notices, stop old effects at session
+      identity changes, set desired track from
       actual session/result, play notices then initial squad-turn chime on
       entering combat. Preserve music on deployment-to-combat; result sting
       survives same-session music switch; Retry/Return stop old effects;
-      no pause-specific audio code. Audio teardown follows runtime disposal
-      including partial init. Do not modify renderer, viewport gate, save
+      no pause-specific audio code. Audio teardown follows runtime disposal if
+      constructed. Do not modify renderer, viewport gate, save
       dirty check, command ordering or input.clear semantics.
       Runtime tests: first turn once, enemy first turn silent, same-track
-      transition, result/retry/return and no duplicate on idle RAF.
+      transition, result/retry/return, no duplicate on idle RAF, scene-init
+      failure never constructs audio or installs its activation listeners.
 - [ ] Early browser smoke on production preview: trusted gesture unlock, real
       MP3s decode and loop, actual sound sources start on events; check base
       paths and decoded durations (59.996/59.997 s ±5 ms). Investigate failures
@@ -77,14 +81,17 @@ expanding UI cue coverage.
       otherwise accepted changed selection -> uiSelect excluding hover and
       pointerExit. Compare meaningful selection fields, not reference identity.
       Rejects/no-ops and AI produce no ticks; preserve feedback/command ordering.
+      In stepBattleSessionFrame, emit uiConfirm immediately before the accepted
+      Retry/Return signal (including confirm-as-Return), in both result and
+      AI-error branches. Only the first consumed lifecycle action ticks.
 - [ ] Add notices to DeploymentStepResult, including early returns. Record per
       intent, not accumulated feedback: changed placement/reserve confirms;
       changed deliberate cursor/selection selects; real cancel cancels;
       actual Begin/Return confirm. Same-cell placement and absent reserve
       are silent. Keep stale-confirm dropping, processed count and pure reducer
-      behavior. Append notices from result in state.ts. In state.ts record
-      Escape when cancelBattleSelection succeeds; actual combat Retry/Return
-      confirm (including AI-error recovery) once, not again for deployment.
+      behavior. Append notices from result in state.ts. state.ts emits only
+      Escape uiCancel when cancelBattleSelection succeeds; both session steppers
+      own their lifecycle confirms.
 - [ ] Tests in battleSession.spec.ts, deployment.spec.ts and state.spec.ts:
       keyboard and HUD arrival order, accepted versus rejected actions,
       meaningful selection equality, hover and repeated no-ops silent,
@@ -92,8 +99,11 @@ expanding UI cue coverage.
       accepted pill/guard/gather/end turn, true Escape cancel vs pause,
       queued pause edges, stale deployment confirms, same-cell/invalid
       placements, reserve, Begin/Retry/Return, mixed success then rejection,
-      busy and viewport-blocked inputs. Existing simulation results and
-      rewards unchanged. Runtime notice order on Begin/Retry/Return must
+      busy and viewport-blocked inputs. Direct stepBattleSession tests cover
+      result and AI-error Retry/Return, confirm-as-Return, ignored intents,
+      and multiple lifecycle intents emitting only one confirm; state journey
+      verifies no duplicate when replacing/leaving a session. Existing
+      simulation results and rewards unchanged. Runtime notice order on Begin/Retry/Return must
       preserve UI tick before initial chime or after stopping old voices.
 - [ ] Brief preview smoke for keyboard and pointer UI ticks. Keep UI semantics
       intact; no audio-triggered changes to reducers or HUD navigation.
@@ -115,13 +125,18 @@ expanding UI cue coverage.
       runtime on change. Route owns reactive settings and writes on user
       changes only; call runtime.setAudioSettings and save. Add "Mute sound"
       checkbox, "Volume" range 0–100 step 5, numeric value, existing ink/paper
-      tokens and focus outline. Slider enabled when muted. Reuse native input
-      and Escape handling; no new key listeners.
+      tokens and focus outline. Slider enabled when muted. Give .pause-panel
+      its own z-index: 3 above combat/deployment chrome (1–2), below the
+      existing .viewport-fallback (4); keep pointer-events: auto and the
+      fallback-panel rule unchanged. Reuse native input and Escape handling;
+      no new key listeners.
 - [ ] Focused route browser-mode tests for loaded settings, control change,
       zero/mute independence, settings persistence (save unit tests cover
       parsing), no runtime remount on change, Escape resumes and slider arrows
       stay with input. Use existing component mocks. Svelte MCP autofixer
-      until clean; smoke the pause panel at supported viewport.
+      until clean; smoke the pause panel at supported viewport. Verify the
+      new stacking rule and use the shared real-browser journey below for
+      pointer hit testing rather than a separate full journey.
 
 ## 4. Shared browser journey and MCP acceptance
 
@@ -149,8 +164,12 @@ expanding UI cue coverage.
       less common branches; no need to exercise every move in the browser.
 - [ ] Master gain assertions: 35%, mute, change to 50% while muted, reload,
       persisted mute + 50%, unmute and zero. Native slider arrow does not
-      control the board. Intercept one MP3 in a single shared missing-asset
-      scenario; one warning, other sound and gameplay continue, no unhandled
+      control the board. At 960×640 in both paused deployment and combat,
+      click the checkbox and adjust the range with real unforced pointer
+      input; assert UI and master gain change (no forced clicks or direct
+      assignment). The pause panel must be above mounted HUD chrome; preserve
+      viewport fallback precedence at unsupported size. Intercept one MP3
+      in a single shared missing-asset scenario; one warning, other sound and gameplay continue, no unhandled
       errors. Fake-context unit tests cover other failures.
 - [ ] Native music loop assertion: decoded battle/result duration matches
       prepared 59.996/59.997 s within 5 ms and source.loop=true over the full
@@ -167,7 +186,8 @@ expanding UI cue coverage.
       actual results, not a human listening/sign-off.
 - [ ] No Linear mockup supplied. Capture and inspect actual MCP screenshots
       at 1280×800 and 960×640: pause panel label/checkbox/slider/value/focus,
-      fit and style; deployment, combat, result for existing HUD parity.
+      fit, stacking and style, including paused deployment and paused combat
+      at 960×640; deployment, combat, result for existing HUD parity.
       Document screenshot evidence with pass/fail and measured audio probe
       results. Keep screenshots in PR attachments/artifacts or temporary
       output, not Git. No native platform acceptance.
