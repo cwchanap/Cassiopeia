@@ -70,15 +70,18 @@ Classify UI cues at accepted intent boundaries, not on raw DOM events:
   identity, since reducers allocate on no-ops. Passive hover and pointerExit are silent.
   A target click then confirm ticks select then confirm; a movement click that applies
   a command ticks confirm only. Guard, gather, pill, end turn also confirm.
+  In stepBattleSessionFrame, emit one uiConfirm immediately before returning an
+  accepted Retry or Return signal, including confirm-as-Return, in the result
+  and AI-error recovery branches. Only the first consumed lifecycle intent ticks.
 - Deployment: record cues per consumed intent in its result. Successful changed
   selection/cursor is select (not passive hover); changed placement/reserve is confirm
   even if it also clears selection. A placement on its own cell or already-reserved
   disciple is a no-op, not a confirm; determine acceptance from the actual per-intent
   result and changed placement, not accumulated feedback. Begin/Return confirm only
   on the actual lifecycle signal. Cancel emits only if it clears selection.
-- state.ts emits Escape cancel when cancelBattleSelection returns true and confirm
-  for actual combat Retry/Return signals (including AI-error recovery); do not double
-  count deployment lifecycle notices. Escape that only pauses/resumes is silent.
+- state.ts emits only Escape cancel when cancelBattleSelection returns true; each
+  session stepper owns its own lifecycle confirm. Escape that only pauses/resumes
+  is silent.
   Preserve existing ordered intents, stale-confirm suppression and pause-edge queue;
   do not emit for rejected/no-op/busy/discarded/viewport-blocked input or AI commands.
   Accepted earlier intents remain audible if a later one fails or pauses the frame.
@@ -136,7 +139,11 @@ and a set of live one-shot sources removed on ended. Use source.loop = true over
 the full decoded music buffer, no JS timer or repeated start at seams.
 createBattleAudio exposes setTrack, play, stopEffects, setAudioSettings and dispose.
 
-Register capture pointerdown, pointerup and keydown activation listeners on start;
+In createGameRuntime.start(), construct the audio controller only after
+createWuxiaScene succeeds, before publish. A failed scene initialization must not
+construct audio or attach its activation listeners. Keep the controller nullable
+until then; dispose it through the existing runtime cleanup if created. Register
+capture pointerdown, pointerup and keydown activation listeners at construction;
 only trusted gestures can create/resume the context, in the gesture handler itself.
 Remove listeners once the context is running or on dispose. If resume is blocked,
 leave listeners for a later gesture. No preventDefault or input changes, no audio
@@ -202,8 +209,12 @@ settings to its audio controller; it neither loads nor saves preferences.
 Add a labeled checkbox "Mute sound" and labeled native range "Volume" (0–100%,
 5% steps, numeric value visible) to the existing pause panel. Slider remains
 usable while muted, zero volume is independently silent. Reuse paper/ink/cinnabar
-tokens and visible focus. No extra keyboard handlers: the existing input
-controller protects input elements and allows Escape resume. No new overlay/art.
+tokens and visible focus. Set z-index: 3 on .pause-panel specifically (not the
+shared .fallback-panel rule), above battle/deployment chrome at 1–2 and below
+.viewport-fallback at 4. The HUD remains mounted while paused; its panels must
+not intercept pointer input on the pause controls, especially at 960×640. Keep
+pointer-events: auto. No extra keyboard handlers: the existing input controller
+protects input elements and allows Escape resume. No new overlay/art.
 No attached Linear mockup; compare actual browser MCP screenshots against
 existing ink-and-paper HUD at 1280×800 and supported 960×640.
 
@@ -228,17 +239,23 @@ existing ink-and-paper HUD at 1280×800 and supported 960×640.
   padding; it is not proof of waveform continuity on its own. Existing asset
   seam checks plus native looping cover the remaining seam risk.
 - Set 35%, mute, change to 50% while muted, reload, verify mute/50% persisted,
-  unmute/zero gain and slider keyboard isolation. Intercept one missing MP3
-  in the shared browser flow and confirm other sound and gameplay continue
+  unmute/zero gain and slider keyboard isolation. At supported 960×640 in both
+  paused deployment and combat, operate checkbox and slider with real, unforced
+  pointer input and verify the values and gain change; the pause panel sits above
+  the HUD, while the existing viewport fallback remains above it below minimum.
+  Intercept one missing MP3 in the shared browser flow and confirm other sound and gameplay continue
   with a single warning; other failure cases covered by unit tests.
 - Browser MCP screenshots of pause controls, deployment/combat/result at the
-  two specified sizes; verify fit, focus and existing HUD visual parity.
+  two specified sizes; verify fit, focus, control stacking and existing HUD
+  visual parity, including a paused deployment and a paused combat screenshot.
   Record source/gain/loop results and screenshot evidence in PR attachments or
   test artifacts, not tracked source. If MCP cannot execute the shared journey,
   use its real browser controls with the same probe; if still unavailable,
   record an acceptance blocker rather than substituting screenshots alone.
 - Node tests cover real event mapping, accepted notice ordering and file paths;
   exhaustive MoveId coverage at typecheck. Fake-context tests cover unlock,
-  failed assets, stale completions, mute/volume, track and cleanup. Existing
-  gameplay journeys continue passing. bun run check, bun run lint, bun run
+  failed assets, stale completions, mute/volume, track and cleanup. Runtime test
+  verifies scene creation failure never constructs audio or registers activation
+  listeners. Direct session tests verify one lifecycle confirm per Retry/Return
+  (including AI-error recovery). Existing gameplay journeys continue passing. bun run check, bun run lint, bun run
   test and bun run build pass.
