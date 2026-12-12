@@ -325,6 +325,12 @@ export type DeploymentSession = {
 
 export type BattleModeSession = DeploymentSession | BattleSession;
 
+/** Neutral UI facts emitted beside engine events; they need no battle to interpret. */
+export type BattleUiNotice = { type: 'uiSelect' } | { type: 'uiConfirm' } | { type: 'uiCancel' };
+
+/** Everything the presentation layer may play: real engine events plus the UI facts. */
+export type BattlePresentationNotice = BattleEvent | BattleUiNotice;
+
 /** A raw battle edge with the monotonic arrival sequence shared by keyboard and HUD input. */
 export type BattleIntentEvent = {
 	sequence: number;

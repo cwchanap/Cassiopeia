@@ -104,23 +104,23 @@ The only fighter data read is stable identity metadata (side and externalArtId).
 Fighter arts are fixed at construction for the entire battle; counters use the
 defender's own basic move (battle/rules.ts). Do not reconstruct damage formulas.
 
-| Presented fact | Sound ID |
-| --- | --- |
-| moved | footstep-stone |
-| attacked: sword_cut, cloud_sweep | sword-cut |
-| attacked: piercing_thrust | sword-thrust |
-| attacked: palm_strike, mountain_palm, stone_breaker | palm-strike |
-| attacked: staff_sweep, crossing_staff, whirling_staff | staff-sweep |
-| attacked: dart_toss, twin_darts, falling_willow | dart-throw |
-| damaged: guardPercent below 100 | guard-block |
-| damaged: otherwise, source's externalArtId is willow_darts | dart-hit |
-| guarded | guard-up |
-| qiGathered | gather-qi |
-| defeated | fighter-falls |
-| turnStarted: actor on squad | turn-chime |
-| battleEnded: victory / defeat | victory-sting / defeat-sting |
-| uiSelect / uiConfirm / uiCancel | ui-select / ui-confirm / ui-cancel |
-| countered, roundStarted, turnEnded, itemUsed, other damaged, enemy turnStarted | silent |
+| Presented fact                                                                 | Sound ID                           |
+| ------------------------------------------------------------------------------ | ---------------------------------- |
+| moved                                                                          | footstep-stone                     |
+| attacked: sword_cut, cloud_sweep                                               | sword-cut                          |
+| attacked: piercing_thrust                                                      | sword-thrust                       |
+| attacked: palm_strike, mountain_palm, stone_breaker                            | palm-strike                        |
+| attacked: staff_sweep, crossing_staff, whirling_staff                          | staff-sweep                        |
+| attacked: dart_toss, twin_darts, falling_willow                                | dart-throw                         |
+| damaged: guardPercent below 100                                                | guard-block                        |
+| damaged: otherwise, source's externalArtId is willow_darts                     | dart-hit                           |
+| guarded                                                                        | guard-up                           |
+| qiGathered                                                                     | gather-qi                          |
+| defeated                                                                       | fighter-falls                      |
+| turnStarted: actor on squad                                                    | turn-chime                         |
+| battleEnded: victory / defeat                                                  | victory-sting / defeat-sting       |
+| uiSelect / uiConfirm / uiCancel                                                | ui-select / ui-confirm / ui-cancel |
+| countered, roundStarted, turnEnded, itemUsed, other damaged, enemy turnStarted | silent                             |
 
 The existing guard-block clip includes a counter whoosh. Every counter requires a
 surviving guarding defender and a non-ignoreGuard strike (rules.ts resolveAttack,
@@ -165,11 +165,13 @@ state machine or per-device activation rules. Outstanding fetches may finish but
 are ignored after dispose.
 
 Runtime derives desiredTrack(state):
+
 - Exploration/dialogue: null.
 - Deployment and ongoing combat (until session.result exists): music-battle-loop.
 - Presented result scroll: music-result-loop, regardless of outcome.
 
 Each frame after stepGame:
+
 1. If the actual session identity changed, stop old effects (not music). Initial
    combat is detected here, including Begin and retry. Same encounter ID is not
    sufficient to detect replacement.

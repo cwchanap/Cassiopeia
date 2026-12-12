@@ -26,6 +26,7 @@ import { ITEM_CATALOG, isBattlePill } from './items';
 import type {
 	BattleIntent,
 	BattleModeSession,
+	BattlePresentationNotice,
 	BattleSelection,
 	BattleSession,
 	BattleShown,
@@ -385,16 +386,25 @@ export function selectBattle(
 
 /**
  * One battle tick. Returns presentation feedback or a lifecycle request; only stepGame mutates
- * the wider game state. Commands are discarded while playback is pending.
+ * the wider game state. Commands are discarded while playback is pending. Applied engine events
+ * are appended once to `notices` at the drain boundary, in both motion modes.
  */
 export function stepBattleSession(
 	session: BattleSession,
 	intents: readonly BattleIntent[],
 	deltaTime: number,
 	reducedMotion: boolean,
-	quickSlots: QuickSlotLoadout
+	quickSlots: QuickSlotLoadout,
+	notices: BattlePresentationNotice[] = []
 ): BattleSessionSignal {
-	const signal = stepBattleSessionFrame(session, intents, deltaTime, reducedMotion, quickSlots);
+	const signal = stepBattleSessionFrame(
+		session,
+		intents,
+		deltaTime,
+		reducedMotion,
+		quickSlots,
+		notices
+	);
 	refreshBattleOverlay(session);
 	return signal;
 }
@@ -404,13 +414,14 @@ function stepBattleSessionFrame(
 	intents: readonly BattleIntent[],
 	deltaTime: number,
 	reducedMotion: boolean,
-	quickSlots: QuickSlotLoadout
+	quickSlots: QuickSlotLoadout,
+	notices: BattlePresentationNotice[]
 ): BattleSessionSignal {
 	const dt = Math.min(Math.max(deltaTime, 0), 0.05);
 	ageEffects(session, dt);
 
 	if (session.pending.length > 0) {
-		drainPlayback(session, dt, reducedMotion);
+		drainPlayback(session, dt, reducedMotion, notices);
 		if (session.pending.length > 0) return null;
 		afterDrain(session);
 		return null;
@@ -447,7 +458,7 @@ function stepBattleSessionFrame(
 			session.aiError = error;
 			return { type: 'feedback', message: error };
 		}
-		drainPlayback(session, dt, reducedMotion);
+		drainPlayback(session, dt, reducedMotion, notices);
 		if (session.pending.length === 0) afterDrain(session);
 		return null;
 	}
@@ -503,7 +514,7 @@ function stepBattleSessionFrame(
 
 	if (feedback) return { type: 'feedback', message: feedback };
 	if (session.pending.length > 0) {
-		drainPlayback(session, dt, reducedMotion);
+		drainPlayback(session, dt, reducedMotion, notices);
 		if (session.pending.length === 0) afterDrain(session);
 	}
 	return null;
@@ -573,11 +584,18 @@ function applySafely(state: BattleState, command: BattleCommand): AppliedCommand
 	}
 }
 
-function drainPlayback(session: BattleSession, dt: number, reducedMotion: boolean): void {
+function drainPlayback(
+	session: BattleSession,
+	dt: number,
+	reducedMotion: boolean,
+	notices: BattlePresentationNotice[]
+): void {
 	const duration = reducedMotion ? 0 : BATTLE_EVENT_DURATION;
 	if (duration === 0) {
 		while (session.pending.length > 0) {
-			applyBattleEvent(session, session.pending.shift()!);
+			const event = session.pending.shift()!;
+			applyBattleEvent(session, event);
+			noticeApplied(notices, event);
 		}
 		session.eventElapsed = 0;
 		return;
@@ -588,12 +606,21 @@ function drainPlayback(session: BattleSession, dt: number, reducedMotion: boolea
 		session.eventElapsed -= duration;
 		const event = session.pending.shift()!;
 		applyBattleEvent(session, event);
+		noticeApplied(notices, event);
 		if (event.type === 'damaged' && event.healthAfter > 0 && session.pending.length === 0) {
 			// Give a final hit the same time on screen as a hit followed by another event.
 			session.pending.push({ type: 'holdHit' });
 		}
 	}
 	if (session.pending.length === 0) session.eventElapsed = 0;
+}
+
+/** A real event reaches audio exactly once, at its apply boundary; holdHit is a pacing beat. */
+function noticeApplied(
+	notices: BattlePresentationNotice[],
+	event: BattleSession['pending'][number]
+): void {
+	if (event.type !== 'holdHit') notices.push(event);
 }
 
 function applyBattleEvent(session: BattleSession, event: BattleSession['pending'][number]): void {

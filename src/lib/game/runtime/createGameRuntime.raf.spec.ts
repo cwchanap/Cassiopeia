@@ -156,7 +156,9 @@ describe('game runtime frame ordering', () => {
 				runtimeMocks.raf = callback;
 				return 1;
 			}),
-			cancelAnimationFrame: vi.fn()
+			cancelAnimationFrame: vi.fn(),
+			addEventListener: vi.fn(),
+			removeEventListener: vi.fn()
 		});
 		runtimeMocks.stepGame.mockReset();
 		runtimeMocks.toHudSnapshot.mockClear();
