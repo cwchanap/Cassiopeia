@@ -497,11 +497,11 @@ describe('createBattleAudio', () => {
 		audio.dispose();
 	});
 
-	it('stops music and closes the context on dispose; safe twice and late-safe', async () => {
+	it('stops music and closes the context on dispose; safe twice', async () => {
 		const audio = createBattleAudio();
 		audio.setTrack('music-battle-loop');
 		await unlockAndLoad();
-		// Resolve only the buffers this test uses, leaving a decode genuinely pending.
+		// Resolve only the buffers this test uses.
 		decodeOne('music-battle-loop');
 		decodeOne('sword-cut');
 		await flush();
@@ -517,13 +517,27 @@ describe('createBattleAudio', () => {
 		expect(effects[0].stopped).toBe(true);
 		expect(context.closeCalls).toBe(1);
 
-		// A decode that genuinely settles after dispose starts no late source.
-		decodeOne('ui-select');
-		await flush();
 		audio.dispose();
-
 		expect(context.closeCalls).toBe(1);
 		expect(harness.sources).toHaveLength(2);
+		expect(harness.sources.filter((source) => source.started && !source.stopped)).toHaveLength(0);
+	});
+
+	it('starts no music when the desired track decodes after dispose', async () => {
+		const audio = createBattleAudio();
+		// Request the track and dispose while its decode is genuinely still pending.
+		audio.setTrack('music-battle-loop');
+		await unlockAndLoad();
+
+		const context = harness.contexts[0];
+		audio.dispose();
+
+		// The desired track's decode settles after dispose and must start no source.
+		decodeOne('music-battle-loop');
+		await flush();
+
+		expect(context.closeCalls).toBe(1);
+		expect(musicSources()).toHaveLength(0);
 		expect(harness.sources.filter((source) => source.started && !source.stopped)).toHaveLength(0);
 	});
 
