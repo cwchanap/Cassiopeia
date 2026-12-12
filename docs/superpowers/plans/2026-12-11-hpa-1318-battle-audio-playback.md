@@ -2,175 +2,184 @@
 
 Design: [specification](../specs/2026-12-11-hpa-1318-battle-audio-playback.md).
 Ticket: [HPA-1318](https://linear.app/cwchanap/issue/HPA-1318/battle-audio-playback).
-One draft PR for all implementation and verification. Initial commits are planning only.
-Follow AGENTS.md; use Svelte MCP list-sections/get-documentation before Svelte work and
-svelte-autofixer on changed Svelte files until clean.
+One draft PR for implementation and verification; initial commits are planning only.
+Follow AGENTS.md (symlink to CLAUDE.md); use Svelte MCP list-sections/get-documentation
+before Svelte work and svelte-autofixer on changed Svelte files until clean.
 
-## 1. Publish presentation facts, not audio side effects
+Work in vertical slices, each with focused tests and a brief browser smoke check
+when applicable. First verify native audio in the real preview build before
+expanding UI cue coverage.
 
-- [ ] Add a neutral typed BattlePresentationNotice union and optional frame-local collector
-      to simulation/types.ts and stepGame in state.ts; preserve its boolean return,
-      optional usage, existing intent ordering and save shape. Thread through
-      stepBattleSession and stepDeploymentSession. Use a local notice array at call sites,
-      not subscriptions or browser callbacks in simulation.
-- [ ] In battleSession.ts, emit event notices exactly when drainPlayback applies real
-      BattleEvent values; skip holdHit. Emit movement-start once when animation starts,
-      including when a moved event becomes the head during drain; reduced-motion drain
-      emits one start per move in original sequence. Keep eventElapsed, duration and
-      battleShownPosition unchanged. Capture event-time metadata for side/strike association
-      or let runtime mapping track it as specified; no reads from a later turn to infer
-      who dealt a hit.
-- [ ] Emit accepted select/confirm/cancel notices at existing successful selection/command
-      boundaries in battleSession.ts and deployment.ts. Handle Escape's successful
-      cancel in state.ts and lifecycle requests (including result Return/Retry). Reuse
-      reducer acceptance, not raw intents: no sound for hover, rejected or unchanged
-      selections, busy discards, dropped stale confirms, or pause-only Escape. Preserve
-      ordered accepted notices even when later intents are rejected or pause the frame.
-      No AI UI notices. Do not double-count a pointer or keyboard action.
-- [ ] Extend battleSession.spec.ts, deployment.spec.ts and state.spec.ts: real-time
-      move begins before completion, repeated ticks don't duplicate, normal/reduced
-      drain ordered, holdHit silent, simultaneous and queued input order, pause freezes,
-      selection/rejection/cancel/placement paths, accepted Begin/Return/Retry once,
-      initial combat still starts from shown state, prior non-collector callers and
-      deterministic journey tests unchanged. Add a test that collecting notices does
-      not alter final state, rewards, or deterministic AI result.
+## 1. Play music and engine-event sounds
 
-## 2. Audio mapping and settings (pure logic)
+- [ ] Add BattlePresentationNotice (BattleEvent plus uiSelect/uiConfirm/uiCancel)
+      to simulation/types.ts. Extend stepGame with final notices = [] argument,
+      keep its existing boolean return and commands default; thread the required
+      frame-local collector through internal state and battle playback functions.
+      Preserve optional default at public direct stepBattleSession boundary so
+      existing tests need no mechanical rewrite.
+- [ ] In battleSession.ts append each real event once at its apply/drain boundary
+      in normal and reduced motion, excluding holdHit. No movement-start tracking:
+      moved is a single-event batch and its footstep is at the end of the existing
+      140 ms animation. Do not change interpolation, event order or duration.
+      Tests: pending event stays silent until applied, repeated frames do not
+      duplicate, reduced-motion emits all real events in order, holdHit silent,
+      pause freezes playback. Retain existing battle/AI journeys.
+- [ ] Add game/audio/battleAudioCues.ts with file-stem SoundId list, exhaustive
+      STRIKE: Record<MoveId, SoundId>, stateless cueFor(notice, battle), and
+      desiredTrack(state). Implement spec table; damaged uses guardPercent then
+      source fighter's fixed externalArtId for dart-hit. Countered is silent because
+      triggering guarded damage already plays guard-block; no state or impossible
+      unguarded-counter fixture. Initial turn is handled by runtime.
+- [ ] Node tests: sample each strike family, ordinary/dart/guarded damage and
+      an actual reducer-produced guard/counter sequence (one guard-block for
+      triggering hit, no additional on countered, counter damage mapped by
+      source); ignoreGuard and multiple guarded hits; hero/companion/enemy turns;
+      gather, move, fall, outcome, silent events and UI cues. Test all 19 expected
+      static files exist by deriving paths from SoundId; typecheck proves move
+      coverage, no redundant catalog-key coverage test.
+- [ ] Add game/audio/createBattleAudio.ts: one lazy native AudioContext with
+      master gain, fixed music/effect gains and cached buffers; setTrack,
+      play, stopEffects, setAudioSettings, dispose. Initial defaults false/0.7;
+      controller takes supplied settings once available. Register trusted
+      capture pointerdown/pointerup/keydown listeners that create/resume within
+      the gesture; remove once running or disposed. Fetch/decode once per file
+      via SvelteKit base path. Warn once per failed file and cache failure;
+      drop unloaded effects, start desired music when available. One looping
+      source, one-shot set with ended cleanup. No eviction cap or fetch abort.
+      Public operations and async completions fail soft, recheck disposed and
+      current desired track after awaits; close/disconnect/stop on teardown.
+- [ ] Fake native-context tests: no activation/no start; blocked resume then
+      success; independent asset failure and warning, no repeat retry; late
+      music load respects latest desired track; same track no restart; one-shot
+      cleanup and session stop, mute/gain changes without source restart;
+      dispose before/after unlock and twice, ignore late completions. Keep
+      the test seam narrow, no separate dependency framework.
+- [ ] Integrate with runtime/createGameRuntime.ts: collect frame notices,
+      stop old effects at session identity changes, set desired track from
+      actual session/result, play notices then initial squad-turn chime on
+      entering combat. Preserve music on deployment-to-combat; result sting
+      survives same-session music switch; Retry/Return stop old effects;
+      no pause-specific audio code. Audio teardown follows runtime disposal
+      including partial init. Do not modify renderer, viewport gate, save
+      dirty check, command ordering or input.clear semantics.
+      Runtime tests: first turn once, enemy first turn silent, same-track
+      transition, result/retry/return and no duplicate on idle RAF.
+- [ ] Early browser smoke on production preview: trusted gesture unlock, real
+      MP3s decode and loop, actual sound sources start on events; check base
+      paths and decoded durations (59.996/59.997 s ±5 ms). Investigate failures
+      before proceeding. This is a brief risk check, not another full journey.
 
-- [ ] Add game/audio/battleAudioCues.ts: typed sound IDs and relative filenames for all
-      19 existing MP3s; exhaustive move-ID -> strike map using current catalog IDs.
-      Pure notice mapping implements the spec table. Track presented strike association
-      and guard/counter suppression for the current playback, including damage/counter
-      split across frames and reduced-motion draining. Clear on new session/attack
-      as appropriate; ordinary damage/hold/round are silent. Do not recompute battle
-      formulas. Chime only for actual squad turns.
-- [ ] Add battleAudioCues.spec.ts: all move IDs, each cue including guarded dart and
-      independent guard blocks, counter without guard, no duplicate counter guard clip,
-      repeated damage/dart impact, defeat/victory, initial/squad/enemy turn handling,
-      ignored events and file manifest existence. Node asset existence tests check
-      exact filenames without downloading or changing binary files.
-- [ ] Add game/audio/settings.ts and settings.spec.ts: { muted, volume } with default
-      false/0.7, finite/clamped volume, storage adapter and cassiopeia.audioSettings.v1.
-      Defensive parse of missing/malformed data and throwing storage, no-op dirty
-      writes, zero volume versus mute, change volume while muted, round trip. No
-      changes to simulation progress schema or GAME_SAVE_KEY.
+## 2. Accepted UI ticks (separate commit within this PR)
 
-## 3. Native audio controller and runtime integration
+- [ ] In battleSession.ts classify each accepted intent once in the existing
+      loop: true cancel -> uiCancel; accepted applySafely command -> uiConfirm;
+      otherwise accepted changed selection -> uiSelect excluding hover and
+      pointerExit. Compare meaningful selection fields, not reference identity.
+      Rejects/no-ops and AI produce no ticks; preserve feedback/command ordering.
+- [ ] Add notices to DeploymentStepResult, including early returns. Record per
+      intent, not accumulated feedback: changed placement/reserve confirms;
+      changed deliberate cursor/selection selects; real cancel cancels;
+      actual Begin/Return confirm. Same-cell placement and absent reserve
+      are silent. Keep stale-confirm dropping, processed count and pure reducer
+      behavior. Append notices from result in state.ts. In state.ts record
+      Escape when cancelBattleSelection succeeds; actual combat Retry/Return
+      confirm (including AI-error recovery) once, not again for deployment.
+- [ ] Tests in battleSession.spec.ts, deployment.spec.ts and state.spec.ts:
+      keyboard and HUD arrival order, accepted versus rejected actions,
+      meaningful selection equality, hover and repeated no-ops silent,
+      two-click aim select then confirm, move-click confirms once,
+      accepted pill/guard/gather/end turn, true Escape cancel vs pause,
+      queued pause edges, stale deployment confirms, same-cell/invalid
+      placements, reserve, Begin/Retry/Return, mixed success then rejection,
+      busy and viewport-blocked inputs. Existing simulation results and
+      rewards unchanged. Runtime notice order on Begin/Retry/Return must
+      preserve UI tick before initial chime or after stopping old voices.
+- [ ] Brief preview smoke for keyboard and pointer UI ticks. Keep UI semantics
+      intact; no audio-triggered changes to reducers or HUD navigation.
 
-- [ ] Add game/audio/createBattleAudio.ts (browser-only construction): lazy native
-      AudioContext on actual trusted activation, one master + fixed channel gains,
-      concurrent per-file fetch/decode with cache, loop source, bounded one-shot
-      sources, immediate gain changes. Resolve static path using SvelteKit base.
-      Use injectable narrow platform dependencies in tests if useful; no framework or
-      app-wide bus. Ignore early unloaded SFX; start only the currently desired
-      music when ready and running. Handle unsupported browser, rejected resume,
-      HTTP/decode failures, and source start/stop errors independently. No per-frame
-      retry or unhandled rejection; retry unlock on a subsequent gesture if blocked.
-- [ ] Implement start/desired track/one-shot/settings/dispose API. Ensure a single
-      loop, native buffer looping, old loop stopped at track switch, old one-shots
-      cleaned on Retry/Return, same-session outcome sting survives loop switch,
-      pause keeps music, and mute changes gain without recreating sources.
-      Abort fetch, guard stale async results and close/disconnect idempotently.
-- [ ] Unit-test via fake context/gain/source/deferred loader: no source/context before
-      activation; blocked resume then success; pending decode music starts exactly
-      once; missing asset doesn't prevent other clips; no stale play after rapid
-      Return/Retry/dispose; unchanged desired track no restart; result sting overlap;
-      one-shot source cap and ended cleanup; muted/unmuted/zero/clamped volume;
-      dispose before unlock, after unlock and twice. Use native context in E2E.
-- [ ] In runtime/createGameRuntime.ts own settings and audio controller; attach
-      activation handlers (trusted pointer/keyboard/click as specified) on start,
-      unregister and dispose on normal/partial-init teardown. Collect notices once
-      per RAF from the existing stepGame call. After mode/session transitions resolve
-      desired music, clear replaced-session cues as specified, handle new combat's
-      initial shown squad turn once and play ordered notices. Do not infer events
-      by diffing mutable state, polling poses, authoritative outcome or HUD snapshots.
-      Deployment->combat keeps source; terminal result switches only once when
-      result exists; exit cleans old voices before its UI tick. Keep viewport gate,
-      command queue and input.clear semantics. Audio never changes publish/render/save.
-- [ ] Expose setMuted/setVolume and optional onAudioSettingsUpdate (publish on start
-      and changed values). Update runtime tests and any typed runtime mocks. Extend
-      createGameRuntime.raf.spec.ts and createGameRuntime.spec.ts for session lifecycle,
-      same-frame transitions, initial turn, no duplicate sounds on idle RAF,
-      queued pause edges, early disposed load, render init failure cleanup, and
-      progress save count unchanged by audio settings.
+## 3. Pause controls and saved preferences
 
-## 4. Pause panel
+- [ ] Add AudioSettings/defaults and loadAudioSettings/saveAudioSettings to
+      runtime/save.ts, reuse existing storage?: Storage and parsing pattern;
+      separate cassiopeia.audioSettings.v1 key. Validate boolean and finite
+      clamped volume; missing/invalid storage defaults, failed writes tolerated.
+      Tests for missing/invalid/out-of-range/round trip/throwing storage and
+      independent gameplay key. No dirty-write suppression or new adapter.
+- [ ] Add initial audioSettings option to runtime and setAudioSettings(full
+      settings) forwarding to audio controller. Use defaults for existing
+      callers; update typed mocks. No route callback, no runtime settings
+      persistence or progress schema change.
+- [ ] In routes/+page.svelte load once in browser mountRuntime attachment and
+      pass the loaded local value, not reactive state reads that would remount
+      runtime on change. Route owns reactive settings and writes on user
+      changes only; call runtime.setAudioSettings and save. Add "Mute sound"
+      checkbox, "Volume" range 0–100 step 5, numeric value, existing ink/paper
+      tokens and focus outline. Slider enabled when muted. Reuse native input
+      and Escape handling; no new key listeners.
+- [ ] Focused route browser-mode tests for loaded settings, control change,
+      zero/mute independence, settings persistence (save unit tests cover
+      parsing), no runtime remount on change, Escape resumes and slider arrows
+      stay with input. Use existing component mocks. Svelte MCP autofixer
+      until clean; smoke the pause panel at supported viewport.
 
-- [ ] Update routes/+page.svelte to hold a reactive audioSettings view synchronized
-      by runtime callback, route setter calls directly to runtime (not queued battle
-      commands), add labeled checkbox and native range with displayed percent, style
-      with existing ink/paper tokens and focus states. No new screen or dialog.
-      Preserve pause-panel visibility, keyboard focus and responsive layout;
-      Escape resumes and range arrows must not feed gameplay. Verify overlay modal
-      remains unaffected. No new artwork/fonts.
-- [ ] Add browser-mode route/component tests for loaded and updated settings, click
-      and native keyboard activation, zero/mute independence, changing volume while
-      muted, Escape resume and runtime teardown. Update mocked runtime API/fixtures
-      rather than relaxing assertions. Run Svelte MCP autofixer until clean.
+## 4. Shared browser journey and MCP acceptance
 
-## 5. Automated full-browser regression
+- [ ] Reuse existing real-control journeys (wuxia-mvp.e2e.ts,
+      squad-practice.e2e.ts and authored tactic) and valid v4 seeds. Add
+      a focused battle-audio.e2e.ts or extend existing cases; share the
+      browser probe and reusable journey steps so automated Playwright and
+      MCP do not maintain two different journeys. No new production hooks,
+      direct state manipulation to fabricate battle results, or duplicated
+      full five-disciple test just for sound.
+- [ ] Use a small test-only page init probe wrapping actual native Web Audio
+      methods, preserving real playback and promise semantics. Correlate
+      URL/buffer identity as needed for named cue assertions; record decoded
+      duration, actual source start/stop, loop flag and master gain. Use
+      real trusted browser inputs; await relevant decode and visible turn
+      boundaries instead of arbitrary sleeps. Reuse this probe in MCP via
+      browser-run-code/evaluate as supported by the environment.
+- [ ] Shared scenario assertions: no start before input; first-day spar
+      movement, attack, guard, gather, turn chime, win and defeat/retry;
+      matching terminal sting once, result loop then Return; squad placement
+      select/confirm/cancel ticks, exact same music source on Begin, companion
+      turn, no reject/hover ticks, pause/resume no replay, reduced-motion
+      ordering. Reuse existing automated victory/defeat tactics and assertions
+      for unchanged progress. Unit tests cover individual sound families and
+      less common branches; no need to exercise every move in the browser.
+- [ ] Master gain assertions: 35%, mute, change to 50% while muted, reload,
+      persisted mute + 50%, unmute and zero. Native slider arrow does not
+      control the board. Intercept one MP3 in a single shared missing-asset
+      scenario; one warning, other sound and gameplay continue, no unhandled
+      errors. Fake-context unit tests cover other failures.
+- [ ] Native music loop assertion: decoded battle/result duration matches
+      prepared 59.996/59.997 s within 5 ms and source.loop=true over the full
+      buffer; same desired track keeps source. Existing asset seam checks
+      establish content continuity. No timer-driven loop, 60 s wait or offline
+      two-pass render; duration alone is not proof of waveform continuity.
+- [ ] Run the shared journey through browser/Playwright MCP on production
+      preview for E2E acceptance (one Chromium platform). Use the same probe
+      and scenario/assertion code through MCP browser execution where supported,
+      not a second hand-authored test suite. CI runs the automated regression
+      using the same steps. If MCP cannot run the shared script, drive the
+      same real controls with MCP and reuse the probe rather than redesigning
+      the scenario; missing MCP capability is an acceptance blocker. Report
+      actual results, not a human listening/sign-off.
+- [ ] No Linear mockup supplied. Capture and inspect actual MCP screenshots
+      at 1280×800 and 960×640: pause panel label/checkbox/slider/value/focus,
+      fit and style; deployment, combat, result for existing HUD parity.
+      Document screenshot evidence with pass/fail and measured audio probe
+      results. Keep screenshots in PR attachments/artifacts or temporary
+      output, not Git. No native platform acceptance.
 
-- [ ] Extend the existing seeded real-control first-day/squad journeys
-      (wuxia-mvp.e2e.ts, squad-practice.e2e.ts) or add a focused battle-audio.e2e.ts
-      using their valid v4 fixtures and authored tactic; no production test shortcuts.
-      Avoid duplicating a long five-disciple journey solely to check audio. Use
-      Playwright init instrumentation of native AudioContext decode/source.start/stop,
-      loop flags and master gain without replacing playback or exposing a production
-      window hook. Identify clips via fetch URL -> ArrayBuffer -> decoded buffer
-      correlation (including concurrent decode); preserve actual browser methods,
-      this binding and promises. Wait for relevant real decode completion before
-      asserting individual effects; never insert arbitrary sleeps for game correctness.
-- [ ] Assert no start before trusted input, no duplicate music on Begin, cue timing
-      follows actual presented moves/hits/turns, result loop and matching sting on
-      victory and defeat, retry restarts battle loop, return stops it, pause/resume
-      does not replay. Validate UI ticks from keyboard and HUD and rejection silence,
-      companion chime, persisted settings on reload and no battle-state mutation
-      from settings. Reuse reduced-motion scenario to prove multiple same-frame
-      notices are not lost. Assert no console unhandled errors.
-- [ ] Separate browser network interception for one missing asset plus controller
-      unit cases for other failures. Verify normal gameplay still progresses and
-      another decoded clip plays. Decode real music files, verify native looping and
-      continuous two-pass rendering via OfflineAudioContext (or capture across one
-      60 s boundary; check no extra silent interval or source restart). Store evidence
-      in test reports, not source. Do not require real audio output hardware in CI.
+## 5. Final checks
 
-## 6. MCP end-to-end and visual acceptance (required before marking ready)
-
-- [ ] Use browser/Playwright MCP on the running production build (one Chromium
-      platform suffices). Begin with a fresh page and verify the no-activation
-      condition using real Web Audio instrumentation. Use real input events from MCP
-      to enter the spar, move, attack, guard, gather, end turn, win and lose/retry,
-      then return. Demonstrate actual audio sources start with the expected buffer,
-      gain and loop status; record start/stop counts and ordering. The automated
-      tests supplement, not replace, the MCP journey. Use valid seeded progression
-      only to reach the relevant village encounters, not to set combat results.
-- [ ] Via MCP, exercise squad deployment selection/confirm/cancel, Begin and
-      companion turn; demonstrate battle track retained across Begin. Pause with
-      a pending move/attack and resume; inspect exact-once cues and unchanged
-      combat timeline. Validate both looping tracks and the result sting once.
-- [ ] Via MCP, set volume to 35%, mute, change volume to 50% while muted, reload
-      and confirm mute + 50% persisted; unmute and check gain, then set zero and
-      restore. Native keyboard range arrows adjust the slider, not the board.
-      Intercept a missing MP3 and complete a real battle despite failure.
-- [ ] No Linear UI mockup was supplied (issue has no attachments/documents).
-      Capture and inspect actual MCP screenshots at 1280×800 and 960×640: pause
-      panel label/checkbox/slider/value, fit and visible focus, and deployment,
-      combat, result without layout regression. Compare against existing ink-and-paper
-      HUD and design spec; document screenshot evidence and concrete pass/fail.
-      Keep screenshots in PR attachments/artifacts or temporary output, not Git.
-      Audio proof uses measurable actual browser playback rather than a human
-      listening/sign-off criterion. Record any missing MCP capability as a blocker;
-      do not call it passed based on automated tests alone.
-
-## 7. Final checks and docs
-
-- [ ] Update AGENTS.md runtime/audio boundaries, settings storage/defaults, and
-      README controls/asset paths as useful. Document known audio limitations
-      (one step per 140 ms move, predecode early cue drop, music phrase restart).
-- [ ] Run bun run check; bun run lint; bun run test; bun run build. Review changed
-      simulation tests and existing journey outcomes; no AI/quest/reward rebalancing,
-      no new generated art/SFX, no unrelated dependency or workflow changes.
-- [ ] Self-review against every spec acceptance criterion and ticket. Include
-      test commands/results, MCP journey measurements and screenshot links in PR;
-      no human acceptance gate and no native platform run. Keep all implementation
-      in this one PR, leave HPA-1320 separate.
+- [ ] Update CLAUDE.md (AGENTS.md symlink) and README as useful: runtime/audio
+      boundaries, settings key, controls, asset locations and known
+      limitations (one arrival footstep per 140 ms move, early unloaded SFX
+      dropped, musical phrase restart). No generated assets, unrelated
+      dependency changes or battle/quest rebalancing.
+- [ ] Run bun run check, bun run lint, bun run test and bun run build. Review
+      results and existing gameplay journeys. Self-review against ticket/spec;
+      attach MCP audio evidence and screenshot links before marking ready.
+      Keep all implementation in this one PR, HPA-1320 separate.
