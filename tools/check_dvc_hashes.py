@@ -174,6 +174,30 @@ def self_test():
             failures.append(
                 f"generated/dependency stale pointer not ignored: checked={checked} errors={errs}"
             )
+        # Generated-output names prune only at the root: a pointer under
+        # static/build/ is a source asset and must be counted/verified, while
+        # node_modules prunes at any depth.
+        scene_dir = os.path.join(tmp, "static", "build")
+        os.makedirs(scene_dir)
+        write_pointer(scene_dir, "scene.bin", b"scene bytes")
+        nested_nm = os.path.join(tmp, "static", "node_modules", "nested")
+        os.makedirs(nested_nm)
+        write_pointer(nested_nm, "stale.bin", b"stale bytes")
+        with open(os.path.join(nested_nm, "stale.bin"), "wb") as f:
+            f.write(b"bad!! bytes")
+        checked, errs = check(tmp)
+        if checked != 2 or errs:
+            failures.append(
+                f"nested static/build not verified or nested node_modules not ignored: "
+                f"checked={checked} errors={errs}"
+            )
+        with open(os.path.join(scene_dir, "scene.bin"), "wb") as f:
+            f.write(b"bad!! bytes")
+        checked, errs = check(tmp)
+        if not any("scene.bin" in e and "mismatch" in e for e in errs):
+            failures.append(f"tampered static/build fixture not rejected: {errs}")
+        with open(os.path.join(scene_dir, "scene.bin"), "wb") as f:
+            f.write(b"scene bytes")
         # Tamper workspace bytes in place (same-length valid bytes).
         with open(os.path.join(tmp, "good.bin"), "wb") as f:
             f.write(b"bad! bytes")

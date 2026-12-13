@@ -52,12 +52,11 @@ uv pip install --python "$HOME/.cache/cassiopeia/dvc-venv/bin/python" -r require
 source "$HOME/.cache/cassiopeia/dvc-venv/bin/activate" # in each shell, or prefix dvc calls with "$HOME/.cache/cassiopeia/dvc-venv/bin/"
 ```
 
-Without another DVC install on PATH, bare `dvc` only resolves after that activation (or venv-executable prefix). In every primary checkout and every new clean worktree, point DVC at the shared cache and materialize (copy/reflink only — **no hardlinks/symlinks**, the atlas script edits runtime PNGs in place):
+Without another DVC install on PATH, bare `dvc` only resolves after that activation (or venv-executable prefix). In every primary checkout and every new clean worktree, point DVC at the shared cache and materialize. `cache.type = reflink,copy` is committed in `.dvc/config`, so repo config overrides any global `symlink`/`hardlink` setting (**no hardlinks/symlinks** — the atlas script edits runtime PNGs in place); only `cache.dir` is `--local`:
 
 ```sh
 source "$HOME/.cache/cassiopeia/dvc-venv/bin/activate"
 dvc cache dir --local "$HOME/.cache/cassiopeia/dvc-cache"
-dvc config cache.type reflink,copy --local
 dvc checkout
 ```
 

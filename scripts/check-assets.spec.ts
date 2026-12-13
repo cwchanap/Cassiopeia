@@ -157,6 +157,22 @@ describe('check-assets preflight', () => {
 		expect(result.stderr).toContain('static/: no .dvc pointers found');
 	});
 
+	test('rejects symlinked materialized assets (valid target and dangling)', () => {
+		for (const dangling of [false, true]) {
+			const dir = tempDir();
+			writePointer(dir, 'assets/a.png', Buffer.from('png-bytes'));
+			writePointer(dir, 'static/b.mp3', Buffer.from('mp3-bytes'));
+			rmSync(path.join(dir, 'assets/a.png'));
+			symlinkSync(
+				dangling ? path.join(dir, 'assets/nope.png') : path.join(dir, 'static/b.mp3'),
+				path.join(dir, 'assets/a.png')
+			);
+			const result = runScript(dir, 'preflight');
+			expect(result.status).toBe(1);
+			expect(result.stderr).toContain('asset is a symlink, expected a regular file');
+		}
+	});
+
 	test('rejects a directory where the materialized file belongs', () => {
 		const dir = tempDir();
 		mkdirSync(path.join(dir, 'assets/a.png'), { recursive: true });
