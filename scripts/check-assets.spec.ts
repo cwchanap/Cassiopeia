@@ -1,0 +1,130 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, test } from 'vitest';
+
+const scriptPath = fileURLToPath(new URL('./check-assets.mjs', import.meta.url));
+const dirs: string[] = [];
+
+function tempDir(): string {
+	const dir = mkdtempSync(path.join(tmpdir(), 'cassiopeia-check-assets-'));
+	dirs.push(dir);
+	return dir;
+}
+
+function runScript(cwd: string, mode: string) {
+	return spawnSync(process.execPath, [scriptPath, mode], { cwd, encoding: 'utf8' });
+}
+
+function git(cwd: string, ...args: string[]) {
+	const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+	expect(result.status, result.stderr).toBe(0);
+}
+
+function writePointer(dir: string, rel: string, data: Buffer | string) {
+	const target = path.join(dir, rel);
+	mkdirSync(path.dirname(target), { recursive: true });
+	writeFileSync(target, data);
+	const name = path.basename(rel);
+	writeFileSync(`${target}.dvc`, `outs:\n- md5: deadbeef\n  path: ${name}\n`, 'utf8');
+}
+
+afterEach(() => {
+	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+describe('check-assets guard', () => {
+	test('passes a repo with only text, WOFF2 and .dvc pointers tracked', () => {
+		const dir = tempDir();
+		git(dir, 'init', '-q');
+		mkdirSync(path.join(dir, 'static/fonts/wuxia'), { recursive: true });
+		writeFileSync(path.join(dir, 'README.md'), '# hi\n');
+		writeFileSync(path.join(dir, 'static/fonts/wuxia/font.woff2'), Buffer.from([0, 1]));
+		writeFileSync(path.join(dir, 'pic.png.dvc'), 'outs:\n- md5: abc\n  path: pic.png\n');
+		writeFileSync(path.join(dir, 'notes.txt'), 'text\n');
+		git(dir, 'add', '-A');
+		const result = runScript(dir, 'guard');
+		expect(result.status).toBe(0);
+		expect(result.stdout).toContain('no tracked media');
+	});
+
+	test('rejects newly staged media in new directories, including uppercase', () => {
+		const dir = tempDir();
+		git(dir, 'init', '-q');
+		mkdirSync(path.join(dir, 'assets/new-art'), { recursive: true });
+		writeFileSync(path.join(dir, 'assets/new-art/PHOTO.PNG'), Buffer.from([1, 2]));
+		writeFileSync(path.join(dir, 'assets/new-art/model.Glb'), Buffer.from([3]));
+		git(dir, 'add', 'assets/new-art/PHOTO.PNG', 'assets/new-art/model.Glb');
+		const result = runScript(dir, 'guard');
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain('PHOTO.PNG');
+		expect(result.stderr).toContain('model.Glb');
+		expect(result.stderr).toContain('dvc add');
+	});
+
+	test('fails closed when git invocation fails', () => {
+		const dir = tempDir(); // not a git repository
+		const result = runScript(dir, 'guard');
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain('git ls-files');
+	});
+});
+
+describe('check-assets preflight', () => {
+	test('passes valid assets in both trees', () => {
+		const dir = tempDir();
+		writePointer(dir, 'assets/a.png', Buffer.from('png-bytes'));
+		writePointer(dir, 'static/audio/b.mp3', Buffer.from('mp3-bytes'));
+		const result = runScript(dir, 'preflight');
+		expect(result.status).toBe(0);
+		expect(result.stdout).toContain('2 DVC asset(s)');
+	});
+
+	test('fails when a materialized asset is missing', () => {
+		const dir = tempDir();
+		writePointer(dir, 'assets/a.png', Buffer.from('png-bytes'));
+		writePointer(dir, 'static/a.mp3', Buffer.from('mp3'));
+		rmSync(path.join(dir, 'assets/a.png'));
+		const result = runScript(dir, 'preflight');
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain('DVC assets missing: see CLAUDE.md (DVC assets)');
+		expect(result.stderr).toContain('assets/a.png');
+	});
+
+	test('fails when a materialized asset is empty', () => {
+		const dir = tempDir();
+		writePointer(dir, 'assets/a.png', Buffer.alloc(0));
+		const result = runScript(dir, 'preflight');
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain('empty asset');
+	});
+
+	test('fails when a media asset has no .dvc pointer', () => {
+		const dir = tempDir();
+		writePointer(dir, 'assets/a.png', Buffer.from('png'));
+		mkdirSync(path.join(dir, 'static/images'), { recursive: true });
+		writeFileSync(path.join(dir, 'static/images/orphan.png'), Buffer.from('orphan'));
+		const result = runScript(dir, 'preflight');
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain('orphan.png');
+		expect(result.stderr).toContain('without a .dvc pointer');
+	});
+
+	test('allows an intentional local edit (nonempty, no hash check)', () => {
+		const dir = tempDir();
+		writePointer(dir, 'assets/a.png', Buffer.from('locally edited bytes'));
+		const result = runScript(dir, 'preflight');
+		expect(result.status).toBe(0);
+	});
+
+	test('rejects a directory where the materialized file belongs', () => {
+		const dir = tempDir();
+		mkdirSync(path.join(dir, 'assets/a.png'), { recursive: true });
+		writeFileSync(path.join(dir, 'assets/a.png.dvc'), 'outs:\n- md5: abc\n  path: a.png\n');
+		const result = runScript(dir, 'preflight');
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain('directory asset');
+	});
+});
