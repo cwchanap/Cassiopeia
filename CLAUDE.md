@@ -40,6 +40,39 @@ Vitest is split into two projects (see `vite.config.ts`):
 
 Playwright e2e tests live alongside routes with the `.e2e.ts` suffix (see `playwright.config.ts` `testMatch`); the webServer builds + previews the app on the test-only loopback default `127.0.0.1:4175`, or `PLAYWRIGHT_PORT` when set. Standalone `bun run preview` still uses port 4173. E2E tests do **not** share the dev server.
 
+## DVC assets
+
+Heavy binary assets (38 per-file pointers at baseline) live in DVC on a private Google Drive remote; Git tracks only the small `.dvc` pointer next to each asset (same name, `.png.dvc` beside `foo.png`). Runtime paths/URLs are unchanged. `static/fonts/wuxia/*.woff2`, text files and pointers stay in Git. Never commit credential JSON, OAuth caches or `.dvc/config.local`; pointers contain only public non-secret metadata.
+
+Shared machine setup (once): one venv outside all worktrees and one content-addressed cache shared per repo — never share writable workspace files or local auth between worktrees:
+
+```sh
+uv venv --python 3.12 "$HOME/.cache/cassiopeia/dvc-venv"
+uv pip install --python "$HOME/.cache/cassiopeia/dvc-venv/bin/python" -r requirements-dvc.txt
+```
+
+In every primary checkout and every new clean worktree, point DVC at the shared cache and materialize (copy/reflink only — **no hardlinks/symlinks**, the atlas script edits runtime PNGs in place):
+
+```sh
+dvc cache dir --local "$HOME/.cache/cassiopeia/dvc-cache"
+dvc checkout
+```
+
+Pull from Drive (authorized local OAuth) only on a cache miss. Two clean worktrees sharing this cache were verified to materialize identical bytes with distinct inodes/link-count 1 and independent writable outputs (editing one worktree's asset leaves the other's bytes untouched) — you can repeat that check with `stat` on the same asset in both worktrees.
+
+Existing (dirty) workspaces: run `dvc status` **before** any restore and preserve intentional edits — never force `dvc checkout`/`dvc pull` over pending changes. After changing an asset: `dvc add <path>` then `dvc push -j 4` **before** pushing the pointer commit to Git.
+
+Garbage collection: **never** run `dvc gc` against the developer/shared cache (another worktree may hold unpushed objects) and **never** remote GC. Only the disposable CI runner cache may be garbage-collected (the pinned Phoenix action does runner-local `dvc gc -w` on non-exact hits). A future R2 migration must preserve all DVC revisions/objects.
+
+Launch guards (`scripts/check-assets.mjs`, dependency-free Node ESM, no DVC/network/hash check):
+
+- `preflight` runs via package `predev`/`prebuild`: every `.dvc` pointer under `assets/` and `static/` needs its same-name nonempty regular materialized file, and every media file there needs a pointer. Intentional nonempty local edits pass. Failure prints `DVC assets missing: see CLAUDE.md (DVC assets)` with paths — follow the `dvc cache dir --local` + `dvc checkout` steps above.
+- `guard` runs first in `.husky/pre-commit` and as an early `build-and-lint` CI step: `git ls-files -z` (exit-checked) must contain no tracked media (case-insensitive: images, GLB/GLTF/BLEND, audio, video, TTF/OTF). WOFF2/text/pointers are allowed. On violation it lists paths and advises `dvc add`/`dvc push`. CI remains the enforcement boundary if hooks are bypassed (`--no-verify`).
+
+CI reuses the pinned Phoenix composite action `cwchanap/phoenix/.github/actions/restore-dvc-assets@d4d045a60a7250cad44ce99cbf7cff142cd6119c` in all five jobs (restore after check/lint before build; before the coverage suite; before each Playwright journey), with `tools/check_dvc_hashes.py` vendored from that revision (traversal prunes generated/dependency dirs; see its header). The action restores `.dvc/cache`, checks out and hash-verifies without credentials, and only on failure pulls via the `GDRIVE_CREDENTIALS_DATA` secret (service-account Viewer, fallback step only). `main` seeds the baseline cache; fork PRs without secrets can run only on a complete warm cache — a cold/incomplete fork cache fails clearly. On exact-key cache corruption, delete that cache entry with standard GitHub cache controls and rerun; runner-local repair alone cannot overwrite the immutable entry.
+
+Cloud agents without the shared cache or authorized Drive access: code-only work only (typecheck/lint and explicitly selected asset-independent tests). Full build, full unit suite and E2E are unavailable — do not claim they ran, and never claim visual/gameplay acceptance from an unhydrated checkout. Do not distribute CI service-account keys to agents by default.
+
 ## Architecture
 
 The codebase enforces a strict separation between the SvelteKit shell, a pure-TypeScript simulation, a Three.js renderer, and an input controller. They communicate only through plain data (`InputSnapshot`, `GameState`, `HudSnapshot`).
