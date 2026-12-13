@@ -4,6 +4,12 @@ import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import type { Page } from '@playwright/test';
 
+// Asset preparation notes: the decoded PCM durations of the two music loops. These constants are
+// interpolated into BATTLE_AUDIO_PROBE_SCRIPT, so the in-page checks assert the exact same bounds.
+export const BATTLE_LOOP_SECONDS = 59.996;
+export const RESULT_LOOP_SECONDS = 59.997;
+export const LOOP_TOLERANCE_SECONDS = 0.005;
+
 /**
  * Test-only Web Audio probe shared verbatim by the Playwright journey and the chrome-devtools MCP
  * acceptance pass. The value is one self-contained IIFE with no external closures or imports, so
@@ -14,11 +20,11 @@ import type { Page } from '@playwright/test';
  * preserving real playback and promise semantics, and records under `window.__battleAudio`.
  * No production source knows about it.
  *
- * This module also hosts every pure, zero-Playwright assertion over the recorded snapshot (the
- * `check*` functions, the decoded music-loop bounds and the valid v4 progress seed builders). They
- * throw plain `Error`s instead of using Playwright's `expect`, so the exact same definitions run
- * unchanged in Node (Playwright) and inside the controller's browser/MCP `evaluate_script` checks.
- * The only Playwright reference is the `import type { Page }` below; no runtime value import.
+ * The shared assertions live INSIDE the probe script on `window.__battleAudio.checks` —
+ * self-contained closures over the recorded state that throw plain `Error`s — so the Playwright
+ * wrappers below and the controller's chrome-devtools MCP `evaluate_script` acceptance pass
+ * execute the exact same assertion code with zero duplicated logic; the wrappers only add the
+ * `page.evaluate` transport. The valid v4 progress seed builders stay here as plain JSON sources.
  *
  * The URL -> ArrayBuffer correlation is captured in the arrayBuffer wrapper BEFORE decodeAudioData
  * detaches the buffer; the decoded AudioBuffer is mapped back to its sound id so every source can
@@ -36,6 +42,12 @@ export const BATTLE_AUDIO_PROBE_SCRIPT = `
 	var nodeRecords = new WeakMap();
 	var nextSeq = 1;
 	var masterGainNode = null;
+	var SOUND_IDS = ${JSON.stringify(SOUND_IDS)};
+	var LOOP_SECONDS = {
+		'music-battle-loop': ${BATTLE_LOOP_SECONDS},
+		'music-result-loop': ${RESULT_LOOP_SECONDS}
+	};
+	var LOOP_TOLERANCE_SECONDS = ${LOOP_TOLERANCE_SECONDS};
 	var NativeAudioContext = window.AudioContext;
 	var nativeArrayBuffer = Response.prototype.arrayBuffer;
 	var nativeDecode = NativeAudioContext.prototype.decodeAudioData;
@@ -44,11 +56,143 @@ export const BATTLE_AUDIO_PROBE_SCRIPT = `
 	var nativeSourceStop = AudioBufferSourceNode.prototype.stop;
 	var nativeGainConnect = GainNode.prototype.connect;
 	var nativeAddEventListener = EventTarget.prototype.addEventListener;
+	// The shared assertions, executed identically by the Playwright wrappers in battleAudioProbe.ts
+	// and by the controller's chrome-devtools MCP evaluate_script acceptance pass.
+	function musicLoopDecoded(id) {
+		var expectedSeconds = LOOP_SECONDS[id];
+		var record = decoded[id];
+		if (!record) throw new Error(id + ' has not decoded natively yet');
+		var drift = Math.abs(record.duration - expectedSeconds);
+		if (drift > LOOP_TOLERANCE_SECONDS) {
+			throw new Error(
+				id +
+					' decoded duration ' +
+					record.duration +
+					's must be ' +
+					expectedSeconds +
+					's within ' +
+					LOOP_TOLERANCE_SECONDS +
+					's (drift ' +
+					drift +
+					's)'
+			);
+		}
+		if (record.sampleRate <= 0) throw new Error(id + ' decoded sampleRate must be positive');
+		if (record.length <= 0) throw new Error(id + ' decoded length must be positive');
+		var music = checks.activeLoopSource(id);
+		if (music.loop !== true) throw new Error(id + ' loops natively over the full buffer');
+		if (music.loopStart !== 0) throw new Error(id + ' loopStart must be 0');
+		if (music.loopEnd !== 0) throw new Error(id + ' loopEnd must be 0');
+	}
+	var checks = {
+		startCount: function (id) {
+			return events.filter(function (event) {
+				return event.kind === 'start' && event.id === id;
+			}).length;
+		},
+		activeLoopSource: function (id) {
+			var matches = sources.filter(function (source) {
+				return source.id === id;
+			});
+			if (matches.length !== 1) {
+				throw new Error(id + ' must have exactly one source record, found ' + matches.length);
+			}
+			if (matches[0].active !== true) throw new Error(id + ' must be currently started');
+			return matches[0];
+		},
+		battleLoopDecoded: function () {
+			musicLoopDecoded('music-battle-loop');
+		},
+		resultLoopDecoded: function () {
+			musicLoopDecoded('music-result-loop');
+		},
+		uninterruptedLoopSource: function (id, expectedSeq) {
+			var count = checks.startCount(id);
+			if (count !== 1) throw new Error(id + ' must not have restarted (start count ' + count + ')');
+			var loop = null;
+			for (var i = 0; i < sources.length; i += 1) {
+				if (sources[i].id === id) loop = sources[i];
+			}
+			if (!loop || loop.seq !== expectedSeq) {
+				throw new Error(
+					id +
+						' must stay the same source (seq ' +
+						(loop ? loop.seq : null) +
+						', expected ' +
+						expectedSeq +
+						')'
+				);
+			}
+			if (loop.active !== true) throw new Error(id + ' must still be active');
+			if (loop.stoppedAt !== null) throw new Error(id + ' must never have been stopped');
+		},
+		orderedCueSubsequence: function (ids, fromEventIndex) {
+			var starts = events
+				.slice(fromEventIndex || 0)
+				.filter(function (event) {
+					return event.kind === 'start';
+				})
+				.map(function (event) {
+					return event.id || '';
+				});
+			var at = 0;
+			for (var i = 0; i < ids.length; i += 1) {
+				at = starts.indexOf(ids[i], at);
+				if (at < 0) {
+					throw new Error(
+						ids[i] + ' must start after its predecessor in the ordered combat cue chain'
+					);
+				}
+				at += 1;
+			}
+		},
+		noNewSources: function (before) {
+			if (sources.length !== before.sources.length) {
+				throw new Error(
+					'no new source records across the gap (' +
+						before.sources.length +
+						' -> ' +
+						sources.length +
+						')'
+				);
+			}
+			var ids = {};
+			var i;
+			for (i = 0; i < before.sources.length; i += 1) ids[before.sources[i].id || ''] = true;
+			for (i = 0; i < SOUND_IDS.length; i += 1) ids[SOUND_IDS[i]] = true;
+			Object.keys(ids).forEach(function (id) {
+				var beforeCount = before.events.filter(function (event) {
+					return event.kind === 'start' && event.id === id;
+				}).length;
+				var afterCount = checks.startCount(id);
+				if (afterCount !== beforeCount) {
+					throw new Error(
+						'no replay: ' +
+							id +
+							' start count must not change (' +
+							beforeCount +
+							' -> ' +
+							afterCount +
+							')'
+					);
+				}
+			});
+		},
+		exactlyOnce: function (id, beforeCount) {
+			var count = checks.startCount(id);
+			if (count !== beforeCount + 1) {
+				throw new Error(
+					id + ' must start exactly once (baseline ' + beforeCount + ', found ' + count + ')'
+				);
+			}
+		}
+	};
 	window.__battleAudio = {
 		contextsCreated: 0,
 		decoded: decoded,
 		sources: sources,
 		events: events,
+		checks: checks,
 		masterGain: function () {
 			return masterGainNode ? masterGainNode.gain.value : null;
 		}
@@ -188,7 +332,22 @@ export type ProbeSnapshot = {
 	events: ProbeEventRecord[];
 };
 
-type ProbeGlobal = ProbeSnapshot & { masterGain(): number | null };
+/** Plain snapshot slice capturable over `evaluate` and comparable against the live state. */
+type ProbeGapBaseline = Pick<ProbeSnapshot, 'sources' | 'events'>;
+
+/** Mirror of the assertion surface the probe script installs on `window.__battleAudio.checks`. */
+type ProbeChecks = {
+	startCount(id: string): number;
+	activeLoopSource(id: string): ProbeSourceRecord;
+	battleLoopDecoded(): void;
+	resultLoopDecoded(): void;
+	uninterruptedLoopSource(id: string, expectedSeq: number): void;
+	orderedCueSubsequence(ids: readonly string[], fromEventIndex?: number): void;
+	noNewSources(before: ProbeGapBaseline): void;
+	exactlyOnce(id: string, beforeCount: number): void;
+};
+
+type ProbeGlobal = ProbeSnapshot & { masterGain(): number | null; checks: ProbeChecks };
 
 // evaluate callbacks are serialized, so the probe lookup must be spelled out inside each one.
 
@@ -219,111 +378,101 @@ export function readMasterGain(page: Page): Promise<number | null> {
 	});
 }
 
-/** Number of actual source starts recorded for a named cue id. */
-export function startCount(snapshot: ProbeSnapshot, id: string): number {
-	return snapshot.events.filter((event) => event.kind === 'start' && event.id === id).length;
+// The evaluate callbacks below are serialized, so each one spells out its own probe lookup and
+// calls the same in-page `window.__battleAudio.checks.*` assertions the controller's chrome-devtools
+// MCP acceptance pass calls: one source of truth, two transports.
+
+/** Number of actual source starts recorded for a named cue id (in-page `checks.startCount`). */
+export function readStartCount(page: Page, id: string): Promise<number> {
+	return page.evaluate((cueId) => {
+		const probe = (window as unknown as { __battleAudio?: ProbeGlobal }).__battleAudio;
+		if (!probe) throw new Error('battle audio probe is not installed');
+		return probe.checks.startCount(cueId);
+	}, id);
 }
 
-// Asset preparation notes: the decoded PCM durations of the two music loops.
-export const BATTLE_LOOP_SECONDS = 59.996;
-export const RESULT_LOOP_SECONDS = 59.997;
-export const LOOP_TOLERANCE_SECONDS = 0.005;
-
-function check(condition: unknown, message: string): void {
-	if (!condition) throw new Error(message);
+/** Applies the in-page battle-loop identity against the prepared 59.996 s bound. */
+export function assertBattleLoopDecoded(page: Page): Promise<void> {
+	return page.evaluate(() => {
+		const probe = (window as unknown as { __battleAudio?: ProbeGlobal }).__battleAudio;
+		if (!probe) throw new Error('battle audio probe is not installed');
+		probe.checks.battleLoopDecoded();
+	});
 }
 
-/**
- * Pure native loop identity for one prepared music asset: decoded duration within the prepared
- * tolerance, exactly one source record so far, looped over the full buffer, currently started.
- */
-export function checkMusicLoopDecoded(
-	snapshot: ProbeSnapshot,
+/** Applies the in-page result-loop identity against the prepared 59.997 s bound. */
+export function assertResultLoopDecoded(page: Page): Promise<void> {
+	return page.evaluate(() => {
+		const probe = (window as unknown as { __battleAudio?: ProbeGlobal }).__battleAudio;
+		if (!probe) throw new Error('battle audio probe is not installed');
+		probe.checks.resultLoopDecoded();
+	});
+}
+
+/** The desired music source never restarted: still one start, same seq, active, never stopped. */
+export function assertUninterruptedLoopSource(
+	page: Page,
 	id: string,
-	expectedSeconds: number
-): void {
-	const decoded = snapshot.decoded[id];
-	if (!decoded) throw new Error(`${id} has not decoded natively yet`);
-	const drift = Math.abs(decoded.duration - expectedSeconds);
-	check(
-		drift <= LOOP_TOLERANCE_SECONDS,
-		`${id} decoded duration ${decoded.duration}s must be ${expectedSeconds}s within ${LOOP_TOLERANCE_SECONDS}s (drift ${drift}s)`
+	expectedSeq: number
+): Promise<void> {
+	return page.evaluate(
+		({ cueId, seq }) => {
+			const probe = (window as unknown as { __battleAudio?: ProbeGlobal }).__battleAudio;
+			if (!probe) throw new Error('battle audio probe is not installed');
+			probe.checks.uninterruptedLoopSource(cueId, seq);
+		},
+		{ cueId: id, seq: expectedSeq }
 	);
-	check(decoded.sampleRate > 0, `${id} decoded sampleRate must be positive`);
-	check(decoded.length > 0, `${id} decoded length must be positive`);
-	const musicSources = snapshot.sources.filter((source) => source.id === id);
-	check(
-		musicSources.length === 1,
-		`${id} must have exactly one source record, found ${musicSources.length}`
-	);
-	const music = musicSources[0];
-	check(music.loop === true, `${id} loops natively over the full buffer`);
-	check(music.loopStart === 0, `${id} loopStart must be 0`);
-	check(music.loopEnd === 0, `${id} loopEnd must be 0`);
-	check(music.active === true, `${id} must be currently started`);
-}
-
-/** Pure battle-loop identity against the prepared 59.996 s bound. */
-export function checkBattleLoopDecoded(snapshot: ProbeSnapshot): void {
-	checkMusicLoopDecoded(snapshot, 'music-battle-loop', BATTLE_LOOP_SECONDS);
-}
-
-/** Pure result-loop identity against the prepared 59.997 s bound. */
-export function checkResultLoopDecoded(snapshot: ProbeSnapshot): void {
-	checkMusicLoopDecoded(snapshot, 'music-result-loop', RESULT_LOOP_SECONDS);
 }
 
 /**
- * The desired music source never restarted: still one start, same seq, active, never stopped.
- * Pure so the same check runs in Playwright and in the MCP acceptance pass.
+ * The named cues must appear, in this order, as a subsequence of the source starts at or after
+ * `fromEventIndex` (pass the combat-window offset so earlier ui ticks cannot satisfy the chain).
  */
-export function checkUninterruptedLoopSource(
-	snapshot: ProbeSnapshot,
-	seq: number,
-	id = 'music-battle-loop'
-): void {
-	const count = startCount(snapshot, id);
-	check(count === 1, `${id} must not have restarted (start count ${count})`);
-	const loop = snapshot.sources.find((source) => source.id === id);
-	check(loop?.seq === seq, `${id} must stay the same source (seq ${loop?.seq}, expected ${seq})`);
-	check(loop?.active === true, `${id} must still be active`);
-	check(loop?.stoppedAt === null, `${id} must never have been stopped`);
-}
-
-/**
- * The named cues must appear, in this order, as a subsequence of the actual source starts.
- * Pure; callers slice `snapshot.events` themselves to scope the chain to one combat window.
- */
-export function checkOrderedCueSubsequence(snapshot: ProbeSnapshot, ids: readonly string[]): void {
-	const starts = snapshot.events
-		.filter((event) => event.kind === 'start')
-		.map((event) => event.id ?? '');
-	let from = 0;
-	for (const id of ids) {
-		const at = starts.indexOf(id, from);
-		check(at >= 0, `${id} must start after its predecessor in the ordered combat cue chain`);
-		from = at + 1;
-	}
+export function assertOrderedCueSubsequence(
+	page: Page,
+	ids: readonly string[],
+	fromEventIndex = 0
+): Promise<void> {
+	return page.evaluate(
+		({ cueIds, from }) => {
+			const probe = (window as unknown as { __battleAudio?: ProbeGlobal }).__battleAudio;
+			if (!probe) throw new Error('battle audio probe is not installed');
+			probe.checks.orderedCueSubsequence(cueIds, from);
+		},
+		{ cueIds: [...ids], from: fromEventIndex }
+	);
 }
 
 /**
  * Full no-replay comparison across a gap: no new source records and no cue started again.
- * Pure so pause/resume and MCP gaps share the identical definition.
+ * `before` is a plain snapshot captured earlier (e.g. from `readProbe`), so Playwright and the
+ * MCP pass share the identical definition.
  */
-export function checkNoNewSources(before: ProbeSnapshot, after: ProbeSnapshot): void {
-	check(
-		after.sources.length === before.sources.length,
-		`no new source records across the gap (${before.sources.length} -> ${after.sources.length})`
+export function assertNoNewSources(page: Page, before: ProbeGapBaseline): Promise<void> {
+	return page.evaluate(
+		(baseline) => {
+			const probe = (window as unknown as { __battleAudio?: ProbeGlobal }).__battleAudio;
+			if (!probe) throw new Error('battle audio probe is not installed');
+			probe.checks.noNewSources(baseline);
+		},
+		{ sources: before.sources, events: before.events }
 	);
-	const ids = new Set([...before.sources.map((source) => source.id ?? ''), ...SOUND_IDS]);
-	for (const id of ids) {
-		const beforeCount = startCount(before, id);
-		const afterCount = startCount(after, id);
-		check(
-			afterCount === beforeCount,
-			`no replay: ${id} start count must not change (${beforeCount} -> ${afterCount})`
-		);
-	}
+}
+
+/**
+ * Exactly-once past the drain: the cue count must now be strictly `beforeCount + 1`, so a
+ * duplicate on any later presentation frame fails instead of being absorbed into the baseline.
+ */
+export function assertExactlyOnce(page: Page, id: string, beforeCount: number): Promise<void> {
+	return page.evaluate(
+		({ cueId, baseline }) => {
+			const probe = (window as unknown as { __battleAudio?: ProbeGlobal }).__battleAudio;
+			if (!probe) throw new Error('battle audio probe is not installed');
+			probe.checks.exactlyOnce(cueId, baseline);
+		},
+		{ cueId: id, baseline: beforeCount }
+	);
 }
 
 // One hero plus the starter inventory, quest parked on the recorded spar step (wuxia-mvp seed).

@@ -11,8 +11,9 @@ import {
  * The automated Playwright regression over the shared real-browser audio journey (HPA-1318 task
  * 4). Every scenario body lives in battleAudioJourney.ts as a reusable runner; this suite only
  * supplies the test shell (viewport, per-test timeout) and executes each runner verbatim. The
- * controller's browser/MCP acceptance pass reuses the same probe script, v4 seeds and pure
- * snapshot assertions from battleAudioProbe.ts while driving the same real controls.
+ * controller's browser/MCP acceptance pass reuses the same probe script — including its in-page
+ * `window.__battleAudio.checks` assertions — plus the v4 seeds from battleAudioProbe.ts while
+ * driving the same real controls.
  */
 
 test.use({ viewport: VIEWPORT });
