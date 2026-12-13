@@ -1,0 +1,5 @@
+outs:
+- md5: f9b6feaae6b4fd5eefaa6b310d93f16a
+  size: 3675395
+  hash: md5
+  path: hud-atlas.png
