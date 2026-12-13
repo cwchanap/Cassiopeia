@@ -19,14 +19,22 @@ import type {
 import type { GameProgress } from './save';
 
 const audioMocks = vi.hoisted(() => {
+	// One unified trace across all controller methods so tests can assert exact call order.
+	const trace: string[] = [];
 	const controller = {
-		setTrack: vi.fn(),
-		play: vi.fn(),
-		stopEffects: vi.fn(),
+		setTrack: vi.fn((track: string | null) => {
+			trace.push(`setTrack:${String(track)}`);
+		}),
+		play: vi.fn((sound: string) => {
+			trace.push(`play:${sound}`);
+		}),
+		stopEffects: vi.fn(() => {
+			trace.push('stopEffects');
+		}),
 		setAudioSettings: vi.fn(),
 		dispose: vi.fn()
 	};
-	return { controller, createBattleAudio: vi.fn(() => controller) };
+	return { controller, createBattleAudio: vi.fn(() => controller), trace };
 });
 
 const runtimeMocks = vi.hoisted(() => ({
@@ -135,6 +143,10 @@ function audioCalls(): { track: unknown[]; play: unknown[]; stopEffects: number 
 	};
 }
 
+function audioTrace(): string[] {
+	return [...audioMocks.trace];
+}
+
 function frame(now = 1000): void {
 	const callback = runtimeMocks.raf;
 	if (!callback) throw new Error('runtime did not request an animation frame');
@@ -173,6 +185,7 @@ describe('game runtime audio', () => {
 		for (const mock of Object.values(audioMocks.controller)) {
 			mock.mockReset();
 		}
+		audioMocks.trace.length = 0;
 		script = null;
 	});
 
@@ -377,6 +390,16 @@ describe('game runtime audio', () => {
 		expect(calls.stopEffects).toBe(2);
 		expect(calls.track).toEqual(['music-battle-loop', 'music-battle-loop']);
 		expect(calls.play).toEqual(['ui-confirm', 'turn-chime']);
+		// Each session change stops old voices and sets the track before any play; the Begin
+		// tick precedes the initial chime.
+		expect(audioTrace()).toEqual([
+			'stopEffects',
+			'setTrack:music-battle-loop',
+			'stopEffects',
+			'setTrack:music-battle-loop',
+			'play:ui-confirm',
+			'play:turn-chime'
+		]);
 		runtime.dispose();
 	});
 
@@ -411,6 +434,18 @@ describe('game runtime audio', () => {
 		const calls = audioCalls();
 		expect(calls.stopEffects).toBe(2);
 		expect(calls.play.slice(-2)).toEqual(['ui-confirm', 'turn-chime']);
+		// The finished session's voices stop before the retry tick and the fresh session's chime.
+		expect(audioTrace()).toEqual([
+			'stopEffects',
+			'setTrack:music-battle-loop',
+			'play:turn-chime',
+			'setTrack:music-result-loop',
+			'play:victory-sting',
+			'stopEffects',
+			'setTrack:music-battle-loop',
+			'play:ui-confirm',
+			'play:turn-chime'
+		]);
 		runtime.dispose();
 	});
 
@@ -433,6 +468,15 @@ describe('game runtime audio', () => {
 		expect(calls.stopEffects).toBe(2);
 		expect(calls.track.at(-1)).toBeNull();
 		expect(calls.play).toEqual(['turn-chime', 'ui-confirm']);
+		// Battle voices stop and the track clears before the Return tick; no chime outside combat.
+		expect(audioTrace()).toEqual([
+			'stopEffects',
+			'setTrack:music-battle-loop',
+			'play:turn-chime',
+			'stopEffects',
+			'setTrack:null',
+			'play:ui-confirm'
+		]);
 		runtime.dispose();
 	});
 

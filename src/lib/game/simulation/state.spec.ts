@@ -1054,32 +1054,42 @@ describe('wuxia simulation state', () => {
 
 	it('reduces a same-frame HUD move click before a later keyboard cursor edge', () => {
 		const state = manualBattle();
+		const notices: BattlePresentationNotice[] = [];
 
 		stepGame(
 			state,
 			{ ...idleInput, battleIntents: [{ sequence: 2, intent: cursor(1, 0) }] },
 			frame,
-			[{ type: 'battleIntent', intent: { type: 'moveMode' }, sequence: 1 }]
+			[{ type: 'battleIntent', intent: { type: 'moveMode' }, sequence: 1 }],
+			notices
 		);
 
 		const session = battleState(state);
 		expect(session.selection.mode).toBe('move');
 		expect(session.selection.cursor).toEqual({ x: 2, z: 3 });
 		expect(session.selection.aim).toBeNull();
+		// Both accepted intents tick in arrival order: HUD mode first, keyboard cursor second.
+		expect(notices.map((notice) => notice.type)).toEqual(['uiSelect', 'uiSelect']);
 	});
 
 	it('reduces an earlier keyboard cursor edge before a later HUD Confirm', () => {
 		const state = manualBattle();
-		stepGame(state, idleInput, frame, [
-			{ type: 'battleIntent', intent: { type: 'moveMode' }, sequence: 1 }
-		]);
+		const notices: BattlePresentationNotice[] = [];
+		stepGame(
+			state,
+			idleInput,
+			frame,
+			[{ type: 'battleIntent', intent: { type: 'moveMode' }, sequence: 1 }],
+			notices
+		);
 		expect(battleState(state).selection.mode).toBe('move');
 
 		stepGame(
 			state,
 			{ ...idleInput, battleIntents: [{ sequence: 1, intent: cursor(1, 1) }] },
 			frame,
-			[{ type: 'battleIntent', intent: { type: 'confirm' }, sequence: 2 }]
+			[{ type: 'battleIntent', intent: { type: 'confirm' }, sequence: 2 }],
+			notices
 		);
 
 		const session = battleState(state);
@@ -1088,36 +1098,60 @@ describe('wuxia simulation state', () => {
 			x: 2,
 			z: 4
 		});
+		// Frame one ticks the HUD mode select; frame two ticks the cursor, the move confirm,
+		// then the applied move's own presentation notice at the drain boundary.
+		expect(notices.map((notice) => notice.type)).toEqual([
+			'uiSelect',
+			'uiSelect',
+			'uiConfirm',
+			'moved'
+		]);
 	});
 
 	it('does not drop a battle intent when explicit pause arrives in the same frame', () => {
 		const state = manualBattle();
-		stepGame(state, { ...battleInput([{ type: 'moveMode' }]), reducedMotion: true }, 0, [
-			{ type: 'togglePause' }
-		]);
+		const notices: BattlePresentationNotice[] = [];
+		stepGame(
+			state,
+			{ ...battleInput([{ type: 'moveMode' }]), reducedMotion: true },
+			0,
+			[{ type: 'togglePause' }],
+			notices
+		);
 
 		expect(state.paused).toBe(true);
 		expect(battleState(state).selection.mode).toBe('idle');
+		// The pause edge itself is silent; the accepted earlier intent is queued, not lost.
+		expect(notices).toEqual([]);
 
-		stepGame(state, { ...idleInput, pause: true }, frame);
-		stepGame(state, idleInput, frame);
+		stepGame(state, { ...idleInput, pause: true }, frame, [], notices);
+		expect(state.paused).toBe(false);
+		// The Escape resume edge stays silent too.
+		expect(notices).toEqual([]);
+
+		stepGame(state, idleInput, frame, [], notices);
 		expect(state.paused).toBe(false);
 		expect(battleState(state).selection.mode).toBe('move');
+		// The queued intent accepted before the pause is still audible once it replays.
+		expect(notices.map((notice) => notice.type)).toEqual(['uiSelect']);
 	});
 
 	it('discards a paused hero confirm on the Escape resume frame', () => {
 		const state = manualBattle();
 		chooseBasicFacing(state);
 		const session = battleState(state);
-		stepGame(state, { ...idleInput, pause: true }, frame);
+		const notices: BattlePresentationNotice[] = [];
+		stepGame(state, { ...idleInput, pause: true }, frame, [], notices);
 		expect(state.paused).toBe(true);
 
 		const battleBefore = structuredClone(session.battle);
 		const selectionBefore = structuredClone(session.selection);
 		const turnBefore = getTurnOrder(session.battle);
-		stepGame(state, { ...battleInput([{ type: 'confirm' }]), pause: true }, frame);
+		stepGame(state, { ...battleInput([{ type: 'confirm' }]), pause: true }, frame, [], notices);
 		expect(state.paused).toBe(false);
-		stepGame(state, idleInput, frame);
+		stepGame(state, idleInput, frame, [], notices);
+		// The pause edges and the discarded confirm are all silent.
+		expect(notices).toEqual([]);
 
 		expect(session.battle).toEqual(battleBefore);
 		expect(session.selection).toEqual(selectionBefore);
@@ -1129,18 +1163,24 @@ describe('wuxia simulation state', () => {
 		const state = manualBattle();
 		chooseBasicFacing(state);
 		const session = battleState(state);
-		stepGame(state, idleInput, 0, [{ type: 'togglePause' }]);
+		const notices: BattlePresentationNotice[] = [];
+		stepGame(state, idleInput, 0, [{ type: 'togglePause' }], notices);
 		expect(state.paused).toBe(true);
 
 		const battleBefore = structuredClone(session.battle);
 		const selectionBefore = structuredClone(session.selection);
 		const turnBefore = getTurnOrder(session.battle);
-		stepGame(state, idleInput, frame, [
-			{ type: 'battleIntent', intent: { type: 'confirm' }, sequence: 1 },
-			{ type: 'togglePause' }
-		]);
+		stepGame(
+			state,
+			idleInput,
+			frame,
+			[{ type: 'battleIntent', intent: { type: 'confirm' }, sequence: 1 }, { type: 'togglePause' }],
+			notices
+		);
 		expect(state.paused).toBe(false);
-		stepGame(state, idleInput, frame);
+		stepGame(state, idleInput, frame, [], notices);
+		// The resume edge and the dropped command tick nothing.
+		expect(notices).toEqual([]);
 
 		expect(session.battle).toEqual(battleBefore);
 		expect(session.selection).toEqual(selectionBefore);
