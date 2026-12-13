@@ -105,9 +105,12 @@ export function stepDeploymentSession(
 				dropStaleConfirms = true;
 				break;
 			case 'selectDisciple': {
-				const alreadySelected = next.selectedDiscipleId === intent.discipleId;
+				const selectionBefore = next.selectedDiscipleId;
+				const cursorBefore = { ...next.cursor };
 				feedback = selectDisciple(next, intent.discipleId, roster) ?? feedback;
-				if (!alreadySelected && next.selectedDiscipleId === intent.discipleId) {
+				// Reselecting a placed disciple deliberately re-centres the cursor, so compare the
+				// cursor too; a reselect that changes nothing stays silent.
+				if (selectionBefore !== next.selectedDiscipleId || !sameCell(cursorBefore, next.cursor)) {
 					notices.push({ type: 'uiSelect' });
 				}
 				break;

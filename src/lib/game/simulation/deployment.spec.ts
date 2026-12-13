@@ -488,6 +488,54 @@ describe('deployment ui ticks', () => {
 		expect(repeat.notices).toEqual([]);
 	});
 
+	it('ticks select when reselecting a placed disciple re-centres the cursor', () => {
+		const { session, roster } = setup();
+
+		const placed = stepDeploymentSession(
+			session,
+			[
+				{ type: 'selectDisciple', discipleId: 'lu' },
+				{ type: 'clickCell', cell: { x: 2, z: 2 } }
+			],
+			roster
+		);
+		expect(placed.session.placements.lu).toEqual({ x: 2, z: 2 });
+
+		// Selecting the placed fighter again is a real selection; the cursor then drifts away.
+		const selected = stepDeploymentSession(
+			placed.session,
+			[{ type: 'selectDisciple', discipleId: 'lu' }],
+			roster
+		);
+		expect(selected.session.selectedDiscipleId).toBe('lu');
+		expect(selected.notices).toEqual([{ type: 'uiSelect' }]);
+
+		const drifted = stepDeploymentSession(
+			selected.session,
+			[{ type: 'cursor', dx: 1, dz: 0 }],
+			roster
+		);
+		expect(drifted.session.cursor).toEqual({ x: 3, z: 2 });
+		expect(drifted.notices).toEqual([{ type: 'uiSelect' }]);
+
+		// Re-clicking the already-selected card snaps the cursor back: deliberate, so it ticks.
+		const reselected = stepDeploymentSession(
+			drifted.session,
+			[{ type: 'selectDisciple', discipleId: 'lu' }],
+			roster
+		);
+		expect(reselected.session.cursor).toEqual({ x: 2, z: 2 });
+		expect(reselected.notices).toEqual([{ type: 'uiSelect' }]);
+
+		// A further press with no selection or cursor change stays silent.
+		const again = stepDeploymentSession(
+			reselected.session,
+			[{ type: 'selectDisciple', discipleId: 'lu' }],
+			roster
+		);
+		expect(again.notices).toEqual([]);
+	});
+
 	it('ticks select for deliberate cursor moves and clicks, never for hover', () => {
 		const { session, roster } = setup();
 

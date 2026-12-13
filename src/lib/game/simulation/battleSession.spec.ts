@@ -1836,6 +1836,12 @@ describe('accepted ui ticks', () => {
 		const { session, quickSlots } = newSession();
 		session.aiError = 'lu has no authored AI profile';
 
+		const confirmNotices: BattlePresentationNotice[] = [];
+		expect(stepWithNotices(session, [{ type: 'confirm' }], quickSlots, confirmNotices)).toEqual({
+			type: 'return'
+		});
+		expect(confirmNotices).toEqual([{ type: 'uiConfirm' }]);
+
 		const returnNotices: BattlePresentationNotice[] = [];
 		expect(stepWithNotices(session, [{ type: 'return' }], quickSlots, returnNotices)).toEqual({
 			type: 'return'
