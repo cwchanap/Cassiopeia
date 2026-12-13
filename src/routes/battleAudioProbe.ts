@@ -108,6 +108,8 @@ export const BATTLE_AUDIO_PROBE_SCRIPT = `
 		return node;
 	};
 	AudioBufferSourceNode.prototype.start = function () {
+		// The native call goes first: a throwing start must not be recorded as a successful one.
+		var result = nativeSourceStart.apply(this, arguments);
 		var record = nodeRecords.get(this);
 		if (record) {
 			record.id = (this.buffer && bufferIds.get(this.buffer)) || null;
@@ -118,16 +120,18 @@ export const BATTLE_AUDIO_PROBE_SCRIPT = `
 			record.active = true;
 			events.push({ kind: 'start', seq: record.seq, id: record.id });
 		}
-		return nativeSourceStart.apply(this, arguments);
+		return result;
 	};
 	AudioBufferSourceNode.prototype.stop = function () {
+		// Same order as start: record the stop only once the native stop has succeeded.
+		var result = nativeSourceStop.apply(this, arguments);
 		var record = nodeRecords.get(this);
 		if (record) {
 			record.stoppedAt = this.context ? this.context.currentTime : null;
 			record.active = false;
 			events.push({ kind: 'stop', seq: record.seq, id: record.id });
 		}
-		return nativeSourceStop.apply(this, arguments);
+		return result;
 	};
 	GainNode.prototype.connect = function () {
 		var result = nativeGainConnect.apply(this, arguments);
