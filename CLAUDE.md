@@ -60,6 +60,13 @@ dvc cache dir --local "$HOME/.cache/cassiopeia/dvc-cache"
 dvc checkout
 ```
 
+On a fresh machine, a cache-miss pull needs a local Drive sign-in first (writes only the git-ignored `.dvc/config.local`; replace the placeholders locally — never commit real client id/secret values):
+
+```sh
+dvc remote modify --local gdrive_storage gdrive_client_id <your-client-id>
+dvc remote modify --local gdrive_storage gdrive_client_secret <your-client-secret>
+```
+
 Pull from Drive (authorized local OAuth) only on a cache miss. Two clean worktrees sharing this cache were verified to materialize identical bytes with distinct inodes/link-count 1 and independent writable outputs (editing one worktree's asset leaves the other's bytes untouched) — you can repeat that check with `stat` on the same asset in both worktrees.
 
 Existing (dirty) workspaces: run `dvc status` **before** any restore and preserve intentional edits — never force `dvc checkout`/`dvc pull` over pending changes. After changing an asset: `dvc add <path>` then `dvc push -j 4` **before** pushing the pointer commit to Git.

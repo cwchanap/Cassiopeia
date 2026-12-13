@@ -56,6 +56,13 @@ source "$HOME/.cache/cassiopeia/dvc-venv/bin/activate"
 
 # in every checkout/worktree: shared per-repo cache, then materialize
 dvc cache dir --local "$HOME/.cache/cassiopeia/dvc-cache"
+
+# only on a Drive cache miss: local sign-in for pulls (writes only the
+# git-ignored .dvc/config.local) — replace the placeholders locally,
+# never commit real client id/secret values
+dvc remote modify --local gdrive_storage gdrive_client_id <your-client-id>
+dvc remote modify --local gdrive_storage gdrive_client_secret <your-client-secret>
+
 dvc checkout   # pull (authorized) only on a cache miss
 ```
 
