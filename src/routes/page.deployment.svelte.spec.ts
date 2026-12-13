@@ -29,6 +29,7 @@ vi.mock('$lib/game/runtime/createGameRuntime', () => ({
 			dispose: () => {},
 			battleIntent: holder.battleIntent,
 			togglePause: holder.togglePause,
+			setAudioSettings: () => {},
 			toggleInventory: () => {},
 			closeInventory: () => {},
 			toggleArts: () => {},
