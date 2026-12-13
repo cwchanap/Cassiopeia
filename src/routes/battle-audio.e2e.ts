@@ -1,293 +1,50 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { SOUND_IDS } from '$lib/game/audio/battleAudioCues';
 import { PRACTICE_DEPLOYMENT } from '$lib/game/simulation/practiceTactic';
+import { cloneRoster, createBattle, createEncounterSetup } from '$lib/game/simulation/battle';
 import {
-	ENCOUNTERS,
-	FULL_ROSTER,
-	cloneRoster,
-	createBattle,
-	createEncounterSetup,
-	sectTrainingYardCellCentre,
-	sectTrainingYardDimensions,
-	SECT_TRAINING_YARD_CELL_SIZE,
-	SECT_TRAINING_YARD_ORIGIN,
-	type Cell
-} from '$lib/game/simulation/battle';
-import {
-	computeWuxiaCameraPose,
-	projectWorldToScreen,
-	type WuxiaViewport
-} from '$lib/game/render/camera';
-import { getBattleInsets } from '$lib/hud/layout';
-import { createStarterItemProgress } from '$lib/game/simulation/items';
-import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
-import { holdKeys } from '$lib/test-harness/heldKeys';
+	UI_TICK_IDS,
+	VIEWPORT,
+	assertBattleLoopDecoded,
+	assertCueCountsUnchanged,
+	assertExactlyOnce,
+	assertNoNewSources,
+	assertOrderedCueSubsequence,
+	assertResultLoopDecoded,
+	assertUninterruptedLoopSource,
+	clickDeploymentCell,
+	countAllStarts,
+	cueCounts,
+	deploymentPoint,
+	expectFallbackAbovePausePanel,
+	expectPausePanelAbove,
+	focusVolumeSlider,
+	openDeployment,
+	openSpar,
+	paceFrames,
+	pollFrames,
+	pressDuringBusy,
+	readActiveIds,
+	readStarts,
+	ROUND_TIMEOUT,
+	seedProgress,
+	setVolumeByPointer,
+	sparProgress,
+	squadProgress,
+	waitAssetsReady,
+	waitDecodes
+} from './battleAudioJourney';
 import { installProbe, readMasterGain, readProbe, startCount } from './battleAudioProbe';
 
 /**
  * The shared real-browser audio journey (HPA-1318 task 4). Every scenario drives the production
  * game through real trusted input — keyboard, mouse and the pause panel — while the test-only
- * probe from battleAudioProbe.ts wraps the native Web Audio seam. The controller's MCP acceptance
- * pass injects the same BATTLE_AUDIO_PROBE_SCRIPT, so both runners share one journey.
+ * probe from battleAudioProbe.ts wraps the native Web Audio seam. The journey seeds, step helpers
+ * and probe assertions live in battleAudioJourney.ts so the controller's MCP acceptance pass can
+ * execute the same exported definitions; this suite is the automated regression over that journey.
  */
-
-const VIEWPORT = { width: 960, height: 640 };
-const BOOT_TIMEOUT = 120_000;
-const CUE_TIMEOUT = 30_000;
-const ROUND_TIMEOUT = 120_000;
-// Asset preparation notes: the decoded PCM durations of the two music loops.
-const BATTLE_LOOP_SECONDS = 59.996;
-const RESULT_LOOP_SECONDS = 59.997;
-const LOOP_TOLERANCE_SECONDS = 0.005;
 
 test.use({ viewport: VIEWPORT });
-
-type FramePacer = {
-	advanceFrame: () => Promise<void>;
-	resumeClock: () => Promise<void>;
-};
-
-/** Freezes the clock and returns a one-rendered-frame stepper for deterministic pacing. */
-async function paceFrames(page: Page): Promise<FramePacer> {
-	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 30_000);
-	return {
-		advanceFrame: () => page.clock.fastForward(50),
-		resumeClock: () => page.clock.resume()
-	};
-}
-
-/** Poll helper for values that only move when a rendered game frame advances. */
-function pollFrames<T>(pacer: FramePacer, read: () => Promise<T>, timeout = CUE_TIMEOUT) {
-	return expect.poll(
-		async () => {
-			await pacer.advanceFrame();
-			return read();
-		},
-		{ timeout, intervals: [0] }
-	);
-}
-
-async function waitAssetsReady(page: Page): Promise<void> {
-	await expect(page.getByTestId('game-shell')).toBeVisible();
-	await expect(page.locator('canvas.wuxia-canvas')).not.toHaveAttribute('data-assets', 'loading', {
-		timeout: BOOT_TIMEOUT
-	});
-	await expect(page.locator('canvas.wuxia-canvas')).toHaveAttribute('data-assets', 'ready');
-}
-
-/** Walks the initiate from the spawn to Senior Brother Lu through held real movement keys. */
-async function walkToLu(page: Page, pacer: FramePacer): Promise<void> {
-	const prompt = page.getByTestId('game-prompt');
-	await holdKeys(page.keyboard, ['s', 'd'], async () => {
-		await pollFrames(pacer, () => prompt.count(), ROUND_TIMEOUT).toBe(1);
-		await expect(prompt).toHaveText('Press E to speak with Senior Brother Lu');
-	});
-}
-
-/** Opens the first-day spar through Lu's real dialogue (quest step 4 save). */
-async function openSpar(page: Page, pacer: FramePacer): Promise<void> {
-	await walkToLu(page, pacer);
-	const prompt = page.getByTestId('game-prompt');
-	await page.keyboard.press('e');
-	await pacer.advanceFrame();
-	await expect(prompt).toContainText('Elder Shen sent you?');
-	await page.keyboard.press('e');
-	await pacer.advanceFrame();
-	await expect(prompt).toContainText('Enough talk');
-	await page.keyboard.press('e');
-	await pacer.advanceFrame();
-	await expect(page.getByTestId('battle-hud')).toBeVisible();
-}
-
-/** Opens the practice deployment through Lu's completed-quest dialogue. */
-async function openDeployment(page: Page, pacer: FramePacer): Promise<void> {
-	await walkToLu(page, pacer);
-	const prompt = page.getByTestId('game-prompt');
-	await page.keyboard.press('e');
-	await pacer.advanceFrame();
-	await expect(prompt).toContainText('So the initiate can hold a blade');
-	await page.keyboard.press('e');
-	await pacer.advanceFrame();
-	await expect(prompt).toContainText('bring the others and we will drill as a squad');
-	await page.keyboard.press('e');
-	await pacer.advanceFrame();
-	await pacer.advanceFrame();
-	await expect(page.getByTestId('deployment-hud')).toBeVisible();
-}
-
-const readStarts = async (page: Page, id: string): Promise<number> =>
-	startCount(await readProbe(page), id);
-
-const readActiveIds = async (page: Page): Promise<string[]> =>
-	(await readProbe(page)).sources
-		.filter((source) => source.active)
-		.map((source) => source.id ?? '');
-
-/**
- * Asserts the native decoded music loop identity: duration within the prepared tolerance,
- * exactly one source so far, looped over the full buffer, currently started.
- */
-async function expectNativeMusicLoop(
-	page: Page,
-	pacer: FramePacer,
-	id: string,
-	expectedSeconds: number
-): Promise<void> {
-	await pollFrames(pacer, async () => (await readProbe(page)).decoded[id] ?? null).not.toBeNull();
-	const snapshot = await readProbe(page);
-	const decoded = snapshot.decoded[id];
-	expect(
-		Math.abs(decoded.duration - expectedSeconds),
-		`${id} decoded duration ${decoded.duration}s`
-	).toBeLessThanOrEqual(LOOP_TOLERANCE_SECONDS);
-	expect(decoded.sampleRate).toBeGreaterThan(0);
-	expect(decoded.length).toBeGreaterThan(0);
-	const musicSources = snapshot.sources.filter((source) => source.id === id);
-	expect(musicSources).toHaveLength(1);
-	const music = musicSources[0];
-	expect(music.loop, `${id} loops natively`).toBe(true);
-	expect(music.loopStart).toBe(0);
-	expect(music.loopEnd).toBe(0);
-	expect(music.active).toBe(true);
-}
-
-/** Clicks the range track at `percent` with a real, unforced pointer click. */
-async function setVolumeByPointer(page: Page, percent: number): Promise<void> {
-	const box = await page.getByTestId('audio-volume').boundingBox();
-	if (!box) throw new Error('volume slider is missing');
-	// A 16 px thumb leaves 8 px dead travel at each end of the track's value mapping.
-	const thumbHalf = 8;
-	const x = box.x + thumbHalf + (percent / 100) * (box.width - 2 * thumbHalf);
-	await page.mouse.click(x, box.y + box.height / 2);
-}
-
-/** Focuses the slider with a real pointer click on its label text, without touching the track. */
-async function focusVolumeSlider(page: Page): Promise<void> {
-	await page
-		.getByTestId('pause-settings')
-		.locator('span')
-		.filter({ hasText: 'Volume' })
-		.first()
-		.click();
-}
-
-/** The stacking context number for a computed z-index; 'auto' means the default level of 0. */
-const stackLevel = (zIndex: string): number => (zIndex === 'auto' ? 0 : Number(zIndex));
-
-/**
- * The pause panel must stack above battle chrome: a higher stacking order than each listed panel
- * and the pointer over the panel's own centre resolves inside the pause panel.
- */
-async function expectPausePanelAbove(page: Page, chromeTestIds: string[]): Promise<void> {
-	const panel = page.getByTestId('pause-panel');
-	await expect(panel).toBeVisible();
-	const panelZ = await panel.evaluate((element) => getComputedStyle(element).zIndex);
-	for (const testId of chromeTestIds) {
-		const chrome = page.getByTestId(testId);
-		await expect(chrome).toBeVisible();
-		const chromeZ = await chrome.evaluate((element) => getComputedStyle(element).zIndex);
-		expect(stackLevel(panelZ), `pause panel must sit above ${testId}`).toBeGreaterThan(
-			stackLevel(chromeZ)
-		);
-	}
-	const centreHitsPanel = await panel.evaluate((element) => {
-		const box = element.getBoundingClientRect();
-		const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-		return Boolean(hit && element.contains(hit));
-	});
-	expect(centreHitsPanel, 'pause panel receives the pointer over its own chrome').toBe(true);
-}
-
-/** The battle viewport fallback must sit above the still-open pause panel below 960x640. */
-async function expectFallbackAbovePausePanel(page: Page): Promise<void> {
-	const fallback = page.getByTestId('battle-viewport-fallback');
-	const panel = page.getByTestId('pause-panel');
-	await expect(fallback).toBeVisible();
-	await expect(panel).toBeVisible();
-	const fallbackZ = await fallback.evaluate((element) => getComputedStyle(element).zIndex);
-	const panelZ = await panel.evaluate((element) => getComputedStyle(element).zIndex);
-	expect(stackLevel(fallbackZ), 'viewport fallback must sit above the pause panel').toBeGreaterThan(
-		stackLevel(panelZ)
-	);
-	const centreHitsFallback = await fallback.evaluate((element) => {
-		const box = element.getBoundingClientRect();
-		const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-		return Boolean(hit && element.contains(hit));
-	});
-	expect(centreHitsFallback, 'fallback covers the paused panel').toBe(true);
-	await expect(page.getByTestId('battle-fighter-panel')).toHaveCount(0);
-	await expect(page.getByTestId('deployment-hud')).toHaveCount(0);
-}
-
-// One hero plus the starter inventory, quest parked on the recorded spar step (wuxia-mvp seed).
-const sparProgress = () => {
-	const items = createStarterItemProgress();
-	items.inventory.lesser_healing_pill = 5;
-	items.quickSlots[3] = 'lesser_qi_pill';
-	return {
-		items,
-		quest: { stepIndex: 4, stepProgress: 0 },
-		roster: [
-			{
-				discipleId: 'hero',
-				externalArtId: 'sect_sword_form',
-				internalArtId: 'sect_breathing'
-			}
-		],
-		learnedArtIds: [],
-		seenArtIds: ['sect_sword_form', 'sect_breathing'],
-		firstWinsClaimed: []
-	};
-};
-
-// Lan's saved internal art deliberately differs from the catalog default (squad-practice seed).
-const squadProgress = () => ({
-	items: createStarterItemProgress(),
-	quest: { stepIndex: QUEST_STEPS.length, stepProgress: 0 },
-	roster: cloneRoster(FULL_ROSTER).map((entry) =>
-		entry.discipleId === 'lan' ? { ...entry, internalArtId: 'iron_body' as const } : entry
-	),
-	learnedArtIds: [],
-	seenArtIds: ['sect_sword_form', 'sect_breathing'],
-	firstWinsClaimed: []
-});
-
-// The deployment board projection (squad-practice reuse): the fixed pose centres the board.
-const YARD = sectTrainingYardDimensions(ENCOUNTERS.practice_spar.terrain);
-const BOARD_CENTRE = {
-	x: SECT_TRAINING_YARD_ORIGIN.x + (YARD.columns * SECT_TRAINING_YARD_CELL_SIZE) / 2,
-	z: SECT_TRAINING_YARD_ORIGIN.z + (YARD.rows * SECT_TRAINING_YARD_CELL_SIZE) / 2
-};
-
-function deploymentPoint(cell: Cell, viewport: WuxiaViewport) {
-	const pose = computeWuxiaCameraPose({
-		mode: 'battle',
-		playerPosition: { x: 0, z: 0 },
-		viewport,
-		battle: {
-			centre: BOARD_CENTRE,
-			active: BOARD_CENTRE,
-			width: YARD.columns * SECT_TRAINING_YARD_CELL_SIZE,
-			depth: YARD.rows * SECT_TRAINING_YARD_CELL_SIZE,
-			insets: getBattleInsets(viewport, 'deployment')
-		}
-	});
-	const projected = projectWorldToScreen(
-		{ ...sectTrainingYardCellCentre(cell), y: 0 },
-		pose,
-		viewport
-	);
-	if (!projected.inView) throw new Error(`cell ${cell.x},${cell.z} is not in view`);
-	return projected;
-}
-
-async function clickDeploymentCell(page: Page, cell: Cell): Promise<void> {
-	const viewport = page.viewportSize();
-	if (!viewport) throw new Error('viewport is missing');
-	const canvas = await page.locator('canvas.wuxia-canvas').boundingBox();
-	if (!canvas) throw new Error('scene canvas is missing');
-	const projected = deploymentPoint(cell, viewport);
-	await page.mouse.click(canvas.x + projected.x, canvas.y + projected.y);
-}
 
 test('first-day spar plays presented cues, native loops, and victory result music', async ({
 	page
@@ -302,11 +59,7 @@ test('first-day spar plays presented cues, native loops, and victory result musi
 	page.on('pageerror', (error) => pageErrors.push(error.message));
 	await page.route('**/audio/battle/gather-qi.mp3', (route) => route.abort());
 	await installProbe(page);
-	await page.addInitScript((seed) => {
-		if (sessionStorage.getItem('battle-audio-seeded') === '1') return;
-		sessionStorage.setItem('battle-audio-seeded', '1');
-		localStorage.setItem('cassiopeia.gameProgress.v4', JSON.stringify(seed));
-	}, sparProgress());
+	await seedProgress(page, sparProgress());
 	await page.goto('/');
 	await waitAssetsReady(page);
 
@@ -322,7 +75,14 @@ test('first-day spar plays presented cues, native loops, and victory result musi
 
 	// One context, unlocked by the first real keydown; the battle loop decodes and loops natively.
 	expect((await readProbe(page)).contextsCreated).toBe(1);
-	await expectNativeMusicLoop(page, pacer, 'music-battle-loop', BATTLE_LOOP_SECONDS);
+	await assertBattleLoopDecoded(page, pacer);
+	// Assets decode concurrently with the music; an unloaded one-shot would be dropped on play.
+	// gather-qi is intercepted by the missing-asset scenario and never decodes.
+	await waitDecodes(
+		page,
+		pacer,
+		SOUND_IDS.filter((id) => id !== 'gather-qi')
+	);
 
 	// Turn 1 (move + Cloud Sweep + face E): the presented move plays exactly one footstep cue.
 	const beforeFootstep = await readStarts(page, 'footstep-stone');
@@ -334,6 +94,9 @@ test('first-day spar plays presented cues, native loops, and victory result musi
 	await page.keyboard.press('Enter');
 	await pollFrames(pacer, () => hud.getAttribute('data-hero-cell')).toBe('4,3');
 	await pollFrames(pacer, () => readStarts(page, 'footstep-stone')).toBe(beforeFootstep + 1);
+	// The walk presentation must finish draining before the attack key, or the busy early-return
+	// would silently drop it.
+	await pollFrames(pacer, () => hud.getAttribute('data-phase')).toBe('select');
 
 	// Turns 1-5 are the recorded victory line; each presented attack starts its strike cue once
 	// inside the hero's own turn, where no other fighter can act. The final blow ends the spar,
@@ -343,26 +106,47 @@ test('first-day spar plays presented cues, native loops, and victory result musi
 		key: string,
 		cue: string,
 		facing: string | null,
-		nextRound: number | null
+		nextRound: number | null,
+		withBusySilence = false,
+		afterSettle?: () => Promise<void>
 	) => {
 		const before = await readStarts(page, cue);
 		await page.keyboard.press(key);
 		await pollFrames(pacer, () => hud.getAttribute('data-selection-mode')).toBe('aim');
 		await page.keyboard.press('Enter');
+		let busyBaseline: Record<string, number> | null = null;
+		if (withBusySilence) {
+			// Busy-input silence: real command keys pressed while the presentation drains are
+			// discarded by the busy early-return, so no ui tick and no gather/guard may start.
+			await pressDuringBusy(page, pacer, ['q', 'g', 'ArrowLeft']);
+			busyBaseline = cueCounts(await readProbe(page), [...UI_TICK_IDS, 'gather-qi', 'guard-up']);
+		}
 		await pollFrames(pacer, async () => {
 			if ((await result.count()) > 0) return 'facing';
 			return (await hud.getAttribute('data-phase')) === 'facing' ? 'facing' : 'busy';
 		}).toBe('facing');
 		await pollFrames(pacer, () => readStarts(page, cue)).toBe(before + 1);
+		// The settle boundary is the facing phase: the presentation has drained and the shown turn
+		// is still the hero's own, so a drain plus a re-assert here catches a duplicate on any
+		// later presentation frame without counting an enemy strike that legitimately shares the
+		// cue in a later turn.
+		await assertExactlyOnce(page, pacer, cue, before);
+		if (busyBaseline) {
+			assertCueCountsUnchanged(busyBaseline, await readProbe(page), 'busy input stays silent');
+		}
+		if (afterSettle) await afterSettle();
 		// Only continuing turns pick a facing and confirm the end; the final blow ends the spar
 		// at the aim confirm itself.
-		if (nextRound === null) return;
-		if (facing) await page.keyboard.press(facing);
-		await page.keyboard.press('Enter');
-		await pollFrames(pacer, () => round.textContent(), ROUND_TIMEOUT).toBe(`Round ${nextRound}`);
-		await pollFrames(pacer, () => page.getByTestId('battle-turn').textContent()).toBe('You');
+		if (nextRound !== null) {
+			if (facing) await page.keyboard.press(facing);
+			await page.keyboard.press('Enter');
+			await pollFrames(pacer, () => round.textContent(), ROUND_TIMEOUT).toBe(`Round ${nextRound}`);
+			await pollFrames(pacer, () => page.getByTestId('battle-turn').textContent()).toBe('You');
+		}
 	};
-	await attackTurn('l', 'sword-cut', 'ArrowRight', 2);
+	await attackTurn('l', 'sword-cut', 'ArrowRight', 2, true, () =>
+		assertExactlyOnce(page, pacer, 'footstep-stone', beforeFootstep)
+	);
 	await attackTurn('l', 'sword-cut', 'ArrowUp', 3);
 	await attackTurn('k', 'sword-thrust', 'ArrowRight', 4);
 	await attackTurn('j', 'sword-cut', 'ArrowUp', 5);
@@ -375,7 +159,12 @@ test('first-day spar plays presented cues, native loops, and victory result musi
 	await pollFrames(pacer, () => readStarts(page, 'victory-sting')).toBe(1);
 	// Squad turn chimes: the opening combat frame plus hero turns 2-5; enemy turns stay silent.
 	await pollFrames(pacer, () => readStarts(page, 'turn-chime')).toBe(5);
-	await expectNativeMusicLoop(page, pacer, 'music-result-loop', RESULT_LOOP_SECONDS);
+	await assertResultLoopDecoded(page, pacer);
+	// Drain past the result transition and re-check: no late chime or sting duplicate either.
+	await pacer.advanceFrame();
+	await pacer.advanceFrame();
+	expect(await readStarts(page, 'turn-chime')).toBe(5);
+	expect(await readStarts(page, 'victory-sting')).toBe(1);
 
 	// The music switch stops the battle loop without replacing the result loop.
 	let snapshot = await readProbe(page);
@@ -423,29 +212,34 @@ test('defeat and retry swap result music back to the battle loop through real co
 }) => {
 	test.setTimeout(900_000);
 	await installProbe(page);
-	await page.addInitScript((seed) => {
-		if (sessionStorage.getItem('battle-audio-seeded') === '1') return;
-		sessionStorage.setItem('battle-audio-seeded', '1');
-		localStorage.setItem('cassiopeia.gameProgress.v4', JSON.stringify(seed));
-	}, sparProgress());
+	await seedProgress(page, sparProgress());
 	await page.goto('/');
 	await waitAssetsReady(page);
 	const pacer = await paceFrames(page);
 	await openSpar(page, pacer);
+	// The gather below is the first effect trigger; every one-shot must be decoded by now so a
+	// slower concurrent decode cannot drop the cue and flake the exactly-once assertions.
+	await waitDecodes(page, pacer);
 	const hud = page.getByTestId('battle-hud');
 	const round = page.getByTestId('battle-round');
 	const result = page.getByTestId('battle-result');
 
 	// Hero gathers every turn through the real keyboard until Lu's line ends in defeat; each
-	// gather presents exactly once inside the hero's own turn window.
+	// gather presents exactly once inside the hero's own turn window. Round 3 guards instead so
+	// the guarded-damage ordering is exercised: Lu's strike lands on the guarding hero.
 	let gatherTurns = 0;
+	let beforeGuardBlock = 0;
 	for (let guard = 0; guard < 12; guard += 1) {
 		if ((await result.count()) > 0) break;
-		const before = await readStarts(page, 'gather-qi');
-		await page.keyboard.press('q');
-		await pollFrames(pacer, () => hud.getAttribute('data-phase')).toBe('facing');
-		await pollFrames(pacer, () => readStarts(page, 'gather-qi')).toBe(before + 1);
 		gatherTurns += 1;
+		const guardTurn = gatherTurns === 3;
+		const actionKey = guardTurn ? 'g' : 'q';
+		const cue = guardTurn ? 'guard-up' : 'gather-qi';
+		const before = await readStarts(page, cue);
+		if (guardTurn) beforeGuardBlock = await readStarts(page, 'guard-block');
+		await page.keyboard.press(actionKey);
+		await pollFrames(pacer, () => hud.getAttribute('data-phase')).toBe('facing');
+		await pollFrames(pacer, () => readStarts(page, cue)).toBe(before + 1);
 		await page.keyboard.press('Enter');
 		await pollFrames(
 			pacer,
@@ -458,12 +252,22 @@ test('defeat and retry swap result music back to the battle loop through real co
 			},
 			ROUND_TIMEOUT
 		).not.toBe('waiting');
+		// The next hero turn has settled; the cue must still be exactly once.
+		await assertExactlyOnce(page, pacer, cue, before);
+		if (guardTurn) {
+			// The complete guarded combat ordering: the hero's guard confirm, the guard-up
+			// presentation, Lu's strike breaking on the guard (guard-block), then the next hero
+			// turn chime — in that order, and the blocked damage exactly once.
+			const guarded = await readProbe(page);
+			assertOrderedCueSubsequence(guarded, ['ui-confirm', 'guard-up', 'guard-block', 'turn-chime']);
+			await assertExactlyOnce(page, pacer, 'guard-block', beforeGuardBlock);
+		}
 	}
 	expect(gatherTurns).toBeGreaterThanOrEqual(6);
 	await expect(result).toHaveAttribute('data-outcome', 'defeat');
 	await expect(result).toContainText('Defeat');
 	await pollFrames(pacer, () => readStarts(page, 'defeat-sting')).toBe(1);
-	await expectNativeMusicLoop(page, pacer, 'music-result-loop', RESULT_LOOP_SECONDS);
+	await assertResultLoopDecoded(page, pacer);
 	let snapshot = await readProbe(page);
 	const stoppedBattleLoop = snapshot.sources.filter((source) => source.id === 'music-battle-loop');
 	expect(stoppedBattleLoop).toHaveLength(1);
@@ -504,11 +308,7 @@ test('squad practice keeps one music source through Begin with ordered ui ticks'
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await installProbe(page);
 	const progress = squadProgress();
-	await page.addInitScript((seed) => {
-		if (sessionStorage.getItem('battle-audio-seeded') === '1') return;
-		sessionStorage.setItem('battle-audio-seeded', '1');
-		localStorage.setItem('cassiopeia.gameProgress.v4', JSON.stringify(seed));
-	}, progress);
+	await seedProgress(page, progress);
 	// The engine's own opening initiative order grounds the companion chime expectation.
 	const opening = createBattle(
 		createEncounterSetup(
@@ -523,7 +323,7 @@ test('squad practice keeps one music source through Begin with ordered ui ticks'
 	const companionIndex = opening.turnOrder.findIndex(
 		(fighterId) => fighterId !== 'hero' && sideOf(fighterId) === 'squad'
 	);
-	const companionId = opening.turnOrder[companionIndex];
+	const companionId = opening.turnOrder[companionIndex] ?? '';
 	const companionChimes = opening.turnOrder
 		.slice(0, companionIndex + 1)
 		.filter((fighterId) => sideOf(fighterId) === 'squad').length;
@@ -534,11 +334,13 @@ test('squad practice keeps one music source through Begin with ordered ui ticks'
 	const deployment = page.getByTestId('deployment-hud');
 
 	// Deployment music: decoded, looping, started before any Begin.
-	await expectNativeMusicLoop(page, pacer, 'music-battle-loop', BATTLE_LOOP_SECONDS);
+	await assertBattleLoopDecoded(page, pacer);
+	// The ui ticks below are the first effect triggers; wait for every decode first.
+	await waitDecodes(page, pacer);
 	const deploymentSeq = (await readProbe(page)).sources.find(
 		(source) => source.id === 'music-battle-loop'
 	)?.seq;
-	expect(deploymentSeq).toBeDefined();
+	if (deploymentSeq === undefined) throw new Error('deployment music never started');
 
 	// Accepted selection: exactly one ui-select tick, and the ticks stay ordered.
 	const selectCard = async (discipleId: string) => {
@@ -550,18 +352,18 @@ test('squad practice keeps one music source through Begin with ordered ui ticks'
 	const beforeSelect = startCount(snapshot, 'ui-select');
 	await selectCard('mei');
 	await pollFrames(pacer, () => readStarts(page, 'ui-select')).toBe(beforeSelect + 1);
+	await assertExactlyOnce(page, pacer, 'ui-select', beforeSelect);
 	const beforeConfirm = await readStarts(page, 'ui-confirm');
 	await clickDeploymentCell(page, PRACTICE_DEPLOYMENT.mei ?? { x: 1, z: 2 });
 	await pacer.advanceFrame();
 	await pollFrames(pacer, () => readStarts(page, 'ui-confirm')).toBe(beforeConfirm + 1);
+	await assertExactlyOnce(page, pacer, 'ui-confirm', beforeConfirm);
 	// The placement confirm itself clears the selection, so the cancel tick comes from
 	// deselecting the rejected 'tao' selection further below.
 	await expect(deployment).toHaveAttribute('data-selected', '');
 
 	// Hover across the board is silent: no source starts at all.
-	const totalStarts = (probe: Awaited<ReturnType<typeof readProbe>>) =>
-		probe.events.filter((event) => event.kind === 'start').length;
-	const startsBeforeHover = totalStarts(await readProbe(page));
+	const startsBeforeHover = countAllStarts(await readProbe(page));
 	const viewport = page.viewportSize();
 	if (!viewport) throw new Error('viewport is missing');
 	const canvas = await page.locator('canvas.wuxia-canvas').boundingBox();
@@ -575,25 +377,28 @@ test('squad practice keeps one music source through Begin with ordered ui ticks'
 		await page.mouse.move(canvas.x + projected.x, canvas.y + projected.y);
 		await pacer.advanceFrame();
 	}
-	expect(totalStarts(await readProbe(page))).toBe(startsBeforeHover);
+	expect(countAllStarts(await readProbe(page))).toBe(startsBeforeHover);
 
 	// A rejected placement is silent too, and the accepted selection tick still plays once.
 	await selectCard('tao');
 	const afterSelectForReject = await readStarts(page, 'ui-select');
-	const startsBeforeReject = totalStarts(await readProbe(page));
+	const startsBeforeReject = countAllStarts(await readProbe(page));
 	await clickDeploymentCell(page, { x: 4, z: 4 });
 	await pacer.advanceFrame();
 	await expect(page.getByTestId('deployment-prompt')).toHaveText('Choose a jade starting cell');
 	await expect(page.getByTestId('deployment-prompt')).toHaveAttribute('data-rejected', 'true');
 	snapshot = await readProbe(page);
-	expect(totalStarts(snapshot), 'rejected placement stays silent').toBe(startsBeforeReject);
+	expect(countAllStarts(snapshot), 'rejected placement stays silent').toBe(startsBeforeReject);
 	expect(startCount(snapshot, 'ui-select')).toBe(afterSelectForReject);
 	const beforeCancel = await readStarts(page, 'ui-cancel');
 	await page.keyboard.press('Escape');
 	await pacer.advanceFrame();
 	await expect(deployment).toHaveAttribute('data-selected', '');
 	await pollFrames(pacer, () => readStarts(page, 'ui-cancel')).toBe(beforeCancel + 1);
+	await assertExactlyOnce(page, pacer, 'ui-cancel', beforeCancel);
 	snapshot = await readProbe(page);
+	expect(startCount(snapshot, 'ui-select')).toBe(afterSelectForReject);
+	expect(startCount(snapshot, 'ui-confirm')).toBe(beforeConfirm + 1);
 	const order = (ids: string[]) =>
 		ids.map((id) => {
 			const index = snapshot.events.findIndex((event) => event.kind === 'start' && event.id === id);
@@ -613,38 +418,81 @@ test('squad practice keeps one music source through Begin with ordered ui ticks'
 	await expect(hud).toBeVisible();
 	await pollFrames(pacer, () => readActiveIds(page)).toContain('music-battle-loop');
 	snapshot = await readProbe(page);
-	expect(startCount(snapshot, 'music-battle-loop')).toBe(1);
-	const activeLoop = snapshot.sources.find((source) => source.id === 'music-battle-loop');
-	expect(activeLoop?.seq).toBe(deploymentSeq);
-	expect(activeLoop?.active).toBe(true);
+	assertUninterruptedLoopSource(snapshot, deploymentSeq);
 
 	// The opening combat frame chimes once for the hero's squad turn.
 	await pollFrames(pacer, () => readStarts(page, 'turn-chime')).toBe(1);
 
-	// Hero guards through the real keyboard; the guarded cue presents exactly once.
+	// Reduced-motion combat ordering, round 1: the hero's real move + technique attack must play
+	// the complete ordered cue chain — mode select, confirm, footstep, attack select, confirm,
+	// strike, guarded damage — each exactly once under reduced motion. The engine's own geometry
+	// grounds the attack: piercing_thrust is a length-2 line, so stepping to (4,3) puts the
+	// posted practice senior at (6,3) on the +x ray.
+	const beforeFootstep = await readStarts(page, 'footstep-stone');
+	const beforeTechnique = await readStarts(page, 'sword-thrust');
+	await page.keyboard.press('m');
+	await pollFrames(pacer, () => hud.getAttribute('data-selection-mode')).toBe('move');
+	await page.keyboard.press('ArrowRight');
+	await page.keyboard.press('ArrowRight');
+	await page.keyboard.press('ArrowRight');
+	await page.keyboard.press('Enter');
+	await pollFrames(pacer, () => hud.getAttribute('data-hero-cell')).toBe('4,3');
+	await pollFrames(pacer, () => readStarts(page, 'footstep-stone')).toBe(beforeFootstep + 1);
+	// The 4-cell walk presentation must finish draining before the attack key, or the busy
+	// early-return would silently drop it.
+	await pollFrames(pacer, () => hud.getAttribute('data-phase')).toBe('select');
+	await page.keyboard.press('k');
+	await pollFrames(pacer, () => hud.getAttribute('data-selection-mode')).toBe('aim');
+	await page.keyboard.press('Enter');
+	await pollFrames(pacer, () => hud.getAttribute('data-phase')).toBe('facing');
+	await pollFrames(pacer, () => readStarts(page, 'sword-thrust')).toBe(beforeTechnique + 1);
+	// An unguarded hit is silent by design (guard-block only sounds against a guarding target),
+	// so the strike itself is the last cue of the attack; the guarded-damage ordering lives in
+	// the spar's guard turn. Assert the strike exactly once and end the turn.
+	await assertExactlyOnce(page, pacer, 'footstep-stone', beforeFootstep);
+	await assertExactlyOnce(page, pacer, 'sword-thrust', beforeTechnique);
+	await page.keyboard.press('Enter');
+
+	// The first companion squad turn chimes: opening chime plus every squad turn through it.
+	// Mei acts immediately after the hero in the engine's own opening initiative order, so her
+	// turn is the last one this journey opens: no enemy ever acts against the advanced hero.
+	await pollFrames(pacer, () => hud.getAttribute('data-active'), ROUND_TIMEOUT).toBe(companionId);
+	await pollFrames(pacer, () => readStarts(page, 'turn-chime')).toBe(companionChimes);
+	// The companion guards through the real keyboard; the guarded cue presents exactly once.
 	const beforeGuard = await readStarts(page, 'guard-up');
 	await page.keyboard.press('g');
 	await pollFrames(pacer, () => hud.getAttribute('data-phase')).toBe('facing');
 	await pollFrames(pacer, () => readStarts(page, 'guard-up')).toBe(beforeGuard + 1);
-	await page.keyboard.press('Enter');
 
-	// The first companion squad turn chimes: opening chime plus every squad turn through it.
-	await pollFrames(pacer, () => hud.getAttribute('data-active'), ROUND_TIMEOUT).toBe(companionId);
-	await pollFrames(pacer, () => readStarts(page, 'turn-chime')).toBe(companionChimes);
+	// Assert the complete ordered combat cue chain under reduced motion: move select, confirm,
+	// footstep, attack select, confirm, strike, the companion's squad chime, then her guard
+	// confirm and guard-up.
+	snapshot = await readProbe(page);
+	assertOrderedCueSubsequence(snapshot, [
+		'ui-select',
+		'ui-confirm',
+		'footstep-stone',
+		'ui-select',
+		'ui-confirm',
+		'sword-thrust',
+		'turn-chime',
+		'ui-confirm',
+		'guard-up'
+	]);
 
-	// Pause and resume without any music replay.
+	// Pause and resume with no replay at all: no new source record, no music restart, and no
+	// effect or turn-chime sounding a second time across the pause+resume gap. The battle stays
+	// parked on the companion's open facing turn.
+	const beforePause = await readProbe(page);
 	await page.keyboard.press('Escape');
 	await pacer.advanceFrame();
 	await expect(page.getByTestId('pause-panel')).toBeVisible();
 	await page.keyboard.press('Escape');
 	await pacer.advanceFrame();
 	await expect(page.getByTestId('pause-panel')).toBeHidden();
-	snapshot = await readProbe(page);
-	expect(startCount(snapshot, 'music-battle-loop')).toBe(1);
-	const loopAfterPause = snapshot.sources.find((source) => source.id === 'music-battle-loop');
-	expect(loopAfterPause?.seq).toBe(deploymentSeq);
-	expect(loopAfterPause?.active).toBe(true);
-	expect(loopAfterPause?.stoppedAt).toBeNull();
+	const afterPause = await readProbe(page);
+	assertNoNewSources(beforePause, afterPause);
+	assertUninterruptedLoopSource(afterPause, deploymentSeq);
 });
 
 test('pause-panel audio controls persist, drive master gain, and stack above battle chrome', async ({
@@ -653,11 +501,7 @@ test('pause-panel audio controls persist, drive master gain, and stack above bat
 	test.setTimeout(900_000);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await installProbe(page);
-	await page.addInitScript((seed) => {
-		if (sessionStorage.getItem('battle-audio-seeded') === '1') return;
-		sessionStorage.setItem('battle-audio-seeded', '1');
-		localStorage.setItem('cassiopeia.gameProgress.v4', JSON.stringify(seed));
-	}, squadProgress());
+	await seedProgress(page, squadProgress());
 	await page.goto('/');
 	await waitAssetsReady(page);
 	let pacer = await paceFrames(page);
