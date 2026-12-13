@@ -49,11 +49,13 @@ Shared machine setup (once): one venv outside all worktrees and one content-addr
 ```sh
 uv venv --python 3.12 "$HOME/.cache/cassiopeia/dvc-venv"
 uv pip install --python "$HOME/.cache/cassiopeia/dvc-venv/bin/python" -r requirements-dvc.txt
+source "$HOME/.cache/cassiopeia/dvc-venv/bin/activate" # in each shell, or prefix dvc calls with "$HOME/.cache/cassiopeia/dvc-venv/bin/"
 ```
 
-In every primary checkout and every new clean worktree, point DVC at the shared cache and materialize (copy/reflink only — **no hardlinks/symlinks**, the atlas script edits runtime PNGs in place):
+Without another DVC install on PATH, bare `dvc` only resolves after that activation (or venv-executable prefix). In every primary checkout and every new clean worktree, point DVC at the shared cache and materialize (copy/reflink only — **no hardlinks/symlinks**, the atlas script edits runtime PNGs in place):
 
 ```sh
+source "$HOME/.cache/cassiopeia/dvc-venv/bin/activate"
 dvc cache dir --local "$HOME/.cache/cassiopeia/dvc-cache"
 dvc checkout
 ```
@@ -66,7 +68,7 @@ Garbage collection: **never** run `dvc gc` against the developer/shared cache (a
 
 Launch guards (`scripts/check-assets.mjs`, dependency-free Node ESM, no DVC/network/hash check):
 
-- `preflight` runs via package `predev`/`prebuild`: every `.dvc` pointer under `assets/` and `static/` needs its same-name nonempty regular materialized file, and every media file there needs a pointer. Intentional nonempty local edits pass. Failure prints `DVC assets missing: see CLAUDE.md (DVC assets)` with paths — follow the `dvc cache dir --local` + `dvc checkout` steps above.
+- `preflight` runs via package `predev`/`prebuild`: each of `assets/` and `static/` must exist and contain at least one `.dvc` pointer, every pointer needs its same-name nonempty regular materialized file, and every media file there needs a pointer. Intentional nonempty local edits pass. Failure prints `DVC assets missing: see CLAUDE.md (DVC assets)` with paths — follow the `dvc cache dir --local` + `dvc checkout` steps above.
 - `guard` runs first in `.husky/pre-commit` and as an early `build-and-lint` CI step: `git ls-files -z` (exit-checked) must contain no tracked media (case-insensitive: images, GLB/GLTF/BLEND, audio, video, TTF/OTF). WOFF2/text/pointers are allowed. On violation it lists paths and advises `dvc add`/`dvc push`. CI remains the enforcement boundary if hooks are bypassed (`--no-verify`).
 
 CI reuses the pinned Phoenix composite action `cwchanap/phoenix/.github/actions/restore-dvc-assets@d4d045a60a7250cad44ce99cbf7cff142cd6119c` in all five jobs (restore after check/lint before build; before the coverage suite; before each Playwright journey), with `tools/check_dvc_hashes.py` vendored from that revision (traversal prunes generated/dependency dirs; see its header). The action restores `.dvc/cache`, checks out and hash-verifies without credentials, and only on failure pulls via the `GDRIVE_CREDENTIALS_DATA` secret (service-account Viewer, fallback step only). `main` seeds the baseline cache; fork PRs without secrets can run only on a complete warm cache — a cold/incomplete fork cache fails clearly. On exact-key cache corruption, delete that cache entry with standard GitHub cache controls and rerun; runner-local repair alone cannot overwrite the immutable entry.

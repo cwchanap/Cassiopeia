@@ -50,6 +50,10 @@ Heavy binary assets (PNG atlases, the GLB model, the Blender scene, battle audio
 uv venv --python 3.12 "$HOME/.cache/cassiopeia/dvc-venv"
 uv pip install --python "$HOME/.cache/cassiopeia/dvc-venv/bin/python" -r requirements-dvc.txt
 
+# activate the venv in each shell (or prefix every dvc call with
+# "$HOME/.cache/cassiopeia/dvc-venv/bin/") so bare `dvc` resolves
+source "$HOME/.cache/cassiopeia/dvc-venv/bin/activate"
+
 # in every checkout/worktree: shared per-repo cache, then materialize
 dvc cache dir --local "$HOME/.cache/cassiopeia/dvc-cache"
 dvc checkout   # pull (authorized) only on a cache miss
