@@ -25,6 +25,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
+      - name: Guard against tracked media
+        run: node scripts/check-assets.mjs guard
       - uses: oven-sh/setup-bun@v2
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -32,5 +34,9 @@ jobs:
         run: bun run check
       - name: Lint
         run: bun run lint
+      - name: Restore DVC assets
+        uses: cwchanap/phoenix/.github/actions/restore-dvc-assets@d4d045a60a7250cad44ce99cbf7cff142cd6119c
+        with:
+          gdrive_credentials_data: ${{ secrets.GDRIVE_CREDENTIALS_DATA }}
       - name: Build
         run: bun run build
