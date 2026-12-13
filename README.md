@@ -52,6 +52,19 @@ unchanged. `src/lib/hud/fonts.spec.ts` checks `hanzi-glyphs.txt` coverage and th
 checksum. MaShanZheng comes from `google/fonts` `ofl/mashanzheng` at revision
 `4662aa00aa3cbe69de11428b65ead922c2ab9683`.
 
+## Battle audio
+
+Battle sound effects and music loops live in `static/audio/battle/` (17 SFX + 2 music loops; generation prompts in
+`assets/wuxia/battle-music-prompts.txt`). Playback uses the native Web Audio API through `src/lib/game/audio/`: the
+simulation and renderer stay free of audio/DOM, and cues (`battleAudioCues.ts`) map battle state and presentation
+notices onto file-stem `SoundId`s. The lazy `AudioContext` unlocks on the first trusted pointer/key input, music loops
+use native `source.loop = true`, and every failed asset warns once and keeps the game playable.
+
+Mute and volume persist independently of game progress under `cassiopeia.audioSettings.v1` (defaults
+`{ muted: false, volume: 0.7 }`); the pause panel offers a `Mute sound` checkbox and a `Volume` 0–100% step-5 slider.
+Known limitations: one footstep per 140 ms move animation, early one-shot SFX whose buffer has not yet decoded are
+dropped rather than replayed late, and the prepared music loops have an audible musical phrase restart at the loop seam.
+
 ## Continuous integration
 
 Three GitHub Actions workflows run on pull requests and pushes to `main`, and can also be run manually:
