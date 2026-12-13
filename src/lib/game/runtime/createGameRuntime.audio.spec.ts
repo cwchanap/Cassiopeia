@@ -17,6 +17,7 @@ import type {
 	InputSnapshot
 } from '$lib/game/simulation/types';
 import type { GameProgress } from './save';
+import { DEFAULT_AUDIO_SETTINGS } from './save';
 
 const audioMocks = vi.hoisted(() => {
 	// One unified trace across all controller methods so tests can assert exact call order.
@@ -521,6 +522,52 @@ describe('game runtime audio', () => {
 		expect(seenInputs[1].pause).toBe(false);
 		// Only the session-entry chime played; the stripped intent never ticked.
 		expect(audioCalls().play).toEqual(['turn-chime']);
+		runtime.dispose();
+	});
+
+	it('starts the audio controller on the route-loaded settings and defaults without them', () => {
+		const loaded = { muted: true, volume: 0.25 };
+		let runtime = createGameRuntime({
+			host: {} as HTMLElement,
+			onHudUpdate: vi.fn(),
+			onError: vi.fn(),
+			audioSettings: loaded
+		});
+		runtime.start();
+		expect(audioMocks.createBattleAudio).toHaveBeenCalledWith(loaded);
+		runtime.dispose();
+
+		audioMocks.createBattleAudio.mockClear();
+		runtime = createGameRuntime({
+			host: {} as HTMLElement,
+			onHudUpdate: vi.fn(),
+			onError: vi.fn()
+		});
+		runtime.start();
+		expect(audioMocks.createBattleAudio).toHaveBeenCalledWith(DEFAULT_AUDIO_SETTINGS);
+		runtime.dispose();
+	});
+
+	it('forwards setAudioSettings to the controller and persists nothing itself', () => {
+		const runtime = startRuntime();
+
+		runtime.setAudioSettings({ muted: true, volume: 0 });
+		expect(audioMocks.controller.setAudioSettings).toHaveBeenCalledWith({ muted: true, volume: 0 });
+
+		// Settings applied before start win over the initial option once the scene is up.
+		const pending = createGameRuntime({
+			host: {} as HTMLElement,
+			onHudUpdate: vi.fn(),
+			onError: vi.fn(),
+			audioSettings: { muted: false, volume: 0.9 }
+		});
+		pending.setAudioSettings({ muted: true, volume: 0.1 });
+		pending.start();
+		expect(audioMocks.createBattleAudio).toHaveBeenLastCalledWith({ muted: true, volume: 0.1 });
+		pending.dispose();
+
+		// The runtime neither loads nor saves preferences; the route owns that.
+		expect(runtimeMocks.saveGameProgress).not.toHaveBeenCalled();
 		runtime.dispose();
 	});
 });

@@ -13,7 +13,13 @@ import {
 	type WuxiaProjectionFrame,
 	type WuxiaScene
 } from '$lib/game/render/createWuxiaScene';
-import { loadGameProgress, progressOf, saveGameProgress } from '$lib/game/runtime/save';
+import {
+	DEFAULT_AUDIO_SETTINGS,
+	loadGameProgress,
+	progressOf,
+	saveGameProgress,
+	type AudioSettings
+} from '$lib/game/runtime/save';
 import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simulation/state';
 import {
 	getMoveTargets,
@@ -45,6 +51,7 @@ export type GameRuntime = {
 	assignQuickSlot(slot: QuickSlotNumber, itemId: ItemId | null): void;
 	battleIntent(intent: BattleIntent): void;
 	togglePause(): void;
+	setAudioSettings(settings: AudioSettings): void;
 	dispose(): void;
 };
 
@@ -56,10 +63,13 @@ export type RuntimeOptions = {
 	getBattleInsets?: (viewport: WuxiaViewport, phase: BattlePhase) => BattleCameraInsets;
 	/** False while the HUD replaces either phase's controls with its resize fallback. */
 	isBattleViewportSupported?: (viewport: WuxiaViewport, phase: BattlePhase) => boolean;
+	/** Initial audio preferences, loaded by the route; the runtime neither loads nor saves them. */
+	audioSettings?: AudioSettings;
 };
 
 export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 	const savedProgress = loadGameProgress();
+	let audioSettings: AudioSettings = options.audioSettings ?? DEFAULT_AUDIO_SETTINGS;
 	const state: GameState = createInitialGameState(
 		savedProgress.items,
 		savedProgress.quest,
@@ -201,7 +211,7 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 			input = createInputController(options.host, nextBattleSequence, onPointer);
 			scene = createWuxiaScene(options.host, { getBattleInsets: options.getBattleInsets });
 			// Audio exists only after a successful scene init; a failed init installs no listeners.
-			audio = createBattleAudio();
+			audio = createBattleAudio(audioSettings);
 			publish();
 			frameId = window.requestAnimationFrame(loop);
 		} catch (error) {
@@ -338,6 +348,11 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		queueCommand({ type: 'togglePause' });
 	}
 
+	function setAudioSettings(settings: AudioSettings): void {
+		audioSettings = { ...settings };
+		audio?.setAudioSettings(audioSettings);
+	}
+
 	function dispose(): void {
 		disposed = true;
 
@@ -368,6 +383,7 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		assignQuickSlot,
 		battleIntent,
 		togglePause,
+		setAudioSettings,
 		dispose
 	};
 }
