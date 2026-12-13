@@ -429,16 +429,28 @@ function stepBattleSessionFrame(
 
 	if (session.result) {
 		for (const intent of intents) {
-			if (intent.type === 'return' || intent.type === 'confirm') return { type: 'return' };
-			if (intent.type === 'retry') return { type: 'retry' };
+			if (intent.type === 'return' || intent.type === 'confirm') {
+				notices.push({ type: 'uiConfirm' });
+				return { type: 'return' };
+			}
+			if (intent.type === 'retry') {
+				notices.push({ type: 'uiConfirm' });
+				return { type: 'retry' };
+			}
 		}
 		return null;
 	}
 
 	if (session.aiError) {
 		for (const intent of intents) {
-			if (intent.type === 'return' || intent.type === 'confirm') return { type: 'return' };
-			if (intent.type === 'retry') return { type: 'retry' };
+			if (intent.type === 'return' || intent.type === 'confirm') {
+				notices.push({ type: 'uiConfirm' });
+				return { type: 'return' };
+			}
+			if (intent.type === 'retry') {
+				notices.push({ type: 'uiConfirm' });
+				return { type: 'retry' };
+			}
 		}
 		return null;
 	}
@@ -485,7 +497,7 @@ function stepBattleSessionFrame(
 			continue;
 		}
 		if (intent.type === 'cancel') {
-			cancelBattleSelection(session);
+			if (cancelBattleSelection(session)) notices.push({ type: 'uiCancel' });
 			continue;
 		}
 		const resolved = resolveIntent(intent, quickSlots);
@@ -493,19 +505,28 @@ function stepBattleSessionFrame(
 			feedback = resolved.message;
 			break;
 		}
+		// Hover and pointer exit preview silently; they never tick even when the cursor moves.
+		const passive = resolved.intent.type === 'hoverCell' || resolved.intent.type === 'pointerExit';
+		const before = session.selection;
 		const selected = selectBattle(session.selection, session.battle, resolved.intent);
 		session.selection = selected.selection;
 		if (selected.rejection) {
 			feedback = selected.rejection;
 			continue;
 		}
-		if (!selected.command) continue;
+		if (!selected.command) {
+			if (!passive && !sameSelection(before, selected.selection)) {
+				notices.push({ type: 'uiSelect' });
+			}
+			continue;
+		}
 
 		const applied = applySafely(session.battle, selected.command);
 		if (!applied.ok) {
 			feedback = applied.message;
 			break;
 		}
+		notices.push({ type: 'uiConfirm' });
 		session.battle = applied.state;
 		session.pending = applied.events;
 		session.eventElapsed = 0;
@@ -861,6 +882,19 @@ function facingFromCursor(current: Facing, dx: number, dz: number): Facing {
 
 function sameCell(a: Cell, b: Cell): boolean {
 	return a.x === b.x && a.z === b.z;
+}
+
+/** Meaningful selection equality; reducers allocate new objects even on no-op intents. */
+function sameSelection(a: BattleSelection, b: BattleSelection): boolean {
+	return (
+		a.mode === b.mode &&
+		a.moveId === b.moveId &&
+		a.facing === b.facing &&
+		a.confirmed === b.confirmed &&
+		sameCell(a.cursor, b.cursor) &&
+		(a.aim === null) === (b.aim === null) &&
+		(a.aim === null || b.aim === null || sameCell(a.aim, b.aim))
+	);
 }
 
 function ageEffects(session: BattleSession, dt: number): void {

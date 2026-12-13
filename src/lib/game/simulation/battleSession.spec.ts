@@ -12,6 +12,7 @@ import {
 	getMoveTargets,
 	getReachableCells,
 	getTurnOrder,
+	type Cell,
 	type EncounterPlacements
 } from './battle';
 import {
@@ -1533,7 +1534,8 @@ describe('presentation notices', () => {
 		);
 
 		expect(session.pending.length).toBeGreaterThan(0);
-		expect(notices).toEqual([]);
+		// The accepted command ticked, but its engine events stay silent until applied.
+		expect(notices.every((notice) => notice.type.startsWith('ui'))).toBe(true);
 
 		drainWithNotices(session, quickSlots, notices, false);
 		expect(notices.map((notice) => notice.type)).toContain('moved');
@@ -1572,7 +1574,12 @@ describe('presentation notices', () => {
 			notices
 		);
 
-		expect(notices.map((notice) => notice.type)).toEqual(['attacked', 'damaged']);
+		expect(notices.map((notice) => notice.type)).toEqual([
+			'uiSelect',
+			'uiConfirm',
+			'attacked',
+			'damaged'
+		]);
 	});
 
 	it('never emits the holdHit pacing beat', () => {
@@ -1597,5 +1604,248 @@ describe('presentation notices', () => {
 
 		expect(notices.some((notice) => notice.type === 'damaged')).toBe(true);
 		expect(notices.some((notice) => (notice as { type: string }).type === 'holdHit')).toBe(false);
+	});
+});
+
+describe('accepted ui ticks', () => {
+	function stepWithNotices(
+		session: BattleSession,
+		intents: BattleIntent[],
+		quickSlots: QuickSlotLoadout,
+		notices: BattlePresentationNotice[]
+	): BattleSessionSignal {
+		return stepBattleSession(session, intents, frame, true, quickSlots, notices);
+	}
+
+	function uiTypes(notices: BattlePresentationNotice[]): string[] {
+		return notices.filter((notice) => notice.type.startsWith('ui')).map((notice) => notice.type);
+	}
+
+	it('ticks select for keyboard mode and cursor changes and confirm for the accepted move', () => {
+		const { session, quickSlots } = newSession();
+		const notices: BattlePresentationNotice[] = [];
+
+		expect(
+			stepWithNotices(
+				session,
+				[{ type: 'moveMode' }, cursor(1, 0), cursor(1, 0), cursor(1, 0), { type: 'confirm' }],
+				quickSlots,
+				notices
+			)
+		).toBeNull();
+
+		expect(uiTypes(notices)).toEqual(['uiSelect', 'uiSelect', 'uiSelect', 'uiSelect', 'uiConfirm']);
+		drain(session, quickSlots);
+		expect(notices.filter((notice) => notice.type === 'moved')).toHaveLength(1);
+	});
+
+	it('keeps hover, pointer exit and repeated boundary cursors silent', () => {
+		const { session, quickSlots } = newSession();
+		const notices: BattlePresentationNotice[] = [];
+
+		stepWithNotices(
+			session,
+			[
+				{ type: 'hoverCell', cell: { x: 4, z: 3 } },
+				{ type: 'hoverCell', cell: { x: 4, z: 3 } },
+				{ type: 'pointerExit' }
+			],
+			quickSlots,
+			notices
+		);
+		expect(notices).toEqual([]);
+
+		// Keyboard cursors only move in move mode: the first boundary step ticks, the repeat is a
+		// clamped no-op and stays silent.
+		stepWithNotices(
+			session,
+			[{ type: 'moveMode' }, cursor(-9, 0), cursor(-9, 0)],
+			quickSlots,
+			notices
+		);
+		expect(uiTypes(notices)).toEqual(['uiSelect', 'uiSelect']);
+		expect(session.selection.cursor).toEqual({ x: 0, z: 3 });
+	});
+
+	it('keeps a rejected action silent even though its selection preview changed', () => {
+		const { session, quickSlots } = newSession();
+		const notices: BattlePresentationNotice[] = [];
+
+		// The accepted move-mode select stays audible; the rejected idle click adds no tick.
+		const signal = stepWithNotices(
+			session,
+			[{ type: 'moveMode' }, { type: 'clickCell', cell: { x: 7, z: 7 } }],
+			quickSlots,
+			notices
+		);
+
+		expect(signal).toEqual({ type: 'feedback', message: expect.stringMatching(/reachable/i) });
+		expect(uiTypes(notices)).toEqual(['uiSelect']);
+	});
+
+	it('ticks select then confirm for a two-click aim and confirm only for a move click', () => {
+		const { session, quickSlots } = newSession();
+		session.battle.fighters.find((fighter) => fighter.id === 'lu')!.cell = { x: 2, z: 3 };
+		const aimNotices: BattlePresentationNotice[] = [];
+
+		stepWithNotices(session, [{ type: 'selectMove', slot: 'basic' }], quickSlots, aimNotices);
+		const aim: Cell = { ...(session.selection.aim as Cell) };
+		stepWithNotices(
+			session,
+			[
+				{ type: 'clickCell', cell: aim },
+				{ type: 'clickCell', cell: aim }
+			],
+			quickSlots,
+			aimNotices
+		);
+		expect(uiTypes(aimNotices)).toEqual(['uiSelect', 'uiSelect', 'uiConfirm']);
+		drain(session, quickSlots);
+		expect(aimNotices.map((notice) => notice.type)).toEqual([
+			'uiSelect',
+			'uiSelect',
+			'uiConfirm',
+			'attacked',
+			'damaged'
+		]);
+
+		// A movement click confirms once, on the hero's next turn after the attack turn ends.
+		step(session, [{ type: 'confirm' }], quickSlots);
+		drain(session, quickSlots);
+		waitForHeroTurn(session, quickSlots);
+		const moveNotices: BattlePresentationNotice[] = [];
+		stepWithNotices(session, [{ type: 'moveMode' }], quickSlots, moveNotices);
+		expect(uiTypes(moveNotices)).toEqual(['uiSelect']);
+		stepWithNotices(
+			session,
+			[{ type: 'clickCell', cell: { x: 4, z: 3 } }],
+			quickSlots,
+			moveNotices
+		);
+		expect(uiTypes(moveNotices)).toEqual(['uiSelect', 'uiConfirm']);
+		drain(session, quickSlots);
+		expect(uiTypes(moveNotices)).toEqual(['uiSelect', 'uiConfirm']);
+		expect(moveNotices.filter((notice) => notice.type === 'moved')).toHaveLength(1);
+	});
+
+	it('confirms accepted guard, gather, pill and end turn once each', () => {
+		const { session, quickSlots } = newSession();
+		session.battle.fighters.find((fighter) => fighter.id === 'hero')!.health = 50;
+
+		const guardNotices: BattlePresentationNotice[] = [];
+		stepWithNotices(session, [{ type: 'guard' }], quickSlots, guardNotices);
+		drain(session, quickSlots);
+		expect(uiTypes(guardNotices)).toEqual(['uiConfirm']);
+
+		// Each accepted action consumes the turn; reopen the turn for the next accepted action.
+		session.battle.hasActed = false;
+		const gatherNotices: BattlePresentationNotice[] = [];
+		stepWithNotices(session, [{ type: 'gatherQi' }], quickSlots, gatherNotices);
+		drain(session, quickSlots);
+		expect(uiTypes(gatherNotices)).toEqual(['uiConfirm']);
+
+		session.battle.hasActed = false;
+		const pillNotices: BattlePresentationNotice[] = [];
+		stepWithNotices(session, [{ type: 'useQuickSlot', slot: 1 }], quickSlots, pillNotices);
+		drain(session, quickSlots);
+		expect(uiTypes(pillNotices)).toEqual(['uiConfirm']);
+
+		session.battle.hasActed = true;
+		const endNotices: BattlePresentationNotice[] = [];
+		// faceMode is a no-op once the frame auto-enters facing, so only the end turn confirms.
+		stepWithNotices(session, [{ type: 'faceMode' }, { type: 'confirm' }], quickSlots, endNotices);
+		drain(session, quickSlots);
+		expect(uiTypes(endNotices)).toEqual(['uiConfirm']);
+	});
+
+	it('ticks uiCancel for a true cancel and stays silent when Escape would pause', () => {
+		const { session, quickSlots } = newSession();
+		const idleNotices: BattlePresentationNotice[] = [];
+		stepWithNotices(session, [{ type: 'cancel' }], quickSlots, idleNotices);
+		expect(idleNotices).toEqual([]);
+
+		const moveNotices: BattlePresentationNotice[] = [];
+		stepWithNotices(session, [{ type: 'moveMode' }, { type: 'cancel' }], quickSlots, moveNotices);
+		expect(uiTypes(moveNotices)).toEqual(['uiSelect', 'uiCancel']);
+		expect(session.selection.mode).toBe('idle');
+	});
+
+	it('never ticks ignored intents, deployment-only edges or AI commands', () => {
+		const { session, quickSlots } = newSession();
+		const ignored: BattlePresentationNotice[] = [];
+		stepWithNotices(
+			session,
+			[
+				{ type: 'retry' },
+				{ type: 'return' },
+				{ type: 'selectDisciple', discipleId: 'lu' },
+				{ type: 'reserveDisciple', discipleId: 'lu' },
+				{ type: 'beginBattle' }
+			],
+			quickSlots,
+			ignored
+		);
+		expect(ignored).toEqual([]);
+
+		stepWithNotices(session, [{ type: 'guard' }], quickSlots, []);
+		drain(session, quickSlots);
+		// Guard does not end the turn; the facing confirm hands it to Lu before any AI frame.
+		stepWithNotices(session, [{ type: 'confirm' }], quickSlots, []);
+		drain(session, quickSlots);
+		const aiNotices: BattlePresentationNotice[] = [];
+		for (let index = 0; index < 10; index += 1) {
+			stepWithNotices(session, [], quickSlots, aiNotices);
+			if (aiNotices.length > 0) break;
+		}
+		expect(aiNotices.length).toBeGreaterThan(0);
+		expect(uiTypes(aiNotices)).toEqual([]);
+	});
+
+	it('confirms the first lifecycle intent in the result branch and ignores the rest', () => {
+		const { session, quickSlots } = newSession();
+		session.battle.outcome = 'defeat';
+		session.battle.fighters.find((fighter) => fighter.id === 'hero')!.health = 0;
+		stepBattleSession(session, [], frame, true, quickSlots);
+		expect(session.result?.outcome).toBe('defeat');
+
+		const retryNotices: BattlePresentationNotice[] = [];
+		expect(stepWithNotices(session, [{ type: 'retry' }], quickSlots, retryNotices)).toEqual({
+			type: 'retry'
+		});
+		expect(retryNotices).toEqual([{ type: 'uiConfirm' }]);
+
+		const confirmNotices: BattlePresentationNotice[] = [];
+		expect(stepWithNotices(session, [{ type: 'confirm' }], quickSlots, confirmNotices)).toEqual({
+			type: 'return'
+		});
+		expect(confirmNotices).toEqual([{ type: 'uiConfirm' }]);
+
+		const firstOfMany: BattlePresentationNotice[] = [];
+		expect(
+			stepWithNotices(
+				session,
+				[{ type: 'moveMode' }, { type: 'retry' }, { type: 'confirm' }],
+				quickSlots,
+				firstOfMany
+			)
+		).toEqual({ type: 'retry' });
+		expect(firstOfMany).toEqual([{ type: 'uiConfirm' }]);
+	});
+
+	it('confirms retry and confirm-as-return once in the AI-error branch', () => {
+		const { session, quickSlots } = newSession();
+		session.aiError = 'lu has no authored AI profile';
+
+		const returnNotices: BattlePresentationNotice[] = [];
+		expect(stepWithNotices(session, [{ type: 'return' }], quickSlots, returnNotices)).toEqual({
+			type: 'return'
+		});
+		expect(returnNotices).toEqual([{ type: 'uiConfirm' }]);
+
+		const retryNotices: BattlePresentationNotice[] = [];
+		expect(
+			stepWithNotices(session, [{ type: 'retry' }, { type: 'return' }], quickSlots, retryNotices)
+		).toEqual({ type: 'retry' });
+		expect(retryNotices).toEqual([{ type: 'uiConfirm' }]);
 	});
 });
