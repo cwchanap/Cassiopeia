@@ -13,6 +13,61 @@ import type { ArtId, GameState, ItemProgress, QuestProgress } from '$lib/game/si
 
 export const GAME_SAVE_KEY = 'cassiopeia.gameProgress.v4';
 
+export const AUDIO_SETTINGS_KEY = 'cassiopeia.audioSettings.v1';
+
+/** Player-controlled audio preferences, persisted separately from gameplay progress. */
+export type AudioSettings = {
+	muted: boolean;
+	/** Master gain in the 0..1 range, applied beneath the controller's fixed channel gains. */
+	volume: number;
+};
+
+export const DEFAULT_AUDIO_SETTINGS: AudioSettings = { muted: false, volume: 0.7 };
+
+/** Rejects non-finite volumes and clamps the rest into the 0..1 range. */
+function clampVolume(raw: unknown): number {
+	if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+		return DEFAULT_AUDIO_SETTINGS.volume;
+	}
+	return Math.min(1, Math.max(0, raw));
+}
+
+/** Malformed or unavailable storage yields the defaults; a bad field falls back on its own. */
+export function loadAudioSettings(storage?: Storage): AudioSettings {
+	try {
+		const raw = (storage ?? getDefaultStorage()).getItem(AUDIO_SETTINGS_KEY);
+		if (!raw) {
+			return { ...DEFAULT_AUDIO_SETTINGS };
+		}
+		const parsed: unknown = JSON.parse(raw);
+		if (!isRecord(parsed)) {
+			return { ...DEFAULT_AUDIO_SETTINGS };
+		}
+		return {
+			muted: typeof parsed.muted === 'boolean' ? parsed.muted : DEFAULT_AUDIO_SETTINGS.muted,
+			volume: clampVolume(parsed.volume)
+		};
+	} catch {
+		return { ...DEFAULT_AUDIO_SETTINGS };
+	}
+}
+
+/** Normalizes before writing so stored values always parse; failed writes report false. */
+export function saveAudioSettings(settings: AudioSettings, storage?: Storage): boolean {
+	try {
+		(storage ?? getDefaultStorage()).setItem(
+			AUDIO_SETTINGS_KEY,
+			JSON.stringify({
+				muted: settings.muted === true,
+				volume: clampVolume(settings.volume)
+			})
+		);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 /** Everything the simulation persists; transient menu, battle and feedback state never enters it. */
 export type GameProgress = {
 	items: ItemProgress;

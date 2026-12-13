@@ -1,5 +1,11 @@
 <script lang="ts">
 	import { createGameRuntime, type GameRuntime } from '$lib/game/runtime/createGameRuntime';
+	import {
+		DEFAULT_AUDIO_SETTINGS,
+		loadAudioSettings,
+		saveAudioSettings,
+		type AudioSettings
+	} from '$lib/game/runtime/save';
 	import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
 	import type { DiscipleId } from '$lib/game/simulation/battle';
 	import type { ArtId, HudSnapshot, ItemId, QuickSlotNumber } from '$lib/game/simulation/types';
@@ -39,6 +45,7 @@
 	let errorMessage = $state<string | null>(null);
 	let hud = $state<HudSnapshot>(toHudSnapshot(createInitialGameState()));
 	let frame = $state<WuxiaProjectionFrame | null>(null);
+	let audioSettings = $state<AudioSettings>({ ...DEFAULT_AUDIO_SETTINGS });
 
 	const battlePhase = $derived<BattlePhase>(hud.deployment ? 'deployment' : 'combat');
 
@@ -95,10 +102,17 @@
 					: 'Quest'
 	);
 
+	const volumePercent = $derived(Math.round(audioSettings.volume * 100));
+
 	const mountRuntime: Attachment<HTMLDivElement> = (node) => {
 		sceneHost = node;
+		// Preferences are read once per mount; assigning $state does not subscribe, so later
+		// slider changes never tear this attachment down and remount the runtime.
+		const initialAudio = loadAudioSettings();
+		audioSettings = initialAudio;
 		runtime = createGameRuntime({
 			host: node,
+			audioSettings: initialAudio,
 			getBattleInsets,
 			isBattleViewportSupported,
 			onHudUpdate(snapshot, nextFrame) {
@@ -297,6 +311,25 @@
 
 	function equipArt(discipleId: DiscipleId, artId: ArtId): void {
 		runtime?.equipArt(discipleId, artId);
+	}
+
+	// One path for both controls: update route state, forward the full settings and persist.
+	// Writes only ever happen here, from real user input — never from the RAF loop.
+	function changeAudioSettings(next: AudioSettings): void {
+		audioSettings = next;
+		runtime?.setAudioSettings(next);
+		saveAudioSettings(next);
+	}
+
+	function changeMute(event: Event & { currentTarget: EventTarget & HTMLInputElement }): void {
+		changeAudioSettings({ muted: event.currentTarget.checked, volume: audioSettings.volume });
+	}
+
+	function changeVolume(event: Event & { currentTarget: EventTarget & HTMLInputElement }): void {
+		changeAudioSettings({
+			muted: audioSettings.muted,
+			volume: Math.min(1, Math.max(0, event.currentTarget.valueAsNumber / 100))
+		});
 	}
 
 	function inspectArt(artId: ArtId): void {
@@ -599,6 +632,30 @@
 					>A moment of stillness</span
 				>
 				<strong>Paused</strong>
+				<div class="pause-settings" data-testid="pause-settings">
+					<label class="pause-setting">
+						<input
+							type="checkbox"
+							data-testid="audio-mute"
+							checked={audioSettings.muted}
+							onchange={changeMute}
+						/>
+						Mute sound
+					</label>
+					<label class="pause-setting">
+						<span>Volume</span>
+						<input
+							type="range"
+							data-testid="audio-volume"
+							min="0"
+							max="100"
+							step="5"
+							value={volumePercent}
+							oninput={changeVolume}
+						/>
+						<span data-testid="audio-volume-value">{volumePercent}%</span>
+					</label>
+				</div>
 				<span>Press <kbd>Esc</kbd> to continue your journey.</span>
 			</section>
 		{/if}
@@ -938,6 +995,34 @@
 		transform: translate(-50%, -50%);
 		pointer-events: auto;
 		text-align: center;
+	}
+	/* Above battle and deployment chrome (1–2), below the viewport fallback (4). */
+	.pause-panel {
+		z-index: 3;
+	}
+	.pause-settings {
+		display: grid;
+		gap: 10px;
+		justify-items: center;
+	}
+	.pause-setting {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		color: var(--ink);
+		font-size: 12px;
+	}
+	.pause-setting input {
+		margin: 0;
+		accent-color: var(--cinnabar);
+	}
+	.pause-setting input[type='range'] {
+		width: 170px;
+		max-width: 100%;
+	}
+	.pause-setting input:focus-visible {
+		outline: 2px solid var(--cinnabar);
+		outline-offset: 4px;
 	}
 	/* One viewport fallback for deployment and combat; route-level like the pause panel. */
 	.viewport-fallback {

@@ -1,13 +1,10 @@
 import { base } from '$app/paths';
+import { DEFAULT_AUDIO_SETTINGS, type AudioSettings } from '$lib/game/runtime/save';
 import { SOUND_IDS, type SoundId } from './battleAudioCues';
 
-/** Player-controlled audio preferences; persistence is wired by the runtime route layer. */
-export interface AudioSettings {
-	muted: boolean;
-	volume: number;
-}
-
-export const DEFAULT_AUDIO_SETTINGS: AudioSettings = { muted: false, volume: 0.7 };
+// save.ts is the canonical home; re-exported for callers that treat them as audio-owned.
+export { DEFAULT_AUDIO_SETTINGS };
+export type { AudioSettings };
 
 /** Fixed per-channel gains beneath the settings-driven master gain. */
 const MUSIC_GAIN = 0.5;

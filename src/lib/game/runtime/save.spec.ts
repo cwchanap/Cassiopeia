@@ -9,7 +9,16 @@ import {
 import { createInitialGameState } from '$lib/game/simulation/state';
 import type { ArtId } from '$lib/game/simulation/types';
 import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
-import { GAME_SAVE_KEY, loadGameProgress, progressOf, saveGameProgress } from './save';
+import {
+	AUDIO_SETTINGS_KEY,
+	DEFAULT_AUDIO_SETTINGS,
+	GAME_SAVE_KEY,
+	loadAudioSettings,
+	loadGameProgress,
+	progressOf,
+	saveAudioSettings,
+	saveGameProgress
+} from './save';
 
 const LEGACY_V3_SAVE_KEY = 'cassiopeia.gameProgress.v3';
 const LEGACY_V2_SAVE_KEY = 'cassiopeia.gameProgress.v2';
@@ -528,5 +537,117 @@ describe('game progress save adapter', () => {
 				delete (globalThis as { window?: Window }).window;
 			}
 		}
+	});
+});
+
+describe('audio settings save adapter', () => {
+	it('returns the defaults when the key is missing or storage is empty', () => {
+		expect(loadAudioSettings(createMemoryStorage())).toEqual(DEFAULT_AUDIO_SETTINGS);
+	});
+
+	it('returns the defaults for malformed or non-record payloads', () => {
+		for (const raw of ['not json', '[]', 'null', '42', '"muted"']) {
+			expect(loadAudioSettings(createMemoryStorage({ [AUDIO_SETTINGS_KEY]: raw }))).toEqual(
+				DEFAULT_AUDIO_SETTINGS
+			);
+		}
+	});
+
+	it('validates muted and clamps volume field by field', () => {
+		const storage = createMemoryStorage({
+			[AUDIO_SETTINGS_KEY]: JSON.stringify({ muted: true, volume: 1.7 })
+		});
+		expect(loadAudioSettings(storage)).toEqual({ muted: true, volume: 1 });
+		expect(
+			loadAudioSettings(
+				createMemoryStorage({ [AUDIO_SETTINGS_KEY]: JSON.stringify({ muted: true, volume: -0.5 }) })
+			)
+		).toEqual({ muted: true, volume: 0 });
+		expect(
+			loadAudioSettings(
+				createMemoryStorage({
+					[AUDIO_SETTINGS_KEY]: JSON.stringify({ muted: 'yes', volume: Number.NaN })
+				})
+			)
+		).toEqual(DEFAULT_AUDIO_SETTINGS);
+		expect(
+			loadAudioSettings(
+				createMemoryStorage({
+					[AUDIO_SETTINGS_KEY]: JSON.stringify({ muted: false, volume: 'loud' })
+				})
+			)
+		).toEqual({ muted: false, volume: DEFAULT_AUDIO_SETTINGS.volume });
+	});
+
+	it('round-trips settings through the dedicated key', () => {
+		const storage = createMemoryStorage();
+
+		expect(saveAudioSettings({ muted: true, volume: 0.35 }, storage)).toBe(true);
+		expect(JSON.parse(storage.getItem(AUDIO_SETTINGS_KEY) ?? '{}')).toEqual({
+			muted: true,
+			volume: 0.35
+		});
+		expect(loadAudioSettings(storage)).toEqual({ muted: true, volume: 0.35 });
+		expect(storage.getItem(GAME_SAVE_KEY)).toBeNull();
+	});
+
+	it('normalizes on write so stored values always parse', () => {
+		const storage = createMemoryStorage();
+
+		expect(saveAudioSettings({ muted: 'truthy' as unknown as boolean, volume: 9 }, storage)).toBe(
+			true
+		);
+		expect(loadAudioSettings(storage)).toEqual({ muted: false, volume: 1 });
+	});
+
+	it('tolerates a throwing storage on both read and write', () => {
+		const throwing: Storage = {
+			get length() {
+				return 0;
+			},
+			clear() {},
+			getItem() {
+				throw new Error('SecurityError');
+			},
+			key() {
+				return null;
+			},
+			removeItem() {},
+			setItem() {
+				throw new Error('QuotaExceededError');
+			}
+		};
+
+		expect(loadAudioSettings(throwing)).toEqual(DEFAULT_AUDIO_SETTINGS);
+		expect(saveAudioSettings({ muted: true, volume: 0.2 }, throwing)).toBe(false);
+	});
+
+	it('keeps the audio key independent of the gameplay progress key', () => {
+		const storage = createMemoryStorage();
+		expect(
+			saveGameProgress(
+				{
+					items: createStarterItemProgress(),
+					quest: { stepIndex: 1, stepProgress: 0 },
+					roster: heroRoster(),
+					learnedArtIds: [],
+					seenArtIds: [...HERO_SEEN_ART_IDS],
+					firstWinsClaimed: []
+				},
+				storage
+			)
+		).toBe(true);
+		expect(saveAudioSettings({ muted: true, volume: 0 }, storage)).toBe(true);
+
+		expect(storage.getItem(GAME_SAVE_KEY)).not.toContain('muted');
+		expect(JSON.parse(storage.getItem(AUDIO_SETTINGS_KEY) ?? '{}')).toEqual({
+			muted: true,
+			volume: 0
+		});
+		// A corrupt audio payload never touches gameplay progress.
+		storage.setItem(AUDIO_SETTINGS_KEY, '{broken');
+		const progress = loadGameProgress(storage);
+		expect(progress.quest).toEqual({ stepIndex: 1, stepProgress: 0 });
+		expect(progress.roster).toEqual(heroRoster());
 	});
 });
