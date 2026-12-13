@@ -16,10 +16,14 @@ type FakeSource = {
 type FakeGain = { gain: { value: number }; connect(node: unknown): void };
 
 type FakeContext = {
-	state: 'suspended' | 'running' | 'closed';
+	state: 'suspended' | 'running' | 'interrupted' | 'closed';
 	destination: object;
 	resumeCalls: number;
 	closeCalls: number;
+	statechangeListeners: ((event?: unknown) => void)[];
+	addEventListener(type: string, listener: (event?: unknown) => void): void;
+	removeEventListener(type: string, listener: (event?: unknown) => void): void;
+	emitStateChange(): void;
 	resume(): Promise<void>;
 	close(): Promise<void>;
 	createGain(): FakeGain;
@@ -97,6 +101,17 @@ function makeContext(): FakeContext {
 		destination: {},
 		resumeCalls: 0,
 		closeCalls: 0,
+		statechangeListeners: [],
+		addEventListener(type, listener) {
+			if (type === 'statechange') context.statechangeListeners.push(listener);
+		},
+		removeEventListener(type, listener) {
+			const index = context.statechangeListeners.indexOf(listener);
+			if (index >= 0) context.statechangeListeners.splice(index, 1);
+		},
+		emitStateChange() {
+			for (const listener of [...context.statechangeListeners]) listener();
+		},
 		resume() {
 			context.resumeCalls += 1;
 			if (harness.blocked) return Promise.reject(new Error('blocked'));
@@ -224,6 +239,11 @@ function releaseResumes(): Promise<void> {
 
 function musicSources(): FakeSource[] {
 	return harness.sources.filter((source) => source.loop);
+}
+
+/** Music sources that have not been stopped — the sounding tracks. */
+function activeMusic(): FakeSource[] {
+	return musicSources().filter((source) => !source.stopped);
 }
 
 describe('createBattleAudio', () => {
@@ -406,6 +426,75 @@ describe('createBattleAudio', () => {
 		expect(after).toHaveLength(1);
 		expect(after[0]).toBe(before[0]);
 		expect(after[0].started).toBe(true);
+		audio.dispose();
+	});
+
+	it('recovers music through an interruption and removes the statechange listener on dispose', async () => {
+		const audio = createBattleAudio();
+		audio.setTrack('music-battle-loop');
+		await unlockAndLoad();
+		await decodeAll();
+		const context = harness.contexts[0];
+		expect(context.statechangeListeners).toHaveLength(1);
+		const first = musicSources()[0];
+
+		// The context is interrupted (phone call): setTrack B stops A but cannot start B yet.
+		context.state = 'interrupted';
+		context.emitStateChange();
+		audio.setTrack('music-result-loop');
+		await flush();
+		expect(first.stopped).toBe(true);
+		expect(activeMusic()).toHaveLength(0);
+
+		// Returning to running fires statechange: the desired track starts without a gesture.
+		context.state = 'running';
+		context.emitStateChange();
+		await flush();
+		const recovered = activeMusic();
+		expect(recovered).toHaveLength(1);
+		expect((recovered[0].buffer as { id: string }).id).toBe('music-result-loop');
+
+		// An identical setTrack after recovery must not restart the recovered track.
+		audio.setTrack('music-result-loop');
+		await flush();
+		expect(activeMusic()).toHaveLength(1);
+		expect(activeMusic()[0]).toBe(recovered[0]);
+
+		// Dispose removes the statechange listener; late transitions start nothing.
+		audio.dispose();
+		expect(context.statechangeListeners).toHaveLength(0);
+		context.state = 'interrupted';
+		context.emitStateChange();
+		context.state = 'running';
+		context.emitStateChange();
+		expect(harness.sources.filter((source) => source.started && !source.stopped)).toHaveLength(0);
+	});
+
+	it('completes a pending activation through statechange when resume settles suspended', async () => {
+		harness.holdResume = true;
+		const audio = createBattleAudio();
+		audio.setTrack('music-battle-loop');
+		dispatch('pointerdown');
+		await flush();
+		const context = harness.contexts[0];
+
+		// resume() resolves into an already re-interrupted context: activation must not complete
+		// and the gesture listeners stay.
+		for (const resolve of harness.resumeResolvers) resolve();
+		harness.resumeResolvers = [];
+		context.state = 'interrupted';
+		await flush();
+		expect(harness.fetchUrls).toHaveLength(0);
+		expect(harness.listeners.get('pointerdown')).toHaveLength(1);
+
+		// The next running transition completes the activation without a further gesture.
+		context.state = 'running';
+		context.emitStateChange();
+		await flush();
+		await decodeAll();
+		expect(harness.fetchUrls).toHaveLength(ALL_IDS.length);
+		expect(harness.listeners.get('pointerdown')).toHaveLength(0);
+		expect(activeMusic()).toHaveLength(1);
 		audio.dispose();
 	});
 

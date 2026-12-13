@@ -21,7 +21,8 @@ export type BattleAudio = {
 /**
  * Browser audio for battle presentation. One lazily created native AudioContext, unlocked inside
  * a trusted gesture (capture pointerdown/pointerup/keydown on window); a failed resume keeps the
- * listeners for a later gesture. Every public operation and async completion fails soft and
+ * listeners for a later gesture, and a context returning from an interruption reconciles music
+ * through its statechange event. Every public operation and async completion fails soft and
  * rechecks disposal after each await, so no error can reach RAF or become an unhandled rejection.
  */
 export function createBattleAudio(settings: AudioSettings = DEFAULT_AUDIO_SETTINGS): BattleAudio {
@@ -78,6 +79,20 @@ export function createBattleAudio(settings: AudioSettings = DEFAULT_AUDIO_SETTIN
 		}
 	};
 
+	// An interrupted context (phone call, OS audio route change) returning to running must
+	// reconcile playback: a setTrack during the gap stopped the old track and could not start
+	// the new one, so nothing else would retry it. tryStartMusic is already a no-op when the
+	// desired track is sounding, and this also completes an activation whose resume settled
+	// into a still-suspended context.
+	const onStateChange = (): void => {
+		if (disposed || context?.state !== 'running') return;
+		if (!activated) {
+			activate();
+			return;
+		}
+		tryStartMusic();
+	};
+
 	const unlock = (event: Event): void => {
 		// Autoplay policy: only a real user gesture may create or resume the context.
 		if (disposed || activated || !event.isTrusted) return;
@@ -86,6 +101,7 @@ export function createBattleAudio(settings: AudioSettings = DEFAULT_AUDIO_SETTIN
 				const Ctor = globalThis.AudioContext;
 				if (!Ctor) return;
 				context = new Ctor();
+				context.addEventListener?.('statechange', onStateChange);
 				master = context.createGain();
 				musicGain = context.createGain();
 				effectGain = context.createGain();
@@ -102,7 +118,9 @@ export function createBattleAudio(settings: AudioSettings = DEFAULT_AUDIO_SETTIN
 			}
 			context.resume().then(
 				() => {
-					if (disposed) return;
+					// resume() may settle into an already re-interrupted context; the statechange
+					// handler then completes activation on the next running transition.
+					if (disposed || context?.state !== 'running') return;
 					activate();
 				},
 				() => {
@@ -178,6 +196,22 @@ export function createBattleAudio(settings: AudioSettings = DEFAULT_AUDIO_SETTIN
 		}
 	}
 
+	// The runtime's session-change stop and dispose share one teardown; the disposed guard keeps
+	// post-dispose calls inert while dispose calls it before setting the flag.
+	function stopEffects(): void {
+		if (disposed) return;
+		for (const source of [...liveEffects]) {
+			liveEffects.delete(source);
+			try {
+				source.onended = null;
+				source.stop();
+				source.disconnect();
+			} catch {
+				// Already stopped.
+			}
+		}
+	}
+
 	return {
 		setTrack(track: SoundId | null): void {
 			if (disposed || track === desiredTrack) return;
@@ -209,19 +243,7 @@ export function createBattleAudio(settings: AudioSettings = DEFAULT_AUDIO_SETTIN
 			}
 		},
 
-		stopEffects(): void {
-			if (disposed) return;
-			for (const source of [...liveEffects]) {
-				liveEffects.delete(source);
-				try {
-					source.onended = null;
-					source.stop();
-					source.disconnect();
-				} catch {
-					// Already stopped.
-				}
-			}
-		},
+		stopEffects,
 
 		setAudioSettings(settings: AudioSettings): void {
 			if (disposed) return;
@@ -231,18 +253,10 @@ export function createBattleAudio(settings: AudioSettings = DEFAULT_AUDIO_SETTIN
 
 		dispose(): void {
 			if (disposed) return;
+			// Synchronous and still pre-disposal, so the guard inside stopEffects passes.
+			stopEffects();
 			disposed = true;
 			removeUnlockListeners();
-			for (const source of [...liveEffects]) {
-				liveEffects.delete(source);
-				try {
-					source.onended = null;
-					source.stop();
-					source.disconnect();
-				} catch {
-					// Already stopped.
-				}
-			}
 			stopMusic();
 			const closing = context;
 			context = null;
@@ -250,6 +264,7 @@ export function createBattleAudio(settings: AudioSettings = DEFAULT_AUDIO_SETTIN
 			musicGain = null;
 			effectGain = null;
 			if (closing) {
+				closing.removeEventListener?.('statechange', onStateChange);
 				try {
 					void closing.close().catch(() => {
 						// Late close failures are harmless.
