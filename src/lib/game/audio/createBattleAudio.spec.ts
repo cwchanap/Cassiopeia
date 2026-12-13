@@ -638,7 +638,48 @@ describe('createBattleAudio', () => {
 		expect(harness.listeners.get('keydown')).toHaveLength(0);
 
 		dispatch('pointerdown');
+		audio.setAudioSettings({ muted: true, volume: 0.2 });
+		audio.stopEffects();
 		expect(harness.contexts).toHaveLength(0);
 		expect(harness.fetchUrls).toHaveLength(0);
+	});
+
+	it('clears music tracking on ended so the track can restart on recovery', async () => {
+		const audio = createBattleAudio();
+		audio.setTrack('music-battle-loop');
+		await unlockAndLoad();
+		decodeOne('music-battle-loop');
+		await flush();
+
+		const first = musicSources()[0];
+		const disconnectSpy = vi.spyOn(first, 'disconnect');
+		first.onended?.();
+		expect(disconnectSpy).toHaveBeenCalledTimes(1);
+
+		// A subsequent running statechange sees no active music source and restarts the desired track.
+		harness.contexts[0].emitStateChange();
+		expect(musicSources()).toHaveLength(2);
+		expect(musicSources()[1].started).toBe(true);
+		audio.dispose();
+	});
+
+	it('fails soft when AudioContext is unavailable or close rejects', async () => {
+		const savedAudioContext = globalThis.AudioContext;
+		vi.stubGlobal('AudioContext', undefined);
+		try {
+			const noAudio = createBattleAudio();
+			dispatch('pointerdown');
+			await flush();
+			expect(harness.contexts).toHaveLength(0);
+			noAudio.dispose();
+		} finally {
+			vi.stubGlobal('AudioContext', savedAudioContext);
+		}
+
+		const audio = createBattleAudio();
+		await unlockAndLoad();
+		harness.contexts[0].close = () => Promise.reject(new Error('already closed'));
+		expect(() => audio.dispose()).not.toThrow();
+		await flush();
 	});
 });
