@@ -112,6 +112,11 @@ export async function walkToLu(page: Page, pacer: FramePacer): Promise<void> {
 /** Opens the first-day spar through Lu's real dialogue (quest step 4 save). */
 export async function openSpar(page: Page, pacer: FramePacer): Promise<void> {
 	await walkToLu(page, pacer);
+	// The held s/d walk keys were trusted input: audio is unlocked and decoding. Waiting for the
+	// opening chime's decode BEFORE the final 'e' keeps the exact chime counts below immune to
+	// host decode latency — a slow decode would otherwise legitimately drop the opening one-shot
+	// per production spec and fail the journey.
+	await waitDecodes(page, pacer, ['music-battle-loop', 'turn-chime']);
 	const prompt = page.getByTestId('game-prompt');
 	await page.keyboard.press('e');
 	await pacer.advanceFrame(page);

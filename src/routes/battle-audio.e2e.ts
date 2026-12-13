@@ -21,27 +21,27 @@ test.use({ viewport: VIEWPORT });
 test('first-day spar plays presented cues, native loops, and victory result music', async ({
 	page
 }) => {
-	test.setTimeout(600_000);
+	test.setTimeout(360_000);
 	await runSparVictoryJourney(page);
 });
 
 test('defeat and retry swap result music back to the battle loop through real controls', async ({
 	page
 }) => {
-	test.setTimeout(900_000);
+	test.setTimeout(360_000);
 	await runSparDefeatRetryJourney(page);
 });
 
 test('squad practice keeps one music source through Begin with ordered ui ticks', async ({
 	page
 }) => {
-	test.setTimeout(900_000);
+	test.setTimeout(240_000);
 	await runSquadPracticeJourney(page);
 });
 
 test('pause-panel audio controls persist, drive master gain, and stack above battle chrome', async ({
 	page
 }) => {
-	test.setTimeout(900_000);
+	test.setTimeout(240_000);
 	await runPausePanelJourney(page);
 });
