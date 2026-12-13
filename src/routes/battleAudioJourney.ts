@@ -20,18 +20,19 @@ import {
 import { getBattleInsets } from '$lib/hud/layout';
 import { holdKeys } from '$lib/test-harness/heldKeys';
 import {
-	checkBattleLoopDecoded,
-	checkNoNewSources,
-	checkOrderedCueSubsequence,
-	checkResultLoopDecoded,
-	checkUninterruptedLoopSource,
+	assertBattleLoopDecoded as assertBattleLoopDecodedNow,
+	assertExactlyOnce as assertExactlyOnceInPage,
+	assertNoNewSources,
+	assertOrderedCueSubsequence,
+	assertResultLoopDecoded as assertResultLoopDecodedNow,
+	assertUninterruptedLoopSource,
 	installProbe,
 	readMasterGain,
 	readProbe,
+	readStartCount as readStarts,
 	seedInitScript,
 	sparProgress,
 	squadProgress,
-	startCount,
 	type ProbeSnapshot
 } from './battleAudioProbe';
 
@@ -43,10 +44,11 @@ import {
  * acceptance pass cannot execute Playwright `Page` code, so per the spec's fallback rule it
  * drives the same real controls (click / press_key / navigate_page / evaluate_script) while
  * reusing, byte for byte, the shared definitions that live in battleAudioProbe.ts:
- * `BATTLE_AUDIO_PROBE_SCRIPT` as the init script, `sparProgress`/`squadProgress` + `seedInitScript`
- * as the exact v4 seeds, and the pure `check*` snapshot assertions evaluated over snapshots read
- * with `evaluate_script`. Real-time runners pass `REAL_TIME_PACER`, whose `advanceFrame` awaits a
- * real rendered animation frame, so `pollFrames`/`drainFrames` genuinely advance the game here too.
+ * `BATTLE_AUDIO_PROBE_SCRIPT` as the init script — which also installs the
+ * `window.__battleAudio.checks.*` assertions both sides execute — plus `sparProgress`/
+ * `squadProgress` + `seedInitScript` as the exact v4 seeds, with the checks invoked through
+ * `evaluate_script`. Real-time pacing is inherent to the MCP pass (it drives the live browser
+ * frame by frame); the Playwright runners use the `paceFrames` fake-clock pacer below.
  */
 
 export const VIEWPORT = { width: 960, height: 640 };
@@ -57,16 +59,6 @@ export const ROUND_TIMEOUT = 120_000;
 export type FramePacer = {
 	advanceFrame: (page: Page) => Promise<void>;
 	resumeClock: () => Promise<void>;
-};
-
-/**
- * For real-time runners (browser/MCP): each step awaits one real browser animation frame, so
- * `drainFrames` genuinely advances rendered frames on the live clock instead of being a no-op.
- */
-export const REAL_TIME_PACER: FramePacer = {
-	advanceFrame: (page) =>
-		page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))),
-	resumeClock: async () => {}
 };
 
 /** Freezes the clock and returns a one-rendered-frame stepper for deterministic pacing. */
@@ -153,9 +145,6 @@ export async function seedProgress(page: Page, progress: unknown): Promise<void>
 	await page.addInitScript(seedInitScript(progress));
 }
 
-export const readStarts = async (page: Page, id: string): Promise<number> =>
-	startCount(await readProbe(page), id);
-
 export const readActiveIds = async (page: Page): Promise<string[]> =>
 	(await readProbe(page)).sources
 		.filter((source) => source.active)
@@ -177,24 +166,25 @@ export async function waitDecodes(
 	}).toBe(0);
 }
 
-/** Polls until the named music asset decoded natively, then returns a fresh snapshot. */
-async function waitDecodedMusic(page: Page, pacer: FramePacer, id: string): Promise<ProbeSnapshot> {
+/** Polls until the named music asset decoded natively. */
+async function waitDecodedMusic(page: Page, pacer: FramePacer, id: string): Promise<void> {
 	await pollFrames(
 		page,
 		pacer,
 		async () => (await readProbe(page)).decoded[id] ?? null
 	).not.toBeNull();
-	return readProbe(page);
 }
 
-/** Waits for the native battle-loop decode, then applies the pure prepared-duration check. */
+/** Waits for the native battle-loop decode, then runs the shared in-page prepared-duration check. */
 export async function assertBattleLoopDecoded(page: Page, pacer: FramePacer): Promise<void> {
-	checkBattleLoopDecoded(await waitDecodedMusic(page, pacer, 'music-battle-loop'));
+	await waitDecodedMusic(page, pacer, 'music-battle-loop');
+	await assertBattleLoopDecodedNow(page);
 }
 
-/** Waits for the native result-loop decode, then applies the pure prepared-duration check. */
+/** Waits for the native result-loop decode, then runs the shared in-page prepared-duration check. */
 export async function assertResultLoopDecoded(page: Page, pacer: FramePacer): Promise<void> {
-	checkResultLoopDecoded(await waitDecodedMusic(page, pacer, 'music-result-loop'));
+	await waitDecodedMusic(page, pacer, 'music-result-loop');
+	await assertResultLoopDecodedNow(page);
 }
 
 /**
@@ -209,8 +199,7 @@ export async function assertExactlyOnce(
 	before: number
 ): Promise<void> {
 	await drainFrames(page, pacer);
-	const count = await readStarts(page, id);
-	expect(count, `${id} must start exactly once (baseline ${before})`).toBe(before + 1);
+	await assertExactlyOnceInPage(page, id, before);
 }
 
 /**
@@ -470,9 +459,9 @@ export async function runSparVictoryJourney(page: Page): Promise<void> {
 	await expect(hud).toHaveCount(0);
 	await expect(page.getByTestId('objective-chip')).toContainText('free roam');
 	snapshot = await readProbe(page);
-	expect(startCount(snapshot, 'victory-sting')).toBe(1);
-	expect(startCount(snapshot, 'music-battle-loop')).toBe(1);
-	expect(startCount(snapshot, 'music-result-loop')).toBe(1);
+	expect(await readStarts(page, 'victory-sting')).toBe(1);
+	expect(await readStarts(page, 'music-battle-loop')).toBe(1);
+	expect(await readStarts(page, 'music-result-loop')).toBe(1);
 	expect(snapshot.sources.find((source) => source.id === 'music-result-loop')?.active).toBe(false);
 
 	// The victory reward is real gameplay progress, untouched by the audio journey.
@@ -564,8 +553,12 @@ export async function runSparDefeatRetryJourney(page: Page): Promise<void> {
 			// The complete guarded combat ordering: the hero's guard confirm, the guard-up
 			// presentation, Lu's strike breaking on the guard (guard-block), then the next hero
 			// turn chime — in that order, and the blocked damage exactly once.
-			const guarded = await readProbe(page);
-			checkOrderedCueSubsequence(guarded, ['ui-confirm', 'guard-up', 'guard-block', 'turn-chime']);
+			await assertOrderedCueSubsequence(page, [
+				'ui-confirm',
+				'guard-up',
+				'guard-block',
+				'turn-chime'
+			]);
 			await assertExactlyOnce(page, pacer, 'guard-block', beforeGuardBlock);
 		}
 	}
@@ -586,16 +579,14 @@ export async function runSparDefeatRetryJourney(page: Page): Promise<void> {
 	await pacer.advanceFrame(page);
 	await pollFrames(page, pacer, () => round.textContent(), ROUND_TIMEOUT).toBe('Round 1');
 	await expect(page.getByTestId('battle-turn')).toHaveText('You');
-	await pollFrames(page, pacer, async () =>
-		startCount(await readProbe(page), 'music-battle-loop')
-	).toBe(2);
+	await pollFrames(page, pacer, () => readStarts(page, 'music-battle-loop')).toBe(2);
 	snapshot = await readProbe(page);
 	const battleLoops = snapshot.sources.filter((source) => source.id === 'music-battle-loop');
 	expect(battleLoops).toHaveLength(2);
 	expect(battleLoops[0].active).toBe(false);
 	expect(battleLoops[1].active).toBe(true);
 	expect(battleLoops[1].seq).not.toBe(battleLoops[0].seq);
-	expect(startCount(snapshot, 'music-result-loop')).toBe(1);
+	expect(await readStarts(page, 'music-result-loop')).toBe(1);
 	expect(snapshot.sources.find((source) => source.id === 'music-result-loop')?.active).toBe(false);
 	// The session change stopped every old effect; the fresh battle loop is the only pre-retry
 	// source still sounding (the new session's own opening chime may already be playing).
@@ -604,7 +595,7 @@ export async function runSparDefeatRetryJourney(page: Page): Promise<void> {
 		(source) => source.active && source.seq < retrySeq && source.id !== 'music-battle-loop'
 	);
 	expect(staleActive.map((source) => source.id)).toEqual([]);
-	expect(startCount(snapshot, 'defeat-sting')).toBe(1);
+	expect(await readStarts(page, 'defeat-sting')).toBe(1);
 }
 
 /**
@@ -657,7 +648,7 @@ export async function runSquadPracticeJourney(page: Page): Promise<void> {
 		await expect(deployment).toHaveAttribute('data-selected', discipleId);
 	};
 	let snapshot = await readProbe(page);
-	const beforeSelect = startCount(snapshot, 'ui-select');
+	const beforeSelect = await readStarts(page, 'ui-select');
 	await selectCard('mei');
 	await pollFrames(page, pacer, () => readStarts(page, 'ui-select')).toBe(beforeSelect + 1);
 	await assertExactlyOnce(page, pacer, 'ui-select', beforeSelect);
@@ -697,7 +688,7 @@ export async function runSquadPracticeJourney(page: Page): Promise<void> {
 	await expect(page.getByTestId('deployment-prompt')).toHaveAttribute('data-rejected', 'true');
 	snapshot = await readProbe(page);
 	expect(countAllStarts(snapshot), 'rejected placement stays silent').toBe(startsBeforeReject);
-	expect(startCount(snapshot, 'ui-select')).toBe(afterSelectForReject);
+	expect(await readStarts(page, 'ui-select')).toBe(afterSelectForReject);
 	const beforeCancel = await readStarts(page, 'ui-cancel');
 	await page.keyboard.press('Escape');
 	await pacer.advanceFrame(page);
@@ -705,8 +696,8 @@ export async function runSquadPracticeJourney(page: Page): Promise<void> {
 	await pollFrames(page, pacer, () => readStarts(page, 'ui-cancel')).toBe(beforeCancel + 1);
 	await assertExactlyOnce(page, pacer, 'ui-cancel', beforeCancel);
 	snapshot = await readProbe(page);
-	expect(startCount(snapshot, 'ui-select')).toBe(afterSelectForReject);
-	expect(startCount(snapshot, 'ui-confirm')).toBe(beforeConfirm + 1);
+	expect(await readStarts(page, 'ui-select')).toBe(afterSelectForReject);
+	expect(await readStarts(page, 'ui-confirm')).toBe(beforeConfirm + 1);
 	const order = (ids: string[]) =>
 		ids.map((id) => {
 			const index = snapshot.events.findIndex((event) => event.kind === 'start' && event.id === id);
@@ -725,8 +716,8 @@ export async function runSquadPracticeJourney(page: Page): Promise<void> {
 	await expect(deployment).toHaveCount(0);
 	await expect(hud).toBeVisible();
 	await pollFrames(page, pacer, () => readActiveIds(page)).toContain('music-battle-loop');
+	await assertUninterruptedLoopSource(page, 'music-battle-loop', deploymentSeq);
 	snapshot = await readProbe(page);
-	checkUninterruptedLoopSource(snapshot, deploymentSeq);
 	// Everything from here on is combat: the ordered-chain events are sliced at this offset so
 	// earlier deployment ui ticks can never satisfy the combat cue ordering.
 	const combatStartIdx = snapshot.events.length;
@@ -784,18 +775,21 @@ export async function runSquadPracticeJourney(page: Page): Promise<void> {
 	// footstep, attack select, confirm, strike, the companion's squad chime, then her guard
 	// confirm and guard-up. The events are sliced from the combat start, so the earlier
 	// deployment ui ticks can never satisfy the combat ordering.
-	snapshot = await readProbe(page);
-	checkOrderedCueSubsequence({ ...snapshot, events: snapshot.events.slice(combatStartIdx) }, [
-		'ui-select',
-		'ui-confirm',
-		'footstep-stone',
-		'ui-select',
-		'ui-confirm',
-		'sword-thrust',
-		'turn-chime',
-		'ui-confirm',
-		'guard-up'
-	]);
+	await assertOrderedCueSubsequence(
+		page,
+		[
+			'ui-select',
+			'ui-confirm',
+			'footstep-stone',
+			'ui-select',
+			'ui-confirm',
+			'sword-thrust',
+			'turn-chime',
+			'ui-confirm',
+			'guard-up'
+		],
+		combatStartIdx
+	);
 
 	// Pause and resume with no replay at all: no new source record, no music restart, and no
 	// effect or turn-chime sounding a second time across the pause+resume gap. The battle stays
@@ -807,9 +801,8 @@ export async function runSquadPracticeJourney(page: Page): Promise<void> {
 	await page.keyboard.press('Escape');
 	await pacer.advanceFrame(page);
 	await expect(page.getByTestId('pause-panel')).toBeHidden();
-	const afterPause = await readProbe(page);
-	checkNoNewSources(beforePause, afterPause);
-	checkUninterruptedLoopSource(afterPause, deploymentSeq);
+	await assertNoNewSources(page, beforePause);
+	await assertUninterruptedLoopSource(page, 'music-battle-loop', deploymentSeq);
 	// The companion's guard-up also stays exactly once across the pause/resume gap.
 	expect(await readStarts(page, 'guard-up')).toBe(beforeGuard + 1);
 }
