@@ -89,12 +89,17 @@ export function collectPreflightProblems(root = process.cwd()) {
 	let pointerCount = 0;
 	for (const tree of ['assets', 'static']) {
 		const treeDir = path.join(root, tree);
-		if (!existsSync(treeDir)) continue;
+		if (!existsSync(treeDir)) {
+			problems.push(`${tree}/: missing asset tree (expected at least one .dvc pointer)`);
+			continue;
+		}
+		let treePointers = 0;
 		const files = walk(treeDir);
 		for (const file of files) {
 			const rel = path.relative(root, file);
 			if (file.endsWith('.dvc')) {
 				pointerCount += 1;
+				treePointers += 1;
 				const target = file.slice(0, -'.dvc'.length);
 				const relTarget = path.relative(root, target);
 				// Enforce the same-name (strip .dvc) per-file convention; reject
@@ -137,6 +142,9 @@ export function collectPreflightProblems(root = process.cwd()) {
 			} else if (isTrackedMedia(file) && !existsSync(`${file}.dvc`)) {
 				problems.push(`${rel}: tracked-media asset without a .dvc pointer (run dvc add)`);
 			}
+		}
+		if (treePointers === 0) {
+			problems.push(`${tree}/: no .dvc pointers found (expected at least one)`);
 		}
 	}
 	return { problems, pointerCount };

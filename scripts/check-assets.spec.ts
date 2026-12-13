@@ -115,8 +115,37 @@ describe('check-assets preflight', () => {
 	test('allows an intentional local edit (nonempty, no hash check)', () => {
 		const dir = tempDir();
 		writePointer(dir, 'assets/a.png', Buffer.from('locally edited bytes'));
+		writePointer(dir, 'static/b.mp3', Buffer.from('mp3-bytes'));
 		const result = runScript(dir, 'preflight');
 		expect(result.status).toBe(0);
+	});
+
+	test('fails when both asset trees are missing', () => {
+		const dir = tempDir();
+		const result = runScript(dir, 'preflight');
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain('DVC assets missing: see CLAUDE.md (DVC assets)');
+		expect(result.stderr).toContain('assets/: missing asset tree');
+		expect(result.stderr).toContain('static/: missing asset tree');
+	});
+
+	test('fails when one asset tree is missing', () => {
+		const dir = tempDir();
+		writePointer(dir, 'assets/a.png', Buffer.from('png-bytes'));
+		const result = runScript(dir, 'preflight');
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain('static/: missing asset tree');
+		expect(result.stderr).not.toContain('assets/:');
+	});
+
+	test('fails when a tree exists but has no .dvc pointers', () => {
+		const dir = tempDir();
+		writePointer(dir, 'assets/a.png', Buffer.from('png-bytes'));
+		mkdirSync(path.join(dir, 'static/fonts/wuxia'), { recursive: true });
+		writeFileSync(path.join(dir, 'static/fonts/wuxia/font.woff2'), Buffer.from([0, 1]));
+		const result = runScript(dir, 'preflight');
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain('static/: no .dvc pointers found');
 	});
 
 	test('rejects a directory where the materialized file belongs', () => {
