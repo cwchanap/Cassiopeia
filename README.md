@@ -55,8 +55,8 @@ uv pip install --python "$HOME/.cache/cassiopeia/dvc-venv/bin/python" -r require
 source "$HOME/.cache/cassiopeia/dvc-venv/bin/activate"
 
 # in every checkout/worktree: shared per-repo cache, then materialize
+# (cache.type=reflink,copy is committed in .dvc/config, overriding any global setting)
 dvc cache dir --local "$HOME/.cache/cassiopeia/dvc-cache"
-dvc config cache.type reflink,copy --local
 
 # only on a Drive cache miss: local sign-in for pulls (writes only the
 # git-ignored .dvc/config.local) — replace the placeholders locally,

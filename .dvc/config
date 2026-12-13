@@ -1,6 +1,8 @@
 [core]
     autostage = true
     remote = gdrive_storage
+[cache]
+    type = reflink,copy
 ['remote "gdrive_storage"']
     url = gdrive://1PlkEtLaQohkcShZVuK5eAQhUmWoSWohd
     gdrive_acknowledge_abuse = true

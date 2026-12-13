@@ -6,7 +6,7 @@
 // lacks its .dvc pointer. Intentional local edits (nonempty) are allowed;
 // there is deliberately no hash check here (CI verifies hashes).
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -148,21 +148,24 @@ export function collectPreflightProblems(root = process.cwd()) {
 					// an unreadable pointer alone is still a problem.
 					problems.push(`${rel}: unreadable pointer`);
 				}
-				if (!existsSync(target)) {
-					problems.push(`${relTarget}: missing materialized asset (pointer ${rel})`);
+				let lst;
+				try {
+					lst = lstatSync(target);
+				} catch (error) {
+					if (error?.code === 'ENOENT') {
+						problems.push(`${relTarget}: missing materialized asset (pointer ${rel})`);
+					} else {
+						problems.push(`${relTarget}: unreadable materialized asset (pointer ${rel})`);
+					}
 					continue;
 				}
-				const lst = lstatSync(target);
 				if (lst.isSymbolicLink()) {
 					problems.push(`${relTarget}: asset is a symlink, expected a regular file`);
-					continue;
-				}
-				const st = statSync(target);
-				if (st.isDirectory()) {
+				} else if (lst.isDirectory()) {
 					problems.push(`${relTarget}: directory asset, expected a regular file`);
-				} else if (!st.isFile()) {
+				} else if (!lst.isFile()) {
 					problems.push(`${relTarget}: asset is not a regular file`);
-				} else if (st.size === 0) {
+				} else if (lst.size === 0) {
 					problems.push(`${relTarget}: empty asset (pointer ${rel})`);
 				}
 			} else if (isTrackedMedia(file) && !existsSync(`${file}.dvc`)) {
@@ -213,7 +216,10 @@ function main(argv) {
 
 const invokedDirectly = (() => {
 	try {
-		return !!process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+		return (
+			!!process.argv[1] &&
+			realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+		);
 	} catch {
 		return false;
 	}
