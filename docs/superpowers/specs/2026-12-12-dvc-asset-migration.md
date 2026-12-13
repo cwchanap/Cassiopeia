@@ -18,14 +18,14 @@ No changes to runtime loading, asset art/audio generation, asset packing, DVC pi
 
 Cassiopeia uses SvelteKit 2/Svelte 5, Three.js and Bun. GitHub reports 89,587 KB repository size (not a clone measurement). The main tree has 249 tracked files, no current DVC or .gitattributes. The reviewer reports no historical LFS config or attributes in a local clone; do a cheap, fail-closed LFS check at implementation, not a full historical blob audit. One open draft [PR #15 HPA-1318](https://github.com/cwchanap/Cassiopeia/pull/15) plans playback of existing audio. No branch reconciliation is necessary without rewriting history; normal merge/rebase applies.
 
-| Current path | Files | Bytes | Strategy |
-| --- | ---: | ---: | --- |
-| assets/wuxia (binary subset) | 12 | 46,464,859 | Per-file DVC |
-| static/images/wuxia | 6 | 19,452,358 | Per-file DVC |
-| static/models/wuxia | 1 | 19,084,596 | Per-file DVC |
-| static/audio/battle | 19 | 2,622,926 | Per-file DVC |
-| static/fonts/wuxia | 7 | 51,718 | Git |
-| assets/wuxia (text subset) | 8 | 34,664 | Git |
+| Current path                 | Files |      Bytes | Strategy     |
+| ---------------------------- | ----: | ---------: | ------------ |
+| assets/wuxia (binary subset) |    12 | 46,464,859 | Per-file DVC |
+| static/images/wuxia          |     6 | 19,452,358 | Per-file DVC |
+| static/models/wuxia          |     1 | 19,084,596 | Per-file DVC |
+| static/audio/battle          |    19 |  2,622,926 | Per-file DVC |
+| static/fonts/wuxia           |     7 |     51,718 | Git          |
+| assets/wuxia (text subset)   |     8 |     34,664 | Git          |
 
 Total migrated: 38 binaries, 87,624,739 bytes (~83.6 MiB), before deduplication/compression. Use **38 per-file pointers**, each next to its asset, with generated ignore entries. No directory outputs or parent-directory ignore patterns. This reuses Phoenix's tested per-file MD5 checker, avoids a new directory-manifest walker and allows text to coexist anywhere with binaries. Recheck inventory on the implementation base; new files follow the same rule.
 
@@ -84,13 +84,13 @@ Reuse the public sibling's [restore action](https://github.com/cwchanap/phoenix/
 
 The pinned action installs via setup-uv and uv pip from caller requirements-dvc.txt; it computes the pointer/config cache key once before materialization, restores .dvc/cache with dvc-cache-v1- prefix, attempts dvc checkout and clean dvc status --json plus actual per-file MD5 verification without credentials. On failure only, it configures local Viewer auth, pulls and re-verifies; invalid runner-local caches can be repaired on disposable runners, not dev. A non-exact restored hit gets local-only GC and immediate cache save before tests. An invalid exact immutable key must be deleted through standard cache controls before it can be replaced. Cache save races are benign; restoration failures are not. No pull_request_target, secret escalation, remote writes or automatic cache cleanup workflow.
 
-| Workflow/job | Placement |
-| --- | --- |
+| Workflow/job                        | Placement                                                          |
+| ----------------------------------- | ------------------------------------------------------------------ |
 | build-and-lint.yml / build-and-lint | Binary guard before checks; restore after check/lint, before build |
-| unit-tests.yml / unit-tests | Restore before existing coverage suite |
-| playwright.yml / playwright | Restore before default browser journey |
-| playwright.yml / squad-practice | Restore before dedicated journey |
-| playwright.yml / arts-scroll | Restore before dedicated journey |
+| unit-tests.yml / unit-tests         | Restore before existing coverage suite                             |
+| playwright.yml / playwright         | Restore before default browser journey                             |
+| playwright.yml / squad-practice     | Restore before dedicated journey                                   |
+| playwright.yml / arts-scroll        | Restore before dedicated journey                                   |
 
 Retain existing triggers on main/PR/manual, runner versions, Node 22/Bun, Chromium setup, concurrency, Codecov OIDC, report uploads, and project split. All five jobs restore one small snapshot; no extra coordinator job or Vitest split. Existing job timeouts are starting budgets; adjust only if actual added restoration time requires it. A fork with complete warm cache can run; cold/incomplete cache fails clearly without credentials. Trusted main seeds warm cache for subsequent PRs.
 
