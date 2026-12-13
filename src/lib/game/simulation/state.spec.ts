@@ -1706,6 +1706,67 @@ describe('practice deployment', () => {
 		expect(toHudSnapshot(state).battle).toBeNull();
 		expect(toHudSnapshot(state).deployment?.count).toBe(1);
 	});
+
+	it('ticks deployment placement and Begin once each with no duplicate from the new session', () => {
+		const state = createInitialGameState();
+		enterPracticeDeployment(state);
+		const notices: BattlePresentationNotice[] = [];
+
+		stepGame(
+			state,
+			battleInput([
+				{ type: 'selectDisciple', discipleId: 'lu' },
+				{ type: 'clickCell', cell: { x: 2, z: 2 } }
+			]),
+			frame,
+			[],
+			notices
+		);
+		expect(deploymentState(state).placements.lu).toEqual({ x: 2, z: 2 });
+		expect(notices.map((notice) => notice.type)).toEqual(['uiSelect', 'uiConfirm']);
+
+		const deployment = deploymentState(state);
+		stepGame(state, battleInput([{ type: 'beginBattle' }]), frame, [], notices);
+		expect(state.mode.kind === 'battle' && state.mode.session).not.toBe(deployment);
+		// The Begin confirm rides the same frame that replaces the session, exactly once.
+		expect(notices.map((notice) => notice.type)).toEqual(['uiSelect', 'uiConfirm', 'uiConfirm']);
+	});
+
+	it('confirms Return out of deployment once and keeps a pausing Escape silent', () => {
+		const state = createInitialGameState();
+		enterPracticeDeployment(state);
+		const notices: BattlePresentationNotice[] = [];
+
+		stepGame(state, battleInput([{ type: 'return' }]), frame, [], notices);
+		expect(state.mode).toEqual({ kind: 'explore' });
+		expect(notices).toEqual([{ type: 'uiConfirm' }]);
+
+		const paused = createInitialGameState();
+		enterPracticeDeployment(paused);
+		const pauseNotices: BattlePresentationNotice[] = [];
+		stepGame(paused, { ...idleInput, pause: true }, frame, [], pauseNotices);
+		expect(paused.paused).toBe(true);
+		expect(pauseNotices).toEqual([]);
+	});
+
+	it('ticks uiCancel only for an Escape that clears a deployment selection', () => {
+		const state = createInitialGameState();
+		enterPracticeDeployment(state);
+		const notices: BattlePresentationNotice[] = [];
+
+		stepGame(
+			state,
+			battleInput([{ type: 'selectDisciple', discipleId: 'lu' }]),
+			frame,
+			[],
+			notices
+		);
+		stepGame(state, { ...idleInput, pause: true }, frame, [], notices);
+
+		expect(state.paused).toBe(false);
+		expect(deploymentState(state).selectedDiscipleId).toBeNull();
+		expect(notices.map((notice) => notice.type)).toEqual(['uiSelect', 'uiCancel']);
+	});
 });
 
 describe('squad practice lifecycle', () => {
@@ -3506,19 +3567,74 @@ describe('battle presentation notices through stepGame', () => {
 
 		stepGame(state, animatedInput(moveTo(state, 2, 3)), frame, [], notices);
 		expect(battleState(state).pending.length).toBeGreaterThan(0);
-		expect(notices).toEqual([]);
+		// The accepted command ticked, but its engine events stay silent until applied.
+		expect(notices.every((notice) => notice.type.startsWith('ui'))).toBe(true);
+		const accepted = notices.length;
 
 		stepGame(state, { ...idleInput, pause: true }, frame, [], notices);
 		expect(state.paused).toBe(true);
 		stepGame(state, animatedInput([]), frame, [], notices);
 		stepGame(state, animatedInput([]), frame, [], notices);
-		expect(notices).toEqual([]);
+		expect(notices).toHaveLength(accepted);
 
 		stepGame(state, { ...idleInput, pause: true }, frame, [], notices);
 		expect(state.paused).toBe(false);
-		for (let index = 0; index < 10 && notices.length === 0; index += 1) {
+		for (let index = 0; index < 10 && notices.length === accepted; index += 1) {
 			stepGame(state, animatedInput([]), frame, [], notices);
 		}
 		expect(notices.map((notice) => notice.type)).toContain('moved');
+	});
+
+	it('ticks uiCancel for an Escape that cancels a battle selection, not for a pause', () => {
+		const state = atSpar();
+		enterSpar(state);
+		const notices: BattlePresentationNotice[] = [];
+
+		// The idle selection cannot cancel, so Escape only pauses and stays silent.
+		stepGame(state, { ...idleInput, pause: true }, frame, [], notices);
+		expect(state.paused).toBe(true);
+		expect(notices).toEqual([]);
+		stepGame(state, { ...idleInput, pause: true }, frame, [], notices);
+		expect(state.paused).toBe(false);
+
+		stepGame(state, battleInput([{ type: 'moveMode' }]), frame, [], notices);
+		stepGame(state, { ...idleInput, pause: true }, frame, [], notices);
+		expect(state.paused).toBe(false);
+		expect(battleState(state).selection.mode).toBe('idle');
+		expect(notices.map((notice) => notice.type)).toEqual(['uiSelect', 'uiCancel']);
+	});
+
+	it('confirms retry and return exactly once when replacing or leaving the session', () => {
+		const state = atSpar();
+		enterSpar(state);
+		const notices: BattlePresentationNotice[] = [];
+
+		const session = battleState(state);
+		session.result = { outcome: 'defeat', rewards: [], questAdvanced: false, rounds: 1 };
+		stepGame(state, battleInput([{ type: 'retry' }]), frame, [], notices);
+		expect(state.mode.kind).toBe('battle');
+		expect(state.mode.kind === 'battle' && state.mode.session).not.toBe(session);
+		expect(notices).toEqual([{ type: 'uiConfirm' }]);
+
+		const replacement = battleState(state);
+		replacement.result = { outcome: 'defeat', rewards: [], questAdvanced: false, rounds: 1 };
+		stepGame(state, battleInput([{ type: 'return' }]), frame, [], notices);
+		expect(state.mode).toEqual({ kind: 'explore' });
+		expect(notices).toEqual([{ type: 'uiConfirm' }, { type: 'uiConfirm' }]);
+	});
+
+	it('keeps busy playback frames silent while the accepted command tick stays audible', () => {
+		const state = atSpar();
+		enterSpar(state);
+		const notices: BattlePresentationNotice[] = [];
+
+		stepGame(state, animatedInput(moveTo(state, 2, 3)), frame, [], notices);
+		expect(battleState(state).pending.length).toBeGreaterThan(0);
+		const accepted = notices.length;
+		expect(accepted).toBeGreaterThan(0);
+
+		// While playback is busy the queued edge is held and no further tick is emitted.
+		stepGame(state, animatedInput([{ type: 'moveMode' }]), frame, [], notices);
+		expect(notices).toHaveLength(accepted);
 	});
 });

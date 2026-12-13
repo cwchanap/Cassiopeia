@@ -9,7 +9,13 @@ import {
 	sectTrainingYardDimensions
 } from './battle';
 import type { Cell, DiscipleId, EncounterId, RosterEntry } from './battle';
-import type { BattleIntent, DeploymentSession, HudDeployment, HudDeploymentCard } from './types';
+import type {
+	BattleIntent,
+	BattlePresentationNotice,
+	DeploymentSession,
+	HudDeployment,
+	HudDeploymentCard
+} from './types';
 
 /** Maximum deployed fighters, the hero included; one of six disciples stays in reserve. */
 export const DEPLOYMENT_SQUAD_LIMIT = 5;
@@ -27,6 +33,8 @@ export type DeploymentStepResult = {
 	signal: DeploymentSignal;
 	/** Ordered intents consumed, including the one that raised a lifecycle signal. */
 	processed: number;
+	/** Accepted UI ticks per consumed intent, in order; rejects and no-ops stay silent. */
+	notices: BattlePresentationNotice[];
 };
 
 /** A fresh deployment: only the hero is placed, at the encounter's authored default cell. */
@@ -53,54 +61,93 @@ export function stepDeploymentSession(
 	intents: readonly BattleIntent[],
 	roster: readonly RosterEntry[]
 ): DeploymentStepResult {
-	if (intents.length === 0) return { session, signal: null, processed: 0 };
+	if (intents.length === 0) return { session, signal: null, processed: 0, notices: [] };
 	const next = copyDeploymentSession(session);
 	let feedback: string | null = null;
 	let dropStaleConfirms = false;
+	const notices: BattlePresentationNotice[] = [];
 
 	for (const [index, intent] of intents.entries()) {
 		const processed = index + 1;
 		switch (intent.type) {
 			case 'return':
-				return { session: next, signal: { type: 'return' }, processed };
+				notices.push({ type: 'uiConfirm' });
+				return { session: next, signal: { type: 'return' }, processed, notices };
 			case 'beginBattle':
 				// Begin always starts from committed placements, discarding uncommitted selection.
 				next.selectedDiscipleId = null;
-				return { session: next, signal: { type: 'begin' }, processed };
-			case 'confirm':
+				notices.push({ type: 'uiConfirm' });
+				return { session: next, signal: { type: 'begin' }, processed, notices };
+			case 'confirm': {
 				// The scene's confirm places while selecting and otherwise enters the battle.
-				if (!next.selectedDiscipleId) {
+				const discipleId = next.selectedDiscipleId;
+				if (!discipleId) {
 					// A confirm already in flight when cancel cleared its selection was contextual
 					// placement input, not a Begin request.
 					if (dropStaleConfirms) break;
-					return { session: next, signal: { type: 'begin' }, processed };
+					notices.push({ type: 'uiConfirm' });
+					return { session: next, signal: { type: 'begin' }, processed, notices };
 				}
+				const before = next.placements[discipleId];
 				feedback = commitSelection(next) ?? feedback;
+				// The confirm tick follows the actual placement; a same-cell confirm is a no-op.
+				if (placementChanged(before, next.placements[discipleId])) {
+					notices.push({ type: 'uiConfirm' });
+				}
 				break;
+			}
 			case 'cancel':
 				// Same cancel-or-pause rule as Escape: clear a selection, otherwise pause.
 				if (!cancelDeploymentSelection(next)) {
-					return { session: next, signal: { type: 'pause' }, processed };
+					return { session: next, signal: { type: 'pause' }, processed, notices };
 				}
+				notices.push({ type: 'uiCancel' });
 				dropStaleConfirms = true;
 				break;
-			case 'selectDisciple':
+			case 'selectDisciple': {
+				const alreadySelected = next.selectedDiscipleId === intent.discipleId;
 				feedback = selectDisciple(next, intent.discipleId, roster) ?? feedback;
+				if (!alreadySelected && next.selectedDiscipleId === intent.discipleId) {
+					notices.push({ type: 'uiSelect' });
+				}
 				break;
-			case 'reserveDisciple':
+			}
+			case 'reserveDisciple': {
+				const before = next.placements[intent.discipleId];
 				feedback = reserveDisciple(next, intent.discipleId) ?? feedback;
+				if (placementChanged(before, next.placements[intent.discipleId])) {
+					notices.push({ type: 'uiConfirm' });
+				}
 				break;
-			case 'cursor':
+			}
+			case 'cursor': {
+				const before = { ...next.cursor };
 				moveCursor(next, intent.dx, intent.dz);
+				if (!sameCell(before, next.cursor)) notices.push({ type: 'uiSelect' });
 				break;
+			}
 			case 'hoverCell':
+				// Passive hover moves the cursor silently; only deliberate input ticks.
 				if (isBoardCell(next, intent.cell)) next.cursor = { ...intent.cell };
 				break;
-			case 'clickCell':
+			case 'clickCell': {
 				if (!isBoardCell(next, intent.cell)) break;
+				const cursorBefore = { ...next.cursor };
+				const discipleId = next.selectedDiscipleId;
+				const placementBefore = discipleId ? next.placements[discipleId] : undefined;
 				next.cursor = { ...intent.cell };
-				if (next.selectedDiscipleId) feedback = commitSelection(next) ?? feedback;
+				if (!discipleId) {
+					if (!sameCell(cursorBefore, next.cursor)) notices.push({ type: 'uiSelect' });
+					break;
+				}
+				feedback = commitSelection(next) ?? feedback;
+				// A click with a selection is a placement attempt: only a real placement confirms;
+				// a same-cell click stays silent even though the cursor re-centred on the fighter.
+				if (placementChanged(placementBefore, next.placements[discipleId])) {
+					notices.push({ type: 'uiConfirm' });
+				}
 				break;
+			}
 			default:
 				// pointerExit and every combat-only intent is ignored during deployment.
 				break;
@@ -110,7 +157,8 @@ export function stepDeploymentSession(
 	return {
 		session: next,
 		signal: feedback ? { type: 'feedback', message: feedback } : null,
-		processed: intents.length
+		processed: intents.length,
+		notices
 	};
 }
 
@@ -314,4 +362,10 @@ function clamp(value: number, minimum: number, maximum: number): number {
 
 function sameCell(a: Cell, b: Cell): boolean {
 	return a.x === b.x && a.z === b.z;
+}
+
+/** True when the disciple's placement actually changed (placed, moved or removed). */
+function placementChanged(before: Cell | undefined, after: Cell | undefined): boolean {
+	if (!before || !after) return before !== after;
+	return !sameCell(before, after);
 }

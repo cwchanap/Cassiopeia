@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GameState, HudSnapshot } from '$lib/game/simulation/types';
 import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 import {
 	createBattle,
@@ -12,7 +11,10 @@ import { createStarterItemProgress } from '$lib/game/simulation/items';
 import type {
 	BattleModeSession,
 	BattlePresentationNotice,
-	BattleSession
+	BattleSession,
+	GameState,
+	HudSnapshot,
+	InputSnapshot
 } from '$lib/game/simulation/types';
 import type { GameProgress } from './save';
 
@@ -351,6 +353,130 @@ describe('game runtime audio', () => {
 		expect(audioMocks.createBattleAudio).not.toHaveBeenCalled();
 		expect(audioMocks.controller.setTrack).not.toHaveBeenCalled();
 		expect(audioMocks.controller.play).not.toHaveBeenCalled();
+		runtime.dispose();
+	});
+
+	it('plays the Begin ui tick after the session change and before the initial chime', () => {
+		let deploymentPhase = true;
+		script = (state, notices) => {
+			if (deploymentPhase) {
+				deploymentPhase = false;
+				state.mode = { kind: 'battle', session: deploymentSession() };
+				return;
+			}
+			if (state.mode.kind === 'battle' && state.mode.session.phase === 'deployment') {
+				state.mode = { kind: 'battle', session: sparSession() };
+				notices.push({ type: 'uiConfirm' });
+			}
+		};
+		const runtime = startRuntime();
+		frame(1000); // deployment enters
+		frame(1100); // Begin replaces the deployment session
+
+		const calls = audioCalls();
+		expect(calls.stopEffects).toBe(2);
+		expect(calls.track).toEqual(['music-battle-loop', 'music-battle-loop']);
+		expect(calls.play).toEqual(['ui-confirm', 'turn-chime']);
+		runtime.dispose();
+	});
+
+	it('plays the retry ui tick after stopping the finished session and before the chime', () => {
+		let phase = 'combat' as 'combat' | 'result' | 'retry';
+		script = (state, notices) => {
+			if (phase === 'combat') {
+				phase = 'result';
+				state.mode = { kind: 'battle', session: sparSession() };
+				return;
+			}
+			if (phase === 'result') {
+				phase = 'retry';
+				const session = state.mode.kind === 'battle' ? state.mode.session : null;
+				if (session && session.phase === 'combat') {
+					session.result = { outcome: 'victory', rewards: [], questAdvanced: false, rounds: 3 };
+					session.shown.outcome = 'victory';
+					notices.push({ type: 'battleEnded', outcome: 'victory' });
+				}
+				return;
+			}
+			// Retry: a fresh session identity replaces the finished one and confirms the press.
+			phase = 'combat';
+			state.mode = { kind: 'battle', session: sparSession() };
+			notices.push({ type: 'uiConfirm' });
+		};
+		const runtime = startRuntime();
+		frame(1000); // combat enters
+		frame(1100); // result announced
+		frame(1200); // retry replaces the session
+
+		const calls = audioCalls();
+		expect(calls.stopEffects).toBe(2);
+		expect(calls.play.slice(-2)).toEqual(['ui-confirm', 'turn-chime']);
+		runtime.dispose();
+	});
+
+	it('plays the return ui tick after stopping battle voices, with no chime outside combat', () => {
+		let entered = false;
+		script = (state, notices) => {
+			if (!entered) {
+				entered = true;
+				state.mode = { kind: 'battle', session: sparSession() };
+				return;
+			}
+			state.mode = { kind: 'explore' };
+			notices.push({ type: 'uiConfirm' });
+		};
+		const runtime = startRuntime();
+		frame(1000);
+		frame(1100); // return replaces the session with exploration
+
+		const calls = audioCalls();
+		expect(calls.stopEffects).toBe(2);
+		expect(calls.track.at(-1)).toBeNull();
+		expect(calls.play).toEqual(['turn-chime', 'ui-confirm']);
+		runtime.dispose();
+	});
+
+	it('strips battle intents from viewport-blocked frames so no ui cue can start', () => {
+		const seenInputs: InputSnapshot[] = [];
+		runtimeMocks.stepGame.mockImplementation(
+			(
+				state: GameState,
+				input: InputSnapshot,
+				_dt,
+				_commands,
+				notices: BattlePresentationNotice[]
+			) => {
+				seenInputs.push(input);
+				script?.(state, notices);
+				return false;
+			}
+		);
+		runtimeMocks.getSnapshot.mockReturnValue({
+			...idleInput,
+			battleIntents: [{ sequence: 1, intent: { type: 'moveMode' } }]
+		});
+		let entered = false;
+		script = (state) => {
+			if (!entered) {
+				entered = true;
+				state.mode = { kind: 'battle', session: sparSession() };
+			}
+		};
+		const runtime = createGameRuntime({
+			host: {} as HTMLElement,
+			onHudUpdate: vi.fn(),
+			onError: vi.fn(),
+			isBattleViewportSupported: () => false
+		});
+		runtime.start();
+		frame(1000); // explore at frame start: intents pass through, then the script enters battle
+		frame(1100); // combat at frame start: the battle intents must be stripped
+
+		expect(seenInputs).toHaveLength(2);
+		expect(seenInputs[1].battleIntents).toEqual([]);
+		expect(seenInputs[1].pause).toBe(false);
+		// Only the session-entry chime played; the stripped intent never ticked.
+		expect(audioCalls().play).toEqual(['turn-chime']);
 		runtime.dispose();
 	});
 });

@@ -468,3 +468,195 @@ function sectCentre(cell: Cell): { x: number; z: number } {
 		z: -6 + (cell.z + 0.5) * 1.5
 	};
 }
+
+describe('deployment ui ticks', () => {
+	it('ticks select for a new selection and stays silent on a repeated one', () => {
+		const { session, roster } = setup();
+
+		const first = stepDeploymentSession(
+			session,
+			[{ type: 'selectDisciple', discipleId: 'lu' }],
+			roster
+		);
+		expect(first.notices).toEqual([{ type: 'uiSelect' }]);
+
+		const repeat = stepDeploymentSession(
+			{ ...first.session, selectedDiscipleId: 'lu' },
+			[{ type: 'selectDisciple', discipleId: 'lu' }],
+			roster
+		);
+		expect(repeat.notices).toEqual([]);
+	});
+
+	it('ticks select for deliberate cursor moves and clicks, never for hover', () => {
+		const { session, roster } = setup();
+
+		const cursors = stepDeploymentSession(
+			session,
+			[
+				{ type: 'cursor', dx: 1, dz: 0 },
+				{ type: 'cursor', dx: 1, dz: 0 },
+				{ type: 'cursor', dx: 0, dz: 1 },
+				{ type: 'cursor', dx: -9, dz: 0 },
+				{ type: 'cursor', dx: -9, dz: 0 },
+				{ type: 'cursor', dx: -9, dz: 0 },
+				{ type: 'cursor', dx: -9, dz: 0 }
+			],
+			roster
+		);
+		// Six westward steps reach the boundary, then the seventh is a clamped no-op.
+		expect(cursors.notices).toEqual([
+			{ type: 'uiSelect' },
+			{ type: 'uiSelect' },
+			{ type: 'uiSelect' },
+			{ type: 'uiSelect' },
+			{ type: 'uiSelect' },
+			{ type: 'uiSelect' }
+		]);
+		expect(cursors.session.cursor).toEqual({ x: 0, z: 4 });
+
+		const click = stepDeploymentSession(
+			cursors.session,
+			[{ type: 'clickCell', cell: { x: 1, z: 2 } }],
+			roster
+		);
+		expect(click.notices).toEqual([{ type: 'uiSelect' }]);
+
+		const sameClick = stepDeploymentSession(
+			click.session,
+			[{ type: 'clickCell', cell: { x: 1, z: 2 } }],
+			roster
+		);
+		expect(sameClick.notices).toEqual([]);
+
+		const hover = stepDeploymentSession(
+			click.session,
+			[{ type: 'hoverCell', cell: { x: 2, z: 4 } }],
+			roster
+		);
+		expect(hover.notices).toEqual([]);
+		expect(hover.session.cursor).toEqual({ x: 2, z: 4 });
+	});
+
+	it('confirms a real placement and rejects and same-cell placements stay silent', () => {
+		const { session, roster } = setup();
+
+		const placed = stepDeploymentSession(
+			session,
+			[
+				{ type: 'selectDisciple', discipleId: 'lu' },
+				{ type: 'clickCell', cell: { x: 2, z: 2 } }
+			],
+			roster
+		);
+		expect(placed.notices).toEqual([{ type: 'uiSelect' }, { type: 'uiConfirm' }]);
+		expect(placed.session.placements.lu).toEqual({ x: 2, z: 2 });
+
+		// Re-selecting clears nothing; the same-cell click is a no-op and adds no confirm.
+		const sameCell = stepDeploymentSession(
+			placed.session,
+			[
+				{ type: 'selectDisciple', discipleId: 'lu' },
+				{ type: 'clickCell', cell: { x: 2, z: 2 } }
+			],
+			roster
+		);
+		expect(sameCell.notices).toEqual([{ type: 'uiSelect' }]);
+		expect(sameCell.session.selectedDiscipleId).toBe('lu');
+
+		const invalid = stepDeploymentSession(
+			placed.session,
+			[
+				{ type: 'selectDisciple', discipleId: 'mei' },
+				{ type: 'clickCell', cell: { x: 4, z: 4 } }
+			],
+			roster
+		);
+		expect(invalid.signal).toEqual({ type: 'feedback', message: 'Choose a jade starting cell' });
+		expect(invalid.notices).toEqual([{ type: 'uiSelect' }]);
+	});
+
+	it('confirms a real reserve and keeps unplaced and hero reserves silent', () => {
+		const { session, roster } = setup();
+		const placed = stepDeploymentSession(
+			session,
+			[
+				{ type: 'selectDisciple', discipleId: 'lu' },
+				{ type: 'clickCell', cell: { x: 2, z: 2 } }
+			],
+			roster
+		);
+
+		const reserved = stepDeploymentSession(
+			placed.session,
+			[{ type: 'reserveDisciple', discipleId: 'lu' }],
+			roster
+		);
+		expect(reserved.notices).toEqual([{ type: 'uiConfirm' }]);
+		expect(reserved.session.placements.lu).toBeUndefined();
+
+		const again = stepDeploymentSession(
+			reserved.session,
+			[{ type: 'reserveDisciple', discipleId: 'lu' }],
+			roster
+		);
+		expect(again.notices).toEqual([]);
+
+		const hero = stepDeploymentSession(
+			reserved.session,
+			[{ type: 'reserveDisciple', discipleId: 'hero' }],
+			roster
+		);
+		expect(hero.notices).toEqual([]);
+		expect(hero.signal).toEqual({ type: 'feedback', message: 'The hero always leads the squad' });
+	});
+
+	it('ticks cancel only when it clears a selection, never for the pause fallthrough', () => {
+		const { session, roster } = setup();
+
+		const paused = stepDeploymentSession(session, [{ type: 'cancel' }], roster);
+		expect(paused.signal).toEqual({ type: 'pause' });
+		expect(paused.notices).toEqual([]);
+
+		const selected = stepDeploymentSession(
+			paused.session,
+			[{ type: 'selectDisciple', discipleId: 'mei' }],
+			roster
+		);
+		expect(selected.notices).toEqual([{ type: 'uiSelect' }]);
+
+		const cancelled = stepDeploymentSession(selected.session, [{ type: 'cancel' }], roster);
+		expect(cancelled.signal).toBeNull();
+		expect(cancelled.notices).toEqual([{ type: 'uiCancel' }]);
+	});
+
+	it('confirms actual Begin and Return signals on their early returns', () => {
+		const { session, roster } = setup();
+
+		const begun = stepDeploymentSession(session, [{ type: 'beginBattle' }], roster);
+		expect(begun.signal).toEqual({ type: 'begin' });
+		expect(begun.notices).toEqual([{ type: 'uiConfirm' }]);
+		expect(begun.processed).toBe(1);
+
+		const begunByConfirm = stepDeploymentSession(session, [{ type: 'confirm' }], roster);
+		expect(begunByConfirm.signal).toEqual({ type: 'begin' });
+		expect(begunByConfirm.notices).toEqual([{ type: 'uiConfirm' }]);
+
+		const returned = stepDeploymentSession(session, [{ type: 'return' }], roster);
+		expect(returned.signal).toEqual({ type: 'return' });
+		expect(returned.notices).toEqual([{ type: 'uiConfirm' }]);
+	});
+
+	it('keeps stale confirms silent after a cancel but ticks the cancel itself', () => {
+		const { session, roster } = setup();
+
+		const result = stepDeploymentSession(
+			session,
+			[{ type: 'selectDisciple', discipleId: 'lu' }, { type: 'cancel' }, { type: 'confirm' }],
+			roster
+		);
+
+		expect(result.signal).toBeNull();
+		expect(result.notices).toEqual([{ type: 'uiSelect' }, { type: 'uiCancel' }]);
+	});
+});
