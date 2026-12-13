@@ -15,6 +15,9 @@ export default defineConfig({
 			exclude: [
 				'src/**/*.d.ts',
 				'src/**/*.e2e.{ts,js}',
+				// Playwright-only E2E harness modules (exercised by `bun run test:e2e`, not Vitest).
+				'src/routes/battleAudioJourney.ts',
+				'src/routes/battleAudioProbe.ts',
 				'src/routes/demo/**',
 				'src/lib/vitest-examples/**'
 			]
