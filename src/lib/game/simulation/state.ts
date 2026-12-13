@@ -246,6 +246,9 @@ function stepGameFrame(
 			pauseBattle(state);
 			return;
 		}
+		// The Escape cancel is the only cue state.ts emits; each session stepper owns its lifecycle
+		// confirms, and an Escape that only pauses or resumes stays silent.
+		notices.push({ type: 'uiCancel' });
 		if (battleSession.phase === 'deployment') {
 			// Escape only cancels the uncommitted placement. A same-frame or pause-queued Enter
 			// was a placement confirm, so it must not be reinterpreted as Begin on the cleared selection.
@@ -308,6 +311,9 @@ function stepGameFrame(
 
 		if (session.phase === 'deployment') {
 			const step = stepDeploymentSession(session, intents, state.roster);
+			// The reducer's accepted UI ticks join the frame collector, so a Begin confirm reaches
+			// audio after the session-change stop and track set, before the initial squad chime.
+			notices.push(...step.notices);
 			// Apply the reducer's next fields in place so the runtime's session identity stays
 			// stable across placement edits; only Begin/Retry/Return replace the session.
 			session.placements = step.session.placements;
