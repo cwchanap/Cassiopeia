@@ -6,9 +6,9 @@
 // lacks its .dvc pointer. Intentional local edits (nonempty) are allowed;
 // there is deliberately no hash check here (CI verifies hashes).
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 export const MEDIA_EXTENSIONS = new Set([
 	'png',
@@ -106,15 +106,41 @@ export function collectPreflightProblems(root = process.cwd()) {
 				// directory outs and pointers naming a different path.
 				try {
 					const text = readFileSync(file, 'utf8');
-					const declared = [...text.matchAll(/^\s*path:\s*(\S+)\s*$/gm)].map((m) => m[1]);
-					for (const declaredPath of declared) {
-						if (declaredPath !== path.basename(target)) {
+					const expected = path.basename(target);
+					const declaredLines = [...text.matchAll(/^\s*(?:-\s*)?path:\s*(.*)$/gm)].map((m) =>
+						m[1].trim()
+					);
+					if (declaredLines.length !== 1) {
+						problems.push(
+							`${rel}: expected exactly one declared path, found ${declaredLines.length} (expected same-name '${expected}')`
+						);
+					} else {
+						const raw = declaredLines[0];
+						const quoted =
+							raw.length >= 2 &&
+							(raw.startsWith('"') || raw.startsWith("'")) &&
+							raw.endsWith(raw[0]);
+						const declaredPath = quoted
+							? raw.slice(1, -1) || null
+							: raw &&
+								  !/\s/.test(raw) &&
+								  !raw.startsWith('"') &&
+								  !raw.startsWith("'") &&
+								  !raw.endsWith('"') &&
+								  !raw.endsWith("'")
+								? raw
+								: null;
+						if (!declaredPath) {
 							problems.push(
-								`${rel}: unsupported pointer path '${declaredPath}' (expected same-name '${path.basename(target)}')`
+								`${rel}: unparseable declared path '${raw}' (expected same-name '${expected}')`
+							);
+						} else if (declaredPath !== expected) {
+							problems.push(
+								`${rel}: unsupported pointer path '${declaredPath}' (expected same-name '${expected}')`
 							);
 						}
 					}
-					if (/\.dir\b/.test(text)) {
+					if (/\.dir(?:\/|["']|\s|$)/m.test(text)) {
 						problems.push(`${rel}: unsupported directory-target pointer`);
 					}
 				} catch {
@@ -185,8 +211,13 @@ function main(argv) {
 	return 2;
 }
 
-const invokedDirectly =
-	process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+const invokedDirectly = (() => {
+	try {
+		return !!process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+	} catch {
+		return false;
+	}
+})();
 if (invokedDirectly) {
 	process.exitCode = main(process.argv);
 }

@@ -34,6 +34,8 @@ jobs:
         run: bun run check
       - name: Lint
         run: bun run lint
+      - name: Verify vendored DVC hash checker
+        run: python3 tools/check_dvc_hashes.py --self-test
       - name: Restore DVC assets
         uses: cwchanap/phoenix/.github/actions/restore-dvc-assets@d4d045a60a7250cad44ce99cbf7cff142cd6119c
         with:

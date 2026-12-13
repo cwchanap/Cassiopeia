@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -67,6 +67,15 @@ describe('check-assets guard', () => {
 	test('fails closed when git invocation fails', () => {
 		const dir = tempDir(); // not a git repository
 		const result = runScript(dir, 'guard');
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain('git ls-files');
+	});
+
+	test('runs via a symlink to the script (entry guard realpaths argv[1])', () => {
+		const dir = tempDir(); // not a git repository, so guard must fail closed
+		const link = path.join(dir, 'check-assets-link.mjs');
+		symlinkSync(scriptPath, link);
+		const result = spawnSync(process.execPath, [link, 'guard'], { cwd: dir, encoding: 'utf8' });
 		expect(result.status).toBe(1);
 		expect(result.stderr).toContain('git ls-files');
 	});
@@ -155,5 +164,55 @@ describe('check-assets preflight', () => {
 		const result = runScript(dir, 'preflight');
 		expect(result.status).toBe(1);
 		expect(result.stderr).toContain('directory asset');
+	});
+
+	test('rejects an unquoted spaced declared path even when the same-name file is present', () => {
+		const dir = tempDir();
+		writePointer(dir, 'assets/a.png', Buffer.from('png-bytes'));
+		writePointer(dir, 'static/b.mp3', Buffer.from('mp3-bytes'));
+		writeFileSync(
+			path.join(dir, 'assets/a.png.dvc'),
+			'outs:\n- md5: abc\n  path: other file.png\n'
+		);
+		const result = runScript(dir, 'preflight');
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain('unparseable declared path');
+		expect(result.stderr).toContain('other file.png');
+	});
+
+	test('accepts quoted declared paths (double and single quotes stripped)', () => {
+		const dir = tempDir();
+		writePointer(dir, 'assets/a.png', Buffer.from('png-bytes'));
+		writePointer(dir, 'static/b.mp3', Buffer.from('mp3-bytes'));
+		writeFileSync(path.join(dir, 'assets/a.png.dvc'), 'outs:\n- md5: abc\n  path: "a.png"\n');
+		writeFileSync(path.join(dir, 'static/b.mp3.dvc'), "outs:\n- md5: abc\n  path: 'b.mp3'\n");
+		const result = runScript(dir, 'preflight');
+		expect(result.status).toBe(0);
+	});
+
+	test('rejects a pointer with no declared path', () => {
+		const dir = tempDir();
+		writePointer(dir, 'assets/a.png', Buffer.from('png-bytes'));
+		writePointer(dir, 'static/b.mp3', Buffer.from('mp3-bytes'));
+		writeFileSync(path.join(dir, 'assets/a.png.dvc'), 'outs:\n- md5: abc\n');
+		const result = runScript(dir, 'preflight');
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain('expected exactly one declared path, found 0');
+	});
+
+	test('rejects a real .dir directory out but allows a foo.dir.png filename', () => {
+		const dir = tempDir();
+		writePointer(dir, 'assets/a.png', Buffer.from('png-bytes'));
+		writePointer(dir, 'static/b.mp3', Buffer.from('mp3-bytes'));
+		writeFileSync(path.join(dir, 'assets/a.png.dvc'), 'outs:\n- md5: abc.dir\n  path: a.png\n');
+		const result = runScript(dir, 'preflight');
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain('unsupported directory-target pointer');
+
+		const okDir = tempDir();
+		writePointer(okDir, 'assets/foo.dir.png', Buffer.from('png-bytes'));
+		writePointer(okDir, 'static/b.mp3', Buffer.from('mp3-bytes'));
+		const okResult = runScript(okDir, 'preflight');
+		expect(okResult.status).toBe(0);
 	});
 });
