@@ -166,7 +166,7 @@ describe('check-assets preflight', () => {
 		expect(result.stderr).toContain('directory asset');
 	});
 
-	test('rejects an unquoted spaced declared path even when the same-name file is present', () => {
+	test('rejects a mismatched spaced declared path via the same-name check', () => {
 		const dir = tempDir();
 		writePointer(dir, 'assets/a.png', Buffer.from('png-bytes'));
 		writePointer(dir, 'static/b.mp3', Buffer.from('mp3-bytes'));
@@ -176,8 +176,19 @@ describe('check-assets preflight', () => {
 		);
 		const result = runScript(dir, 'preflight');
 		expect(result.status).toBe(1);
-		expect(result.stderr).toContain('unparseable declared path');
+		expect(result.stderr).toContain('unsupported pointer path');
 		expect(result.stderr).toContain('other file.png');
+	});
+
+	test('accepts a same-name spaced declared path unquoted', () => {
+		const dir = tempDir();
+		const target = path.join(dir, 'assets/hero portrait.png');
+		mkdirSync(path.dirname(target), { recursive: true });
+		writeFileSync(target, Buffer.from('png-bytes'));
+		writeFileSync(`${target}.dvc`, 'outs:\n- md5: deadbeef\n  path: hero portrait.png\n', 'utf8');
+		writePointer(dir, 'static/b.mp3', Buffer.from('mp3-bytes'));
+		const result = runScript(dir, 'preflight');
+		expect(result.status).toBe(0);
 	});
 
 	test('accepts quoted declared paths (double and single quotes stripped)', () => {

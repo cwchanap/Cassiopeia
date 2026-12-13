@@ -6,10 +6,11 @@ https://github.com/cwchanap/phoenix/blob/d4d045a60a7250cad44ce99cbf7cff142cd6119
 (pinned action revision d4d045a60a7250cad44ce99cbf7cff142cd6119c).
 
 Cassiopeia divergence (minimal, traversal only): os.walk prunes .git, .dvc,
-node_modules, .svelte-kit, build, .output, dist, coverage, test-results,
-playwright-report, .vercel, .netlify and .wrangler so stale copied static
-pointers in generated output and dependency directories are never verified.
-Per-file hashing and fail-closed behavior are unchanged from upstream.
+node_modules everywhere and generated-output dirs (build, .svelte-kit,
+.output, dist, coverage, test-results, playwright-report, .vercel, .netlify,
+.wrangler) only at the repo root, so stale copied static pointers in
+generated output and dependency directories are never verified while source
+subtrees like static/build/ still are. Per-file hashing and fail-closed behavior are unchanged from upstream.
 
 DVC trusts a cache object found at its expected MD5 path, so a corrupt
 cache entry can checkout wrong bytes while `dvc status --json` stays {}
@@ -83,12 +84,20 @@ PRUNED_DIRS = (
     ".wrangler",
 )
 
+# Dependency/VC directories are never source asset trees; generated-output
+# names (build, dist, ...) may collide with source subdirs like
+# static/build/, so they are pruned only at the repo root.
+ALWAYS_PRUNED_DIRS = (".git", ".dvc", "node_modules")
+
 
 def check(root):
     root = os.path.abspath(root)
     failures, checked = [], 0
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in PRUNED_DIRS]
+        if os.path.abspath(dirpath) == root:
+            dirnames[:] = [d for d in dirnames if d not in PRUNED_DIRS]
+        else:
+            dirnames[:] = [d for d in dirnames if d not in ALWAYS_PRUNED_DIRS]
         for name in filenames:
             if not name.endswith(".dvc"):
                 continue
