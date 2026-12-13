@@ -57,6 +57,7 @@ Without another DVC install on PATH, bare `dvc` only resolves after that activat
 ```sh
 source "$HOME/.cache/cassiopeia/dvc-venv/bin/activate"
 dvc cache dir --local "$HOME/.cache/cassiopeia/dvc-cache"
+dvc config cache.type reflink,copy --local
 dvc checkout
 ```
 

@@ -123,7 +123,7 @@ export function collectPreflightProblems(root = process.cwd()) {
 						const declaredPath = quoted
 							? raw.slice(1, -1) || null
 							: raw &&
-								  !/\s/.test(raw) &&
+								  !/[\t\r\n]/.test(raw) &&
 								  !raw.startsWith('"') &&
 								  !raw.startsWith("'") &&
 								  !raw.endsWith('"') &&

@@ -56,6 +56,7 @@ source "$HOME/.cache/cassiopeia/dvc-venv/bin/activate"
 
 # in every checkout/worktree: shared per-repo cache, then materialize
 dvc cache dir --local "$HOME/.cache/cassiopeia/dvc-cache"
+dvc config cache.type reflink,copy --local
 
 # only on a Drive cache miss: local sign-in for pulls (writes only the
 # git-ignored .dvc/config.local) — replace the placeholders locally,
