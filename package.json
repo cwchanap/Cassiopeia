@@ -5,7 +5,9 @@
 	"type": "module",
 	"packageManager": "bun@1.3.14",
 	"scripts": {
+		"predev": "node scripts/check-assets.mjs preflight",
 		"dev": "vite dev",
+		"prebuild": "node scripts/check-assets.mjs preflight",
 		"build": "vite build",
 		"preview": "vite preview",
 		"prepare": "husky; svelte-kit sync || echo ''",
