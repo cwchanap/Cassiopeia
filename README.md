@@ -41,6 +41,34 @@ You can preview the production build with `npm run preview`.
 
 > To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
 
+## DVC assets
+
+Heavy binary assets (PNG atlases, the GLB model, the Blender scene, battle audio) are stored in DVC (Google Drive remote); Git tracks only per-file `.dvc` pointer files beside each asset, so runtime paths are unchanged. Small WOFF2 fonts, text and pointers stay in Git. See `CLAUDE.md` (DVC assets) for the full workflow; the short version:
+
+```sh
+# once per machine: shared venv outside all worktrees
+uv venv --python 3.12 "$HOME/.cache/cassiopeia/dvc-venv"
+uv pip install --python "$HOME/.cache/cassiopeia/dvc-venv/bin/python" -r requirements-dvc.txt
+
+# activate the venv in each shell (or prefix every dvc call with
+# "$HOME/.cache/cassiopeia/dvc-venv/bin/") so bare `dvc` resolves
+source "$HOME/.cache/cassiopeia/dvc-venv/bin/activate"
+
+# in every checkout/worktree: shared per-repo cache, then materialize
+# (cache.type=reflink,copy is committed in .dvc/config, overriding any global setting)
+dvc cache dir --local "$HOME/.cache/cassiopeia/dvc-cache"
+
+# only on a Drive cache miss: local sign-in for pulls (writes only the
+# git-ignored .dvc/config.local) — replace the placeholders locally,
+# never commit real client id/secret values
+dvc remote modify --local gdrive_storage gdrive_client_id <your-client-id>
+dvc remote modify --local gdrive_storage gdrive_client_secret <your-client-secret>
+
+dvc checkout   # pull (authorized) only on a cache miss
+```
+
+`bun run dev`/`bun run build` (and their npm equivalents) run a `preflight` check first and fail with `DVC assets missing: see CLAUDE.md (DVC assets)` if assets are not materialized — no DVC, network or hashing happens at launch, and intentional local edits are fine. A pre-commit/CI `guard` (`node scripts/check-assets.mjs guard`) rejects tracked media files so new binaries go through `dvc add` + `dvc push -j 4` instead of Git. In an existing dirty workspace run `dvc status` before restoring and never force checkout/pull over edits. Never run `dvc gc` on the shared developer cache or any remote (CI runners may GC only their disposable cache). Agents/CI without authorized assets cannot run full build/unit/E2E; CI restores via the pinned Phoenix `restore-dvc-assets` action, and cold fork caches without the Drive secret fail clearly (warm exact cache still works; delete a corrupt exact cache entry via GitHub cache controls and rerun).
+
 ## HUD fonts
 
 `static/fonts/wuxia/` ships only the WOFF2 subsets and their OFL licenses. Source TTFs

@@ -13,6 +13,11 @@ node_modules
 .DS_Store
 Thumbs.db
 
+# Blender local backups and atomic-save temporaries
+*.blend[0-9]
+*.blend[0-9][0-9]
+*.blend@
+
 # Env
 .env
 .env.*

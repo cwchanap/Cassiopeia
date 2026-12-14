@@ -76,9 +76,9 @@ const JADE_READY_TIMEOUT = 120_000;
 const JADE_LEG_TIMEOUT = 300_000;
 const JADE_FINAL_RESERVE = 60_000;
 const JADE_TEST_TIMEOUT = JADE_READY_TIMEOUT + 2 * JADE_LEG_TIMEOUT + JADE_FINAL_RESERVE;
-// 900 s, not 600 s: on slower CI runners the journey's phases reach ~600 s before the final
-// v2-ignored assertions, so the tighter budget failed on wall clock alone (twice on PR #15).
-const FIRST_DAY_TEST_TIMEOUT = 900_000;
+// Slow software-WebGL runners reach reward reload at ~545 s; the remaining roster/v2
+// epilogue needs about two more minutes at that frame rate, so 13 min is the safe budget.
+const FIRST_DAY_TEST_TIMEOUT = 780_000;
 const DASH_DRIVER_TIMEOUT = 120_000;
 // The dash driver must stop with enough time for the outer test to report and tear the page down;
 // never let a marker's driver deadline consume the whole first-day budget.

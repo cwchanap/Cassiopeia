@@ -1,1 +1,1 @@
-bun run lint
+node scripts/check-assets.mjs guard && bun run lint
