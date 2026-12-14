@@ -6,6 +6,7 @@ type FakeSource = {
 	loop: boolean;
 	started: boolean;
 	stopped: boolean;
+	disconnected: boolean;
 	onended: (() => void) | null;
 	connect(node: unknown): void;
 	start(): void;
@@ -41,6 +42,8 @@ type Harness = {
 	resolveDecodes: Map<string, (buffer: AudioBuffer) => void>;
 	rejectDecodes: Map<string, (error: unknown) => void>;
 	blocked: boolean;
+	failNextGain: boolean;
+	failNextSourceStart: boolean;
 	holdResume: boolean;
 	resumeResolvers: (() => void)[];
 	failFetch: Set<string>;
@@ -81,16 +84,23 @@ function makeSource(): FakeSource {
 		loop: false,
 		started: false,
 		stopped: false,
+		disconnected: false,
 		onended: null,
 		connect() {},
 		start() {
-			source.started = true;
 			harness.sources.push(source);
+			if (harness.failNextSourceStart) {
+				harness.failNextSourceStart = false;
+				throw new Error('start failed');
+			}
+			source.started = true;
 		},
 		stop() {
 			source.stopped = true;
 		},
-		disconnect() {}
+		disconnect() {
+			source.disconnected = true;
+		}
 	};
 	return source;
 }
@@ -132,6 +142,10 @@ function makeContext(): FakeContext {
 			return Promise.resolve();
 		},
 		createGain() {
+			if (harness.failNextGain) {
+				harness.failNextGain = false;
+				throw new Error('createGain failed');
+			}
 			const gain: FakeGain = { gain: { value: 1 }, connect() {} };
 			harness.gains.push(gain);
 			return gain;
@@ -165,6 +179,8 @@ function installHarness(): void {
 		resolveDecodes: new Map(),
 		rejectDecodes: new Map(),
 		blocked: false,
+		failNextGain: false,
+		failNextSourceStart: false,
 		holdResume: false,
 		resumeResolvers: [],
 		failFetch: new Set(),
@@ -241,9 +257,9 @@ function musicSources(): FakeSource[] {
 	return harness.sources.filter((source) => source.loop);
 }
 
-/** Music sources that have not been stopped — the sounding tracks. */
+/** Music sources that started and have not been stopped — the sounding tracks. */
 function activeMusic(): FakeSource[] {
-	return musicSources().filter((source) => !source.stopped);
+	return musicSources().filter((source) => source.started && !source.stopped);
 }
 
 describe('createBattleAudio', () => {
@@ -681,5 +697,67 @@ describe('createBattleAudio', () => {
 		harness.contexts[0].close = () => Promise.reject(new Error('already closed'));
 		expect(() => audio.dispose()).not.toThrow();
 		await flush();
+	});
+
+	it('closes a half-initialised context and retries creation on the next gesture', async () => {
+		harness.failNextGain = true;
+		const audio = createBattleAudio();
+		dispatch('pointerdown');
+		await flush();
+
+		// The failed context is closed and discarded; the gesture listeners survive.
+		expect(harness.contexts).toHaveLength(1);
+		expect(harness.contexts[0].closeCalls).toBe(1);
+		expect(harness.listeners.get('pointerdown')).toHaveLength(1);
+		expect(harness.fetchUrls).toHaveLength(0);
+
+		dispatch('pointerdown');
+		await flush();
+		await decodeAll();
+
+		expect(harness.contexts).toHaveLength(2);
+		expect(harness.fetchUrls).toHaveLength(ALL_IDS.length);
+		audio.dispose();
+	});
+
+	it('disconnects a source whose start throws, for effects and music alike', async () => {
+		const audio = createBattleAudio();
+		await unlockAndLoad();
+		await decodeAll();
+
+		harness.failNextSourceStart = true;
+		audio.play('sword-cut');
+		const failedEffect = harness.sources.at(-1)!;
+		expect(failedEffect.started).toBe(false);
+		expect(failedEffect.disconnected).toBe(true);
+
+		harness.failNextSourceStart = true;
+		audio.setTrack('music-battle-loop');
+		const failedMusic = harness.sources.at(-1)!;
+		expect(failedMusic.loop).toBe(true);
+		expect(failedMusic.started).toBe(false);
+		expect(failedMusic.disconnected).toBe(true);
+		expect(activeMusic()).toHaveLength(0);
+
+		// A later track change starts cleanly; nothing leaked stays connected.
+		audio.setTrack('music-result-loop');
+		expect(activeMusic()).toHaveLength(1);
+		audio.dispose();
+	});
+
+	it('clamps out-of-range and non-finite volumes on the master gain', async () => {
+		const audio = createBattleAudio();
+		await unlockAndLoad();
+		const master = harness.gains[0];
+
+		audio.setAudioSettings({ muted: false, volume: 2 });
+		expect(master.gain.value).toBe(1);
+		audio.setAudioSettings({ muted: false, volume: -1 });
+		expect(master.gain.value).toBe(0);
+		audio.setAudioSettings({ muted: false, volume: Number.NaN });
+		expect(master.gain.value).toBe(DEFAULT_AUDIO_SETTINGS.volume);
+		audio.setAudioSettings({ muted: false, volume: Number.POSITIVE_INFINITY });
+		expect(master.gain.value).toBe(DEFAULT_AUDIO_SETTINGS.volume);
+		audio.dispose();
 	});
 });
