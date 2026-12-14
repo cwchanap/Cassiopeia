@@ -64,6 +64,17 @@ describe('check-assets guard', () => {
 		expect(result.stderr).toContain('dvc add');
 	});
 
+	test('rejects Blender backup files (mountain-sect.blend1)', () => {
+		const dir = tempDir();
+		git(dir, 'init', '-q');
+		mkdirSync(path.join(dir, 'assets/wuxia'), { recursive: true });
+		writeFileSync(path.join(dir, 'assets/wuxia/mountain-sect.blend1'), Buffer.from([1, 2]));
+		git(dir, 'add', 'assets/wuxia/mountain-sect.blend1');
+		const result = runScript(dir, 'guard');
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain('mountain-sect.blend1');
+	});
+
 	test('fails closed when git invocation fails', () => {
 		const dir = tempDir(); // not a git repository
 		const result = runScript(dir, 'guard');
@@ -119,6 +130,15 @@ describe('check-assets preflight', () => {
 		expect(result.status).toBe(1);
 		expect(result.stderr).toContain('orphan.png');
 		expect(result.stderr).toContain('without a .dvc pointer');
+	});
+
+	test('ignores a Blender backup file without a .dvc pointer', () => {
+		const dir = tempDir();
+		writePointer(dir, 'assets/a.png', Buffer.from('png-bytes'));
+		writePointer(dir, 'static/b.mp3', Buffer.from('mp3-bytes'));
+		writeFileSync(path.join(dir, 'assets/mountain-sect.blend1'), Buffer.from('backup'));
+		const result = runScript(dir, 'preflight');
+		expect(result.status).toBe(0);
 	});
 
 	test('allows an intentional local edit (nonempty, no hash check)', () => {

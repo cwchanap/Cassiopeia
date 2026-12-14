@@ -20,25 +20,49 @@ export const MEDIA_EXTENSIONS = new Set([
 	'tif',
 	'tiff',
 	'avif',
+	'ico',
+	'psd',
+	'exr',
+	'hdr',
+	'tga',
+	'heic',
+	'ktx2',
+	'dds',
 	'glb',
 	'gltf',
 	'blend',
+	'fbx',
+	'obj',
+	'bin',
 	'mp3',
 	'wav',
 	'ogg',
 	'flac',
 	'm4a',
+	'aac',
+	'opus',
+	'aiff',
 	'mp4',
 	'mov',
 	'webm',
 	'mkv',
 	'avi',
 	'm4v',
+	'ogv',
+	'mpg',
+	'mpeg',
+	'wmv',
 	'ttf',
-	'otf'
+	'otf',
+	'woff'
 ]);
 
+// Blender writes numbered backups (mountain-sect.blend1) when saving over an
+// existing .blend; extname gives 'blend1', which the set above cannot match.
+const BLEND_BACKUP = /\.blend\d+$/i;
+
 export function isTrackedMedia(filePath) {
+	if (BLEND_BACKUP.test(filePath)) return true;
 	const ext = path.extname(filePath).slice(1).toLowerCase();
 	return MEDIA_EXTENSIONS.has(ext);
 }
@@ -168,7 +192,7 @@ export function collectPreflightProblems(root = process.cwd()) {
 				} else if (lst.size === 0) {
 					problems.push(`${relTarget}: empty asset (pointer ${rel})`);
 				}
-			} else if (isTrackedMedia(file) && !existsSync(`${file}.dvc`)) {
+			} else if (isTrackedMedia(file) && !BLEND_BACKUP.test(file) && !existsSync(`${file}.dvc`)) {
 				problems.push(`${rel}: tracked-media asset without a .dvc pointer (run dvc add)`);
 			}
 		}
