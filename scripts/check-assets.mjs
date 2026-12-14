@@ -57,10 +57,10 @@ export const MEDIA_EXTENSIONS = new Set([
 	'woff'
 ]);
 
-// Blender writes numbered backups (mountain-sect.blend1) when saving over an
-// existing .blend. They are local-only, so the guard handles them separately
-// from DVC-managed media.
-const BLEND_BACKUP = /\.blend\d+$/i;
+// Blender writes numbered backups (mountain-sect.blend1) and atomic-save
+// temporaries (mountain-sect.blend@). They are local-only, so the guard
+// handles them separately from DVC-managed media.
+const BLEND_BACKUP = /\.blend(?:\d+|@)$/i;
 
 export function isTrackedMedia(filePath) {
 	const ext = path.extname(filePath).slice(1).toLowerCase();
@@ -99,7 +99,7 @@ export function runGuard(cwd = process.cwd()) {
 	}
 	if (backups.length > 0) {
 		output.push(
-			'Blender backup files are local-only and must not be tracked in Git:',
+			'Blender backup and temporary files are local-only and must not be tracked in Git:',
 			...backups.map((p) => `  ${p}`),
 			'Run: git rm --cached <path> (then delete the local backup or leave it ignored).'
 		);
