@@ -513,6 +513,7 @@ export async function runSparDefeatRetryJourney(page: Page): Promise<void> {
 	// the guarded-damage ordering is exercised: Lu's strike lands on the guarding hero.
 	let gatherTurns = 0;
 	let beforeGuardBlock = 0;
+	let guardEventOffset = 0;
 	for (let guard = 0; guard < 12; guard += 1) {
 		if ((await result.count()) > 0) break;
 		gatherTurns += 1;
@@ -520,7 +521,12 @@ export async function runSparDefeatRetryJourney(page: Page): Promise<void> {
 		const actionKey = guardTurn ? 'g' : 'q';
 		const cue = guardTurn ? 'guard-up' : 'gather-qi';
 		const before = await readStarts(page, cue);
-		if (guardTurn) beforeGuardBlock = await readStarts(page, 'guard-block');
+		if (guardTurn) {
+			beforeGuardBlock = await readStarts(page, 'guard-block');
+			// Scope every guard-ordering assertion to starts after the guard press, so an earlier
+			// end-turn ui-confirm can never satisfy the guard confirm in the chain below.
+			guardEventOffset = (await readProbe(page)).events.length;
+		}
 		// Busy-input silence lives on the guard turn because every effect is decoded here — the
 		// missing-asset victory journey could never start gather-qi even with a broken busy guard.
 		// The baseline is captured BEFORE the busy keys are sent, so an erroneous cue from the
@@ -538,6 +544,13 @@ export async function runSparDefeatRetryJourney(page: Page): Promise<void> {
 			expect(starts, 'busy input during the guard presentation stays silent').toBe(
 				busyBaseline + 2
 			);
+			// Before the end-turn confirm, the guard action itself must be exactly
+			// ui-confirm then guard-up — nothing earlier in the probe may stand in for it.
+			const guardStarts = (await readProbe(page)).events
+				.slice(guardEventOffset)
+				.filter((event) => event.kind === 'start')
+				.map((event) => event.id);
+			expect(guardStarts, 'guard action starts').toEqual(['ui-confirm', 'guard-up']);
 		}
 		await page.keyboard.press('Enter');
 		await pollFrames(
@@ -558,12 +571,11 @@ export async function runSparDefeatRetryJourney(page: Page): Promise<void> {
 			// The complete guarded combat ordering: the hero's guard confirm, the guard-up
 			// presentation, Lu's strike breaking on the guard (guard-block), then the next hero
 			// turn chime — in that order, and the blocked damage exactly once.
-			await assertOrderedCueSubsequence(page, [
-				'ui-confirm',
-				'guard-up',
-				'guard-block',
-				'turn-chime'
-			]);
+			await assertOrderedCueSubsequence(
+				page,
+				['ui-confirm', 'guard-up', 'guard-block', 'turn-chime'],
+				guardEventOffset
+			);
 			await assertExactlyOnce(page, pacer, 'guard-block', beforeGuardBlock);
 		}
 	}
@@ -680,6 +692,9 @@ export async function runSquadPracticeJourney(page: Page): Promise<void> {
 		const projected = deploymentPoint(cell, viewport);
 		await page.mouse.move(canvas.x + projected.x, canvas.y + projected.y);
 		await pacer.advanceFrame(page);
+		// The board must actually receive the hover (cursor moved) — otherwise silent
+		// pointer-move forwarding failures would pass the no-sound check below vacuously.
+		await expect(deployment).toHaveAttribute('data-cursor', `${cell.x},${cell.z}`);
 	}
 	expect(countAllStarts(await readProbe(page))).toBe(startsBeforeHover);
 
@@ -803,6 +818,14 @@ export async function runSquadPracticeJourney(page: Page): Promise<void> {
 	await page.keyboard.press('Escape');
 	await pacer.advanceFrame(page);
 	await expect(page.getByTestId('pause-panel')).toBeVisible();
+	await pacer.advanceFrame(page);
+	// While paused, the original music source must still be active on a running context —
+	// a suspend()-on-pause regression would keep the source record active yet stop playback.
+	const pausedMusic = (await readProbe(page)).sources.find(
+		(source) => source.id === 'music-battle-loop' && source.seq === deploymentSeq
+	);
+	expect(pausedMusic?.active, 'music source stays active while paused').toBe(true);
+	expect(pausedMusic?.contextState, 'music context stays running while paused').toBe('running');
 	await page.keyboard.press('Escape');
 	await pacer.advanceFrame(page);
 	await expect(page.getByTestId('pause-panel')).toBeHidden();

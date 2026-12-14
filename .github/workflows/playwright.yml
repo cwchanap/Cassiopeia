@@ -18,9 +18,9 @@ jobs:
   playwright:
     # Playwright 1.60 does not support Ubuntu 26.04.
     runs-on: ubuntu-24.04
-    # Ceiling: the default suite's declared test budgets (the five-discipline practice and arts
-    # journeys are split into their own jobs) plus build/preview start, browser install and artifact
-    # upload.
+    # Ceiling: the default suite's declared test budgets (the five-discipline practice, arts and
+    # battle-audio journeys are split into their own jobs) plus build/preview start, browser install
+    # and artifact upload.
     # Retries stay at zero so a failure is reported on its first attempt instead of being cut off.
     timeout-minutes: 60
     steps:
@@ -103,6 +103,36 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report-arts-scroll
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
+  battle-audio:
+    # The battle-audio journeys declare 20 minutes of test budgets (360s + 360s + 240s + 240s) and
+    # run isolated from the default suite on the same Ubuntu 24.04 image; one worker at a time.
+    runs-on: ubuntu-24.04
+    # 25-minute ceiling: 20 min test budgets plus build/preview startup, browser install and reports.
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Install Chromium
+        run: bun x playwright install --with-deps chromium
+      - name: Run Playwright battle audio journeys
+        run: bun x playwright test --project=battle-audio
+      - name: Upload Playwright report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-battle-audio
           path: |
             playwright-report/
             test-results/
