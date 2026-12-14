@@ -126,6 +126,10 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Install Chromium
         run: bun x playwright install --with-deps chromium
+      - name: Restore DVC assets
+        uses: cwchanap/phoenix/.github/actions/restore-dvc-assets@d4d045a60a7250cad44ce99cbf7cff142cd6119c
+        with:
+          gdrive_credentials_data: ${{ secrets.GDRIVE_CREDENTIALS_DATA }}
       - name: Run Playwright battle audio journeys
         run: bun x playwright test --project=battle-audio
       - name: Upload Playwright report
