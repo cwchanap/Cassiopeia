@@ -652,8 +652,9 @@
 							step="5"
 							value={volumePercent}
 							oninput={changeVolume}
+							aria-valuetext={`${volumePercent}%`}
 						/>
-						<span data-testid="audio-volume-value">{volumePercent}%</span>
+						<span data-testid="audio-volume-value" aria-hidden="true">{volumePercent}%</span>
 					</label>
 				</div>
 				<span>Press <kbd>Esc</kbd> to continue your journey.</span>
