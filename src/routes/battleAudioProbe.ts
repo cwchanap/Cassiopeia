@@ -249,6 +249,14 @@ export const BATTLE_AUDIO_PROBE_SCRIPT = `
 			stoppedAt: null,
 			active: false
 		};
+		// Live context state (not a start-time snapshot): a suspend() on pause must be visible
+		// in snapshots taken while the pause panel is open, even though the source stays active.
+		Object.defineProperty(record, 'contextState', {
+			enumerable: true,
+			get: function () {
+				return node.context ? node.context.state : null;
+			}
+		});
 		nextSeq += 1;
 		nodeRecords.set(node, record);
 		sources.push(record);
@@ -317,6 +325,8 @@ export type ProbeSourceRecord = {
 	startedAt: number | null;
 	stoppedAt: number | null;
 	active: boolean;
+	/** Live `AudioContext.state` of the source's context at snapshot time. */
+	contextState: string | null;
 };
 
 export type ProbeEventRecord = {
