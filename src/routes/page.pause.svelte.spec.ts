@@ -103,6 +103,12 @@ describe('pause panel audio settings', () => {
 			expect(volumeInput().value).toBe('35');
 			expect(volumeInput().disabled).toBe(false);
 			expect(page.getByTestId('audio-volume-value').element().textContent).toBe('35%');
+			// The readout is hidden from the accessible name (still "Volume"); the
+			// percentage rides on aria-valuetext instead of renaming the slider.
+			expect(page.getByTestId('audio-volume-value').element().getAttribute('aria-hidden')).toBe(
+				'true'
+			);
+			expect(volumeInput().getAttribute('aria-valuetext')).toBe('35%');
 			expect(holder.runtimeOptions?.audioSettings).toEqual({ muted: true, volume: 0.35 });
 		} finally {
 			await view.unmount();
@@ -136,6 +142,7 @@ describe('pause panel audio settings', () => {
 			expect(holder.setCalls.at(-1)).toEqual({ muted: true, volume: 0.5 });
 			expect(saveHolder.saved.at(-1)).toEqual({ muted: true, volume: 0.5 });
 			await expect.element(page.getByTestId('audio-volume-value')).toHaveTextContent('50%');
+			expect(volumeInput().getAttribute('aria-valuetext')).toBe('50%');
 		} finally {
 			await view.unmount();
 		}

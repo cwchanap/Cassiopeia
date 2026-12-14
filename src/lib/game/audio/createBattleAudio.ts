@@ -55,8 +55,10 @@ export function createBattleAudio(settings: AudioSettings = DEFAULT_AUDIO_SETTIN
 		if (!desiredTrack || context.state !== 'running') return;
 		const buffer = buffers.get(desiredTrack);
 		if (!buffer) return;
+		let failedSource: AudioBufferSourceNode | null = null;
 		try {
 			const source = context.createBufferSource();
+			failedSource = source;
 			source.buffer = buffer;
 			source.loop = true;
 			source.connect(musicGain);
@@ -75,6 +77,11 @@ export function createBattleAudio(settings: AudioSettings = DEFAULT_AUDIO_SETTIN
 			musicSource = source;
 			musicTrack = desiredTrack;
 		} catch {
+			try {
+				failedSource?.disconnect();
+			} catch {
+				// Teardown races are harmless.
+			}
 			// A failed start leaves silence; the track may retry on the next change or unlock.
 		}
 	};
@@ -100,16 +107,38 @@ export function createBattleAudio(settings: AudioSettings = DEFAULT_AUDIO_SETTIN
 			if (!context) {
 				const Ctor = globalThis.AudioContext;
 				if (!Ctor) return;
-				context = new Ctor();
-				context.addEventListener?.('statechange', onStateChange);
-				master = context.createGain();
-				musicGain = context.createGain();
-				effectGain = context.createGain();
-				musicGain.gain.value = MUSIC_GAIN;
-				effectGain.gain.value = EFFECT_GAIN;
-				musicGain.connect(master);
-				effectGain.connect(master);
-				master.connect(context.destination);
+				// Build into locals and publish only once complete: a half-built context
+				// assigned early would block every later retry behind the !context check.
+				const nextContext = new Ctor();
+				try {
+					const nextMaster = nextContext.createGain();
+					const nextMusicGain = nextContext.createGain();
+					const nextEffectGain = nextContext.createGain();
+					nextMusicGain.gain.value = MUSIC_GAIN;
+					nextEffectGain.gain.value = EFFECT_GAIN;
+					nextMusicGain.connect(nextMaster);
+					nextEffectGain.connect(nextMaster);
+					nextMaster.connect(nextContext.destination);
+					nextContext.addEventListener?.('statechange', onStateChange);
+					context = nextContext;
+					master = nextMaster;
+					musicGain = nextMusicGain;
+					effectGain = nextEffectGain;
+				} catch (error) {
+					try {
+						nextContext.removeEventListener?.('statechange', onStateChange);
+					} catch {
+						// Teardown races are harmless.
+					}
+					try {
+						void nextContext.close().catch(() => {
+							// Late close failures are harmless.
+						});
+					} catch {
+						// Already closed.
+					}
+					throw error;
+				}
 				applySettings();
 			}
 			if (context.state === 'running') {
@@ -176,7 +205,12 @@ export function createBattleAudio(settings: AudioSettings = DEFAULT_AUDIO_SETTIN
 	function applySettings(): void {
 		if (!master) return;
 		try {
-			master.gain.value = current.muted ? 0 : current.volume;
+			// Callers are expected to clamp (save.ts, the pause panel), but a programmatic
+			// caller must not push a non-finite or out-of-range gain onto the master node.
+			const volume = Number.isFinite(current.volume)
+				? Math.min(1, Math.max(0, current.volume))
+				: DEFAULT_AUDIO_SETTINGS.volume;
+			master.gain.value = current.muted ? 0 : volume;
 		} catch {
 			// Fail soft.
 		}
@@ -224,8 +258,10 @@ export function createBattleAudio(settings: AudioSettings = DEFAULT_AUDIO_SETTIN
 			const buffer = buffers.get(id);
 			// Drop unloaded or failed one-shots; they never replay late.
 			if (!buffer) return;
+			let failedSource: AudioBufferSourceNode | null = null;
 			try {
 				const source = context.createBufferSource();
+				failedSource = source;
 				source.buffer = buffer;
 				source.connect(effectGain);
 				source.onended = () => {
@@ -239,6 +275,11 @@ export function createBattleAudio(settings: AudioSettings = DEFAULT_AUDIO_SETTIN
 				source.start();
 				liveEffects.add(source);
 			} catch {
+				try {
+					failedSource?.disconnect();
+				} catch {
+					// Teardown races are harmless.
+				}
 				// Fail soft.
 			}
 		},
