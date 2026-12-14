@@ -50,17 +50,28 @@ describe('check-assets guard', () => {
 		expect(result.stdout).toContain('no tracked media');
 	});
 
-	test('rejects newly staged media in new directories, including uppercase', () => {
+	test('rejects representative media extensions in new directories, including uppercase', () => {
 		const dir = tempDir();
 		git(dir, 'init', '-q');
 		mkdirSync(path.join(dir, 'assets/new-art'), { recursive: true });
-		writeFileSync(path.join(dir, 'assets/new-art/PHOTO.PNG'), Buffer.from([1, 2]));
-		writeFileSync(path.join(dir, 'assets/new-art/model.Glb'), Buffer.from([3]));
-		git(dir, 'add', 'assets/new-art/PHOTO.PNG', 'assets/new-art/model.Glb');
+		const mediaNames = [
+			'PHOTO.PNG',
+			'model.Glb',
+			'icon.ico',
+			'mesh.fbx',
+			'sound.aac',
+			'video.wmv',
+			'font.woff'
+		];
+		for (const name of mediaNames) {
+			writeFileSync(path.join(dir, 'assets/new-art', name), Buffer.from([1, 2]));
+		}
+		writeFileSync(path.join(dir, 'assets/new-art/font.woff2'), Buffer.from([0, 1]));
+		git(dir, 'add', 'assets/new-art');
 		const result = runScript(dir, 'guard');
 		expect(result.status).toBe(1);
-		expect(result.stderr).toContain('PHOTO.PNG');
-		expect(result.stderr).toContain('model.Glb');
+		for (const name of mediaNames) expect(result.stderr).toContain(name);
+		expect(result.stderr).not.toContain('font.woff2');
 		expect(result.stderr).toContain('dvc add');
 	});
 
@@ -73,6 +84,8 @@ describe('check-assets guard', () => {
 		const result = runScript(dir, 'guard');
 		expect(result.status).toBe(1);
 		expect(result.stderr).toContain('mountain-sect.blend1');
+		expect(result.stderr).toContain('git rm --cached');
+		expect(result.stderr).not.toContain('dvc add');
 	});
 
 	test('fails closed when git invocation fails', () => {

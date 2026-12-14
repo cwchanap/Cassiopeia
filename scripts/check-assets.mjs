@@ -58,11 +58,11 @@ export const MEDIA_EXTENSIONS = new Set([
 ]);
 
 // Blender writes numbered backups (mountain-sect.blend1) when saving over an
-// existing .blend; extname gives 'blend1', which the set above cannot match.
+// existing .blend. They are local-only, so the guard handles them separately
+// from DVC-managed media.
 const BLEND_BACKUP = /\.blend\d+$/i;
 
 export function isTrackedMedia(filePath) {
-	if (BLEND_BACKUP.test(filePath)) return true;
 	const ext = path.extname(filePath).slice(1).toLowerCase();
 	return MEDIA_EXTENSIONS.has(ext);
 }
@@ -83,19 +83,28 @@ function listTrackedPaths(cwd) {
 }
 
 export function runGuard(cwd = process.cwd()) {
-	const violations = findMediaViolations(listTrackedPaths(cwd));
-	if (violations.length > 0) {
-		const lines = violations.map((p) => `  ${p}`);
-		return {
-			ok: false,
-			output: [
-				'Tracked media files must live in DVC, not Git:',
-				...lines,
-				'Run: dvc add <path> && dvc push -j 4 (then commit the .dvc pointer, not the media).'
-			].join('\n')
-		};
+	const trackedPaths = listTrackedPaths(cwd);
+	const violations = findMediaViolations(trackedPaths);
+	const backups = trackedPaths.filter((filePath) => BLEND_BACKUP.test(filePath));
+	if (violations.length === 0 && backups.length === 0) {
+		return { ok: true, output: 'guard: no tracked media files' };
 	}
-	return { ok: true, output: 'guard: no tracked media files' };
+	const output = [];
+	if (violations.length > 0) {
+		output.push(
+			'Tracked media files must live in DVC, not Git:',
+			...violations.map((p) => `  ${p}`),
+			'Run: dvc add <path> && dvc push -j 4 (then commit the .dvc pointer, not the media).'
+		);
+	}
+	if (backups.length > 0) {
+		output.push(
+			'Blender backup files are local-only and must not be tracked in Git:',
+			...backups.map((p) => `  ${p}`),
+			'Run: git rm --cached <path> (then delete the local backup or leave it ignored).'
+		);
+	}
+	return { ok: false, output: output.join('\n') };
 }
 
 function walk(dir, out = []) {
@@ -192,7 +201,7 @@ export function collectPreflightProblems(root = process.cwd()) {
 				} else if (lst.size === 0) {
 					problems.push(`${relTarget}: empty asset (pointer ${rel})`);
 				}
-			} else if (isTrackedMedia(file) && !BLEND_BACKUP.test(file) && !existsSync(`${file}.dvc`)) {
+			} else if (isTrackedMedia(file) && !existsSync(`${file}.dvc`)) {
 				problems.push(`${rel}: tracked-media asset without a .dvc pointer (run dvc add)`);
 			}
 		}
