@@ -80,7 +80,7 @@ Launch guards (`scripts/check-assets.mjs`, dependency-free Node ESM, no DVC/netw
 
 CI reuses the pinned Phoenix composite action `cwchanap/phoenix/.github/actions/restore-dvc-assets@d4d045a60a7250cad44ce99cbf7cff142cd6119c` in all five jobs (restore after check/lint before build; before the coverage suite; before each Playwright journey), with `tools/check_dvc_hashes.py` vendored from that revision (traversal prunes generated/dependency dirs; see its header). The action restores `.dvc/cache`, checks out and hash-verifies without credentials, and only on failure pulls via the `GDRIVE_CREDENTIALS_DATA` secret (service-account Viewer, fallback step only). `main` seeds the baseline cache; fork PRs without secrets can run only on a complete warm cache — a cold/incomplete fork cache fails clearly. On exact-key cache corruption, delete that cache entry with standard GitHub cache controls and rerun; runner-local repair alone cannot overwrite the immutable entry.
 
-Cloud agents can hydrate assets: a cloud session ran `dvc pull` with no local Drive credentials and got all 38 files (verified 2026-12-15), so use the setup steps above first. Only if the cache or Drive pull fails, fall back to code-only work (typecheck/lint and explicitly selected asset-independent tests). In that case the full build, full unit suite and E2E are unavailable — do not claim they ran, and never claim visual/gameplay acceptance from an unhydrated checkout. Do not distribute CI service-account keys to agents by default.
+Cloud agents can hydrate assets: a cloud session ran `dvc pull` with no local Drive credentials and got all 38 files (verified 2026-12-15). Run the shared venv setup from above, then `export DVC_NO_ANALYTICS=1` (the proxy blocks analytics.dvc.org, which only adds 403 noise), `dvc cache dir --local "$HOME/.cache/cassiopeia/dvc-cache"`, and `dvc pull -j 4`. Skip the `gdrive_client_id`/`gdrive_client_secret` steps in a cloud session. Only if the cache or Drive pull fails, fall back to code-only work (typecheck/lint and explicitly selected asset-independent tests). In that case the full build, full unit suite and E2E are unavailable — do not claim they ran, and never claim visual/gameplay acceptance from an unhydrated checkout. Do not distribute CI service-account keys to agents by default.
 
 Cloud Playwright: the container's preinstalled Chromium (revision 1243) is newer than the revision that Playwright 1.60 expects (1223), so vitest browser tests and E2E fail to launch. Do not run `playwright install`, which downloads a different build. Instead, create compat links and point Playwright at them:
 
@@ -88,10 +88,14 @@ Cloud Playwright: the container's preinstalled Chromium (revision 1243) is newer
 mkdir -p /tmp/pw-compat/chromium-1223 /tmp/pw-compat/chromium_headless_shell-1223
 ln -sfn /opt/pw-browsers/chromium-1243/chrome-linux64 /tmp/pw-compat/chromium-1223/chrome-linux64
 ln -sfn /opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64 /tmp/pw-compat/chromium_headless_shell-1223/chrome-headless-shell-linux64
-PLAYWRIGHT_BROWSERS_PATH=/tmp/pw-compat bun x playwright test --trace off
+export PLAYWRIGHT_BROWSERS_PATH=/tmp/pw-compat
+bun run test:unit -- --run   # vitest browser (client) project needs the same path
+bun x playwright test --trace off
 ```
 
-Use `bun x playwright test` rather than `bun run test:e2e`, because that script starts with `playwright install`. This is a container-only workaround: the repo's Playwright version and config do not change. Re-check the revision numbers when Playwright is upgraded.
+`--trace off` skips trace recording, which costs a lot of CPU in this container. When you need a trace for a failure, drop the flag, or rerun that test with `--trace on`.
+
+Do not use `bun run test` or `bun run test:e2e` in cloud sessions. Both run `playwright install` (`test` chains into `test:e2e`), which downloads a different browser build. Use the direct `bun x` commands above. This is a container-only workaround: the repo's Playwright version and config do not change. Re-check the revision numbers when Playwright is upgraded.
 
 ## Architecture
 
