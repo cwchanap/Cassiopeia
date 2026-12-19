@@ -1,8 +1,8 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import {
-	BAMBOO_SHRINE_GROVE_BOARD,
 	DEFAULT_HERO_ROSTER,
 	DISCIPLES,
+	ENCOUNTERS,
 	FULL_ROSTER,
 	boardFrame,
 	cloneRoster,
@@ -33,7 +33,6 @@ const VIEWPORT = { width: 1600, height: 900 };
 const ARRIVAL_METRES = 1.2;
 const STEER_DEADZONE_METRES = 0.15;
 const STEER_BATCH_FRAMES = 4;
-const GROVE_FRAME = boardFrame(BAMBOO_SHRINE_GROVE_BOARD);
 
 type DeploymentRead = {
 	count: number;
@@ -202,22 +201,26 @@ function createWalker(page: Page, mapScale: number) {
 	return { promptIs, readPlayerPosition, near, steerTowards };
 }
 
-/** The fixed deployment pose centres the grove board with no fighter follow, so it is projectable. */
+/**
+ * The fixed deployment pose centres the bandits encounter's grove board with no fighter follow, so
+ * it is projectable; the same projection serves the placement click and the authored enemy cells.
+ */
 function grovePoint(cell: Cell, viewport: WuxiaViewport) {
+	const grove = boardFrame(ENCOUNTERS.bandits_at_the_gate.board);
 	const pose = computeWuxiaCameraPose({
 		mode: 'battle',
 		playerPosition: { x: 0, z: 0 },
 		viewport,
 		battle: {
-			centre: GROVE_FRAME.centre,
-			active: GROVE_FRAME.centre,
-			width: GROVE_FRAME.width,
-			depth: GROVE_FRAME.depth,
+			centre: grove.centre,
+			active: grove.centre,
+			width: grove.width,
+			depth: grove.depth,
 			insets: getBattleInsets(viewport, 'deployment')
 		}
 	});
 	return projectWorldToScreen(
-		{ ...sectTrainingYardCellCentre(cell, BAMBOO_SHRINE_GROVE_BOARD), y: 0 },
+		{ ...sectTrainingYardCellCentre(cell, ENCOUNTERS.bandits_at_the_gate.board), y: 0 },
 		pose,
 		viewport
 	);
@@ -349,6 +352,8 @@ test('recruits Lan for Auntie Qin and keeps her through a reload', async ({ page
 	await expect(chip).toContainText('Two Against Two');
 	await expect(page.getByTestId('open-quests')).toContainText('Bandits at the Gate');
 	await expect(chip).not.toContainText('Medicine for Sister Lan');
+	// The chip only proves the tracked chain; the also-open list proves the Lan line itself closed.
+	await expect(page.getByTestId('open-quests')).not.toContainText('Medicine for Sister Lan');
 	expect((await readProgress(page))?.roster).toEqual(joinDisciple(roster, 'lan'));
 	await page.getByTestId('scene-host').focus();
 	await page.keyboard.press('u');
@@ -385,6 +390,9 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 	await expect(page.getByTestId('objective-chip')).toContainText(
 		'Speak with Elder Shen to drive the bandits from the shrine grove'
 	);
+	// The tracked quest surface names the encounter itself (QuestScroll's chain-title span); the
+	// scroll hides in battle mode, so this is its word alongside the deployment assertions below.
+	await expect(page.getByTestId('objective-chip')).toContainText('Bandits at the Gate');
 
 	const mapScale = await calibrateMapScale(page, elder.position, { x: 0, z: 0 });
 	const walker = createWalker(page, mapScale);
@@ -406,6 +414,10 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 		'the walk from spawn to Elder Shen',
 		() => walker.promptIs('Press E to speak with Elder Shen')
 	);
+
+	// Still the tracked chain on the scroll: "Bandits at the Gate" stays on screen up to the
+	// deployment transition, in addition to the opponent-group and cap assertions below.
+	await expect(page.getByTestId('objective-chip')).toContainText('Bandits at the Gate');
 
 	// Elder Shen's errand dialogue opens the deployable encounter.
 	await page.keyboard.press('e');
@@ -485,8 +497,27 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 	await expect(page.getByTestId('battle-objective')).toContainText(
 		'Drive the bandits from the shrine grove'
 	);
-	// A plate renders only for a fighter whose projection is in view, so one bandit plate fully
-	// inside the canvas proves a real enemy actor projects onto the board.
+	// Each authored bandit start cell's ground centre projects inside the canvas bounds: the same
+	// deployment-pose projection the placement click used, over the encounter's own grove board.
+	const viewport = page.viewportSize();
+	if (!viewport) throw new Error('viewport is missing');
+	const canvasBox = await page.locator('canvas.wuxia-canvas').boundingBox();
+	if (!canvasBox) throw new Error('scene canvas is missing');
+	for (const enemy of ENCOUNTERS.bandits_at_the_gate.enemies) {
+		const projected = grovePoint(enemy.cell, viewport);
+		expect(projected.inView, `bandit ${enemy.id} ground cell in view`).toBe(true);
+		const x = canvasBox.x + projected.x;
+		const y = canvasBox.y + projected.y;
+		expect(
+			x >= canvasBox.x &&
+				x <= canvasBox.x + canvasBox.width &&
+				y >= canvasBox.y &&
+				y <= canvasBox.y + canvasBox.height,
+			`bandit ${enemy.id} ground cell ${enemy.cell.x},${enemy.cell.z} inside the canvas`
+		).toBe(true);
+	}
+	// Extra plate check: a plate renders only for a fighter whose projection is in view, so one
+	// bandit plate fully inside the canvas confirms a live enemy actor on the board.
 	await framePoll(
 		page,
 		() =>
