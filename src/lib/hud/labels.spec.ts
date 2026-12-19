@@ -36,13 +36,27 @@ describe('battle portrait and icon atlas mapping', () => {
 	});
 
 	it('never shares a cell between different painted characters', () => {
-		// The three Sparring Disciples are one authored look on purpose.
-		const [anchor, ...copies] = ['practice_palm_1', 'practice_palm_2', 'practice_palm_3'];
-		for (const id of copies) {
-			expect(BATTLE_PORTRAITS[id], id).toEqual(BATTLE_PORTRAITS[anchor]);
+		// One authored look per group on purpose: the three Sparring Disciples and the six gate
+		// bandits (four blades and two archers over the painted Gate Bandit).
+		const sharedGroups = [
+			['practice_palm_1', 'practice_palm_2', 'practice_palm_3'],
+			[
+				'bandit_blade_1',
+				'bandit_blade_2',
+				'bandit_blade_3',
+				'bandit_blade_4',
+				'bandit_archer_1',
+				'bandit_archer_2'
+			]
+		];
+		for (const [anchor, ...copies] of sharedGroups) {
+			for (const id of copies) {
+				expect(BATTLE_PORTRAITS[id], id).toEqual(BATTLE_PORTRAITS[anchor]);
+			}
 		}
+		const shared = new Set(sharedGroups.flat());
 		const cells = Object.entries(BATTLE_PORTRAITS)
-			.filter(([id]) => !copies.includes(id))
+			.filter(([id]) => !shared.has(id))
 			.map(([, cell]: [string, PortraitCell]) => `${cell.atlas}:${cell.index}`);
 		expect(new Set(cells).size).toBe(cells.length);
 		for (const cell of Object.values(BATTLE_PORTRAITS)) {
@@ -50,8 +64,8 @@ describe('battle portrait and icon atlas mapping', () => {
 				true
 			);
 		}
-		// Cell 6 of the village sheet holds the painted Bandit Chief; no live fighter uses it yet.
-		expect(cells).not.toContain('village:6');
+		// Cell 6 of the village sheet holds the painted Bandit Chief and maps to bandit_chief.
+		expect(BATTLE_PORTRAITS.bandit_chief).toEqual({ atlas: 'village', index: 6 });
 	});
 
 	it('keeps every art, move and item icon inside its sheet', () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createStarterItemProgress, normalizeItemProgress } from '../items';
 import type { ItemProgress } from '../types';
 import {
+	BAMBOO_SHRINE_GROVE_BOARD,
 	LU_PROFILE,
 	SECT_HERO_TEMPLATE,
 	SECT_TRAINING_YARD_BOARD,
@@ -13,9 +14,11 @@ import {
 	DEFAULT_HERO_ROSTER,
 	DISCIPLES,
 	ENCOUNTERS,
+	FULL_ROSTER,
 	allyTemplate,
 	cloneRoster,
 	createEncounterSetup,
+	joinDisciple,
 	projectAllySheet,
 	type DiscipleId,
 	type EncounterPlacements,
@@ -227,8 +230,14 @@ describe('disciple roster catalog', () => {
 });
 
 describe('authored encounters', () => {
-	it('authors exactly the first-day and practice encounters with their policies', () => {
-		expect(Object.keys(ENCOUNTERS)).toEqual(['first_day_spar', 'practice_spar']);
+	it('authors exactly the five encounters with their policies', () => {
+		expect(Object.keys(ENCOUNTERS)).toEqual([
+			'first_day_spar',
+			'practice_spar',
+			'shi_spar',
+			'tao_pair_spar',
+			'bandits_at_the_gate'
+		]);
 
 		expect(ENCOUNTERS.first_day_spar).toMatchObject({
 			id: 'first_day_spar',
@@ -248,6 +257,18 @@ describe('authored encounters', () => {
 			outcomePolicy: { grantsQuestReward: false }
 		});
 		expect(ENCOUNTERS.first_day_spar.objective).not.toBe(ENCOUNTERS.practice_spar.objective);
+
+		// The three errand battles never pay the first-day quest reward.
+		for (const id of ['shi_spar', 'tao_pair_spar', 'bandits_at_the_gate'] as const) {
+			expect(ENCOUNTERS[id].outcomePolicy.grantsQuestReward).toBe(false);
+		}
+	});
+
+	it('marks the spars with the spar glyph and the bandit battle with the enemy glyph', () => {
+		for (const id of ['first_day_spar', 'practice_spar', 'shi_spar', 'tao_pair_spar'] as const) {
+			expect(ENCOUNTERS[id].hanzi).toBe('切磋');
+		}
+		expect(ENCOUNTERS.bandits_at_the_gate.hanzi).toBe('敌');
 	});
 
 	it('pays the Stone Palm manual once on the first practice win only', () => {
@@ -439,6 +460,301 @@ describe('authored encounters', () => {
 			// @ts-expect-error the default roster is readonly
 			DEFAULT_HERO_ROSTER.push(DEFAULT_HERO_ROSTER[0]);
 		}).toThrow(TypeError);
+	});
+});
+
+describe('recruitment errand encounters', () => {
+	function groveChar(cell: Cell): string | undefined {
+		return BAMBOO_SHRINE_GROVE_BOARD.terrain[cell.z]?.[cell.x];
+	}
+
+	function bareItems(): ItemProgress {
+		return {
+			version: 1,
+			inventory: {},
+			equipment: { weapon: null, robe: null, accessory: null },
+			quickSlots: { 1: null, 2: null, 3: null },
+			rewardSeed: 1,
+			lastReward: null
+		};
+	}
+
+	const BANDIT_PLACEMENTS: EncounterPlacements = {
+		hero: { x: 4, z: 1 },
+		lu: { x: 3, z: 1 },
+		mei: { x: 5, z: 1 },
+		shi: { x: 6, z: 1 },
+		tao: { x: 4, z: 2 }
+	};
+
+	it('authors the Shi solo spar with the catalog template and aggressor drive', () => {
+		const spar = ENCOUNTERS.shi_spar;
+		expect(spar.board).toBe(SECT_TRAINING_YARD_BOARD);
+		expect(spar.deploy).toBe(false);
+		expect(spar.startingCells).toEqual([{ x: 1, z: 3 }]);
+		expect(spar.defaultHeroCell).toEqual({ x: 1, z: 3 });
+		expect(spar.fixedAllies).toBeUndefined();
+		expect(spar.enemies).toEqual([
+			{
+				id: 'shi',
+				name: 'Brother Shi',
+				shortName: 'Shi',
+				template: DISCIPLES.shi.template,
+				cell: { x: 5, z: 3 },
+				facing: 'W',
+				profile: { archetype: 'aggressor' },
+				tint: DISCIPLES.shi.tint
+			}
+		]);
+	});
+
+	it('fields Lu beside the hero in the Tao pair spar against Tao and his partner', () => {
+		const spar = ENCOUNTERS.tao_pair_spar;
+		expect(spar.board).toBe(SECT_TRAINING_YARD_BOARD);
+		expect(spar.deploy).toBe(false);
+		expect(spar.fixedAllies).toEqual({ lu: { x: 1, z: 4 } });
+		expect(spar.enemies.map((enemy) => enemy.id)).toEqual(['tao', 'tao_partner']);
+		expect(spar.enemies[0]).toMatchObject({
+			template: DISCIPLES.tao.template,
+			cell: { x: 6, z: 3 },
+			facing: 'W',
+			profile: { archetype: 'marksman' },
+			tint: DISCIPLES.tao.tint
+		});
+		expect(spar.enemies[1]).toMatchObject({
+			name: 'Sparring Partner',
+			shortName: 'Partner',
+			template: {
+				maxHealth: 75,
+				power: 8,
+				agility: 12,
+				externalArtId: 'stone_palm',
+				internalArtId: 'sect_breathing'
+			},
+			cell: { x: 5, z: 4 },
+			facing: 'W',
+			profile: { archetype: 'aggressor' }
+		});
+	});
+
+	it('authors the seven bandits: one guardian palm, four aggressor swords, two marksman darts', () => {
+		const bandits = ENCOUNTERS.bandits_at_the_gate;
+		expect(bandits.board).toBe(BAMBOO_SHRINE_GROVE_BOARD);
+		expect(bandits.name).toBe('Bandits at the Gate');
+		expect(bandits.objective).toBe('Drive the bandits from the shrine grove');
+		expect(bandits.retryLabel).toBe('Retry');
+		expect(bandits.replayLabel).toBe('Fight again');
+		expect(bandits.deploy).toBe(true);
+		expect(bandits.enemies).toHaveLength(7);
+
+		const chief = bandits.enemies.find((enemy) => enemy.id === 'bandit_chief');
+		expect(chief).toMatchObject({
+			name: 'Bandit Chief',
+			shortName: 'Chief',
+			template: {
+				maxHealth: 130,
+				power: 10,
+				agility: 11,
+				externalArtId: 'stone_palm',
+				internalArtId: 'iron_body'
+			},
+			cell: { x: 6, z: 6 },
+			facing: 'N',
+			profile: { archetype: 'guardian', post: { x: 6, z: 6 } }
+		});
+
+		const blades = bandits.enemies.filter((enemy) => enemy.profile.archetype === 'aggressor');
+		expect(blades.map((enemy) => enemy.id)).toEqual([
+			'bandit_blade_1',
+			'bandit_blade_2',
+			'bandit_blade_3',
+			'bandit_blade_4'
+		]);
+		expect(blades.map((enemy) => enemy.cell)).toEqual([
+			{ x: 3, z: 5 },
+			{ x: 5, z: 5 },
+			{ x: 4, z: 6 },
+			{ x: 8, z: 6 }
+		]);
+		for (const blade of blades) {
+			expect(blade).toMatchObject({
+				name: 'Bandit Blade',
+				facing: 'N',
+				template: {
+					maxHealth: 85,
+					power: 9,
+					agility: 12,
+					externalArtId: 'sect_sword_form',
+					internalArtId: 'sect_breathing'
+				}
+			});
+		}
+
+		const archers = bandits.enemies.filter((enemy) => enemy.profile.archetype === 'marksman');
+		expect(archers.map((enemy) => enemy.id)).toEqual(['bandit_archer_1', 'bandit_archer_2']);
+		expect(archers.map((enemy) => enemy.cell)).toEqual([
+			{ x: 1, z: 6 },
+			{ x: 9, z: 5 }
+		]);
+		for (const archer of archers) {
+			expect(archer).toMatchObject({
+				name: 'Bandit Archer',
+				facing: 'N',
+				template: {
+					maxHealth: 70,
+					power: 8,
+					agility: 15,
+					externalArtId: 'willow_darts',
+					internalArtId: 'flowing_cloud_steps'
+				}
+			});
+		}
+
+		expect(new Set(bandits.enemies.map((enemy) => enemy.tint)).size).toBe(7);
+		for (const tint of bandits.enemies.map((enemy) => enemy.tint)) {
+			expect(Number.isInteger(tint)).toBe(true);
+			expect(tint).toBeGreaterThan(0);
+		}
+	});
+
+	it('keeps the squad on the shrine bank, the bandits on the far bank and one crossing', () => {
+		const bandits = ENCOUNTERS.bandits_at_the_gate;
+		expect(bandits.startingCells).toHaveLength(6);
+		expect(bandits.defaultHeroCell).toEqual({ x: 4, z: 1 });
+		for (const cell of bandits.startingCells) {
+			expect(cell.z).toBeLessThanOrEqual(3);
+			expect(groveChar(cell)).toBe('.');
+		}
+		for (const enemy of bandits.enemies) {
+			expect(enemy.cell.z).toBeGreaterThanOrEqual(5);
+			expect(enemy.cell.z).toBeLessThanOrEqual(7);
+			expect(groveChar(enemy.cell)).toBe('.');
+		}
+
+		// The stream row leaves exactly one enterable crossing between the banks.
+		const crossings = [...BAMBOO_SHRINE_GROVE_BOARD.terrain[4]].flatMap((char, x) =>
+			char !== '~' ? [x] : []
+		);
+		expect(crossings).toEqual([6]);
+		expect(BAMBOO_SHRINE_GROVE_BOARD.terrain[4][6]).toBe('=');
+	});
+
+	it('pays the bandit first-win rewards once and no other errand reward', () => {
+		const rewards = ENCOUNTERS.bandits_at_the_gate.outcomePolicy.firstWinRewards;
+		expect(rewards).toEqual([
+			{ itemId: 'jade_coin', count: 50 },
+			{ itemId: 'lesser_healing_pill', count: 2 },
+			{ itemId: 'lesser_qi_pill', count: 2 },
+			{ itemId: 'manual_still_lake', count: 1 }
+		]);
+		expect(Object.isFrozen(rewards)).toBe(true);
+		for (const id of ['shi_spar', 'tao_pair_spar'] as const) {
+			expect(ENCOUNTERS[id].outcomePolicy.firstWinRewards).toBeUndefined();
+		}
+	});
+
+	it('creates a legal battle for each new encounter from the full roster', () => {
+		const solo = createBattle(createEncounterSetup('shi_spar', {}, FULL_ROSTER, bareItems())).state;
+		expect(solo.fighters.map((fighter) => fighter.id)).toEqual(['hero', 'shi']);
+		expect(solo.map).toMatchObject({ width: 8, height: 8 });
+
+		const pair = createBattle(
+			createEncounterSetup('tao_pair_spar', {}, FULL_ROSTER, bareItems())
+		).state;
+		expect(pair.fighters.map((fighter) => fighter.id)).toEqual([
+			'hero',
+			'lu',
+			'tao',
+			'tao_partner'
+		]);
+
+		const bandits = createBattle(
+			createEncounterSetup('bandits_at_the_gate', BANDIT_PLACEMENTS, FULL_ROSTER, bareItems())
+		).state;
+		expect(bandits.fighters.filter((fighter) => fighter.side === 'squad')).toHaveLength(5);
+		expect(bandits.fighters.filter((fighter) => fighter.side === 'enemy')).toHaveLength(7);
+		expect(bandits.map).toMatchObject({ width: 10, height: 8 });
+		expect(getTurnOrder(bandits).activeId).toBe('hero');
+	});
+
+	it('fields the pair spar squad from fixedAllies and ignores the passed placements', () => {
+		const setup = createEncounterSetup(
+			'tao_pair_spar',
+			{ hero: { x: 2, z: 2 }, mei: { x: 3, z: 3 }, shi: { x: 4, z: 4 } },
+			fullRoster(),
+			createStarterItemProgress()
+		);
+		expect(setup.fighters.filter((fighter) => fighter.side === 'squad')).toEqual([
+			{
+				id: 'hero',
+				side: 'squad',
+				template: {
+					...SECT_HERO_TEMPLATE,
+					maxHealth: SECT_HERO_TEMPLATE.maxHealth + 10,
+					power: SECT_HERO_TEMPLATE.power + 2
+				},
+				cell: { x: 1, z: 3 },
+				facing: 'E'
+			},
+			{
+				id: 'lu',
+				side: 'squad',
+				template: DISCIPLES.lu.template,
+				cell: { x: 1, z: 4 },
+				facing: 'E'
+			}
+		]);
+		expect(setup.fighters.filter((fighter) => fighter.side === 'enemy').map((f) => f.id)).toEqual([
+			'tao',
+			'tao_partner'
+		]);
+	});
+});
+
+describe('joinDisciple', () => {
+	it('joins a disciple with their catalog arts in catalog order', () => {
+		const joined = joinDisciple(cloneRoster(DEFAULT_HERO_ROSTER), 'mei');
+		expect(joined.map((entry) => entry.discipleId)).toEqual(['hero', 'mei']);
+		expect(joined[1]).toEqual({
+			discipleId: 'mei',
+			externalArtId: 'willow_darts',
+			internalArtId: 'flowing_cloud_steps'
+		});
+	});
+
+	it('keeps existing slots untouched and inserts before the first later catalog entry', () => {
+		const roster = cloneRoster(FULL_ROSTER).filter(
+			(entry) =>
+				entry.discipleId === 'hero' || entry.discipleId === 'lu' || entry.discipleId === 'tao'
+		);
+		const joined = joinDisciple(roster, 'shi');
+
+		expect(joined.map((entry) => entry.discipleId)).toEqual(['hero', 'lu', 'shi', 'tao']);
+		expect(joined.slice(0, 2)).toEqual(roster.slice(0, 2));
+		expect(joined[2]).toEqual({
+			discipleId: 'shi',
+			externalArtId: 'monk_staff',
+			internalArtId: 'iron_body'
+		});
+		// Pure: the input roster keeps its own order and length.
+		expect(roster.map((entry) => entry.discipleId)).toEqual(['hero', 'lu', 'tao']);
+	});
+
+	it('appends a disciple later than every joined slot at the end', () => {
+		const joined = joinDisciple(cloneRoster(DEFAULT_HERO_ROSTER), 'tao');
+		expect(joined.map((entry) => entry.discipleId)).toEqual(['hero', 'tao']);
+	});
+
+	it('is idempotent and never mutates or aliases the input roster', () => {
+		const roster = cloneRoster(DEFAULT_HERO_ROSTER);
+		const once = joinDisciple(roster, 'lu');
+		const twice = joinDisciple(once, 'lu');
+
+		expect(twice).toEqual(once);
+		expect(twice.map((entry) => entry.discipleId)).toEqual(['hero', 'lu']);
+		expect(twice).not.toBe(once);
+		expect(twice[0]).not.toBe(once[0]);
+		expect(roster.map((entry) => entry.discipleId)).toEqual(['hero']);
 	});
 });
 
