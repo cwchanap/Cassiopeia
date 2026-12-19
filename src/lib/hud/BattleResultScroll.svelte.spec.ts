@@ -1,7 +1,7 @@
 import { page, userEvent } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import type { HudBattle } from '$lib/game/simulation/types';
+import type { HudBattle, HudBattleReward } from '$lib/game/simulation/types';
 import {
 	createBanditBattleHud,
 	createBattleHud,
@@ -10,6 +10,9 @@ import {
 } from './battleFixture';
 import BattleResultScroll from './BattleResultScroll.svelte';
 import { BATTLE_ICON_CELLS, atlasBackgroundPosition } from './labels';
+import { ENCOUNTERS, FULL_ROSTER } from '$lib/game/simulation/battle';
+import { ITEM_CATALOG } from '$lib/game/simulation/items';
+import { knownArts } from '$lib/game/simulation/arts';
 import './hud.css';
 
 function resultBattle(outcome: 'victory' | 'defeat' = 'victory'): HudBattle {
@@ -158,31 +161,20 @@ describe('BattleResultScroll', () => {
 		const battle = createBanditBattleHud();
 		battle.phase = 'result';
 		battle.step = null;
+		const known = knownArts(FULL_ROSTER, []);
 		battle.result = {
 			outcome: 'victory',
-			rewards: [
-				{
-					itemId: 'jade_coin',
-					count: 50,
-					kind: 'currency',
-					description: 'Jade currency traded with the village.',
-					isNewArt: false
-				},
-				{
-					itemId: 'lesser_healing_pill',
-					count: 2,
-					kind: 'consumable',
-					description: 'Restores 30 health.',
-					isNewArt: false
-				},
-				{
-					itemId: 'manual_still_lake',
-					count: 1,
-					kind: 'manual',
-					description: 'Teaches the Still Lake Method internal art.',
-					isNewArt: true
-				}
-			],
+			rewards: (ENCOUNTERS.bandits_at_the_gate.outcomePolicy.firstWinRewards ?? []).map(
+				(reward): HudBattleReward => ({
+					...reward,
+					kind: ITEM_CATALOG[reward.itemId].kind,
+					description: ITEM_CATALOG[reward.itemId].description,
+					isNewArt:
+						ITEM_CATALOG[reward.itemId].kind === 'manual' &&
+						ITEM_CATALOG[reward.itemId].teachesArtId !== undefined &&
+						!known.has(ITEM_CATALOG[reward.itemId].teachesArtId!)
+				})
+			),
 			questAdvanced: true,
 			rounds: 7
 		};
@@ -196,14 +188,18 @@ describe('BattleResultScroll', () => {
 				.element(page.getByRole('dialog', { name: 'Battle victory' }))
 				.toBeInTheDocument();
 			const rows = host.querySelectorAll<HTMLElement>('[data-testid="battle-result-reward"]');
-			expect(rows).toHaveLength(3);
+			expect(rows).toHaveLength(4);
 			expect(rows[0].textContent).toContain('Jade Coin x50');
 			const coinMedallion = rows[0].querySelector<HTMLElement>('.item-medallion');
 			expect(coinMedallion).not.toBeNull();
 			expect(coinMedallion?.textContent).toBe('玉');
 			expect(rows[0].querySelector('.item-art')).toBeNull();
 			expect(rows[1].textContent).toContain('Lesser Healing Pill x2');
-			expect(rows[2].textContent).toContain('Manual: Still Lake Method x1');
+			expect(rows[2].textContent).toContain('Lesser Qi Pill x2');
+			expect(rows[3].textContent).toContain('Manual: Still Lake Method x1');
+			expect(rows[3].querySelector('[data-testid="battle-result-new-art"]')?.textContent).toBe(
+				'New art'
+			);
 			expect(host.querySelector('[data-testid="battle-result-quest"]')?.textContent).toContain(
 				'Objective complete'
 			);

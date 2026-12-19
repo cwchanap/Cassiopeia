@@ -189,6 +189,9 @@ describe('Wuxia MVP deployment route', () => {
 			await expect.element(page.getByTestId('battle-viewport-fallback')).toBeInTheDocument();
 			expect(document.querySelectorAll('[data-testid="battle-viewport-fallback"]')).toHaveLength(1);
 			expect(page.getByTestId('battle-hud').all()).toHaveLength(0);
+			expect(
+				document.querySelector('[data-testid="battle-viewport-fallback"] strong')?.textContent
+			).toBe('The battle needs more room');
 
 			publish(deployment, 960, 640, 'deployment');
 			await expect.element(page.getByTestId('deployment-hud')).toBeInTheDocument();
