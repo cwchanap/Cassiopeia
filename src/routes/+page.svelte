@@ -416,7 +416,11 @@
 							? DEPLOYMENT_HANZI_LABELS.deployment
 							: (hud.battle?.hanzi ?? BATTLE_HANZI_LABELS.enemy)}</span
 					>
-					<strong>{battlePhase === 'deployment' ? 'Deployment' : 'Battle'} needs more room</strong>
+					<strong
+						>{battlePhase === 'deployment'
+							? 'Deployment needs more room'
+							: 'The battle needs more room'}</strong
+					>
 					<span class="fallback-hint"
 						>Resize the window to at least 960 × 640 to bring the board back.</span
 					>
