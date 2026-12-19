@@ -9,6 +9,7 @@ import {
 	DEFAULT_HERO_ROSTER,
 	FULL_ROSTER,
 	getTurnOrder,
+	joinDisciple,
 	MOVES,
 	SENIOR_BROTHER_LU_TEMPLATE,
 	type BattleCommand,
@@ -135,7 +136,7 @@ function winFirstDay(state: GameState): void {
 	heroTurn([[{ type: 'selectMove', slot: 'technique' }, { type: 'confirm' }]]);
 
 	expect(combat(state).result?.outcome).toBe('victory');
-	expect(state.roster).toEqual(cloneRoster(FULL_ROSTER));
+	expect(state.roster).toEqual(joinDisciple(cloneRoster(DEFAULT_HERO_ROSTER), 'lu'));
 	expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 	expect(state.firstWinsClaimed).toEqual([]);
 }
@@ -254,6 +255,11 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 		expect(state.seenArtIds).toEqual(['sect_sword_form', 'sect_breathing']);
 		winFirstDay(state);
 		expect(knownArts(state.roster, state.learnedArtIds).has('stone_palm')).toBe(false);
+		// First-day victory joins only Lu now; recruitment growth is the errand journeys' subject.
+		expect(state.roster).toEqual(joinDisciple(cloneRoster(DEFAULT_HERO_ROSTER), 'lu'));
+		// The practice tactic is authored for the five-discipline squad, so seed the catalog
+		// roster at the fixture level to keep replaying that recorded line unchanged.
+		state.roster = cloneRoster(FULL_ROSTER);
 
 		send(state, [{ type: 'return' }]);
 		expect(state.mode).toEqual({ kind: 'explore' });

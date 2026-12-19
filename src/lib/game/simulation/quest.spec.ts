@@ -1,12 +1,23 @@
 import { describe, expect, it } from 'vitest';
+import { createInitialGameState } from './state';
 import { QUEST_LINES, QUEST_STEPS } from './villageContent';
 import {
 	activeQuestStep,
+	advanceOpenLines,
 	advanceQuest,
+	advanceSteps,
+	collectPointsRemaining,
 	createInitialQuest,
 	createInitialQuestLines,
-	normalizeQuestProgress
+	isQuestLineOpen,
+	lineStepFor,
+	normalizeQuestProgress,
+	openQuestLines,
+	trackedQuest
 } from './quest';
+import { cloneRoster } from './battle';
+import type { BattleSession, GameState, QuestProgress } from './types';
+import type { RosterEntry } from './battle';
 
 describe('quest progress', () => {
 	it('starts on the first authored step', () => {
@@ -34,7 +45,9 @@ describe('quest progress', () => {
 	it('ignores events that do not match the active step kind', () => {
 		const quest = createInitialQuest();
 
-		expect(advanceQuest(quest, { type: 'battleWon' }).stepIndex).toBe(0);
+		expect(
+			advanceQuest(quest, { type: 'battleWon', encounterId: 'first_day_spar' }).stepIndex
+		).toBe(0);
 		expect(advanceQuest(quest, { type: 'markerCrossed' }).stepIndex).toBe(0);
 
 		const atSpar = { stepIndex: 4, stepProgress: 0 };
@@ -134,11 +147,11 @@ describe('quest progress', () => {
 	it('completes the quest on the battle win and stays complete', () => {
 		const atSpar = { stepIndex: 4, stepProgress: 0 };
 
-		const done = advanceQuest(atSpar, { type: 'battleWon' });
+		const done = advanceQuest(atSpar, { type: 'battleWon', encounterId: 'first_day_spar' });
 		expect(done.stepIndex).toBe(QUEST_STEPS.length);
 		expect(activeQuestStep(done)).toBeNull();
 
-		const stillDone = advanceQuest(done, { type: 'battleWon' });
+		const stillDone = advanceQuest(done, { type: 'battleWon', encounterId: 'first_day_spar' });
 		expect(stillDone.stepIndex).toBe(QUEST_STEPS.length);
 	});
 });
@@ -261,5 +274,262 @@ describe('quest line content', () => {
 				}
 			}
 		}
+	});
+});
+
+function lineState(
+	quest: QuestProgress,
+	roster: readonly RosterEntry[] | null = null,
+	mode: GameState['mode'] = { kind: 'explore' }
+): GameState {
+	const state = createInitialGameState();
+	state.quest = quest;
+	if (roster) state.roster = cloneRoster(roster);
+	state.mode = mode;
+	return state;
+}
+
+describe('advanceSteps', () => {
+	it('counts collect pickups in order and completes the step at three', () => {
+		const mei = QUEST_LINES.find((line) => line.id === 'mei_darts')!;
+		const atCollect = { stepIndex: 1, stepProgress: 0 };
+
+		expect(advanceSteps(mei.steps, atCollect, { type: 'markerCrossed' })).toEqual(atCollect);
+		expect(
+			advanceSteps(mei.steps, atCollect, { type: 'objectUsed', targetId: 'shrine_bell' })
+		).toEqual(atCollect);
+
+		const first = advanceSteps(mei.steps, atCollect, {
+			type: 'objectUsed',
+			targetId: 'practice_dart'
+		});
+		expect(first).toEqual({ stepIndex: 1, stepProgress: 1 });
+
+		const second = advanceSteps(mei.steps, first, {
+			type: 'objectUsed',
+			targetId: 'practice_dart'
+		});
+		expect(second).toEqual({ stepIndex: 1, stepProgress: 2 });
+
+		const done = advanceSteps(mei.steps, second, {
+			type: 'objectUsed',
+			targetId: 'practice_dart'
+		});
+		expect(done).toEqual({ stepIndex: 2, stepProgress: 0 });
+		expect(advanceSteps(mei.steps, done, { type: 'objectUsed', targetId: 'practice_dart' })).toBe(
+			done
+		);
+	});
+
+	it('completes a battle step only for its authored encounter', () => {
+		const atSpar = { stepIndex: 4, stepProgress: 0 };
+
+		expect(advanceSteps(QUEST_STEPS, atSpar, { type: 'battleWon' })).toEqual(atSpar);
+		expect(
+			advanceSteps(QUEST_STEPS, atSpar, { type: 'battleWon', encounterId: 'practice_spar' })
+		).toEqual(atSpar);
+		expect(
+			advanceSteps(QUEST_STEPS, atSpar, { type: 'battleWon', encounterId: 'first_day_spar' })
+		).toEqual({ stepIndex: 5, stepProgress: 0 });
+	});
+});
+
+describe('quest line unlocks', () => {
+	it('keeps every errand closed before the first day completes and open after it', () => {
+		const fresh = lineState({ stepIndex: 0, stepProgress: 0 });
+		const complete = lineState({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+
+		for (const line of QUEST_LINES.filter((entry) => entry.unlock.kind === 'firstDayComplete')) {
+			expect(isQuestLineOpen(line, fresh), line.id).toBe(false);
+			expect(isQuestLineOpen(line, complete), line.id).toBe(true);
+		}
+		expect(isQuestLineOpen(QUEST_LINES[4], fresh)).toBe(false);
+		expect(isQuestLineOpen(QUEST_LINES[4], complete)).toBe(false);
+	});
+
+	it('closes an errand once its disciple has joined', () => {
+		const complete = lineState({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+		const mei = QUEST_LINES[0];
+		expect(isQuestLineOpen(mei, complete)).toBe(true);
+
+		const joined = lineState({ stepIndex: QUEST_STEPS.length, stepProgress: 0 }, [
+			{ discipleId: 'hero', externalArtId: 'sect_sword_form', internalArtId: 'sect_breathing' },
+			{ discipleId: 'mei', externalArtId: 'willow_darts', internalArtId: 'flowing_cloud_steps' }
+		]);
+		expect(isQuestLineOpen(mei, joined)).toBe(false);
+	});
+
+	it('keeps the bandits line closed at three companions and open at four', () => {
+		const complete = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		const bandits = QUEST_LINES[4];
+
+		const three = lineState(complete, [
+			{ discipleId: 'hero', externalArtId: 'sect_sword_form', internalArtId: 'sect_breathing' },
+			{ discipleId: 'lu', externalArtId: 'monk_staff', internalArtId: 'iron_body' },
+			{ discipleId: 'mei', externalArtId: 'willow_darts', internalArtId: 'flowing_cloud_steps' },
+			{ discipleId: 'shi', externalArtId: 'stone_palm', internalArtId: 'iron_body' }
+		]);
+		expect(isQuestLineOpen(bandits, three)).toBe(false);
+
+		const four = lineState(complete, [
+			...cloneRoster(three.roster),
+			{ discipleId: 'lan', externalArtId: 'sect_sword_form', internalArtId: 'sect_breathing' }
+		]);
+		expect(isQuestLineOpen(bandits, four)).toBe(true);
+	});
+
+	it('treats a completed line as closed forever', () => {
+		const state = lineState({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+		state.questLines = {
+			...createInitialQuestLines(),
+			bandits_at_the_gate: { stepIndex: QUEST_LINES[4].steps.length, stepProgress: 0 }
+		};
+		expect(isQuestLineOpen(QUEST_LINES[4], state)).toBe(false);
+		expect(openQuestLines(state).map((line) => line.id)).toEqual([
+			'mei_darts',
+			'shi_spar',
+			'lan_medicine',
+			'tao_pair_spar'
+		]);
+	});
+});
+
+describe('advanceOpenLines', () => {
+	it('advances the matching line and joins its disciple on completion', () => {
+		const state = lineState({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+
+		const miss = advanceOpenLines(state, {
+			type: 'dialogueComplete',
+			villagerId: 'elder_shen'
+		});
+		expect(miss).toEqual({ advanced: false, joinedName: null });
+
+		const talked = advanceOpenLines(state, {
+			type: 'dialogueComplete',
+			villagerId: 'junior_sister_mei'
+		});
+		expect(talked).toEqual({ advanced: true, joinedName: null });
+		expect(state.questLines.mei_darts).toEqual({ stepIndex: 1, stepProgress: 0 });
+		expect(state.roster.map((entry) => entry.discipleId)).toEqual(['hero']);
+
+		const won = advanceOpenLines(state, { type: 'battleWon', encounterId: 'shi_spar' });
+		expect(won).toEqual({ advanced: true, joinedName: 'Brother Shi' });
+		expect(state.questLines.shi_spar).toEqual({ stepIndex: 1, stepProgress: 0 });
+		expect(state.roster.map((entry) => entry.discipleId)).toEqual(['hero', 'shi']);
+		expect(isQuestLineOpen(QUEST_LINES[1], state)).toBe(false);
+	});
+
+	it('never touches closed lines', () => {
+		const fresh = lineState({ stepIndex: 0, stepProgress: 0 });
+		const before = structuredClone(fresh.questLines);
+
+		advanceOpenLines(fresh, {
+			type: 'dialogueComplete',
+			villagerId: 'junior_sister_mei'
+		});
+
+		expect(fresh.questLines).toEqual(before);
+		expect(fresh.roster.map((entry) => entry.discipleId)).toEqual(['hero']);
+	});
+});
+
+describe('lineStepFor', () => {
+	it('returns the open line step targeting the villager and null otherwise', () => {
+		const state = lineState({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+
+		const engaged = lineStepFor(state, 'brother_shi');
+		expect(engaged?.line.id).toBe('shi_spar');
+		expect(engaged?.step.kind).toBe('battle');
+		expect(engaged?.step.encounterId).toBe('shi_spar');
+		expect(lineStepFor(state, 'elder_shen')).toBeNull();
+
+		state.quest = { stepIndex: 0, stepProgress: 0 };
+		expect(lineStepFor(state, 'brother_shi')).toBeNull();
+	});
+});
+
+describe('trackedQuest', () => {
+	it('follows the first-day chain while it is active', () => {
+		const state = lineState({ stepIndex: 2, stepProgress: 1 });
+
+		expect(trackedQuest(state)).toEqual({
+			chainId: 'first_day',
+			chainTitle: 'First Day at the Sect',
+			stepIndex: 2,
+			stepCount: QUEST_STEPS.length,
+			step: QUEST_STEPS[2]
+		});
+	});
+
+	it('falls back to the first open line once the first day is complete', () => {
+		const state = lineState({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+
+		const tracked = trackedQuest(state);
+		expect(tracked?.chainId).toBe('mei_darts');
+		expect(tracked?.chainTitle).toBe("Junior Sister Mei's Darts");
+		expect(tracked?.stepIndex).toBe(0);
+		expect(tracked?.stepCount).toBe(3);
+	});
+
+	it('prefers the line in progress and then the one the dialogue engages', () => {
+		const complete = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		const state = lineState(complete);
+		state.questLines = {
+			...createInitialQuestLines(),
+			shi_spar: { stepIndex: 0, stepProgress: 0 },
+			mei_darts: { stepIndex: 1, stepProgress: 2 }
+		};
+
+		// Mei is already in progress, so she outranks the untouched Shi line.
+		expect(trackedQuest(state)?.chainId).toBe('mei_darts');
+
+		// Talking to Shi engages his line even while Mei stays in progress.
+		state.mode = { kind: 'dialogue', villagerId: 'brother_shi', lineIndex: 0 };
+		expect(trackedQuest(state)?.chainId).toBe('shi_spar');
+	});
+
+	it('prefers the open line whose battle step matches the current encounter', () => {
+		const complete = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		const state = lineState(complete);
+		state.questLines = {
+			...createInitialQuestLines(),
+			mei_darts: { stepIndex: 1, stepProgress: 1 }
+		};
+		state.mode = {
+			kind: 'battle',
+			session: { phase: 'combat', encounterId: 'shi_spar' } as unknown as BattleSession
+		};
+
+		expect(trackedQuest(state)?.chainId).toBe('shi_spar');
+	});
+
+	it('returns null when the first day is done and every line is closed', () => {
+		const state = lineState({ stepIndex: QUEST_STEPS.length, stepProgress: 0 }, [
+			{ discipleId: 'hero', externalArtId: 'sect_sword_form', internalArtId: 'sect_breathing' },
+			{ discipleId: 'lu', externalArtId: 'monk_staff', internalArtId: 'iron_body' },
+			{ discipleId: 'mei', externalArtId: 'willow_darts', internalArtId: 'flowing_cloud_steps' },
+			{ discipleId: 'shi', externalArtId: 'stone_palm', internalArtId: 'iron_body' },
+			{ discipleId: 'lan', externalArtId: 'sect_sword_form', internalArtId: 'sect_breathing' },
+			{ discipleId: 'tao', externalArtId: 'willow_darts', internalArtId: 'flowing_cloud_steps' }
+		]);
+		state.questLines = {
+			...createInitialQuestLines(),
+			bandits_at_the_gate: { stepIndex: 1, stepProgress: 0 }
+		};
+
+		expect(openQuestLines(state)).toEqual([]);
+		expect(trackedQuest(state)).toBeNull();
+	});
+
+	it('lists the remaining collect points of the tracked collect step', () => {
+		const state = lineState({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+		expect(collectPointsRemaining(state)).toEqual([]);
+
+		state.questLines = {
+			...createInitialQuestLines(),
+			mei_darts: { stepIndex: 1, stepProgress: 2 }
+		};
+		const mei = QUEST_LINES[0];
+		expect(collectPointsRemaining(state)).toEqual([mei.steps[1].points![2]]);
 	});
 });

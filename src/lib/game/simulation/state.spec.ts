@@ -20,6 +20,7 @@ import {
 	cloneRoster,
 	forecastMove,
 	getTurnOrder,
+	joinDisciple,
 	INTERNAL_ARTS,
 	sectTrainingYardCellCentre,
 	type DiscipleId
@@ -52,6 +53,11 @@ const lu = getVillager('senior_brother_lu');
 const qin = getVillager('auntie_qin');
 const zhu = getVillager('old_zhu');
 const wei = getVillager('peddler_wei');
+
+/** First-day victory joins only Lu; every full-roster expectation becomes hero + Lu. */
+function heroLuRoster() {
+	return joinDisciple(cloneRoster(DEFAULT_HERO_ROSTER), 'lu');
+}
 
 const idleInput: InputSnapshot = {
 	moveX: 0,
@@ -560,7 +566,7 @@ describe('wuxia simulation state', () => {
 		expect(known.has('stone_palm')).toBe(false);
 	});
 
-	it('joins the full roster on first-day victory without writing arts', () => {
+	it('joins Lu on first-day victory without writing arts', () => {
 		const state = atSpar();
 		enterSpar(state);
 		const learnedBefore = [...state.learnedArtIds];
@@ -568,21 +574,14 @@ describe('wuxia simulation state', () => {
 
 		winSpar(state);
 
-		expect(state.roster).toEqual(cloneRoster(FULL_ROSTER));
+		expect(state.roster).toEqual(heroLuRoster());
 		expect(state.learnedArtIds).toEqual(learnedBefore);
 		expect(state.seenArtIds).toEqual(seenBefore);
 
 		const known = knownArts(state.roster, state.learnedArtIds);
-		expect([...known]).toEqual([
-			'sect_sword_form',
-			'monk_staff',
-			'willow_darts',
-			'sect_breathing',
-			'iron_body',
-			'flowing_cloud_steps'
-		]);
-		expect(known.has('stone_palm')).toBe(false);
-		expect(isNewArt('willow_darts', known, state.seenArtIds)).toBe(true);
+		expect([...known]).toEqual(['sect_sword_form', 'sect_breathing', 'iron_body']);
+		expect(known.has('monk_staff')).toBe(false);
+		expect(isNewArt('iron_body', known, state.seenArtIds)).toBe(true);
 		expect(isNewArt('sect_sword_form', known, state.seenArtIds)).toBe(false);
 	});
 
@@ -599,18 +598,10 @@ describe('wuxia simulation state', () => {
 		];
 		winSpar(state);
 
-		expect(state.roster).toHaveLength(6);
-		expect(state.roster[0]).toEqual({
-			discipleId: 'hero',
-			externalArtId: 'willow_darts',
-			internalArtId: 'sect_breathing'
-		});
-		expect(state.roster[1]).toEqual({
-			discipleId: 'lu',
-			externalArtId: 'willow_darts',
-			internalArtId: 'iron_body'
-		});
-		expect(state.roster.slice(2)).toEqual(cloneRoster(FULL_ROSTER).slice(2));
+		expect(state.roster).toEqual([
+			{ discipleId: 'hero', externalArtId: 'willow_darts', internalArtId: 'sect_breathing' },
+			{ discipleId: 'lu', externalArtId: 'willow_darts', internalArtId: 'iron_body' }
+		]);
 	});
 
 	it('keeps Stone Palm unknown and unequipped until a granted manual is read', () => {
@@ -636,7 +627,7 @@ describe('wuxia simulation state', () => {
 		known = knownArts(state.roster, state.learnedArtIds);
 		expect(known.has('stone_palm')).toBe(true);
 		expect(isNewArt('stone_palm', known, state.seenArtIds)).toBe(true);
-		expect(state.roster).toEqual(cloneRoster(FULL_ROSTER));
+		expect(state.roster).toEqual(heroLuRoster());
 		expect(toHudSnapshot(state).inventory.manuals[0]).toMatchObject({
 			count: 1,
 			known: true
@@ -668,7 +659,7 @@ describe('wuxia simulation state', () => {
 		});
 		expect(toHudSnapshot(state).battle?.fighters.lu).toMatchObject({ health: 0, maxHealth: 100 });
 		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
-		expect(state.roster).toEqual(cloneRoster(FULL_ROSTER));
+		expect(state.roster).toEqual(heroLuRoster());
 		expect(state.itemFeedback).toMatch(/^Won: /);
 		expect(state.items.inventory.lesser_healing_pill).toBe(
 			itemsBefore.inventory.lesser_healing_pill
@@ -791,8 +782,8 @@ describe('wuxia simulation state', () => {
 		const state = atSpar();
 		enterSpar(state);
 		winSpar(state);
-		const fullRoster = cloneRoster(FULL_ROSTER);
-		expect(state.roster).toEqual(fullRoster);
+		const heroLu = heroLuRoster();
+		expect(state.roster).toEqual(heroLu);
 		const reward = structuredClone(state.items.lastReward);
 
 		stepGame(state, battleInput([{ type: 'retry' }]), frame);
@@ -800,7 +791,7 @@ describe('wuxia simulation state', () => {
 		expect(battleState(state).battle.fighters.map((fighter) => fighter.id)).toEqual(['hero', 'lu']);
 
 		// Persisted arts are never overwritten by a replay win.
-		state.roster = [{ ...fullRoster[0], externalArtId: 'willow_darts' }];
+		state.roster = [{ ...heroLu[0], externalArtId: 'willow_darts' }];
 		const persistedRoster = structuredClone(state.roster);
 		winSpar(state);
 
@@ -3115,7 +3106,7 @@ describe('partial-progress reload', () => {
 		const afterWin = reloadFrom(state);
 		expect(afterWin.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 		expect(afterWin.items.lastReward).toEqual(state.items.lastReward);
-		expect(afterWin.roster).toEqual(cloneRoster(FULL_ROSTER));
+		expect(afterWin.roster).toEqual(heroLuRoster());
 	});
 
 	it('matches the reloaded vitals preview after equipping the victory robe', () => {

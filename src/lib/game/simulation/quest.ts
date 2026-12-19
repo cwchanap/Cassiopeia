@@ -1,10 +1,26 @@
-import { DASH_MARKERS, QUEST_LINES, QUEST_STEPS, type QuestStep } from './villageContent';
-import type { ItemId, MarkerProgress, QuestProgress, QuestTargetId, VillagerId } from './types';
+import { DISCIPLES, joinDisciple } from './battle';
+import type { EncounterId } from './battle';
+import {
+	DASH_MARKERS,
+	QUEST_LINES,
+	QUEST_STEPS,
+	type QuestLine,
+	type QuestStep
+} from './villageContent';
+import type {
+	GameState,
+	ItemId,
+	MarkerProgress,
+	QuestProgress,
+	QuestTargetId,
+	Vec2,
+	VillagerId
+} from './types';
 import type { QuestLineId } from './villageContent';
 
 export type QuestEvent =
 	| { type: 'dialogueComplete'; villagerId: VillagerId }
-	| { type: 'battleWon' }
+	| { type: 'battleWon'; encounterId?: EncounterId }
 	| { type: 'markerCrossed' }
 	| { type: 'objectUsed'; targetId: QuestTargetId }
 	| { type: 'quickSlotAssigned'; itemId: ItemId };
@@ -33,19 +49,17 @@ export function cloneQuestLines(
 	return questLines;
 }
 
-export function activeQuestStep(progress: QuestProgress): QuestStep | null {
-	return QUEST_STEPS[progress.stepIndex] ?? null;
+/** The step-list primitive behind the first-day chain and every recruitment line. */
+export function activeStep(steps: readonly QuestStep[], progress: QuestProgress): QuestStep | null {
+	return steps[progress.stepIndex] ?? null;
 }
 
-export function markerProgress(progress: QuestProgress): MarkerProgress | null {
-	const step = activeQuestStep(progress);
-	return step?.kind === 'dashMarkers'
-		? { current: progress.stepProgress, total: DASH_MARKERS.length }
-		: null;
-}
-
-export function advanceQuest(progress: QuestProgress, event: QuestEvent): QuestProgress {
-	const step = activeQuestStep(progress);
+export function advanceSteps(
+	steps: readonly QuestStep[],
+	progress: QuestProgress,
+	event: QuestEvent
+): QuestProgress {
+	const step = activeStep(steps, progress);
 	if (!step) {
 		return progress;
 	}
@@ -57,7 +71,7 @@ export function advanceQuest(progress: QuestProgress, event: QuestEvent): QuestP
 			completed = event.type === 'dialogueComplete' && event.villagerId === step.targetId;
 			break;
 		case 'battle':
-			completed = event.type === 'battleWon';
+			completed = event.type === 'battleWon' && event.encounterId === step.encounterId;
 			break;
 		case 'dashMarkers':
 			if (event.type === 'markerCrossed') {
@@ -96,7 +110,10 @@ export function advanceQuest(progress: QuestProgress, event: QuestEvent): QuestP
 		: { stepIndex: progress.stepIndex, stepProgress };
 }
 
-export function normalizeQuestProgress(raw: unknown): QuestProgress | null {
+export function normalizeStepProgress(
+	steps: readonly QuestStep[],
+	raw: unknown
+): QuestProgress | null {
 	if (!isRecord(raw)) {
 		return null;
 	}
@@ -111,16 +128,167 @@ export function normalizeQuestProgress(raw: unknown): QuestProgress | null {
 		return null;
 	}
 
-	if (stepIndex < 0 || stepIndex > QUEST_STEPS.length || stepProgress < 0) {
+	if (stepIndex < 0 || stepIndex > steps.length || stepProgress < 0) {
 		return null;
 	}
 
-	const step = QUEST_STEPS[stepIndex];
+	const step = steps[stepIndex];
 	if (!step) {
 		return stepProgress === 0 ? { stepIndex, stepProgress: 0 } : null;
 	}
 
 	return stepProgress < requiredStepEvents(step) ? { stepIndex, stepProgress } : null;
+}
+
+/** First-day wrappers keep the single-chain callers and tests on their signatures. */
+export function activeQuestStep(progress: QuestProgress): QuestStep | null {
+	return activeStep(QUEST_STEPS, progress);
+}
+
+export function advanceQuest(progress: QuestProgress, event: QuestEvent): QuestProgress {
+	return advanceSteps(QUEST_STEPS, progress, event);
+}
+
+export function normalizeQuestProgress(raw: unknown): QuestProgress | null {
+	return normalizeStepProgress(QUEST_STEPS, raw);
+}
+
+export function markerProgress(progress: QuestProgress): MarkerProgress | null {
+	const step = activeQuestStep(progress);
+	return step?.kind === 'dashMarkers'
+		? { current: progress.stepProgress, total: DASH_MARKERS.length }
+		: null;
+}
+
+/** The open line step targeting one villager, or null when every matching line is closed. */
+export type LineStep = { line: QuestLine; stepIndex: number; step: QuestStep };
+
+export function isQuestLineOpen(line: QuestLine, state: GameState): boolean {
+	const progress = state.questLines[line.id];
+	if (!progress || progress.stepIndex >= line.steps.length) {
+		return false;
+	}
+	const unlock = line.unlock;
+	if (unlock.kind === 'firstDayComplete') {
+		if (activeQuestStep(state.quest) !== null) {
+			return false;
+		}
+	} else if (state.roster.length - 1 < unlock.count) {
+		return false;
+	}
+	return !(line.joins && state.roster.some((entry) => entry.discipleId === line.joins));
+}
+
+export function openQuestLines(state: GameState): QuestLine[] {
+	return QUEST_LINES.filter((line) => isQuestLineOpen(line, state));
+}
+
+export function lineStepFor(state: GameState, villagerId: VillagerId): LineStep | null {
+	for (const line of openQuestLines(state)) {
+		const stepIndex = state.questLines[line.id].stepIndex;
+		const step = line.steps[stepIndex];
+		if (step && step.targetId === villagerId) {
+			return { line, stepIndex, step };
+		}
+	}
+	return null;
+}
+
+export type LineAdvance = { advanced: boolean; joinedName: string | null };
+
+/**
+ * Applies the event to every open line's current step, mutating only `state.questLines` and
+ * `state.roster`. The content invariant (one villager per line target) keeps at most one line
+ * completing per event, so one joined name is enough. Callers own the feedback channel.
+ */
+export function advanceOpenLines(state: GameState, event: QuestEvent): LineAdvance {
+	let advanced = false;
+	let joinedName: string | null = null;
+	for (const line of openQuestLines(state)) {
+		const progress = state.questLines[line.id];
+		const next = advanceSteps(line.steps, progress, event);
+		if (next === progress) {
+			continue;
+		}
+		state.questLines[line.id] = next;
+		advanced = true;
+		if (next.stepIndex >= line.steps.length && line.joins && joinedName === null) {
+			state.roster = joinDisciple(state.roster, line.joins);
+			joinedName = DISCIPLES[line.joins].name;
+		}
+	}
+	return { advanced, joinedName };
+}
+
+export const FIRST_DAY_CHAIN_TITLE = 'First Day at the Sect';
+
+/** The quest the HUD follows; derived from state each read and never saved. */
+export type TrackedQuest = {
+	chainId: 'first_day' | QuestLineId;
+	chainTitle: string;
+	stepIndex: number;
+	stepCount: number;
+	step: QuestStep;
+};
+
+function lineTracked(line: QuestLine, progress: QuestProgress): TrackedQuest | null {
+	const step = line.steps[progress.stepIndex];
+	if (!step) {
+		return null;
+	}
+	return {
+		chainId: line.id,
+		chainTitle: line.title,
+		stepIndex: progress.stepIndex,
+		stepCount: line.steps.length,
+		step
+	};
+}
+
+export function trackedQuest(state: GameState): TrackedQuest | null {
+	const firstDayStep = activeQuestStep(state.quest);
+	if (firstDayStep) {
+		return {
+			chainId: 'first_day',
+			chainTitle: FIRST_DAY_CHAIN_TITLE,
+			stepIndex: state.quest.stepIndex,
+			stepCount: QUEST_STEPS.length,
+			step: firstDayStep
+		};
+	}
+	if (state.mode.kind === 'dialogue') {
+		const engaged = lineStepFor(state, state.mode.villagerId);
+		if (engaged) {
+			return lineTracked(engaged.line, state.questLines[engaged.line.id]);
+		}
+	}
+	if (state.mode.kind === 'battle') {
+		const encounterId = state.mode.session.encounterId;
+		const engaged = openQuestLines(state).find((line) => {
+			const step = line.steps[state.questLines[line.id].stepIndex];
+			return step?.kind === 'battle' && step.encounterId === encounterId;
+		});
+		if (engaged) {
+			return lineTracked(engaged, state.questLines[engaged.id]);
+		}
+	}
+	const open = openQuestLines(state);
+	const tracked =
+		open.find((line) => {
+			const progress = state.questLines[line.id];
+			return progress.stepIndex > 0 || progress.stepProgress > 0;
+		}) ?? open[0];
+	return tracked ? lineTracked(tracked, state.questLines[tracked.id]) : null;
+}
+
+/** Pickup points of the tracked collect step that have not been collected yet, in order. */
+export function collectPointsRemaining(state: GameState): readonly Vec2[] {
+	const tracked = trackedQuest(state);
+	if (!tracked || tracked.step.kind !== 'collect' || tracked.chainId === 'first_day') {
+		return [];
+	}
+	const progress = state.questLines[tracked.chainId];
+	return (tracked.step.points ?? []).slice(progress.stepProgress);
 }
 
 function requiredStepEvents(step: QuestStep): number {
