@@ -88,6 +88,48 @@ export function createDeploymentHud(
 	return createDeploymentSnapshot(edit).deployment!;
 }
 
+/** Hero plus five companions on the authored bandit starting cells. */
+const BANDIT_PLACEMENTS: EncounterPlacements = {
+	hero: { x: 4, z: 1 },
+	lu: { x: 3, z: 1 },
+	mei: { x: 5, z: 1 },
+	shi: { x: 6, z: 1 },
+	lan: { x: 4, z: 2 },
+	tao: { x: 5, z: 2 }
+};
+
+/** The real authored bandit combat HUD, derived from the full six-disciple roster. */
+export function createBanditBattleHud(): HudBattle {
+	const state = createInitialGameState(createStarterItemProgress());
+	state.roster = cloneRoster(FULL_ROSTER);
+	state.mode = {
+		kind: 'battle',
+		session: createBattleSession(
+			createBattle(
+				createEncounterSetup('bandits_at_the_gate', BANDIT_PLACEMENTS, state.roster, state.items)
+			).state,
+			'bandits_at_the_gate'
+		)
+	};
+	return toHudSnapshot(state).battle!;
+}
+
+/** The real authored bandit deployment with the full roster as a full route snapshot. */
+export function createBanditDeploymentSnapshot(): HudSnapshot {
+	const state = createInitialGameState(
+		createStarterItemProgress(),
+		createInitialQuest(),
+		FULL_ROSTER
+	);
+	state.mode = { kind: 'battle', session: createDeploymentSession('bandits_at_the_gate') };
+	return toHudSnapshot(state);
+}
+
+/** The real authored bandit deployment HUD with the full roster. */
+export function createBanditDeploymentHud(): HudDeployment {
+	return createBanditDeploymentSnapshot().deployment!;
+}
+
 /** The real 1v1 spar aimed at Lu with an engine-accepted forecast and a guarding counter. */
 export function createBattleHudWithForecast(): HudBattle {
 	const state = createInitialGameState(createStarterItemProgress());

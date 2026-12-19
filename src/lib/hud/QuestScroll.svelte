@@ -1,15 +1,13 @@
 <script lang="ts">
-	import type { HudQuestStep, MarkerProgress } from '$lib/game/simulation/types';
-	import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
+	import type { HudOpenQuest, HudQuestStep, MarkerProgress } from '$lib/game/simulation/types';
 	import type { QuestScrollMode } from './layout';
-
-	const CHAIN_TITLE = 'First Day at the Sect';
 
 	let {
 		variant,
 		modeLabel,
 		region,
 		quest,
+		openQuests = [],
 		objective,
 		markerProgress
 	}: {
@@ -17,6 +15,7 @@
 		modeLabel: string;
 		region: string | null;
 		quest: HudQuestStep | null;
+		openQuests?: HudOpenQuest[];
 		objective: string;
 		markerProgress: MarkerProgress | null;
 	} = $props();
@@ -27,13 +26,17 @@
 		}`
 	);
 	const titleParts = $derived(quest?.title.match(/^(\S+)\s+(.+)$/));
+	const duelSuffix = $derived(
+		quest?.chainId === 'first_day' && quest.stepIndex === quest.stepCount - 1
+	);
+	const dotCount = $derived(quest?.stepCount ?? 0);
 	let detailPinned = $state(false);
 </script>
 
 {#snippet title(duel = false)}
 	{#if titleParts}
 		<span class="step-hanzi hanzi" lang="zh">{titleParts[1]}</span>&#32;{titleParts[2]}{duel &&
-		quest?.stepIndex === 4
+		duelSuffix
 			? ' with the rival'
 			: ''}
 	{:else}
@@ -50,26 +53,38 @@
 	<div class="scroll-content" aria-live="polite">
 		<span class="sr-only">{modeLabel}</span>
 		{#if variant === 'full'}
-			<span class="chain-title">{CHAIN_TITLE}</span>
+			{#if quest}<span class="chain-title">{quest.chainTitle}</span>{/if}
 			{#if region}<span class="region-name">{region}</span>{/if}
 			{#if quest}<strong>{@render title()}</strong>{/if}
 			<p class="instruction">
 				{objective}{markerProgress ? ` · ${markerProgress.current}/${markerProgress.total}` : ''}
 			</p>
-			<div class="step-progress">
-				<div class="step-dots" aria-hidden="true">
-					{#each QUEST_STEPS as step, index (step.id)}
-						<span
-							class="step-dot"
-							class:done={quest === null || index < quest.stepIndex}
-							class:current={quest !== null && index === quest.stepIndex}
-							data-testid="quest-step-dot"
-							data-step={step.id}>{index + 1}</span
-						>
-					{/each}
+			{#if quest}
+				<div class="step-progress">
+					<div class="step-dots" aria-hidden="true">
+						{#each Array.from({ length: dotCount }, (_, index) => index) as index (index)}
+							<span
+								class="step-dot"
+								class:done={index < quest.stepIndex}
+								class:current={index === quest.stepIndex}
+								data-testid="quest-step-dot"
+								data-step={index}>{index + 1}</span
+							>
+						{/each}
+					</div>
+					<span class="step-count">Step {quest.stepIndex + 1} of {quest.stepCount}</span>
 				</div>
-				<span class="step-count">Step {quest ? quest.stepIndex + 1 : 5} of 5</span>
-			</div>
+			{/if}
+			{#if openQuests.length > 0}
+				<div class="open-quests" data-testid="open-quests">
+					<span class="open-quests-title">Also open</span>
+					<ul>
+						{#each openQuests as entry (entry.chainId)}
+							<li>{entry.chainTitle}</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
 		{:else}
 			<strong title={summary}>
 				<button
@@ -86,7 +101,7 @@
 				>{objective}</span
 			>
 			{#if quest}
-				<span class="step-count">Step {quest.stepIndex + 1} of 5</span>
+				<span class="step-count">Step {quest.stepIndex + 1} of {quest.stepCount}</span>
 			{/if}
 		{/if}
 	</div>
@@ -265,6 +280,34 @@
 		color: var(--ink-soft);
 		font-size: 10px;
 		white-space: nowrap;
+	}
+	.open-quests {
+		margin-top: 10px;
+		padding-top: 8px;
+		border-top: 1px solid color-mix(in srgb, var(--wood) 45%, transparent);
+	}
+	.open-quests-title {
+		color: var(--ink-soft);
+		font-size: 10px;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+	}
+	.open-quests ul {
+		margin: 4px 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	.open-quests li {
+		overflow: hidden;
+		color: var(--ink);
+		font-size: 12px;
+		font-weight: 600;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.open-quests li::before {
+		content: '· ';
+		color: var(--ink-soft);
 	}
 	@media (max-width: 720px) {
 		.quest-scroll.paper-panel {

@@ -53,12 +53,14 @@ import {
 	advanceOpenLines,
 	advanceQuest,
 	cloneQuestLines,
+	collectPointsRemaining,
 	createInitialQuest,
 	createInitialQuestLines,
 	lineStepFor,
 	markerProgress,
 	openQuestLines,
-	trackedQuest
+	trackedQuest,
+	type TrackedQuest
 } from './quest';
 import {
 	DASH_MARKERS,
@@ -108,6 +110,7 @@ import type {
 	HudBattleStep,
 	HudSnapshot,
 	InputSnapshot,
+	MarkerProgress,
 	QuestProgress,
 	QuickSlotNumber,
 	Vec2,
@@ -115,7 +118,7 @@ import type {
 } from './types';
 import type { QuestLineId } from './villageContent';
 
-const QUEST_COMPLETE_OBJECTIVE = 'First day complete — free roam';
+const QUEST_COMPLETE_OBJECTIVE = 'Village at peace — free roam';
 export const ITEM_FEEDBACK_DURATION = 3;
 const BATTLE_MOVE_SLOTS = ['basic', 'technique', 'finisher'] as const;
 
@@ -434,7 +437,7 @@ function cachedHudArtsSnapshot(state: GameState, known: ReadonlySet<ArtId>): Hud
 }
 
 export function toHudSnapshot(state: GameState): HudSnapshot {
-	const step = activeQuestStep(state.quest);
+	const tracked = trackedQuest(state);
 	const session = state.mode.kind === 'battle' ? state.mode.session : null;
 	const known = knownArts(state.roster, state.learnedArtIds);
 	const battle = session?.phase === 'combat' ? hudBattle(state, session, known) : null;
@@ -442,16 +445,26 @@ export function toHudSnapshot(state: GameState): HudSnapshot {
 		session?.phase === 'deployment' ? toHudDeployment(session, state.roster) : null;
 	return {
 		mode: state.mode.kind,
-		quest: step
-			? { stepIndex: state.quest.stepIndex, title: step.title, instruction: step.instruction }
+		quest: tracked
+			? {
+					chainId: tracked.chainId,
+					chainTitle: tracked.chainTitle,
+					stepIndex: tracked.stepIndex,
+					stepCount: tracked.stepCount,
+					title: tracked.step.title,
+					instruction: tracked.step.instruction
+				}
 			: null,
+		openQuests: openQuestLines(state)
+			.filter((line) => line.id !== tracked?.chainId)
+			.map((line) => ({ chainId: line.id, chainTitle: line.title })),
 		villagers: VILLAGERS.map((villager) => ({
 			id: villager.id,
 			name: villager.name,
 			position: { ...villagerPosition(villager.id) }
 		})),
-		objective: step?.instruction ?? QUEST_COMPLETE_OBJECTIVE,
-		markerProgress: markerProgress(state.quest),
+		objective: tracked?.step.instruction ?? QUEST_COMPLETE_OBJECTIVE,
+		markerProgress: hudMarkerProgress(state, tracked),
 		prompt: state.prompt,
 		dialogue: activeDialogueLine(state),
 		damageNumbers:
@@ -506,14 +519,34 @@ function hudInteractTarget(state: GameState): HudSnapshot['interactTarget'] {
 	};
 }
 
-function hudQuestTarget(state: GameState): HudSnapshot['questTarget'] {
-	const step = activeQuestStep(state.quest);
-	if (!step) {
+function hudMarkerProgress(state: GameState, tracked: TrackedQuest | null): MarkerProgress | null {
+	if (!tracked) {
 		return null;
 	}
+	if (tracked.step.kind === 'dashMarkers') {
+		return { current: state.quest.stepProgress, total: DASH_MARKERS.length };
+	}
+	if (tracked.step.kind === 'collect') {
+		const progress =
+			tracked.chainId === 'first_day' ? state.quest : state.questLines[tracked.chainId];
+		return { current: progress.stepProgress, total: tracked.step.points?.length ?? 0 };
+	}
+	return null;
+}
+
+function hudQuestTarget(state: GameState): HudSnapshot['questTarget'] {
+	const tracked = trackedQuest(state);
+	if (!tracked) {
+		return null;
+	}
+	const step = tracked.step;
 	if (step.targetId === 'gate_markers') {
 		const marker = DASH_MARKERS[state.quest.stepProgress];
 		return marker ? { id: 'gate_markers', position: { ...marker } } : null;
+	}
+	if (step.kind === 'collect') {
+		const point = collectPointsRemaining(state)[0];
+		return point ? { id: step.targetId, position: { ...point } } : null;
 	}
 	const target = interactTargets(state).find((entry) => entry.id === step.targetId);
 	return target ? { id: target.id, position: { ...target.position } } : null;
@@ -669,6 +702,8 @@ function hudBattle(state: GameState, session: BattleSession, known: ReadonlySet<
 		actedIds: [...session.shown.actedIds],
 		nextRound: [...session.shown.nextRound],
 		objective: ENCOUNTERS[session.encounterId].objective,
+		name: ENCOUNTERS[session.encounterId].name,
+		hanzi: ENCOUNTERS[session.encounterId].hanzi,
 		retryLabel: ENCOUNTERS[session.encounterId].retryLabel,
 		replayLabel: ENCOUNTERS[session.encounterId].replayLabel,
 		remainingFoes,
@@ -754,7 +789,7 @@ function battlePrompt(
 ): string {
 	// Concise lines fit the narrow feedback channel between the lower panels at 960 x 640.
 	if (error) return `${error.split(':')[0]} · R retry · Enter return`;
-	if (phase === 'result') return 'The spar is over.';
+	if (phase === 'result') return 'The battle is over.';
 	if (phase === 'busy') return 'Resolving the turn… Esc pauses';
 	if (selection.mode === 'facing') {
 		return 'Arrows face · Enter ends turn · Esc pauses';

@@ -2,7 +2,12 @@ import { page, userEvent } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { HudBattle } from '$lib/game/simulation/types';
-import { createBattleHud, createHudHost, createSquadBattleHud } from './battleFixture';
+import {
+	createBanditBattleHud,
+	createBattleHud,
+	createHudHost,
+	createSquadBattleHud
+} from './battleFixture';
 import BattleResultScroll from './BattleResultScroll.svelte';
 import { BATTLE_ICON_CELLS, atlasBackgroundPosition } from './labels';
 import './hud.css';
@@ -143,6 +148,85 @@ describe('BattleResultScroll', () => {
 			expect(reward.textContent).not.toContain('New art');
 			expect(reward.textContent).toContain('Sentinel: the known art needs no New badge.');
 			expect(reward.textContent).not.toContain('Teaches the Stone Palm external art.');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('names the bandit victory and pays its coin through the item art map', async () => {
+		const battle = createBanditBattleHud();
+		battle.phase = 'result';
+		battle.step = null;
+		battle.result = {
+			outcome: 'victory',
+			rewards: [
+				{
+					itemId: 'jade_coin',
+					count: 50,
+					kind: 'currency',
+					description: 'Jade currency traded with the village.',
+					isNewArt: false
+				},
+				{
+					itemId: 'lesser_healing_pill',
+					count: 2,
+					kind: 'consumable',
+					description: 'Restores 30 health.',
+					isNewArt: false
+				},
+				{
+					itemId: 'manual_still_lake',
+					count: 1,
+					kind: 'manual',
+					description: 'Teaches the Still Lake Method internal art.',
+					isNewArt: true
+				}
+			],
+			questAdvanced: true,
+			rounds: 7
+		};
+		const host = createHudHost(1180, 720);
+		const view = render(BattleResultScroll, {
+			target: host,
+			props: { battle, isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+		try {
+			await expect
+				.element(page.getByRole('dialog', { name: 'Battle victory' }))
+				.toBeInTheDocument();
+			const rows = host.querySelectorAll<HTMLElement>('[data-testid="battle-result-reward"]');
+			expect(rows).toHaveLength(3);
+			expect(rows[0].textContent).toContain('Jade Coin x50');
+			const coinMedallion = rows[0].querySelector<HTMLElement>('.item-medallion');
+			expect(coinMedallion).not.toBeNull();
+			expect(coinMedallion?.textContent).toBe('玉');
+			expect(rows[0].querySelector('.item-art')).toBeNull();
+			expect(rows[1].textContent).toContain('Lesser Healing Pill x2');
+			expect(rows[2].textContent).toContain('Manual: Still Lake Method x1');
+			expect(host.querySelector('[data-testid="battle-result-quest"]')?.textContent).toContain(
+				'Objective complete'
+			);
+			expect(host.querySelector('[data-testid="battle-result-join"]')).toBeNull();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('announces the joined disciple beside the objective on a winning errand', async () => {
+		const battle = resultBattle('victory');
+		battle.result = { ...battle.result!, questAdvanced: true, joinedName: 'Junior Sister Mei' };
+		const host = createHudHost(1180, 720);
+		const view = render(BattleResultScroll, {
+			target: host,
+			props: { battle, isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+		try {
+			const quest = host.querySelector<HTMLElement>('[data-testid="battle-result-quest"]')!;
+			expect(quest.textContent).toContain('Objective complete');
+			const join = quest.querySelector<HTMLElement>('[data-testid="battle-result-join"]')!;
+			expect(join.textContent).toContain('Junior Sister Mei joined the squad');
 		} finally {
 			await view.unmount();
 			host.remove();

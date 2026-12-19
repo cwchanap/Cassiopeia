@@ -14,11 +14,11 @@
 	const outcomeText = $derived.by(() => {
 		if (!forecast) return null;
 		if (forecast.actorDefeated) {
-			if (forecast.outcome !== 'ongoing') return 'The counter ends the spar';
+			if (forecast.outcome !== 'ongoing') return 'The counter ends the battle';
 			const actor = battle.fighters[forecast.actorId];
 			return `${actor?.shortName ?? 'The fighter'} falls to the counter · the battle continues`;
 		}
-		return forecast.outcome !== 'ongoing' ? 'This attack ends the spar' : null;
+		return forecast.outcome !== 'ongoing' ? 'This attack ends the battle' : null;
 	});
 
 	function facingLabel(percent: number): string {

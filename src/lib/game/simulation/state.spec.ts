@@ -2359,8 +2359,21 @@ describe('hud quest target and player position', () => {
 		});
 	});
 
-	it('returns no quest target once the quest is complete', () => {
+	it('points at the tracked errand target once the quest is complete', () => {
 		const state = atStep(QUEST_STEPS.length);
+		expect(toHudSnapshot(state).questTarget).toEqual({
+			id: 'junior_sister_mei',
+			position: getVillager('junior_sister_mei').position
+		});
+	});
+
+	it('returns no quest target once every quest line is closed', () => {
+		const state = atStep(QUEST_STEPS.length);
+		state.roster = cloneRoster(FULL_ROSTER);
+		state.questLines = {
+			...createInitialQuestLines(),
+			bandits_at_the_gate: { stepIndex: QUEST_LINES[4].steps.length, stepProgress: 0 }
+		};
 		expect(toHudSnapshot(state).questTarget).toBeNull();
 	});
 });
@@ -2524,7 +2537,8 @@ describe('first-day journey', () => {
 		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 		expect(state.itemFeedback).toMatch(/^Won: /);
 		expect(state.items.lastReward).not.toBeNull();
-		expect(hud().objective).toContain('free roam');
+		// The won spar leaves every errand open, so the chip tracks Mei's line instead of free roam.
+		expect(hud().objective).toBe(QUEST_LINES[0].steps[0].instruction);
 
 		stepGame(state, battleInput([{ type: 'return' }]), frame);
 		expect(state.mode).toEqual({ kind: 'explore' });
@@ -2653,30 +2667,148 @@ describe('battle result reward projection', () => {
 });
 
 describe('hud snapshot contract', () => {
-	it('exposes the active quest step index, title and instruction as plain data', () => {
+	it('exposes the tracked chain, step index, step count and instruction as plain data', () => {
 		const state = createInitialGameState();
 
 		expect(toHudSnapshot(state).quest).toEqual({
+			chainId: 'first_day',
+			chainTitle: 'First Day at the Sect',
 			stepIndex: 0,
+			stepCount: QUEST_STEPS.length,
 			title: QUEST_STEPS[0].title,
 			instruction: QUEST_STEPS[0].instruction
 		});
 
 		state.quest = { stepIndex: 1, stepProgress: 2 };
 		expect(toHudSnapshot(state).quest).toEqual({
+			chainId: 'first_day',
+			chainTitle: 'First Day at the Sect',
 			stepIndex: 1,
+			stepCount: QUEST_STEPS.length,
 			title: QUEST_STEPS[1].title,
 			instruction: QUEST_STEPS[1].instruction
 		});
 	});
 
-	it('reports no quest step but keeps a readable objective once the day is complete', () => {
+	it('tracks the first open errand once the day is complete and lists the other open lines', () => {
 		const state = createInitialGameState();
 		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		state.questLines = {
+			...createInitialQuestLines(),
+			shi_spar: { stepIndex: 0, stepProgress: 1 }
+		};
+
+		const hud = toHudSnapshot(state);
+		// The in-progress Shi line outranks the untouched lines, and Mei joins the open list.
+		expect(hud.quest).toEqual({
+			chainId: 'shi_spar',
+			chainTitle: QUEST_LINES[1].title,
+			stepIndex: 0,
+			stepCount: QUEST_LINES[1].steps.length,
+			title: QUEST_LINES[1].steps[0].title,
+			instruction: QUEST_LINES[1].steps[0].instruction
+		});
+		expect(hud.openQuests.map((line) => line.chainId)).toEqual([
+			'mei_darts',
+			'lan_medicine',
+			'tao_pair_spar'
+		]);
+		expect(hud.openQuests.map((line) => line.chainTitle)).toEqual(
+			[QUEST_LINES[0], QUEST_LINES[2], QUEST_LINES[3]].map((line) => line.title)
+		);
+		expect(hud.objective).toBe(QUEST_LINES[1].steps[0].instruction);
+	});
+
+	it('reports no quest step and the peace objective once every line is closed', () => {
+		const state = createInitialGameState();
+		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		state.roster = cloneRoster(FULL_ROSTER);
+		state.questLines = {
+			...createInitialQuestLines(),
+			bandits_at_the_gate: { stepIndex: QUEST_LINES[4].steps.length, stepProgress: 0 }
+		};
 
 		const hud = toHudSnapshot(state);
 		expect(hud.quest).toBeNull();
-		expect(hud.objective).toContain('free roam');
+		expect(hud.openQuests).toEqual([]);
+		expect(hud.objective).toBe('Village at peace — free roam');
+	});
+
+	it('counts collected darts in markerProgress while the tracked step is a collect', () => {
+		const state = createInitialGameState();
+		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		state.questLines = {
+			...createInitialQuestLines(),
+			mei_darts: { stepIndex: 1, stepProgress: 2 }
+		};
+
+		expect(toHudSnapshot(state).markerProgress).toEqual({ current: 2, total: 3 });
+
+		// A tracked talk step shows no count.
+		state.questLines = {
+			...createInitialQuestLines(),
+			mei_darts: { stepIndex: 0, stepProgress: 0 }
+		};
+		expect(toHudSnapshot(state).markerProgress).toBeNull();
+	});
+
+	it('points the quest target at the gate marker, then the next dart, then the step target', () => {
+		const state = createInitialGameState();
+		state.quest = { stepIndex: 1, stepProgress: 1 };
+		expect(toHudSnapshot(state).questTarget).toEqual({
+			id: 'gate_markers',
+			position: DASH_MARKERS[1]
+		});
+
+		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		state.questLines = {
+			...createInitialQuestLines(),
+			mei_darts: { stepIndex: 1, stepProgress: 2 }
+		};
+		const remaining = QUEST_LINES[0].steps[1].points!;
+		expect(toHudSnapshot(state).questTarget).toEqual({
+			id: 'practice_dart',
+			position: remaining[2]
+		});
+
+		state.questLines = {
+			...createInitialQuestLines(),
+			mei_darts: { stepIndex: 0, stepProgress: 0 }
+		};
+		expect(toHudSnapshot(state).questTarget?.id).toBe('junior_sister_mei');
+	});
+
+	it('projects the encounter name and hanzi beside the battle objective', () => {
+		const spar = toHudSnapshot(manualBattle()).battle!;
+		expect(spar.name).toBe('First-Day Spar');
+		expect(spar.hanzi).toBe('切磋');
+		expect(spar.objective).toBe('Win the spar');
+
+		const bandits = createInitialGameState();
+		bandits.mode = {
+			kind: 'battle',
+			session: createBattleSession(
+				createBattle(
+					createEncounterSetup(
+						'bandits_at_the_gate',
+						{
+							hero: { x: 4, z: 1 },
+							lu: { x: 3, z: 1 },
+							mei: { x: 5, z: 1 },
+							shi: { x: 6, z: 1 },
+							lan: { x: 4, z: 2 },
+							tao: { x: 5, z: 2 }
+						},
+						cloneRoster(FULL_ROSTER),
+						bandits.items
+					)
+				).state,
+				'bandits_at_the_gate'
+			)
+		};
+		const battle = toHudSnapshot(bandits).battle!;
+		expect(battle.name).toBe('Bandits at the Gate');
+		expect(battle.hanzi).toBe('敌');
 	});
 
 	it('lists every villager id, name and authored position through the HUD boundary', () => {
