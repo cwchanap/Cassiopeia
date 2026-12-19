@@ -34,17 +34,18 @@ export default defineConfig({
 		reuseExistingServer: false
 	},
 	testMatch: '**/*.e2e.{ts,js}',
-	// Dedicated projects keep the heavyweight practice, arts and battle-audio journeys in their
-	// own CI jobs while the default job still discovers every other E2E spec by pattern (demo,
-	// future specs), not by a positional allowlist. Local `bun run test:e2e`/`bun run test` runs
-	// all projects.
+	// Dedicated projects keep the heavyweight practice, arts, battle-audio and recruitment journeys
+	// in their own CI jobs while the default job still discovers every other E2E spec by pattern
+	// (demo, future specs), not by a positional allowlist. Local `bun run test:e2e`/`bun run test`
+	// runs all projects.
 	projects: [
 		{
 			name: 'default',
 			testIgnore: [
 				'**/squad-practice.e2e.{ts,js}',
 				'**/arts-scroll.e2e.{ts,js}',
-				'**/battle-audio.e2e.{ts,js}'
+				'**/battle-audio.e2e.{ts,js}',
+				'**/recruitment.e2e.{ts,js}'
 			]
 		},
 		{
@@ -58,6 +59,10 @@ export default defineConfig({
 		{
 			name: 'battle-audio',
 			testMatch: '**/battle-audio.e2e.{ts,js}'
+		},
+		{
+			name: 'recruitment',
+			testMatch: '**/recruitment.e2e.{ts,js}'
 		}
 	]
 });

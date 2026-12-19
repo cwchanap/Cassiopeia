@@ -153,3 +153,38 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 14
+
+  recruitment:
+    # The recruitment journeys declare 18 minutes of test budgets (780s + 300s) and run isolated
+    # from the default suite on the same Ubuntu 24.04 image; one worker at a time.
+    runs-on: ubuntu-24.04
+    # 25-minute ceiling: 18 min test budgets plus build/preview startup, browser install and
+    # reports.
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Install Chromium
+        run: bun x playwright install --with-deps chromium
+      - name: Restore DVC assets
+        uses: cwchanap/phoenix/.github/actions/restore-dvc-assets@d4d045a60a7250cad44ce99cbf7cff142cd6119c
+        with:
+          gdrive_credentials_data: ${{ secrets.GDRIVE_CREDENTIALS_DATA }}
+      - name: Run Playwright recruitment journeys
+        run: bun x playwright test --project=recruitment
+      - name: Upload Playwright report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-recruitment
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
