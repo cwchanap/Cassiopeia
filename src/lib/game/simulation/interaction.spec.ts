@@ -8,7 +8,8 @@ import {
 	nearestVillager,
 	type InteractTarget
 } from './interaction';
-import { getVillager, SHRINE_BELL, VILLAGERS } from './villageContent';
+import { getVillager, QUEST_LINES, QUEST_STEPS, SHRINE_BELL, VILLAGERS } from './villageContent';
+import { createInitialQuestLines } from './quest';
 
 const elder = getVillager('elder_shen');
 const lu = getVillager('senior_brother_lu');
@@ -54,18 +55,28 @@ describe('nearestInteractable', () => {
 
 describe('nearestVillager', () => {
 	it('reads Lu at his authored village post', () => {
-		const state = createInitialGameState();
-
-		expect(nearestVillager(state, lu.position)?.id).toBe('senior_brother_lu');
-		expect(nearestVillager(state, { x: lu.position.x + 6, z: lu.position.z })).toBeNull();
+		expect(nearestVillager(lu.position)?.id).toBe('senior_brother_lu');
+		expect(nearestVillager({ x: lu.position.x + 6, z: lu.position.z })).toBeNull();
 	});
 
 	it('locates Auntie Qin at her authored street post', () => {
-		const state = createInitialGameState();
 		const qin = getVillager('auntie_qin');
 		const beside = { x: qin.position.x - 0.5, z: qin.position.z };
 
-		expect(nearestVillager(state, beside)?.id).toBe('auntie_qin');
+		expect(nearestVillager(beside)?.id).toBe('auntie_qin');
+	});
+
+	it('never hands a nearby collect point to a villager', () => {
+		const state = createInitialGameState();
+		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		state.questLines = {
+			...createInitialQuestLines(),
+			mei_darts: { stepIndex: 1, stepProgress: 0 }
+		};
+		const dart = QUEST_LINES[0].steps[1].points![0];
+
+		expect(nearestInteractTarget(state, { x: dart.x - 0.5, z: dart.z })?.id).toBe('practice_dart');
+		expect(nearestVillager({ x: dart.x - 0.5, z: dart.z })).toBeNull();
 	});
 });
 
@@ -79,6 +90,28 @@ describe('interactTargets', () => {
 			const target = targets.find((entry) => entry.id === villager.id);
 			expect(target?.position).toEqual(villager.position);
 		}
+	});
+
+	it('adds the current dart point only while an open collect step runs', () => {
+		const state = createInitialGameState();
+		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		const darts = QUEST_LINES[0].steps[1].points!;
+
+		// Before the errand starts, no dart targets exist.
+		expect(interactTargets(state).some((target) => target.id === 'practice_dart')).toBe(false);
+
+		state.questLines = {
+			...createInitialQuestLines(),
+			mei_darts: { stepIndex: 1, stepProgress: 1 }
+		};
+		const targets = interactTargets(state).filter((target) => target.id === 'practice_dart');
+		expect(targets).toEqual([{ id: 'practice_dart', position: darts[1] }]);
+
+		state.questLines = {
+			...createInitialQuestLines(),
+			mei_darts: { stepIndex: 2, stepProgress: 0 }
+		};
+		expect(interactTargets(state).some((target) => target.id === 'practice_dart')).toBe(false);
 	});
 });
 
@@ -113,6 +146,6 @@ describe('shrine bell target', () => {
 		const beside = { x: zhu.position.x + 0.6, z: zhu.position.z };
 
 		expect(nearestInteractTarget(state, beside)?.id).toBe('old_zhu');
-		expect(nearestVillager(state, beside)?.id).toBe('old_zhu');
+		expect(nearestVillager(beside)?.id).toBe('old_zhu');
 	});
 });

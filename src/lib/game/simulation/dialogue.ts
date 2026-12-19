@@ -1,5 +1,5 @@
 import { getVillager, type VillagerContent } from './villageContent';
-import { activeQuestStep } from './quest';
+import { activeQuestStep, lineStepFor, type LineStep } from './quest';
 import type { GameMode, GameState, HudDialogue, QuestProgress, VillagerId } from './types';
 
 /** Practice lines are offered only once every quest step is done; earlier lines never change. */
@@ -10,9 +10,20 @@ export function practiceLinesFor(
 	return activeQuestStep(progress) === null ? (villager.practiceLines ?? null) : null;
 }
 
-export function dialogueLinesFor(progress: QuestProgress, villager: VillagerContent): string[] {
+/**
+ * Precedence: active first-day step, then the open line step targeting this villager, then
+ * practice lines, then ambient lines.
+ */
+export function dialogueLinesFor(
+	progress: QuestProgress,
+	villager: VillagerContent,
+	lineStep: LineStep | null = null
+): readonly string[] {
 	const step = activeQuestStep(progress);
 	if (step?.targetId !== villager.id) {
+		if (lineStep) {
+			return lineStep.step.lines ?? villager.questLines;
+		}
 		return practiceLinesFor(progress, villager) ?? villager.ambientLines;
 	}
 	if (step.kind === 'receiveItem' && progress.stepProgress !== 0) {
@@ -26,7 +37,7 @@ export function activeDialogueLine(state: GameState): HudDialogue | null {
 		return null;
 	}
 	const villager = getVillager(state.mode.villagerId);
-	const lines = dialogueLinesFor(state.quest, villager);
+	const lines = dialogueLinesFor(state.quest, villager, lineStepFor(state, villager.id));
 	return {
 		villagerId: state.mode.villagerId,
 		speaker: villager.name,
@@ -41,11 +52,15 @@ export type DialogueAdvance = {
 	finishedVillagerId: VillagerId | null;
 };
 
-export function advanceDialogue(mode: GameMode, progress: QuestProgress): DialogueAdvance | null {
+export function advanceDialogue(
+	mode: GameMode,
+	progress: QuestProgress,
+	lineStep: LineStep | null = null
+): DialogueAdvance | null {
 	if (mode.kind !== 'dialogue') {
 		return null;
 	}
-	const lines = dialogueLinesFor(progress, getVillager(mode.villagerId));
+	const lines = dialogueLinesFor(progress, getVillager(mode.villagerId), lineStep);
 	if (mode.lineIndex + 1 < lines.length) {
 		return {
 			mode: { kind: 'dialogue', villagerId: mode.villagerId, lineIndex: mode.lineIndex + 1 },
