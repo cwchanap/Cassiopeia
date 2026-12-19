@@ -4,6 +4,7 @@ import type { ItemProgress } from '../types';
 import {
 	LU_PROFILE,
 	SECT_HERO_TEMPLATE,
+	SECT_TRAINING_YARD_BOARD,
 	SECT_TRAINING_YARD_TERRAIN,
 	SENIOR_BROTHER_LU_TEMPLATE
 } from './content';
@@ -261,7 +262,7 @@ describe('authored encounters', () => {
 	it('keeps the solo Lu opponent and its exact original stats and order', () => {
 		const solo = ENCOUNTERS.first_day_spar;
 
-		expect(solo.terrain).toBe(SECT_TRAINING_YARD_TERRAIN);
+		expect(solo.board).toBe(SECT_TRAINING_YARD_BOARD);
 		expect(solo.startingCells).toEqual([{ x: 1, z: 3 }]);
 		expect(solo.defaultHeroCell).toEqual({ x: 1, z: 3 });
 		expect(solo.enemies).toHaveLength(1);
@@ -360,7 +361,7 @@ describe('authored encounters', () => {
 			}
 		];
 
-		expect(practice.terrain).toBe(SECT_TRAINING_YARD_TERRAIN);
+		expect(practice.board).toBe(SECT_TRAINING_YARD_BOARD);
 		expect(practice.enemies).toHaveLength(expected.length);
 		const engineProfiles: BattleAiProfile[] = practice.enemies.map((enemy) => enemy.profile);
 		expect(engineProfiles).toHaveLength(expected.length);
@@ -402,7 +403,7 @@ describe('authored encounters', () => {
 		expect(Object.isFrozen(DISCIPLES.hero.template)).toBe(true);
 		expect(Object.isFrozen(ENCOUNTERS)).toBe(true);
 		expect(Object.isFrozen(ENCOUNTERS.first_day_spar)).toBe(true);
-		expect(Object.isFrozen(ENCOUNTERS.first_day_spar.terrain)).toBe(true);
+		expect(Object.isFrozen(ENCOUNTERS.first_day_spar.board)).toBe(true);
 		expect(Object.isFrozen(ENCOUNTERS.first_day_spar.startingCells)).toBe(true);
 		expect(Object.isFrozen(ENCOUNTERS.first_day_spar.startingCells[0])).toBe(true);
 		expect(Object.isFrozen(ENCOUNTERS.first_day_spar.enemies)).toBe(true);

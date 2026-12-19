@@ -11,7 +11,8 @@ import {
 	getMoveTargets,
 	getReachableCells,
 	sectTrainingYardCellAt,
-	sectTrainingYardCellCentre
+	sectTrainingYardCellCentre,
+	SECT_TRAINING_YARD_BOARD
 } from '$lib/game/simulation/battle';
 import {
 	createBattleSession,
@@ -601,14 +602,17 @@ describe('scene lifecycle', () => {
 			)
 		};
 		const battleFrame = handle.render(state, 1 / 60);
-		const follow = battleCameraFocus({ x: 0, z: 0 }, sectTrainingYardCellCentre({ x: 1, z: 3 }));
+		const follow = battleCameraFocus(
+			{ x: 0, z: 0 },
+			sectTrainingYardCellCentre({ x: 1, z: 3 }, SECT_TRAINING_YARD_BOARD)
+		);
 		const expected = computeWuxiaCameraPose({
 			mode: 'battle',
 			playerPosition: state.player.position,
 			viewport,
 			battle: {
 				centre: { x: 0, z: 0 },
-				active: sectTrainingYardCellCentre({ x: 1, z: 3 }),
+				active: sectTrainingYardCellCentre({ x: 1, z: 3 }, SECT_TRAINING_YARD_BOARD),
 				width: 12,
 				depth: 12,
 				insets: TEST_BATTLE_INSETS
@@ -650,7 +654,7 @@ describe('scene lifecycle', () => {
 				viewport,
 				battle: {
 					centre: { x: 0, z: 0 },
-					active: sectTrainingYardCellCentre({ x: 1, z: 3 }),
+					active: sectTrainingYardCellCentre({ x: 1, z: 3 }, SECT_TRAINING_YARD_BOARD),
 					width: 12,
 					depth: 12,
 					insets: TEST_BATTLE_INSETS
@@ -690,7 +694,7 @@ describe('scene lifecycle', () => {
 		expect(frame!.pose.viewHeight).toBeGreaterThan(22);
 		for (let x = 0; x < 8; x += 1) {
 			for (let z = 0; z < 8; z += 1) {
-				const centre = sectTrainingYardCellCentre({ x, z });
+				const centre = sectTrainingYardCellCentre({ x, z }, SECT_TRAINING_YARD_BOARD);
 				const screen = projectWorldToScreen(
 					{ x: centre.x, y: 0, z: centre.z },
 					frame!.pose,
@@ -723,7 +727,7 @@ describe('scene lifecycle', () => {
 		};
 
 		handle.render(state, 1 / 60);
-		const battleCell = sectTrainingYardCellCentre({ x: 5, z: 3 });
+		const battleCell = sectTrainingYardCellCentre({ x: 5, z: 3 }, SECT_TRAINING_YARD_BOARD);
 		const duelist = actorAt(scene, battleCell);
 		expect(duelist).toBeDefined();
 		expect(duelist!.visible).toBe(true);
@@ -788,7 +792,10 @@ describe('scene lifecycle', () => {
 		expect(range.depthWrite).toBe(true);
 		expect(range.opacity).toBeGreaterThanOrEqual(0.5);
 		for (const tile of tiles) {
-			const cell = sectTrainingYardCellAt({ x: tile.position.x, z: tile.position.z });
+			const cell = sectTrainingYardCellAt(
+				{ x: tile.position.x, z: tile.position.z },
+				SECT_TRAINING_YARD_BOARD
+			);
 			expect(cell).not.toBeNull();
 			expect(tile.visible).toBe(reachable.has(`${cell!.x},${cell!.z}`));
 		}
@@ -825,8 +832,8 @@ describe('scene lifecycle', () => {
 		expect(dash).toBeLessThan(1);
 		const matrix = new THREE.Matrix4();
 		for (let index = 0; index < path.count; index++) {
-			const from = sectTrainingYardCellCentre(expected[index]);
-			const to = sectTrainingYardCellCentre(expected[index + 1]);
+			const from = sectTrainingYardCellCentre(expected[index], SECT_TRAINING_YARD_BOARD);
+			const to = sectTrainingYardCellCentre(expected[index + 1], SECT_TRAINING_YARD_BOARD);
 			path.getMatrixAt(index, matrix);
 			const middle = new THREE.Vector3().setFromMatrixPosition(matrix);
 			expect(middle.x).toBeCloseTo((from.x + to.x) / 2);
@@ -855,7 +862,10 @@ describe('scene lifecycle', () => {
 		);
 		state.mode = { kind: 'battle', session };
 		handle.render(state, 0);
-		const hero = actorAt(scene, sectTrainingYardCellCentre({ x: 1, z: 3 }))!;
+		const hero = actorAt(
+			scene,
+			sectTrainingYardCellCentre({ x: 1, z: 3 }, SECT_TRAINING_YARD_BOARD)
+		)!;
 		const ring = scene.getObjectByName('battle-hero-ring')!;
 
 		stepBattleSession(
@@ -888,7 +898,10 @@ describe('scene lifecycle', () => {
 		);
 		state.mode = { kind: 'battle', session };
 		handle.render(state, 0);
-		const hero = actorAt(scene, sectTrainingYardCellCentre({ x: 1, z: 3 }))!;
+		const hero = actorAt(
+			scene,
+			sectTrainingYardCellCentre({ x: 1, z: 3 }, SECT_TRAINING_YARD_BOARD)
+		)!;
 		const leg = new THREE.Object3D();
 		hero.userData.Leg_L = leg;
 
@@ -928,7 +941,10 @@ describe('scene lifecycle', () => {
 		);
 		state.mode = { kind: 'battle', session };
 		handle.render(state, 0);
-		const hero = actorAt(scene, sectTrainingYardCellCentre({ x: 1, z: 3 }))!;
+		const hero = actorAt(
+			scene,
+			sectTrainingYardCellCentre({ x: 1, z: 3 }, SECT_TRAINING_YARD_BOARD)
+		)!;
 		const leg = new THREE.Object3D();
 		hero.userData.Leg_L = leg;
 
@@ -964,7 +980,10 @@ describe('scene lifecycle', () => {
 		);
 		state.mode = { kind: 'battle', session };
 		handle.render(state, 0);
-		const hero = actorAt(scene, sectTrainingYardCellCentre({ x: 1, z: 3 }))!;
+		const hero = actorAt(
+			scene,
+			sectTrainingYardCellCentre({ x: 1, z: 3 }, SECT_TRAINING_YARD_BOARD)
+		)!;
 		const leg = new THREE.Object3D();
 		hero.userData.Leg_L = leg;
 
@@ -1007,7 +1026,7 @@ describe('scene lifecycle', () => {
 			const cells: string[] = [];
 			scene.traverseVisible((object) => {
 				if (!(object instanceof THREE.Mesh) || object.material.name !== materialName) return;
-				const cell = sectTrainingYardCellAt(object.position);
+				const cell = sectTrainingYardCellAt(object.position, SECT_TRAINING_YARD_BOARD);
 				if (cell) cells.push(cellKey(cell));
 			});
 			return cells.sort();
@@ -1117,7 +1136,7 @@ describe('scene lifecycle', () => {
 			const actor = scene.getObjectByName(`actor-${fighter.id}`);
 			expect(actor, fighter.id).toBeDefined();
 			expect(actor!.visible).toBe(true);
-			const centre = sectTrainingYardCellCentre(fighter.cell);
+			const centre = sectTrainingYardCellCentre(fighter.cell, SECT_TRAINING_YARD_BOARD);
 			expect(actor!.position.x).toBeCloseTo(centre.x);
 			expect(actor!.position.z).toBeCloseTo(centre.z);
 
@@ -1160,7 +1179,7 @@ describe('scene lifecycle', () => {
 			const z = positions.getZ(index);
 			const nearest = Math.min(
 				...encounter.startingCells.map((cell) => {
-					const centre = sectTrainingYardCellCentre(cell);
+					const centre = sectTrainingYardCellCentre(cell, SECT_TRAINING_YARD_BOARD);
 					return Math.hypot(x - centre.x, z - centre.z);
 				})
 			);
@@ -1193,7 +1212,7 @@ describe('scene lifecycle', () => {
 		expect(ringMaterialName(heroRing)).toBe('battle-ring-squad');
 		const cursor = scene.getObjectByName('battle-cursor')!;
 		expect(cursor.visible).toBe(true);
-		const cursorCell = sectTrainingYardCellCentre(session.cursor);
+		const cursorCell = sectTrainingYardCellCentre(session.cursor, SECT_TRAINING_YARD_BOARD);
 		expect(cursor.position.x).toBeCloseTo(cursorCell.x);
 		expect(cursor.position.z).toBeCloseTo(cursorCell.z);
 
@@ -1235,7 +1254,7 @@ describe('scene lifecycle', () => {
 		session.placements.lu = { x: 2, z: 2 };
 		handle.render(state, 1 / 60);
 		expect(lu.visible).toBe(true);
-		const placed = sectTrainingYardCellCentre({ x: 2, z: 2 });
+		const placed = sectTrainingYardCellCentre({ x: 2, z: 2 }, SECT_TRAINING_YARD_BOARD);
 		expect(lu.position.x).toBeCloseTo(placed.x);
 		expect(lu.position.z).toBeCloseTo(placed.z);
 		expect(ringMaterialName(scene.getObjectByName('battle-lu-ring')!)).toBe('battle-ring-squad');
@@ -1258,7 +1277,7 @@ describe('scene lifecycle', () => {
 			)
 		};
 		handle.render(state, 1 / 60);
-		const enemyLu = sectTrainingYardCellCentre({ x: 5, z: 3 });
+		const enemyLu = sectTrainingYardCellCentre({ x: 5, z: 3 }, SECT_TRAINING_YARD_BOARD);
 		expect(lu.position.x).toBeCloseTo(enemyLu.x);
 		expect(ringMaterialName(scene.getObjectByName('battle-lu-ring')!)).toBe('battle-ring-enemy');
 
@@ -1310,7 +1329,10 @@ describe('scene lifecycle', () => {
 		state.mode = { kind: 'battle', session };
 		const beginFrame = handle.render(state, 1 / 60)!;
 		const active = session.shown.activeId
-			? sectTrainingYardCellCentre(session.shown.fighters[session.shown.activeId].cell)
+			? sectTrainingYardCellCentre(
+					session.shown.fighters[session.shown.activeId].cell,
+					SECT_TRAINING_YARD_BOARD
+				)
 			: { x: 0, z: 0 };
 		const expected = computeWuxiaCameraPose({
 			mode: 'battle',
@@ -1353,7 +1375,7 @@ describe('scene lifecycle', () => {
 
 			for (const fighter of session.battle.fighters) {
 				const shown = session.shown.fighters[fighter.id];
-				const centre = sectTrainingYardCellCentre(shown.cell);
+				const centre = sectTrainingYardCellCentre(shown.cell, SECT_TRAINING_YARD_BOARD);
 				const head = projectWorldToScreen(
 					{ ...centre, y: BATTLE_HEAD_ANCHOR_HEIGHT },
 					frame.pose,

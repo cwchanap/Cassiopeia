@@ -12,7 +12,8 @@ import {
 	FULL_ROSTER,
 	INTERNAL_ARTS,
 	cloneRoster,
-	sectTrainingYardCellCentre
+	sectTrainingYardCellCentre,
+	SECT_TRAINING_YARD_BOARD
 } from '$lib/game/simulation/battle';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
 import {
@@ -1209,14 +1210,14 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 			viewport,
 			battle: {
 				centre: { x: 0, z: 0 },
-				active: sectTrainingYardCellCentre(heroCell),
+				active: sectTrainingYardCellCentre(heroCell, SECT_TRAINING_YARD_BOARD),
 				width: 12,
 				depth: 12,
 				insets: getBattleInsets(viewport)
 			}
 		});
 		const projected = projectWorldToScreen(
-			{ ...sectTrainingYardCellCentre(cell), y },
+			{ ...sectTrainingYardCellCentre(cell, SECT_TRAINING_YARD_BOARD), y },
 			pose,
 			viewport
 		);

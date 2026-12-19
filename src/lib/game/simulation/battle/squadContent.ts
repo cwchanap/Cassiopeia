@@ -6,11 +6,12 @@ import {
 	INTERNAL_ARTS,
 	LU_PROFILE,
 	SECT_HERO_TEMPLATE,
-	SECT_TRAINING_YARD_TERRAIN,
+	SECT_TRAINING_YARD_BOARD,
 	SENIOR_BROTHER_LU_TEMPLATE
 } from './content';
 import { movementBudget } from './rules';
 import type {
+	BattleBoard,
 	BattlePillId,
 	BattleSetup,
 	Cell,
@@ -77,7 +78,7 @@ export type Encounter = {
 	readonly retryLabel: string;
 	readonly replayLabel: string;
 	readonly deploy: boolean;
-	readonly terrain: readonly string[];
+	readonly board: BattleBoard;
 	readonly startingCells: readonly Readonly<Cell>[];
 	readonly defaultHeroCell: Readonly<Cell>;
 	readonly enemies: readonly EncounterEnemy[];
@@ -266,7 +267,7 @@ export const ENCOUNTERS: Readonly<Record<EncounterId, Encounter>> = deepFreeze({
 		retryLabel: 'Retry',
 		replayLabel: 'Spar again',
 		deploy: false,
-		terrain: SECT_TRAINING_YARD_TERRAIN,
+		board: SECT_TRAINING_YARD_BOARD,
 		startingCells: [{ x: 1, z: 3 }],
 		defaultHeroCell: { x: 1, z: 3 },
 		enemies: [
@@ -290,7 +291,7 @@ export const ENCOUNTERS: Readonly<Record<EncounterId, Encounter>> = deepFreeze({
 		retryLabel: 'Retry',
 		replayLabel: 'Practice again',
 		deploy: true,
-		terrain: SECT_TRAINING_YARD_TERRAIN,
+		board: SECT_TRAINING_YARD_BOARD,
 		startingCells: PRACTICE_STARTING_CELLS,
 		defaultHeroCell: { x: 1, z: 3 },
 		enemies: [
@@ -473,7 +474,7 @@ export function createEncounterSetup(
 	}
 
 	return {
-		terrain: encounter.terrain,
+		terrain: encounter.board.terrain,
 		fighters,
 		heroId: 'hero',
 		squadBag

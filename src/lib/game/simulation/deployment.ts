@@ -222,7 +222,7 @@ export function toHudDeployment(
 			name: enemy.name,
 			shortName: enemy.shortName,
 			cell: { ...enemy.cell },
-			position: sectTrainingYardCellCentre(enemy.cell),
+			position: sectTrainingYardCellCentre(enemy.cell, encounter.board),
 			maxHealth: enemy.template.maxHealth,
 			archetype: enemy.profile.archetype,
 			externalArtId: enemy.template.externalArtId,
@@ -234,7 +234,7 @@ export function toHudDeployment(
 		maxCount: DEPLOYMENT_SQUAD_LIMIT,
 		selectedDiscipleId: session.selectedDiscipleId,
 		cursor: { ...session.cursor },
-		cursorWorld: sectTrainingYardCellCentre(session.cursor),
+		cursorWorld: sectTrainingYardCellCentre(session.cursor, encounter.board),
 		prompt: deploymentPrompt(session),
 		// Begin always starts from committed placements, even while a card is selected.
 		beginEnabled: true,
@@ -294,7 +294,7 @@ function placementProblem(
 	if (!encounter.startingCells.some((entry) => sameCell(entry, cell))) {
 		return 'Choose a jade starting cell';
 	}
-	const terrain = TERRAIN_BY_CHAR[encounter.terrain[cell.z][cell.x]];
+	const terrain = TERRAIN_BY_CHAR[encounter.board.terrain[cell.z][cell.x]];
 	if (terrain !== 'ground' && terrain !== 'bamboo') return 'That starting cell is blocked';
 	for (const [id, placed] of Object.entries(session.placements)) {
 		if (id !== discipleId && placed && sameCell(placed, cell)) return 'That starting cell is taken';
@@ -356,7 +356,7 @@ function isBoardCell(session: DeploymentSession, cell: Cell): boolean {
 }
 
 function boardDimensions(session: DeploymentSession): { columns: number; rows: number } {
-	return sectTrainingYardDimensions(ENCOUNTERS[session.encounterId].terrain);
+	return sectTrainingYardDimensions(ENCOUNTERS[session.encounterId].board.terrain);
 }
 
 function clamp(value: number, minimum: number, maximum: number): number {

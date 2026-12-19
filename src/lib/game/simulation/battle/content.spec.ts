@@ -1,22 +1,29 @@
 import { describe, expect, it } from 'vitest';
+import { SHRINE_BELL } from '../villageContent';
+import layout from '../../world-layout.json';
 import {
+	BAMBOO_SHRINE_GROVE_BOARD,
+	BAMBOO_SHRINE_GROVE_TERRAIN,
 	EXTERNAL_ARTS,
 	INTERNAL_ARTS,
 	LU_PROFILE,
 	MOVES,
 	SECT_HERO_TEMPLATE,
+	SECT_TRAINING_YARD_BOARD,
 	SECT_TRAINING_YARD_CELL_SIZE,
 	SECT_TRAINING_YARD_ORIGIN,
 	SECT_TRAINING_YARD_POST_CELLS,
 	SECT_TRAINING_YARD_TERRAIN,
 	SENIOR_BROTHER_LU_TEMPLATE,
 	STARTER_BATTLE_TERRAIN,
+	boardFrame,
 	sectTrainingYardCellAt,
 	sectTrainingYardCellCentre,
 	sectTrainingYardDimensions
 } from './content';
-import { TERRAIN_BY_CHAR } from './grid';
-import type { ExternalArtId, MoveId, MoveTargeting } from './types';
+import { TERRAIN_BY_CHAR, legalAimCells } from './grid';
+import { createBattle } from './rules';
+import type { Cell, ExternalArtId, MoveId, MoveTargeting } from './types';
 
 const EXTERNAL_ART_IDS: ExternalArtId[] = [
 	'sect_sword_form',
@@ -284,6 +291,195 @@ function cellsWith(char: string): string[] {
 	return cells;
 }
 
+describe('sect training yard board', () => {
+	it('wraps the authored terrain and origin', () => {
+		expect(SECT_TRAINING_YARD_BOARD.terrain).toBe(SECT_TRAINING_YARD_TERRAIN);
+		expect(SECT_TRAINING_YARD_BOARD.origin).toBe(SECT_TRAINING_YARD_ORIGIN);
+		expect(boardFrame(SECT_TRAINING_YARD_BOARD)).toEqual({
+			centre: { x: 0, z: 0 },
+			width: 12,
+			depth: 12
+		});
+	});
+});
+
+describe('bamboo shrine grove terrain', () => {
+	const grove = BAMBOO_SHRINE_GROVE_BOARD;
+	const groveTerrain = BAMBOO_SHRINE_GROVE_TERRAIN;
+	const columns = groveTerrain[0].length;
+	const rows = groveTerrain.length;
+	const cellSize = SECT_TRAINING_YARD_CELL_SIZE;
+
+	const cellOf = (point: { x: number; z: number }): Cell => ({
+		x: Math.floor((point.x - grove.origin.x) / cellSize),
+		z: Math.floor((point.z - grove.origin.z) / cellSize)
+	});
+	const inGrove = (point: { x: number; z: number }): boolean =>
+		point.x >= grove.origin.x &&
+		point.x < grove.origin.x + columns * cellSize &&
+		point.z >= grove.origin.z &&
+		point.z < grove.origin.z + rows * cellSize;
+	const charAt = (cell: Cell): string => groveTerrain[cell.z][cell.x];
+
+	it('is a frozen 10 x 8 board at the shrine lawn origin', () => {
+		expect(rows).toBe(8);
+		for (const row of groveTerrain) {
+			expect(row).toHaveLength(10);
+		}
+		for (const char of groveTerrain.join('')) {
+			expect(TERRAIN_BY_CHAR[char]).toBeDefined();
+		}
+		expect(grove.origin).toEqual({ x: -52.25, z: -14.75 });
+		expect(Object.isFrozen(grove)).toBe(true);
+		expect(Object.isFrozen(grove.terrain)).toBe(true);
+		expect(Object.isFrozen(grove.origin)).toBe(true);
+		expect(boardFrame(grove)).toEqual({
+			centre: { x: -44.75, z: -8.75 },
+			width: 15,
+			depth: 12
+		});
+	});
+
+	it('marks every grove tree, prop and the shrine bell, and every blocker has that scenery', () => {
+		const blockers = new Set<string>();
+		for (const tree of layout.trees) {
+			if (!inGrove(tree)) continue;
+			expect(charAt(cellOf(tree))).toBe('T');
+		}
+		for (const prop of layout.props) {
+			if (!inGrove(prop)) continue;
+			expect(charAt(cellOf(prop))).toBe('#');
+			blockers.add(`${cellOf(prop).x},${cellOf(prop).z}`);
+		}
+		expect(inGrove(SHRINE_BELL.position)).toBe(true);
+		expect(charAt(cellOf(SHRINE_BELL.position))).toBe('#');
+		blockers.add(`${cellOf(SHRINE_BELL.position).x},${cellOf(SHRINE_BELL.position).z}`);
+
+		for (const [z, row] of groveTerrain.entries()) {
+			for (const [x, char] of [...row].entries()) {
+				if (char !== '#') continue;
+				expect(blockers.has(`${x},${z}`)).toBe(true);
+			}
+		}
+	});
+
+	it('keeps building footprints off the board', () => {
+		for (const building of layout.buildings) {
+			const overlaps =
+				building.x + building.width / 2 > grove.origin.x &&
+				building.x - building.width / 2 < grove.origin.x + columns * cellSize &&
+				building.z + building.depth / 2 > grove.origin.z &&
+				building.z - building.depth / 2 < grove.origin.z + rows * cellSize;
+			expect(overlaps).toBe(false);
+		}
+	});
+
+	it('joins the two banks only through the bridge cell', () => {
+		const bridge = { x: groveTerrain[4].indexOf('='), z: 4 };
+		const enterable = (cell: Cell): boolean => {
+			const value = TERRAIN_BY_CHAR[groveTerrain[cell.z]?.[cell.x] ?? ''];
+			return value === 'ground' || value === 'bamboo';
+		};
+		const north: Cell[] = [];
+		const south: Cell[] = [];
+		for (let z = 0; z < rows; z += 1) {
+			for (let x = 0; x < columns; x += 1) {
+				if (!enterable({ x, z })) continue;
+				(z < 4 ? north : south).push({ x, z });
+			}
+		}
+		const reachableFrom = (start: Cell, blocked: Cell): Set<string> => {
+			const seen = new Set([`${start.x},${start.z}`]);
+			const queue = [start];
+			while (queue.length > 0) {
+				const current = queue.shift()!;
+				for (const [dx, dz] of [
+					[0, -1],
+					[1, 0],
+					[0, 1],
+					[-1, 0]
+				] as const) {
+					const next = { x: current.x + dx, z: current.z + dz };
+					const key = `${next.x},${next.z}`;
+					if (seen.has(key) || !enterable(next) || (next.x === blocked.x && next.z === blocked.z)) {
+						continue;
+					}
+					seen.add(key);
+					queue.push(next);
+				}
+			}
+			return seen;
+		};
+
+		// With the bridge the board is one component, so squad and bandit starts can meet.
+		const joined = reachableFrom(north[0], { x: -1, z: -1 });
+		for (const start of [...north, ...south]) {
+			expect(joined.has(`${start.x},${start.z}`)).toBe(true);
+		}
+		// Removing it strands every north-bank (squad) cell from every south-bank (bandit) cell.
+		for (const start of north) {
+			const stranded = reachableFrom(start, bridge);
+			for (const target of south) {
+				expect(stranded.has(`${target.x},${target.z}`)).toBe(false);
+			}
+		}
+	});
+
+	it('stops a dart ray at a thicket and crosses the stream', () => {
+		const battle = createBattle({
+			terrain: BAMBOO_SHRINE_GROVE_TERRAIN,
+			fighters: [
+				{
+					id: 'darter',
+					side: 'squad',
+					template: {
+						maxHealth: 10,
+						power: 1,
+						agility: 1,
+						externalArtId: 'willow_darts',
+						internalArtId: 'sect_breathing'
+					},
+					cell: { x: 5, z: 5 },
+					facing: 'N'
+				},
+				{
+					id: 'target',
+					side: 'enemy',
+					template: {
+						maxHealth: 10,
+						power: 1,
+						agility: 1,
+						externalArtId: 'sect_sword_form',
+						internalArtId: 'sect_breathing'
+					},
+					cell: { x: 9, z: 0 },
+					facing: 'S'
+				}
+			],
+			heroId: 'darter'
+		});
+		const aims = legalAimCells(battle.state.map, { x: 5, z: 5 }, MOVES.dart_toss.targeting);
+		const keys = new Set(aims.map((aim) => `${aim.x},${aim.z}`));
+		expect(keys.has('5,4')).toBe(true); // the stream itself is a legal dart aim
+		expect(keys.has('5,3')).toBe(true); // the ray crosses the water to the far bank
+		expect(keys.has('6,5')).toBe(true);
+		expect(keys.has('7,5')).toBe(false); // the east thicket stops the ray
+		expect(keys.has('2,5')).toBe(false); // the west thicket stops the ray
+	});
+
+	it('round-trips grove cell centres through the inverse picker', () => {
+		expect(sectTrainingYardCellCentre({ x: 5, z: 0 }, grove)).toEqual({ x: -44, z: -14 });
+		for (let z = 0; z < rows; z += 1) {
+			for (let x = 0; x < columns; x += 1) {
+				const centre = sectTrainingYardCellCentre({ x, z }, grove);
+				expect(sectTrainingYardCellAt(centre, grove)).toEqual({ x, z });
+			}
+		}
+		expect(sectTrainingYardCellAt({ x: -52.26, z: -8 }, grove)).toBeNull();
+		expect(sectTrainingYardCellAt({ x: -37.25, z: -8 }, grove)).toBeNull();
+	});
+});
+
 describe('sect training yard terrain', () => {
 	it('is an 8 x 8 yard whose only blockers and cover match the courtyard props', () => {
 		expect(SECT_TRAINING_YARD_TERRAIN).toHaveLength(8);
@@ -302,6 +498,7 @@ describe('sect training yard terrain', () => {
 	it('freezes the authored yard like the shared content catalogs', () => {
 		expect(Object.isFrozen(SECT_TRAINING_YARD_TERRAIN)).toBe(true);
 		expect(Object.isFrozen(SECT_TRAINING_YARD_ORIGIN)).toBe(true);
+		expect(Object.isFrozen(SECT_TRAINING_YARD_BOARD)).toBe(true);
 		expect(Object.isFrozen(SECT_TRAINING_YARD_POST_CELLS)).toBe(true);
 		expect(Object.isFrozen(LU_PROFILE)).toBe(true);
 	});
@@ -323,7 +520,11 @@ describe('sect training yard transform', () => {
 			{ x: 3, z: 0 },
 			{ x: 5, z: 0 }
 		]);
-		expect(SECT_TRAINING_YARD_POST_CELLS.map((cell) => sectTrainingYardCellCentre(cell))).toEqual([
+		expect(
+			SECT_TRAINING_YARD_POST_CELLS.map((cell) =>
+				sectTrainingYardCellCentre(cell, SECT_TRAINING_YARD_BOARD)
+			)
+		).toEqual([
 			{ x: -2.25, z: -5.25 },
 			{ x: -0.75, z: -5.25 },
 			{ x: 2.25, z: -5.25 }
@@ -331,9 +532,23 @@ describe('sect training yard transform', () => {
 	});
 
 	it('places cell centres from the fixed origin and size', () => {
-		expect(sectTrainingYardCellCentre({ x: 0, z: 0 })).toEqual({ x: -5.25, z: -5.25 });
-		expect(sectTrainingYardCellCentre({ x: 7, z: 7 })).toEqual({ x: 5.25, z: 5.25 });
-		expect(sectTrainingYardCellCentre({ x: 2, z: 1 }, ['......', '......'])).toEqual({
+		expect(sectTrainingYardCellCentre({ x: 0, z: 0 }, SECT_TRAINING_YARD_BOARD)).toEqual({
+			x: -5.25,
+			z: -5.25
+		});
+		expect(sectTrainingYardCellCentre({ x: 7, z: 7 }, SECT_TRAINING_YARD_BOARD)).toEqual({
+			x: 5.25,
+			z: 5.25
+		});
+		expect(
+			sectTrainingYardCellCentre(
+				{ x: 2, z: 1 },
+				{
+					terrain: ['......', '......'],
+					origin: SECT_TRAINING_YARD_ORIGIN
+				}
+			)
+		).toEqual({
 			x: -2.25,
 			z: -3.75
 		});
@@ -342,26 +557,42 @@ describe('sect training yard transform', () => {
 	it('round-trips every cell centre through the inverse picker and rejects off-board points', () => {
 		for (let z = 0; z < 8; z += 1) {
 			for (let x = 0; x < 8; x += 1) {
-				const centre = sectTrainingYardCellCentre({ x, z });
-				expect(sectTrainingYardCellAt(centre)).toEqual({ x, z });
+				const centre = sectTrainingYardCellCentre({ x, z }, SECT_TRAINING_YARD_BOARD);
+				expect(sectTrainingYardCellAt(centre, SECT_TRAINING_YARD_BOARD)).toEqual({ x, z });
 			}
 		}
 
-		expect(sectTrainingYardCellAt({ x: -6.01, z: 0 })).toBeNull();
-		expect(sectTrainingYardCellAt({ x: 6, z: 0 })).toBeNull();
-		expect(sectTrainingYardCellAt({ x: 0, z: -6.01 })).toBeNull();
-		expect(sectTrainingYardCellAt({ x: 0, z: 6 })).toBeNull();
+		expect(sectTrainingYardCellAt({ x: -6.01, z: 0 }, SECT_TRAINING_YARD_BOARD)).toBeNull();
+		expect(sectTrainingYardCellAt({ x: 6, z: 0 }, SECT_TRAINING_YARD_BOARD)).toBeNull();
+		expect(sectTrainingYardCellAt({ x: 0, z: -6.01 }, SECT_TRAINING_YARD_BOARD)).toBeNull();
+		expect(sectTrainingYardCellAt({ x: 0, z: 6 }, SECT_TRAINING_YARD_BOARD)).toBeNull();
 	});
 
 	it('validates cells against the terrain-derived bounds', () => {
-		expect(sectTrainingYardCellCentre({ x: 2, z: 1 }, ['......', '......'])).toEqual({
+		expect(
+			sectTrainingYardCellCentre(
+				{ x: 2, z: 1 },
+				{
+					terrain: ['......', '......'],
+					origin: SECT_TRAINING_YARD_ORIGIN
+				}
+			)
+		).toEqual({
 			x: -2.25,
 			z: -3.75
 		});
-		expect(() => sectTrainingYardCellCentre({ x: -1, z: 0 })).toThrow();
-		expect(() => sectTrainingYardCellCentre({ x: 8, z: 0 })).toThrow();
-		expect(() => sectTrainingYardCellCentre({ x: 0.5, z: 0 })).toThrow();
-		expect(() => sectTrainingYardCellCentre({ x: 6, z: 0 }, ['......', '......'])).toThrow();
+		expect(() => sectTrainingYardCellCentre({ x: -1, z: 0 }, SECT_TRAINING_YARD_BOARD)).toThrow();
+		expect(() => sectTrainingYardCellCentre({ x: 8, z: 0 }, SECT_TRAINING_YARD_BOARD)).toThrow();
+		expect(() => sectTrainingYardCellCentre({ x: 0.5, z: 0 }, SECT_TRAINING_YARD_BOARD)).toThrow();
+		expect(() =>
+			sectTrainingYardCellCentre(
+				{ x: 6, z: 0 },
+				{
+					terrain: ['......', '......'],
+					origin: SECT_TRAINING_YARD_ORIGIN
+				}
+			)
+		).toThrow();
 	});
 });
 

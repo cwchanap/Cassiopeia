@@ -552,7 +552,7 @@ function hudBattle(state: GameState, session: BattleSession, known: ReadonlySet<
 	const moveCost = reachableCost(reachable, selection.cursor);
 	const cellTag: HudBattleCellTag = {
 		cell: { ...selection.cursor },
-		world: sectTrainingYardCellCentre(selection.cursor),
+		world: sectTrainingYardCellCentre(selection.cursor, ENCOUNTERS[session.encounterId].board),
 		terrain: battle.map.terrain[selection.cursor.z][selection.cursor.x],
 		cost: moveCost,
 		budget: displayFighter.moveBudget

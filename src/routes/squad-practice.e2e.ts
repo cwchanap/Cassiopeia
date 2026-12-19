@@ -39,7 +39,7 @@ const REFERENCE_SIZES = [
 	{ width: 1180, height: 720 }
 ];
 
-const YARD = sectTrainingYardDimensions(ENCOUNTERS.practice_spar.terrain);
+const YARD = sectTrainingYardDimensions(ENCOUNTERS.practice_spar.board.terrain);
 const BOARD_WIDTH = YARD.columns * SECT_TRAINING_YARD_CELL_SIZE;
 const BOARD_DEPTH = YARD.rows * SECT_TRAINING_YARD_CELL_SIZE;
 const BOARD_CENTRE = {
@@ -107,7 +107,11 @@ function deploymentPoint(cell: Cell, viewport: WuxiaViewport) {
 			insets: getBattleInsets(viewport, 'deployment')
 		}
 	});
-	return projectWorldToScreen({ ...sectTrainingYardCellCentre(cell), y: 0 }, pose, viewport);
+	return projectWorldToScreen(
+		{ ...sectTrainingYardCellCentre(cell, ENCOUNTERS.practice_spar.board), y: 0 },
+		pose,
+		viewport
+	);
 }
 
 test.use({ viewport: VIEWPORT });

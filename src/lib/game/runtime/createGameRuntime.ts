@@ -22,6 +22,7 @@ import {
 } from '$lib/game/runtime/save';
 import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simulation/state';
 import {
+	ENCOUNTERS,
 	getMoveTargets,
 	sectTrainingYardCellAt,
 	sectTrainingYardCellCentre,
@@ -256,9 +257,10 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 			pointerOnBoard = false;
 			return;
 		}
-		const groundCell = sectTrainingYardCellAt(ground);
-		let cell = groundCell;
 		const session = state.mode.session;
+		const board = ENCOUNTERS[session.encounterId].board;
+		const groundCell = sectTrainingYardCellAt(ground, board);
+		let cell = groundCell;
 		if (session.phase === 'combat') {
 			const selection = session.selection;
 			if (selection.mode === 'aim' && selection.moveId) {
@@ -274,7 +276,7 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 						// entry, so they must not consume the closest-body budget.
 						const aim = targets.find((target) => target.targetIds.includes(fighterId))?.aim;
 						if (!aim) continue;
-						const position = sectTrainingYardCellCentre(fighter.cell);
+						const position = sectTrainingYardCellCentre(fighter.cell, board);
 						const body = projectWorldToScreen({ ...position, y: 1.1 }, frame.pose, frame.viewport);
 						const distance = Math.hypot(point.x - body.x, point.y - body.y);
 						if (body.inView && distance < closest) {
