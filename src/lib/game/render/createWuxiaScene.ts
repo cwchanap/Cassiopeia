@@ -879,7 +879,7 @@ function createGroveDressing(
 		new THREE.PlaneGeometry(cell, cell).rotateX(-Math.PI / 2),
 		resources
 	);
-	const plankGeometry = geometry(new THREE.BoxGeometry(cell * 0.9, 0.08, cell * 1.3), resources);
+	const plankGeometry = geometry(new THREE.BoxGeometry(cell * 0.9, 0.06, cell), resources);
 	for (const [z, row] of board.terrain.entries()) {
 		for (const [x, char] of [...row].entries()) {
 			const centre = sectTrainingYardCellCentre({ x, z }, board);
@@ -896,7 +896,9 @@ function createGroveDressing(
 			} else if (char === '=') {
 				const plank = new THREE.Mesh(plankGeometry, materials.wood);
 				plank.name = 'grove-plank';
-				plank.position.set(centre.x, 0.02, centre.z);
+				// Top (0.03) stays below the highlight tiles (0.033) and grid lines (0.035) so the
+				// crossing keeps its battle cues; the water plane (-0.1) stays below the plank.
+				plank.position.set(centre.x, 0, centre.z);
 				group.add(plank);
 			}
 		}

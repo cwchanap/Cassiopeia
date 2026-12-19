@@ -1781,6 +1781,33 @@ describe('scene lifecycle', () => {
 		handle.dispose();
 	});
 
+	test('keeps the grove plank below the crossing battle cues', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+
+		// The opaque plank must not bury the crossing's range/target highlights or grid lines, and
+		// the stream stays below it. Heights are read off the built objects so either regression fails.
+		const plank = scene.getObjectByName('grove-plank') as THREE.Mesh;
+		const halfThickness = (plank.geometry as THREE.BoxGeometry).parameters.height / 2;
+		const board = scene.getObjectByName('battle-board-10x8')!;
+		const grid = board.children.find(
+			(child) => child.type === 'LineSegments'
+		) as THREE.LineSegments;
+		const gridY = grid.geometry.getAttribute('position').getY(0);
+		const tileY = Math.min(
+			...board.children
+				.filter((child) => child instanceof THREE.Mesh && child.position.y > 0)
+				.map((child) => child.position.y)
+		);
+		expect(plank.position.y + halfThickness).toBeLessThan(tileY);
+		expect(plank.position.y + halfThickness).toBeLessThan(gridY);
+		expect(plank.position.y - halfThickness).toBeGreaterThan(
+			scene.getObjectByName('grove-water')!.position.y
+		);
+
+		handle.dispose();
+	});
+
 	test('shows the four disciple actors at their posts and repositions them in battle', () => {
 		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
 		const { handle, scene } = createScene();
