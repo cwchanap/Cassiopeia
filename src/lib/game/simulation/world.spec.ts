@@ -93,6 +93,31 @@ it('reaches the walkable shrine frontage holding the bell and Old Zhu', () => {
 	}
 });
 
+it('reaches Sister Lan from Auntie Qin around the shrine lanes, not through the walls', () => {
+	const qin = getVillager('auntie_qin');
+	const lan = getVillager('sister_lan');
+	expect(canStandAt(lan.position)).toBe(true);
+
+	// The direct bearing crosses the closed courtyards; the walk stops at their west wall face.
+	const direct = moveThroughWorld(qin.position, lan.position);
+	expect(direct.x).toBeCloseTo(-27.3, 1);
+	expect(direct.z).toBeCloseTo(lan.position.z, 5);
+
+	let position = { ...qin.position };
+	for (const waypoint of [
+		{ x: 0, z: -9.5 },
+		{ x: 0, z: 8.5 },
+		{ x: -44, z: 8.5 },
+		{ x: -44, z: -9 },
+		SHRINE_BELL.position,
+		lan.position
+	]) {
+		position = moveThroughWorld(position, waypoint);
+		expect(position.x).toBeCloseTo(waypoint.x);
+		expect(position.z).toBeCloseTo(waypoint.z);
+	}
+});
+
 it('keeps Peddler Wei on the walkable market path inside Jadebank Market', () => {
 	const wei = getVillager('peddler_wei');
 	expect(canStandAt(wei.position)).toBe(true);
