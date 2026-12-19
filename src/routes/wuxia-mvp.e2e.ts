@@ -22,6 +22,7 @@ import {
 	DASH_MARKERS,
 	getVillager,
 	PLAYER_SPAWN,
+	QUEST_LINES,
 	QUEST_STEPS
 } from '$lib/game/simulation/villageContent';
 import type { Vec2 } from '$lib/game/simulation/types';
@@ -32,6 +33,12 @@ import { walkLeg } from '$lib/test-harness/walkLeg';
 const VIEWPORT = { width: 960, height: 640 };
 const QIN_ANCHOR_HEIGHT = 1.95;
 const QIN_PROBE_HEIGHT = 0.45;
+
+// After the earned spar (hero + Lu), the chip tracks Mei's open errand instead of free roam.
+const MEI_ERRAND = {
+	objective: QUEST_LINES[0].steps[0].instruction,
+	stepCount: `Step 1 of ${QUEST_LINES[0].steps.length}`
+};
 
 // Sanity check only; build identity comes from the launched preview's readiness output.
 async function expectCassiopeia(page: Page): Promise<void> {
@@ -880,14 +887,16 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await page.keyboard.press('Enter');
 	await expect(battleResult).toBeHidden();
 	await expect(battleHud).toHaveCount(0);
+	// With hero + Lu earned, the chip tracks the first open errand instead of free roam.
 	await Promise.all([
-		expect(page.getByTestId('objective-chip')).toContainText('free roam'),
+		expect(page.getByTestId('objective-chip')).toContainText(MEI_ERRAND.objective),
+		expect(page.getByTestId('objective-chip')).toContainText(MEI_ERRAND.stepCount),
 		expect(prompt).toHaveText('Press E to speak with Senior Brother Lu')
 	]);
 
 	await page.reload();
 	await expect(page.getByTestId('game-shell')).toBeVisible();
-	await expect(page.getByTestId('objective-chip')).toContainText('free roam');
+	await expect(page.getByTestId('objective-chip')).toContainText(MEI_ERRAND.objective);
 	// The maroon signature matches the loaded GLB robe — the procedural fallback is
 	// teal-grey, so the probe must wait for assets to be ready like the opening probe.
 	await expect(page.locator('canvas')).not.toHaveAttribute('data-assets', 'loading', {
@@ -939,7 +948,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	}
 	await page.getByTestId('deployment-return').click();
 	await expect(deployment).toHaveCount(0, { timeout: 30000 });
-	await expect(page.getByTestId('objective-chip')).toContainText('free roam');
+	await expect(page.getByTestId('objective-chip')).toContainText(MEI_ERRAND.objective);
 	markPhase('roster-practice');
 
 	// The earned v5 save is authoritative. A valid, distinguishable v2 save alone (v5 removed)
