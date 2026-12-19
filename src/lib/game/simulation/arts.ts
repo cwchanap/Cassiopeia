@@ -162,7 +162,8 @@ const ART_DESCRIPTIONS: Readonly<Record<ArtId, string>> = {
 	willow_darts: 'Thrown darts that strike from range and finish with a falling volley.',
 	sect_breathing: 'Foundational breathing that deepens the qi pool and gathers steadily.',
 	iron_body: 'Hardened breath that softens blows, trading qi capacity for resilience.',
-	flowing_cloud_steps: 'Lightfoot breathing that quickens the feet and adds one step of movement.'
+	flowing_cloud_steps: 'Lightfoot breathing that quickens the feet and adds one step of movement.',
+	still_lake_method: 'Lake-still breathing that deepens the qi pool and gathers quickly.'
 };
 
 function sheetFor(entry: RosterEntry, items: ItemProgress): HudArtsSheet {

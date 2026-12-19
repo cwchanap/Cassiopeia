@@ -254,6 +254,15 @@ export const INTERNAL_ARTS: Readonly<Record<InternalArtId, InternalArtDefinition
 		gatherBonus: 0,
 		damageTakenPercent: 100,
 		moveBonus: 1
+	},
+	still_lake_method: {
+		id: 'still_lake_method',
+		name: 'Still Lake Method',
+		maxQi: 120,
+		qiRegen: 12,
+		gatherBonus: 15,
+		damageTakenPercent: 100,
+		moveBonus: 0
 	}
 });
 
