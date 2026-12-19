@@ -320,6 +320,10 @@ describe('bamboo shrine grove terrain', () => {
 		point.z >= grove.origin.z &&
 		point.z < grove.origin.z + rows * cellSize;
 	const charAt = (cell: Cell): string => groveTerrain[cell.z][cell.x];
+	const centreOf = (cell: Cell): { x: number; z: number } => ({
+		x: grove.origin.x + (cell.x + 0.5) * cellSize,
+		z: grove.origin.z + (cell.z + 0.5) * cellSize
+	});
 
 	it('is a frozen 10 x 8 board at the shrine lawn origin', () => {
 		expect(rows).toBe(8);
@@ -342,17 +346,25 @@ describe('bamboo shrine grove terrain', () => {
 
 	it('marks every grove tree, prop and the shrine bell, and every blocker has that scenery', () => {
 		const blockers = new Set<string>();
+		// The bell sits exactly on its cell centre; the other scenery stays within half a cell of one.
+		const nearCentre = (point: { x: number; z: number }): void => {
+			const centre = centreOf(cellOf(point));
+			expect(Math.hypot(point.x - centre.x, point.z - centre.z)).toBeLessThan(cellSize / 2);
+		};
 		for (const tree of layout.trees) {
 			if (!inGrove(tree)) continue;
 			expect(charAt(cellOf(tree))).toBe('T');
+			nearCentre(tree);
 		}
 		for (const prop of layout.props) {
 			if (!inGrove(prop)) continue;
 			expect(charAt(cellOf(prop))).toBe('#');
 			blockers.add(`${cellOf(prop).x},${cellOf(prop).z}`);
+			nearCentre(prop);
 		}
 		expect(inGrove(SHRINE_BELL.position)).toBe(true);
 		expect(charAt(cellOf(SHRINE_BELL.position))).toBe('#');
+		expect(SHRINE_BELL.position).toEqual(centreOf(cellOf(SHRINE_BELL.position)));
 		blockers.add(`${cellOf(SHRINE_BELL.position).x},${cellOf(SHRINE_BELL.position).z}`);
 
 		for (const [z, row] of groveTerrain.entries()) {
@@ -365,11 +377,15 @@ describe('bamboo shrine grove terrain', () => {
 
 	it('keeps building footprints off the board', () => {
 		for (const building of layout.buildings) {
+			// The renderer rotates buildings by quarter turns, so odd turns swap the world extents.
+			const oddTurn = Math.abs(building.turn % 2) === 1;
+			const halfX = (oddTurn ? building.depth : building.width) / 2;
+			const halfZ = (oddTurn ? building.width : building.depth) / 2;
 			const overlaps =
-				building.x + building.width / 2 > grove.origin.x &&
-				building.x - building.width / 2 < grove.origin.x + columns * cellSize &&
-				building.z + building.depth / 2 > grove.origin.z &&
-				building.z - building.depth / 2 < grove.origin.z + rows * cellSize;
+				building.x + halfX > grove.origin.x &&
+				building.x - halfX < grove.origin.x + columns * cellSize &&
+				building.z + halfZ > grove.origin.z &&
+				building.z - halfZ < grove.origin.z + rows * cellSize;
 			expect(overlaps).toBe(false);
 		}
 	});
