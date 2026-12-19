@@ -462,7 +462,8 @@ export async function runSparVictoryJourney(page: Page): Promise<void> {
 	await pacer.advanceFrame(page);
 	await expect(result).toBeHidden();
 	await expect(hud).toHaveCount(0);
-	await expect(page.getByTestId('objective-chip')).toContainText('free roam');
+	// The won spar leaves every errand open, so the chip tracks Mei's line instead of free roam.
+	await expect(page.getByTestId('objective-chip')).toContainText('Speak with Junior Sister Mei');
 	snapshot = await readProbe(page);
 	expect(await readStarts(page, 'victory-sting')).toBe(1);
 	expect(await readStarts(page, 'music-battle-loop')).toBe(1);
