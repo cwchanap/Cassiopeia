@@ -20,7 +20,7 @@ import type { QuestLineId } from './villageContent';
 
 export type QuestEvent =
 	| { type: 'dialogueComplete'; villagerId: VillagerId }
-	| { type: 'battleWon'; encounterId?: EncounterId }
+	| { type: 'battleWon'; encounterId: EncounterId }
 	| { type: 'markerCrossed' }
 	| { type: 'objectUsed'; targetId: QuestTargetId }
 	| { type: 'quickSlotAssigned'; itemId: ItemId };

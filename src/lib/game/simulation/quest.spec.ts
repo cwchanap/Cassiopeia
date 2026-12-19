@@ -62,7 +62,9 @@ describe('quest progress', () => {
 	it('counts ordered marker crossings and advances after the third', () => {
 		const atMarkers = { stepIndex: 1, stepProgress: 0 };
 
-		expect(advanceQuest(atMarkers, { type: 'battleWon' })).toEqual(atMarkers);
+		expect(advanceQuest(atMarkers, { type: 'battleWon', encounterId: 'practice_spar' })).toEqual(
+			atMarkers
+		);
 		expect(advanceQuest(atMarkers, { type: 'dialogueComplete', villagerId: 'elder_shen' })).toEqual(
 			atMarkers
 		);
@@ -84,7 +86,9 @@ describe('quest progress', () => {
 		expect(step.id).toBe('fetch_medicine');
 		expect(step.grant).toEqual({ itemId: 'lesser_healing_pill', count: 2 });
 
-		expect(advanceQuest(atMedicine, { type: 'battleWon' })).toEqual(atMedicine);
+		expect(advanceQuest(atMedicine, { type: 'battleWon', encounterId: 'practice_spar' })).toEqual(
+			atMedicine
+		);
 		expect(advanceQuest(atMedicine, { type: 'markerCrossed' })).toEqual(atMedicine);
 		expect(
 			advanceQuest(atMedicine, { type: 'dialogueComplete', villagerId: 'senior_brother_lu' })
@@ -126,7 +130,9 @@ describe('quest progress', () => {
 		const atBell = { stepIndex: 3, stepProgress: 0 };
 		expect(QUEST_STEPS[3].id).toBe('ring_shrine_bell');
 
-		expect(advanceQuest(atBell, { type: 'battleWon' })).toEqual(atBell);
+		expect(advanceQuest(atBell, { type: 'battleWon', encounterId: 'practice_spar' })).toEqual(
+			atBell
+		);
 		expect(advanceQuest(atBell, { type: 'markerCrossed' })).toEqual(atBell);
 		expect(advanceQuest(atBell, { type: 'dialogueComplete', villagerId: 'old_zhu' })).toEqual(
 			atBell
@@ -324,7 +330,9 @@ describe('advanceSteps', () => {
 	it('completes a battle step only for its authored encounter', () => {
 		const atSpar = { stepIndex: 4, stepProgress: 0 };
 
-		expect(advanceSteps(QUEST_STEPS, atSpar, { type: 'battleWon' })).toEqual(atSpar);
+		expect(
+			advanceSteps(QUEST_STEPS, atSpar, { type: 'battleWon', encounterId: 'shi_spar' })
+		).toEqual(atSpar);
 		expect(
 			advanceSteps(QUEST_STEPS, atSpar, { type: 'battleWon', encounterId: 'practice_spar' })
 		).toEqual(atSpar);
