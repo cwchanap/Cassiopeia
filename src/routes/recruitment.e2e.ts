@@ -15,6 +15,7 @@ import { createInitialQuestLines } from '$lib/game/simulation/quest';
 import type { Vec2 } from '$lib/game/simulation/types';
 import { QUEST_STEPS, SHRINE_BELL, getVillager } from '$lib/game/simulation/villageContent';
 import {
+	BATTLE_HEAD_ANCHOR_HEIGHT,
 	computeWuxiaCameraPose,
 	projectWorldToScreen,
 	worldDirectionToScreen,
@@ -198,6 +199,32 @@ function grovePoint(cell: Cell, viewport: WuxiaViewport) {
 		pose,
 		viewport
 	);
+}
+
+/**
+ * Orthographic drop from the 1.95 m head anchor to ground at the live combat scale. Combat
+ * viewHeight is derived only from the board extents, the phase insets and the viewport — never
+ * from the active-fighter focus, and the Begin switch seeds the pose outright — so this
+ * centre-focused combat pose reproduces the real frame's drop exactly; the enemy point itself
+ * is read from the battle HUD's published anchor instead of any reconstruction.
+ */
+function combatGroundDelta(viewport: WuxiaViewport) {
+	const grove = boardFrame(ENCOUNTERS.bandits_at_the_gate.board);
+	const pose = computeWuxiaCameraPose({
+		mode: 'battle',
+		playerPosition: { x: 0, z: 0 },
+		viewport,
+		battle: {
+			centre: grove.centre,
+			active: grove.centre,
+			width: grove.width,
+			depth: grove.depth,
+			insets: getBattleInsets(viewport, 'combat')
+		}
+	});
+	const head = projectWorldToScreen({ x: 0, y: BATTLE_HEAD_ANCHOR_HEIGHT, z: 0 }, pose, viewport);
+	const ground = projectWorldToScreen({ x: 0, y: 0, z: 0 }, pose, viewport);
+	return { x: ground.x - head.x, y: ground.y - head.y };
 }
 
 test.use({ viewport: VIEWPORT });
@@ -404,6 +431,8 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 	await page.keyboard.press('e');
 	await advanceFrame(page);
 
+	// No in-deployment name assertion exists by spec decision: no spec-defined surface shows the
+	// encounter name during deployment, so the grouped opponents and the place cap stand in.
 	const deployment = page.getByTestId('deployment-hud');
 	await framePoll(page, () => deployment.count()).toBe(1);
 	await expect(page.getByTestId('deployment-banner')).toContainText('Deployment');
@@ -438,22 +467,52 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 	await expect(page.getByTestId('battle-objective')).toContainText(
 		'Drive the bandits from the shrine grove'
 	);
-	// Each authored bandit start cell's ground centre projects inside the canvas bounds: the same
-	// deployment-pose projection the placement click used, over the encounter's own grove board.
+	// Each bandit's ground cell must sit inside the canvas through the actual combat projection:
+	// the battle HUD publishes the fighter's head projection from the renderer's own frame (a
+	// displaced plate carries a link-end pinned to the true head), and combatGroundDelta drops it
+	// to ground with the combat phase's own insets — the deployment-pose grovePoint above only
+	// serves the placement click, never this check.
 	const viewport = page.viewportSize();
 	if (!viewport) throw new Error('viewport is missing');
 	const canvasBox = await page.locator('canvas.wuxia-canvas').boundingBox();
 	if (!canvasBox) throw new Error('scene canvas is missing');
+	const enemyIds = ENCOUNTERS.bandits_at_the_gate.enemies.map((enemy) => enemy.id);
+	const groundDrop = combatGroundDelta(viewport);
+	// Plates exist only for living fighters whose head projection is in view, so the poll also
+	// proves every bandit is rendered before the anchors are read.
+	await framePoll(page, () =>
+		page.evaluate(
+			(ids) => ids.every((id) => document.querySelector(`[data-testid="battle-plate-card-${id}"]`)),
+			enemyIds
+		)
+	).toBe(true);
+	const heads = await page.evaluate((ids) => {
+		const canvas = document.querySelector<HTMLElement>('canvas.wuxia-canvas');
+		const layer = document.querySelector<HTMLElement>('[data-testid="battle-hud"] .world-anchors');
+		if (!canvas || !layer) return null;
+		const canvasRect = canvas.getBoundingClientRect();
+		const layerRect = layer.getBoundingClientRect();
+		const heads: Record<string, { x: number; y: number } | null> = {};
+		for (const id of ids) {
+			const anchor =
+				document.querySelector<HTMLElement>(`[data-testid="battle-plate-link-end-${id}"]`) ??
+				document.querySelector<HTMLElement>(`[data-testid="battle-plate-card-${id}"]`);
+			heads[id] = anchor
+				? {
+						x: layerRect.left - canvasRect.left + parseFloat(anchor.style.left),
+						y: layerRect.top - canvasRect.top + parseFloat(anchor.style.top)
+					}
+				: null;
+		}
+		return heads;
+	}, enemyIds);
+	if (!heads) throw new Error('battle HUD anchors are missing');
 	for (const enemy of ENCOUNTERS.bandits_at_the_gate.enemies) {
-		const projected = grovePoint(enemy.cell, viewport);
-		expect(projected.inView, `bandit ${enemy.id} ground cell in view`).toBe(true);
-		const x = canvasBox.x + projected.x;
-		const y = canvasBox.y + projected.y;
+		const head = heads[enemy.id];
+		if (!head) throw new Error(`bandit ${enemy.id} has no published head projection`);
+		const ground = { x: head.x + groundDrop.x, y: head.y + groundDrop.y };
 		expect(
-			x >= canvasBox.x &&
-				x <= canvasBox.x + canvasBox.width &&
-				y >= canvasBox.y &&
-				y <= canvasBox.y + canvasBox.height,
+			ground.x >= 0 && ground.x <= canvasBox.width && ground.y >= 0 && ground.y <= canvasBox.height,
 			`bandit ${enemy.id} ground cell ${enemy.cell.x},${enemy.cell.z} inside the canvas`
 		).toBe(true);
 	}

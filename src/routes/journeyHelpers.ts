@@ -61,7 +61,12 @@ const BOARD_CENTRE = {
 	z: SECT_TRAINING_YARD_ORIGIN.z + (YARD.rows * SECT_TRAINING_YARD_CELL_SIZE) / 2
 };
 
-/** The deployment board projection (squad-practice reuse): the fixed pose centres the board. */
+/**
+ * The deployment board projection (squad-practice reuse): the fixed pose centres the board. The
+ * originals differed — squad-practice returned the projection while the battle-audio journey
+ * threw when the cell was out of view — and this shared helper keeps the stricter throw, which
+ * squad-practice passes green.
+ */
 export function deploymentPoint(cell: Cell, viewport: WuxiaViewport): WuxiaScreenPoint {
 	const pose = computeWuxiaCameraPose({
 		mode: 'battle',
