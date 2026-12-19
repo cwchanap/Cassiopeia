@@ -11,6 +11,7 @@ import {
 	VILLAGERS
 } from './villageContent';
 import {
+	BAMBOO_SHRINE_GROVE_BOARD,
 	createBattle,
 	createEncounterSetup,
 	DEFAULT_HERO_ROSTER,
@@ -20,6 +21,7 @@ import {
 	forecastMove,
 	getTurnOrder,
 	INTERNAL_ARTS,
+	sectTrainingYardCellCentre,
 	type DiscipleId
 } from './battle';
 import { createBattleSession } from './battleSession';
@@ -224,6 +226,33 @@ function manualSquadPracticeBattle(): GameState {
 				createEncounterSetup('practice_spar', PRACTICE_DEPLOYMENT, state.roster, state.items)
 			).state,
 			'practice_spar'
+		)
+	};
+	return state;
+}
+
+/** The five-dart squad deployed on the grove against the seven bandits. */
+function manualBanditsBattle(): GameState {
+	const state = createInitialGameState();
+	state.roster = cloneRoster(FULL_ROSTER);
+	state.mode = {
+		kind: 'battle',
+		session: createBattleSession(
+			createBattle(
+				createEncounterSetup(
+					'bandits_at_the_gate',
+					{
+						hero: { x: 4, z: 1 },
+						lu: { x: 3, z: 1 },
+						mei: { x: 5, z: 1 },
+						shi: { x: 6, z: 1 },
+						tao: { x: 4, z: 2 }
+					},
+					state.roster,
+					state.items
+				)
+			).state,
+			'bandits_at_the_gate'
 		)
 	};
 	return state;
@@ -2752,6 +2781,17 @@ describe('hud snapshot contract', () => {
 			battleState(state).battle.fighters.find((fighter) => fighter.id === 'hero')?.cell
 		).toEqual({ x: 0, z: 1 });
 		expect(battleState(state).selection.mode).toBe('idle');
+	});
+
+	it('puts the bandits cell tag world on the grove', () => {
+		const state = manualBanditsBattle();
+		stepGame(state, battleInput([{ type: 'hoverCell', cell: { x: 4, z: 2 } }]), frame);
+		const cellTag = toHudSnapshot(state).battle!.cellTag;
+
+		expect(cellTag.cell).toEqual({ x: 4, z: 2 });
+		const centre = sectTrainingYardCellCentre({ x: 4, z: 2 }, BAMBOO_SHRINE_GROVE_BOARD);
+		expect(cellTag.world.x).toBeCloseTo(centre.x, 10);
+		expect(cellTag.world.z).toBeCloseTo(centre.z, 10);
 	});
 
 	it('exposes the weighted move cost only for a reachable destination', () => {

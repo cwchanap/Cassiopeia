@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+	BAMBOO_SHRINE_GROVE_BOARD,
+	boardFrame,
 	ENCOUNTERS,
 	FULL_ROSTER,
 	cloneRoster,
 	createBattle,
 	createEncounterSetup,
+	sectTrainingYardCellCentre,
 	type DiscipleId,
 	type RosterEntry
 } from './battle';
@@ -468,6 +471,35 @@ function sectCentre(cell: Cell): { x: number; z: number } {
 		z: -6 + (cell.z + 0.5) * 1.5
 	};
 }
+
+describe('bandits deployment on the grove board', () => {
+	it('positions enemies and the cursor inside the grove rectangle', () => {
+		const session = createDeploymentSession('bandits_at_the_gate');
+		const hud = toHudDeployment(session, cloneRoster(FULL_ROSTER));
+
+		expect(hud.encounterId).toBe('bandits_at_the_gate');
+		expect(hud.enemies).toHaveLength(7);
+		const frame = boardFrame(BAMBOO_SHRINE_GROVE_BOARD);
+		const west = frame.centre.x - frame.width / 2;
+		const east = frame.centre.x + frame.width / 2;
+		const north = frame.centre.z - frame.depth / 2;
+		const south = frame.centre.z + frame.depth / 2;
+		const inside = (position: { x: number; z: number }): boolean =>
+			position.x >= west && position.x <= east && position.z >= north && position.z <= south;
+
+		for (const enemy of hud.enemies) {
+			const centre = sectTrainingYardCellCentre(enemy.cell, BAMBOO_SHRINE_GROVE_BOARD);
+			expect(enemy.position.x).toBeCloseTo(centre.x, 10);
+			expect(enemy.position.z).toBeCloseTo(centre.z, 10);
+			expect(inside(enemy.position), enemy.id).toBe(true);
+		}
+		expect(hud.cursor).toEqual({ x: 4, z: 1 });
+		const cursorCentre = sectTrainingYardCellCentre(hud.cursor, BAMBOO_SHRINE_GROVE_BOARD);
+		expect(hud.cursorWorld.x).toBeCloseTo(cursorCentre.x, 10);
+		expect(hud.cursorWorld.z).toBeCloseTo(cursorCentre.z, 10);
+		expect(inside(hud.cursorWorld)).toBe(true);
+	});
+});
 
 describe('deployment ui ticks', () => {
 	it('ticks select for a new selection and stays silent on a repeated one', () => {

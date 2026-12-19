@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { createInitialGameState } from '$lib/game/simulation/state';
 import type { DashEffect } from '$lib/game/simulation/types';
 import {
+	BAMBOO_SHRINE_GROVE_BOARD,
+	boardFrame,
+	cloneRoster,
 	createBattle,
 	createEncounterSetup,
 	DEFAULT_HERO_ROSTER,
@@ -12,7 +15,8 @@ import {
 	getReachableCells,
 	sectTrainingYardCellAt,
 	sectTrainingYardCellCentre,
-	SECT_TRAINING_YARD_BOARD
+	SECT_TRAINING_YARD_BOARD,
+	type ReachableCell
 } from '$lib/game/simulation/battle';
 import {
 	createBattleSession,
@@ -708,6 +712,149 @@ describe('scene lifecycle', () => {
 
 		host.clientWidth = 960;
 		host.clientHeight = 640;
+		handle.dispose();
+	});
+
+	test('shows grove highlight tiles at their own cell centres without aliasing', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+		const state = createInitialGameState();
+		state.roster = cloneRoster(FULL_ROSTER);
+		const session = createBattleSession(
+			createBattle(
+				createEncounterSetup(
+					'bandits_at_the_gate',
+					{
+						hero: { x: 4, z: 1 },
+						lu: { x: 3, z: 1 },
+						mei: { x: 5, z: 1 },
+						shi: { x: 6, z: 1 },
+						tao: { x: 4, z: 2 }
+					},
+					state.roster,
+					state.items
+				)
+			).state,
+			'bandits_at_the_gate'
+		);
+		state.mode = { kind: 'battle', session };
+
+		const visibleGroveTiles = (): Map<string, THREE.Mesh> => {
+			const tiles = new Map<string, THREE.Mesh>();
+			scene.traverse((object) => {
+				if (
+					object instanceof THREE.Mesh &&
+					object.geometry.type === 'PlaneGeometry' &&
+					(object.material as THREE.Material).transparent &&
+					object.visible &&
+					object.parent?.visible
+				) {
+					const cell = sectTrainingYardCellAt(
+						{ x: object.position.x, z: object.position.z },
+						BAMBOO_SHRINE_GROVE_BOARD
+					);
+					if (cell) tiles.set(`${cell.x},${cell.z}`, object);
+				}
+			});
+			return tiles;
+		};
+		const tint = (cells: ReachableCell['cell'][]): void => {
+			session.overlay = {
+				active: true,
+				reachable: cells.map((cell) => ({ cell: { ...cell }, cost: 1, path: [{ ...cell }] })),
+				targets: []
+			};
+			handle.render(state, 1 / 60);
+		};
+
+		// With an eight-column stride these two grove cells would share one tile.
+		tint([{ x: 9, z: 5 }]);
+		let tiles = visibleGroveTiles();
+		expect([...tiles.keys()]).toEqual(['9,5']);
+
+		tint([{ x: 1, z: 6 }]);
+		tiles = visibleGroveTiles();
+		expect([...tiles.keys()]).toEqual(['1,6']);
+
+		tint([
+			{ x: 9, z: 5 },
+			{ x: 1, z: 6 }
+		]);
+		tiles = visibleGroveTiles();
+		expect([...tiles.keys()].sort()).toEqual(['1,6', '9,5']);
+		const nine = tiles.get('9,5')!;
+		const one = tiles.get('1,6')!;
+		expect(nine).not.toBe(one);
+		const nineCentre = sectTrainingYardCellCentre({ x: 9, z: 5 }, BAMBOO_SHRINE_GROVE_BOARD);
+		const oneCentre = sectTrainingYardCellCentre({ x: 1, z: 6 }, BAMBOO_SHRINE_GROVE_BOARD);
+		expect(nine.position.x).toBeCloseTo(nineCentre.x, 10);
+		expect(nine.position.z).toBeCloseTo(nineCentre.z, 10);
+		expect(one.position.x).toBeCloseTo(oneCentre.x, 10);
+		expect(one.position.z).toBeCloseTo(oneCentre.z, 10);
+
+		handle.dispose();
+	});
+
+	test('moves the battle camera centre with the active board', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle } = createScene();
+		const viewport = { width: 960, height: 640 };
+		const state = createInitialGameState();
+		state.roster = cloneRoster(FULL_ROSTER);
+		state.mode = {
+			kind: 'battle',
+			session: createDeploymentSession('bandits_at_the_gate')
+		};
+
+		const groveFrame = boardFrame(BAMBOO_SHRINE_GROVE_BOARD);
+		const deployment = handle.render(state, 1 / 60)!;
+		const deploymentExpected = computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: state.player.position,
+			viewport,
+			battle: {
+				centre: groveFrame.centre,
+				active: groveFrame.centre,
+				width: groveFrame.width,
+				depth: groveFrame.depth
+			}
+		});
+		expect(deployment.pose.target.x).toBeCloseTo(deploymentExpected.target.x, 6);
+		expect(deployment.pose.target.z).toBeCloseTo(deploymentExpected.target.z, 6);
+
+		state.mode = {
+			kind: 'battle',
+			session: createBattleSession(
+				createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+					.state,
+				'first_day_spar'
+			)
+		};
+		const yardCentre = boardFrame(SECT_TRAINING_YARD_BOARD).centre;
+		const spar = handle.render(state, 1 / 60)!;
+		const sparExpected = computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: state.player.position,
+			viewport,
+			battle: {
+				centre: yardCentre,
+				active: sectTrainingYardCellCentre({ x: 1, z: 3 }, SECT_TRAINING_YARD_BOARD),
+				width: 12,
+				depth: 12
+			}
+		});
+		expect(spar.pose.target.x).toBeCloseTo(sparExpected.target.x, 6);
+		expect(spar.pose.target.z).toBeCloseTo(sparExpected.target.z, 6);
+		expect(spar.pose.viewHeight).toBeCloseTo(sparExpected.viewHeight, 6);
+
+		// The boards sit far apart: the camera centre really moves between them.
+		expect(
+			Math.hypot(
+				deployment.pose.target.x - spar.pose.target.x,
+				deployment.pose.target.z - spar.pose.target.z
+			)
+		).toBeGreaterThan(10);
+
 		handle.dispose();
 	});
 
