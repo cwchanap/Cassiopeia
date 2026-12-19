@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { createStarterItemProgress } from '../items';
 import {
 	applyBattleCommand,
 	createBattle,
+	createEncounterSetup,
+	ENCOUNTERS,
 	getTurnOrder,
 	planBattleTurn,
 	SECT_HERO_TEMPLATE,
@@ -11,10 +14,14 @@ import {
 	type BattleCommand,
 	type BattleCommandResult,
 	type BattleEvent,
+	type BattleOutcome,
 	type BattleSetup,
 	type BattleState,
-	type FighterTemplate
+	type EncounterPlacements,
+	type FighterTemplate,
+	type RosterEntry
 } from './index';
+import { DISCIPLES } from './squadContent';
 
 const PLANNED_TURN_LIMIT = 200;
 
@@ -377,6 +384,196 @@ function expectRoundFourDamage(transcript: AiJourneyTranscript): void {
 	}
 	expect(transcript.endRoundFourTotalHealth).toBeLessThan(transcript.initialTotalHealth);
 }
+
+/**
+ * Bandits-at-the-gate journeys follow the battleSession enemy loop exactly: the active fighter
+ * plans one complete turn, only the plan's first command is applied, and the next plan is built
+ * from the resulting state. Every planner call is a real turn boundary, never a replayed opening.
+ */
+const BANDITS_FIRST_TURN_LIMIT = 600;
+const BANDITS_TERMINAL_LIMIT = 2500;
+
+const BANDIT_PLACEMENTS: EncounterPlacements = {
+	hero: { x: 4, z: 1 },
+	lu: { x: 3, z: 1 },
+	mei: { x: 5, z: 1 },
+	shi: { x: 6, z: 1 },
+	tao: { x: 4, z: 2 }
+};
+
+const BANDIT_IDS = ENCOUNTERS.bandits_at_the_gate.enemies.map((enemy) => enemy.id);
+
+/** Starter equipment with an empty bag: the win journey fields the squad without pills. */
+function starterGearNoPills() {
+	const items = createStarterItemProgress();
+	items.inventory = {};
+	items.quickSlots = { 1: null, 2: null, 3: null };
+	return items;
+}
+
+function rosterWithArts(
+	picks: Partial<
+		Record<
+			RosterEntry['discipleId'],
+			{
+				externalArtId?: RosterEntry['externalArtId'];
+				internalArtId?: RosterEntry['internalArtId'];
+			}
+		>
+	>
+): RosterEntry[] {
+	const ids: RosterEntry['discipleId'][] = ['hero', 'lu', 'mei', 'shi', 'tao'];
+	return ids.map((discipleId) => {
+		const template = DISCIPLES[discipleId].template;
+		return {
+			discipleId,
+			externalArtId: picks[discipleId]?.externalArtId ?? template.externalArtId,
+			internalArtId: picks[discipleId]?.internalArtId ?? template.internalArtId
+		};
+	});
+}
+
+function banditsSetup(
+	roster: RosterEntry[],
+	items: ReturnType<typeof createStarterItemProgress>
+): BattleSetup {
+	return createEncounterSetup('bandits_at_the_gate', BANDIT_PLACEMENTS, roster, items);
+}
+
+/** Authored bandit profiles joined by the caller-owned squad profiles of one journey. */
+function banditProfiles(): Map<string, BattleAiProfile> {
+	const profiles = new Map<string, BattleAiProfile>();
+	for (const enemy of ENCOUNTERS.bandits_at_the_gate.enemies) {
+		profiles.set(enemy.id, enemy.profile);
+	}
+	return profiles;
+}
+
+function issueFirstCommand(
+	state: BattleState,
+	profiles: Map<string, BattleAiProfile>
+): { state: BattleState; accepted: boolean; plannedCount: number; activeId: string } {
+	const activeId = getTurnOrder(state).activeId;
+	if (!activeId) {
+		throw new Error('ongoing battle has no active actor');
+	}
+	const profile = profiles.get(activeId);
+	if (!profile) {
+		throw new Error(`missing AI profile for ${activeId}`);
+	}
+	const planned = planBattleTurn(state, activeId, profile);
+	if (planned.length === 0) {
+		throw new Error(`planner returned no commands for active actor ${activeId}`);
+	}
+	const result = applyBattleCommand(state, planned[0]);
+	return {
+		state: accept(result).state,
+		accepted: result.accepted,
+		plannedCount: planned.length,
+		activeId
+	};
+}
+
+type TerminalJourney = {
+	outcome: BattleOutcome;
+	endRound: number;
+	plannedTurns: number;
+};
+
+/** Drives the whole battle one planned first-command at a time until a terminal outcome. */
+function playBanditsToTerminal(
+	setup: BattleSetup,
+	profiles: Map<string, BattleAiProfile>
+): TerminalJourney {
+	let state = createBattle(setup).state;
+	let plannedTurns = 0;
+	while (state.outcome === 'ongoing') {
+		if (plannedTurns >= BANDITS_TERMINAL_LIMIT) {
+			throw new Error(
+				`bandits battle remained ongoing after ${BANDITS_TERMINAL_LIMIT} planned commands`
+			);
+		}
+		state = issueFirstCommand(state, profiles).state;
+		plannedTurns += 1;
+	}
+	return { outcome: state.outcome, endRound: state.round, plannedTurns };
+}
+
+describe('bandits at the gate AI journeys', () => {
+	it('opens with the hero active, plans nothing for inactive actors, and lands every bandit a first accepted command', () => {
+		const profiles = banditProfiles();
+		profiles.set('hero', { archetype: 'guardian', post: { x: 4, z: 1 } });
+		for (const id of ['lu', 'mei', 'shi', 'tao'] as const) {
+			profiles.set(id, { archetype: 'marksman' });
+		}
+
+		let state = createBattle(banditsSetup(rosterWithArts({}), starterGearNoPills())).state;
+		expect(getTurnOrder(state).activeId).toBe('hero');
+		for (const fighter of state.fighters) {
+			if (fighter.id === 'hero') continue;
+			const profile = profiles.get(fighter.id);
+			if (!profile) throw new Error(`missing profile for ${fighter.id}`);
+			expect(planBattleTurn(state, fighter.id, profile), fighter.id).toEqual([]);
+		}
+
+		const actedBandits = new Set<string>();
+		let plannedTurns = 0;
+		while (actedBandits.size < BANDIT_IDS.length) {
+			if (plannedTurns >= BANDITS_FIRST_TURN_LIMIT) {
+				throw new Error('not every bandit took a first turn within the planned-turn limit');
+			}
+			const step = issueFirstCommand(state, profiles);
+			expect(step.accepted).toBe(true);
+			if (BANDIT_IDS.includes(step.activeId) && !actedBandits.has(step.activeId)) {
+				actedBandits.add(step.activeId);
+			}
+			state = step.state;
+			plannedTurns += 1;
+		}
+		expect([...actedBandits].sort()).toEqual([...BANDIT_IDS].sort());
+	});
+
+	it('fights the five-marksman darts squad to a legal victory', () => {
+		const profiles = banditProfiles();
+		profiles.set('hero', { archetype: 'guardian', post: { x: 4, z: 1 } });
+		for (const id of ['lu', 'mei', 'shi', 'tao'] as const) {
+			profiles.set(id, { archetype: 'marksman' });
+		}
+
+		const journey = playBanditsToTerminal(
+			banditsSetup(
+				rosterWithArts({
+					hero: { externalArtId: 'willow_darts', internalArtId: 'iron_body' },
+					lu: { externalArtId: 'willow_darts', internalArtId: 'iron_body' },
+					mei: { externalArtId: 'willow_darts', internalArtId: 'iron_body' },
+					shi: { externalArtId: 'willow_darts', internalArtId: 'iron_body' }
+				}),
+				starterGearNoPills()
+			),
+			profiles
+		);
+
+		expect(journey.outcome).toBe('victory');
+		expect(journey.plannedTurns).toBeLessThanOrEqual(BANDITS_TERMINAL_LIMIT);
+	});
+
+	it('fights the catalog-arts squad to a legal defeat', () => {
+		const profiles = banditProfiles();
+		profiles.set('hero', { archetype: 'aggressor' });
+		profiles.set('lu', { archetype: 'aggressor' });
+		profiles.set('shi', { archetype: 'aggressor' });
+		profiles.set('mei', { archetype: 'marksman' });
+		profiles.set('tao', { archetype: 'marksman' });
+
+		const journey = playBanditsToTerminal(
+			banditsSetup(rosterWithArts({}), starterGearNoPills()),
+			profiles
+		);
+
+		expect(journey.outcome).toBe('defeat');
+		expect(journey.plannedTurns).toBeLessThanOrEqual(BANDITS_TERMINAL_LIMIT);
+	});
+});
 
 describe('enemy AI public-API journeys', () => {
 	it('fights an Aggressor hero versus Aggressor Lu mutual-reach duel to a real outcome', () => {
