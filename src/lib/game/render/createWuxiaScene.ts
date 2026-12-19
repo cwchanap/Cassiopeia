@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createInitialGameState } from '$lib/game/simulation/state';
 import {
+	BAMBOO_SHRINE_GROVE_BOARD,
 	DISCIPLES,
 	ENCOUNTERS,
 	SECT_TRAINING_YARD_BOARD,
@@ -169,7 +170,8 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 	const effects = new Map<number, THREE.Mesh>();
 	let disposed = false;
 
-	const village = createVillageFallback(resources);
+	const villageMaterials = createVillageMaterials(resources);
+	const village = createVillageFallback(villageMaterials, resources);
 	scene.add(village);
 	for (const bamboo of createBamboo(resources)) {
 		village.add(bamboo);
@@ -207,6 +209,13 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 	const battleOverlay = createBattleOverlay(resources, actors.keys());
 	battleOverlay.group.visible = false;
 	scene.add(battleOverlay.group);
+	// Built once into the grove board's group, so it shows and hides with the active board.
+	const groveOverlay = battleOverlay.boards.get(BAMBOO_SHRINE_GROVE_BOARD);
+	if (groveOverlay) {
+		groveOverlay.group.add(
+			createGroveDressing(BAMBOO_SHRINE_GROVE_BOARD, villageMaterials, resources)
+		);
+	}
 	renderer.domElement.dataset.assets = 'loading';
 	const disposeAssets = loadWuxiaAssets(
 		{ Player: player, Rival: rival, Mentor: mentor, Village: village },
@@ -285,7 +294,6 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 			const boardOverlay = battleOverlay.boards.get(ENCOUNTERS[battleSession.encounterId].board);
 			if (boardOverlay) boardOverlay.group.visible = true;
 		}
-
 		if (battleSession?.phase === 'deployment') {
 			activePosition = renderDeployment(snapshot, battleSession);
 		} else if (battleSession?.phase === 'combat') {
@@ -695,6 +703,7 @@ function createBoardOverlay(
 	parent.add(boardGroup);
 	const cell = SECT_TRAINING_YARD_CELL_SIZE;
 	const { columns, rows } = sectTrainingYardDimensions(board.terrain);
+	boardGroup.name = `battle-board-${columns}x${rows}`;
 	const width = columns * cell;
 	const depth = rows * cell;
 	boardGroup.add(createBattleEdgeMist(board, resources));
@@ -834,6 +843,48 @@ function createDeploymentTiles(
 	return jade;
 }
 
+/**
+ * Thicket, stream and bridge dressing for the grove board: one bamboo clump per `B` cell, one
+ * water plane per `~` cell and one plank on the `=` crossing, all reusing the village materials.
+ */
+function createGroveDressing(
+	board: BattleBoard,
+	materials: VillageMaterials,
+	resources: SceneResources
+): THREE.Group {
+	const group = new THREE.Group();
+	group.name = 'battle-grove-dressing';
+	const cell = SECT_TRAINING_YARD_CELL_SIZE;
+	const bamboo = bambooMaterials(resources);
+	const waterGeometry = geometry(
+		new THREE.PlaneGeometry(cell, cell).rotateX(-Math.PI / 2),
+		resources
+	);
+	const plankGeometry = geometry(new THREE.BoxGeometry(cell * 0.9, 0.08, cell * 1.3), resources);
+	for (const [z, row] of board.terrain.entries()) {
+		for (const [x, char] of [...row].entries()) {
+			const centre = sectTrainingYardCellCentre({ x, z }, board);
+			if (char === 'B') {
+				const clump = createBambooClump(bamboo.stalk, bamboo.leaf, resources);
+				clump.name = 'grove-bamboo';
+				clump.position.set(centre.x, 0, centre.z);
+				group.add(clump);
+			} else if (char === '~') {
+				const water = new THREE.Mesh(waterGeometry, materials.water);
+				water.name = 'grove-water';
+				water.position.set(centre.x, -0.1, centre.z);
+				group.add(water);
+			} else if (char === '=') {
+				const plank = new THREE.Mesh(plankGeometry, materials.wood);
+				plank.name = 'grove-plank';
+				plank.position.set(centre.x, 0.02, centre.z);
+				group.add(plank);
+			}
+		}
+	}
+	return group;
+}
+
 function createBattleActor(color: number, resources: SceneResources): THREE.Group {
 	const actor = createDisciple(color, resources);
 	actor.visible = false;
@@ -942,12 +993,26 @@ function updateCombatOverlay(overlay: BattleOverlay, session: BattleSession): vo
 	overlay.cursor.visible = canSelect;
 }
 
-function createVillageFallback(resources: SceneResources): THREE.Group {
+type VillageMaterials = {
+	wood: THREE.MeshStandardMaterial;
+	water: THREE.MeshStandardMaterial;
+};
+
+/** The shared village surfaces: the river's water and the bridge/wall timber. */
+function createVillageMaterials(resources: SceneResources): VillageMaterials {
+	return {
+		wood: material(new THREE.MeshStandardMaterial({ color: 0x53462d }), resources),
+		water: material(new THREE.MeshStandardMaterial({ color: 0x568d81 }), resources)
+	};
+}
+
+function createVillageFallback(
+	materials: VillageMaterials,
+	resources: SceneResources
+): THREE.Group {
 	const group = new THREE.Group();
 	group.add(createCourtyard(resources));
 	const plaster = material(new THREE.MeshStandardMaterial({ color: 0xd4c8a6 }), resources);
-	const wood = material(new THREE.MeshStandardMaterial({ color: 0x53462d }), resources);
-	const water = material(new THREE.MeshStandardMaterial({ color: 0x568d81 }), resources);
 	for (const building of layout.buildings) {
 		const house = new THREE.Mesh(
 			geometry(new THREE.BoxGeometry(building.width, 2.7, building.depth), resources),
@@ -961,7 +1026,7 @@ function createVillageFallback(resources: SceneResources): THREE.Group {
 		const height = wall.width < 1 ? 2.8 : 1;
 		const mesh = new THREE.Mesh(
 			geometry(new THREE.BoxGeometry(wall.width, height, wall.depth), resources),
-			wood
+			materials.wood
 		);
 		mesh.position.set(wall.x, height / 2, wall.z);
 		group.add(mesh);
@@ -969,7 +1034,7 @@ function createVillageFallback(resources: SceneResources): THREE.Group {
 	for (const tree of layout.trees) {
 		const trunk = new THREE.Mesh(
 			geometry(new THREE.CylinderGeometry(0.18, 0.2, 2.5, 8), resources),
-			wood
+			materials.wood
 		);
 		trunk.position.set(tree.x, 1.25, tree.z);
 		group.add(trunk);
@@ -977,7 +1042,7 @@ function createVillageFallback(resources: SceneResources): THREE.Group {
 	for (const prop of layout.props) {
 		const mesh = new THREE.Mesh(
 			geometry(new THREE.BoxGeometry(prop.width, prop.height, prop.depth), resources),
-			wood
+			materials.wood
 		);
 		mesh.position.set(prop.x, prop.height / 2, prop.z);
 		group.add(mesh);
@@ -990,7 +1055,7 @@ function createVillageFallback(resources: SceneResources): THREE.Group {
 			),
 			resources
 		),
-		water
+		materials.water
 	);
 	river.rotation.x = -Math.PI / 2;
 	river.position.set(
@@ -1002,7 +1067,7 @@ function createVillageFallback(resources: SceneResources): THREE.Group {
 	for (const bridge of layout.bridges) {
 		const deck = new THREE.Mesh(
 			geometry(new THREE.BoxGeometry(4.5, 0.06, bridge.width), resources),
-			wood
+			materials.wood
 		);
 		deck.position.set(river.position.x, 0.01, bridge.z);
 		group.add(deck);
@@ -1010,16 +1075,48 @@ function createVillageFallback(resources: SceneResources): THREE.Group {
 	return group;
 }
 
+function bambooMaterials(resources: SceneResources): {
+	stalk: THREE.MeshStandardMaterial;
+	leaf: THREE.MeshStandardMaterial;
+} {
+	return {
+		stalk: material(
+			new THREE.MeshStandardMaterial({ color: 0x426950, roughness: 0.65 }),
+			resources
+		),
+		leaf: material(new THREE.MeshStandardMaterial({ color: 0x719b77, roughness: 0.8 }), resources)
+	};
+}
+
+/** One bamboo clump: four leaning stalks, each crowned with a leaf cone. */
+function createBambooClump(
+	stalkMat: THREE.MeshStandardMaterial,
+	leafMat: THREE.MeshStandardMaterial,
+	resources: SceneResources
+): THREE.Group {
+	const group = new THREE.Group();
+	for (let i = 0; i < 4; i += 1) {
+		const stalk = new THREE.Mesh(
+			geometry(new THREE.CylinderGeometry(0.04, 0.06, 2.8 + i * 0.25, 8), resources),
+			stalkMat
+		);
+		stalk.position.set((i - 1.5) * 0.18, 1.35 + i * 0.12, (i % 2) * 0.2);
+		stalk.rotation.z = (i - 1.5) * 0.08;
+		group.add(stalk);
+
+		const leaves = new THREE.Mesh(
+			geometry(new THREE.ConeGeometry(0.42, 0.9, 7), resources),
+			leafMat
+		);
+		leaves.position.set(stalk.position.x, stalk.position.y + 1.2, stalk.position.z);
+		group.add(leaves);
+	}
+	return group;
+}
+
 function createBamboo(resources: SceneResources): THREE.Group[] {
+	const { stalk, leaf } = bambooMaterials(resources);
 	const groups: THREE.Group[] = [];
-	const stalkMat = material(
-		new THREE.MeshStandardMaterial({ color: 0x426950, roughness: 0.65 }),
-		resources
-	);
-	const leafMat = material(
-		new THREE.MeshStandardMaterial({ color: 0x719b77, roughness: 0.8 }),
-		resources
-	);
 
 	// The southwest grove sits at its tile's west edge so a fighter centred on the T cell stands
 	// clear of the stalks; the fallback northwest grove also nudges west off the hero capsule.
@@ -1030,24 +1127,8 @@ function createBamboo(resources: SceneResources): THREE.Group[] {
 		[5.8, -4.8],
 		[7, 4.9]
 	] as Array<[number, number]>) {
-		const group = new THREE.Group();
+		const group = createBambooClump(stalk, leaf, resources);
 		group.position.set(x, 0, z);
-		for (let i = 0; i < 4; i += 1) {
-			const stalk = new THREE.Mesh(
-				geometry(new THREE.CylinderGeometry(0.04, 0.06, 2.8 + i * 0.25, 8), resources),
-				stalkMat
-			);
-			stalk.position.set((i - 1.5) * 0.18, 1.35 + i * 0.12, (i % 2) * 0.2);
-			stalk.rotation.z = (i - 1.5) * 0.08;
-			group.add(stalk);
-
-			const leaves = new THREE.Mesh(
-				geometry(new THREE.ConeGeometry(0.42, 0.9, 7), resources),
-				leafMat
-			);
-			leaves.position.set(stalk.position.x, stalk.position.y + 1.2, stalk.position.z);
-			group.add(leaves);
-		}
 		groups.push(group);
 	}
 
