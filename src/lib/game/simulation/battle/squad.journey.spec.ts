@@ -227,7 +227,8 @@ describe('five-discipline practice journey (stepGame + real BattleIntents)', () 
 			progress.roster,
 			progress.learnedArtIds,
 			progress.seenArtIds,
-			progress.firstWinsClaimed
+			progress.firstWinsClaimed,
+			progress.questLines
 		);
 		expect(reloaded.mode).toEqual({ kind: 'explore' });
 		expect(reloaded.roster).toEqual(rosterBefore);

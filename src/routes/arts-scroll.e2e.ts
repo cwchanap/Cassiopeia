@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { FULL_ROSTER, cloneRoster } from '$lib/game/simulation/battle';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
+import { createInitialQuestLines } from '$lib/game/simulation/quest';
 import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import { holdKeys } from '$lib/test-harness/heldKeys';
 
@@ -25,6 +26,11 @@ function postPracticeProgress() {
 	return {
 		items,
 		quest: { stepIndex: QUEST_STEPS.length, stepProgress: 0 },
+		// The full roster unlocks the bandits line, so its errand is seeded complete.
+		questLines: {
+			...createInitialQuestLines(),
+			bandits_at_the_gate: { stepIndex: 1, stepProgress: 0 }
+		},
 		roster,
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],
@@ -40,7 +46,7 @@ async function attachHudShot(page: Page, testInfo: TestInfo, name: string): Prom
 
 function readProgress(page: Page) {
 	return page.evaluate(() =>
-		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v4') ?? 'null')
+		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v5') ?? 'null')
 	);
 }
 
@@ -59,7 +65,7 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 			// itself wrote, so a lost learn/inspect/equip still fails the post-reload assertions.
 			if (sessionStorage.getItem(seed.guard) === '1') return;
 			sessionStorage.setItem(seed.guard, '1');
-			localStorage.setItem('cassiopeia.gameProgress.v4', JSON.stringify(seed.progress));
+			localStorage.setItem('cassiopeia.gameProgress.v5', JSON.stringify(seed.progress));
 		},
 		{ guard: SEED_GUARD_KEY, progress }
 	);
@@ -310,7 +316,7 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 	await expect(page.getByTestId('arts-new-monk_staff')).toHaveCount(0, { timeout: 30_000 });
 	const savedAfterReload = () =>
 		page.evaluate(() => {
-			const saved = JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v4') ?? 'null');
+			const saved = JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v5') ?? 'null');
 			const sorted = (ids: string[] | undefined) => [...(ids ?? [])].sort();
 			return {
 				claimed: sorted(saved?.firstWinsClaimed),
@@ -325,6 +331,8 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 	expect(rewritten?.learnedArtIds).toEqual(['stone_palm']);
 	expect(rewritten?.firstWinsClaimed).toEqual(['practice_spar']);
 	expect(rewritten?.items.inventory.manual_stone_palm).toBeUndefined();
+	// The rewrite keeps the seeded quest lines verbatim, bandits completion included.
+	expect(rewritten?.questLines).toEqual(progress.questLines);
 	expect(rewritten?.roster).toEqual(
 		progress.roster.map((entry) =>
 			entry.discipleId === 'hero' ? { ...entry, externalArtId: 'stone_palm' } : entry

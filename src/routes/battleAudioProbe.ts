@@ -1,6 +1,7 @@
 import { SOUND_IDS } from '$lib/game/audio/battleAudioCues';
 import { FULL_ROSTER, cloneRoster } from '$lib/game/simulation/battle';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
+import { createInitialQuestLines } from '$lib/game/simulation/quest';
 import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import type { Page } from '@playwright/test';
 
@@ -24,7 +25,7 @@ export const LOOP_TOLERANCE_SECONDS = 0.005;
  * self-contained closures over the recorded state that throw plain `Error`s — so the Playwright
  * wrappers below and the controller's chrome-devtools MCP `evaluate_script` acceptance pass
  * execute the exact same assertion code with zero duplicated logic; the wrappers only add the
- * `page.evaluate` transport. The valid v4 progress seed builders stay here as plain JSON sources.
+ * `page.evaluate` transport. The valid v5 progress seed builders stay here as plain JSON sources.
  *
  * The URL -> ArrayBuffer correlation is captured in the arrayBuffer wrapper BEFORE decodeAudioData
  * detaches the buffer; the decoded AudioBuffer is mapped back to its sound id so every source can
@@ -493,6 +494,7 @@ export const sparProgress = () => {
 	return {
 		items,
 		quest: { stepIndex: 4, stepProgress: 0 },
+		questLines: createInitialQuestLines(),
 		roster: [
 			{
 				discipleId: 'hero',
@@ -507,9 +509,14 @@ export const sparProgress = () => {
 };
 
 // Lan's saved internal art deliberately differs from the catalog default (squad-practice seed).
+// The full roster unlocks the bandits line, so its errand is seeded complete.
 export const squadProgress = () => ({
 	items: createStarterItemProgress(),
 	quest: { stepIndex: QUEST_STEPS.length, stepProgress: 0 },
+	questLines: {
+		...createInitialQuestLines(),
+		bandits_at_the_gate: { stepIndex: 1, stepProgress: 0 }
+	},
 	roster: cloneRoster(FULL_ROSTER).map((entry) =>
 		entry.discipleId === 'lan' ? { ...entry, internalArtId: 'iron_body' as const } : entry
 	),
@@ -519,7 +526,7 @@ export const squadProgress = () => ({
 });
 
 /**
- * Pure source for the v4 seed init script, so an MCP runner installs the exact same
+ * Pure source for the v5 seed init script, so an MCP runner installs the exact same
  * sessionStorage-guarded progress payload that the Playwright `seedProgress` helper installs.
  */
 export function seedInitScript(progress: unknown): string {
@@ -527,7 +534,7 @@ export function seedInitScript(progress: unknown): string {
 		'(() => {',
 		"if (sessionStorage.getItem('battle-audio-seeded') === '1') return;",
 		"sessionStorage.setItem('battle-audio-seeded', '1');",
-		"localStorage.setItem('cassiopeia.gameProgress.v4', " +
+		"localStorage.setItem('cassiopeia.gameProgress.v5', " +
 			JSON.stringify(JSON.stringify(progress)) +
 			');',
 		'})();'

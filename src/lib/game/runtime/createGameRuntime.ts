@@ -77,7 +77,8 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		savedProgress.roster,
 		savedProgress.learnedArtIds,
 		savedProgress.seenArtIds,
-		savedProgress.firstWinsClaimed
+		savedProgress.firstWinsClaimed,
+		savedProgress.questLines
 	);
 	let lastSavedProgress = JSON.stringify(progressOf(state));
 	let input: InputController | null = null;

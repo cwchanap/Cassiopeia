@@ -409,7 +409,8 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 			progress.roster,
 			progress.learnedArtIds,
 			progress.seenArtIds,
-			progress.firstWinsClaimed
+			progress.firstWinsClaimed,
+			progress.questLines
 		);
 		expect(reloaded.mode).toEqual({ kind: 'explore' });
 		expect(reloaded.quest).toEqual(questBefore);

@@ -7,6 +7,7 @@ import {
 	joinDisciple
 } from '$lib/game/simulation/battle';
 import { getVillager, QUEST_STEPS } from '$lib/game/simulation/villageContent';
+import { createInitialQuestLines } from '$lib/game/simulation/quest';
 import type { BattleIntent } from '$lib/game/simulation/types';
 import type { GameProgress } from './save';
 import { createGameRuntime } from './createGameRuntime';
@@ -54,6 +55,7 @@ function freshProgress(): GameProgress {
 	return {
 		items: createStarterItemProgress(),
 		quest: { stepIndex: 0, stepProgress: 0 },
+		questLines: createInitialQuestLines(),
 		roster: cloneRoster(DEFAULT_HERO_ROSTER),
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],
@@ -230,6 +232,7 @@ describe('game runtime progress persistence', () => {
 		saveAdapter.loadGameProgress.mockReturnValue({
 			items: createStarterItemProgress(),
 			quest: { stepIndex: QUEST_STEPS.length, stepProgress: 0 },
+			questLines: createInitialQuestLines(),
 			roster,
 			learnedArtIds: [...learnedArtIds],
 			seenArtIds: [...seenArtIds],
@@ -247,6 +250,7 @@ describe('game runtime progress persistence', () => {
 			'items',
 			'learnedArtIds',
 			'quest',
+			'questLines',
 			'roster',
 			'seenArtIds'
 		]);
@@ -351,6 +355,7 @@ describe('game runtime progress persistence', () => {
 			'items',
 			'learnedArtIds',
 			'quest',
+			'questLines',
 			'roster',
 			'seenArtIds'
 		]);

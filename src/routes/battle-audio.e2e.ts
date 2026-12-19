@@ -12,7 +12,7 @@ import {
  * 4). Every scenario body lives in battleAudioJourney.ts as a reusable runner; this suite only
  * supplies the test shell (viewport, per-test timeout) and executes each runner verbatim. The
  * controller's browser/MCP acceptance pass reuses the same probe script — including its in-page
- * `window.__battleAudio.checks` assertions — plus the v4 seeds from battleAudioProbe.ts while
+ * `window.__battleAudio.checks` assertions — plus the v5 seeds from battleAudioProbe.ts while
  * driving the same real controls.
  */
 

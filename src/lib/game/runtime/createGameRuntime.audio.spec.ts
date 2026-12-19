@@ -8,6 +8,7 @@ import {
 } from '$lib/game/simulation/battle';
 import { createBattleSession } from '$lib/game/simulation/battleSession';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
+import { createInitialQuestLines } from '$lib/game/simulation/quest';
 import type {
 	BattleModeSession,
 	BattlePresentationNotice,
@@ -109,6 +110,7 @@ function freshProgress(): GameProgress {
 	return {
 		items: createStarterItemProgress(),
 		quest: { stepIndex: 0, stepProgress: 0 },
+		questLines: createInitialQuestLines(),
 		roster: cloneRoster(DEFAULT_HERO_ROSTER),
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],

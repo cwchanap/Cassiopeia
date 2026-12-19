@@ -22,11 +22,12 @@ import {
 } from '$lib/game/simulation/battle';
 import { ITEM_CATALOG, createStarterItemProgress } from '$lib/game/simulation/items';
 import { PRACTICE_DEPLOYMENT, PRACTICE_TACTIC } from '$lib/game/simulation/practiceTactic';
+import { createInitialQuestLines } from '$lib/game/simulation/quest';
 import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import { holdKeys } from '$lib/test-harness/heldKeys';
 import type { BattleIntent } from '$lib/game/simulation/types';
 
-// The one dedicated full-browser five-discipline victory. It seeds a valid v4 completed-quest
+// The one dedicated full-browser five-discipline victory. It seeds a valid v5 completed-quest
 // save only to skip the first-day journey, then deploys, fights and wins through public DOM and
 // keyboard input with the authored stepGame tactic. Software WebGL needs the whole budget.
 const PRACTICE_TEST_TIMEOUT = 900_000;
@@ -130,6 +131,11 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	const progress = {
 		items: createStarterItemProgress(),
 		quest: { stepIndex: QUEST_STEPS.length, stepProgress: 0 },
+		// The full roster unlocks the bandits line, so its errand is seeded complete.
+		questLines: {
+			...createInitialQuestLines(),
+			bandits_at_the_gate: { stepIndex: 1, stepProgress: 0 }
+		},
 		roster: rosterSeed,
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],
@@ -145,11 +151,11 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 		)
 	).state.turnOrder;
 	await page.addInitScript((seed) => {
-		// Genuinely one-shot across reloads: a reappearing fixture must never repair a v4 save
+		// Genuinely one-shot across reloads: a reappearing fixture must never repair a v5 save
 		// the game deleted during victory or Return. Only the first navigation seeds.
 		if (sessionStorage.getItem('squad-practice-seeded') === '1') return;
 		sessionStorage.setItem('squad-practice-seeded', '1');
-		localStorage.setItem('cassiopeia.gameProgress.v4', JSON.stringify(seed));
+		localStorage.setItem('cassiopeia.gameProgress.v5', JSON.stringify(seed));
 	}, progress);
 	await page.goto('/');
 
@@ -821,10 +827,11 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	// The game itself must have persisted the roster, quest and first-win claim before the reload;
 	// the one-shot fixture is already spent, so a missing or rewritten save is a real failure.
 	const earned = await page.evaluate(() =>
-		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v4') ?? 'null')
+		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v5') ?? 'null')
 	);
 	expect(earned?.roster).toEqual(rosterSeed);
 	expect(earned?.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+	expect(earned?.questLines).toEqual(progress.questLines);
 	expect(earned?.items.inventory.lesser_healing_pill).toBe(3);
 	expect(earned?.items.inventory.manual_stone_palm).toBe(1);
 	expect(earned?.firstWinsClaimed).toEqual(['practice_spar']);
@@ -838,10 +845,11 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	await expect(deployment).toHaveCount(0);
 	await expect(battleHud).toHaveCount(0);
 	const saved = await page.evaluate(() =>
-		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v4') ?? 'null')
+		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v5') ?? 'null')
 	);
 	expect(saved?.roster).toEqual(rosterSeed);
 	expect(saved?.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+	expect(saved?.questLines).toEqual(progress.questLines);
 	expect(saved?.items.inventory.lesser_healing_pill).toBe(3);
 	expect(saved?.items.inventory.manual_stone_palm).toBe(1);
 	expect(saved?.firstWinsClaimed).toEqual(['practice_spar']);
