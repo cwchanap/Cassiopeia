@@ -11,6 +11,7 @@ import {
 	deepFreeze,
 	forecastMove,
 	getMoveTargets,
+	joinDisciple,
 	movementBudget,
 	sectTrainingYardCellCentre
 } from './battle';
@@ -49,6 +50,7 @@ import {
 import { interactTargets, nearestInteractTarget, villagerPosition } from './interaction';
 import {
 	activeQuestStep,
+	advanceOpenLines,
 	advanceQuest,
 	cloneQuestLines,
 	createInitialQuest,
@@ -944,16 +946,34 @@ function finalizeBattleIfNeeded(state: GameState): void {
 	// rewarding encounter that matches the active step, and first-win rewards are independent.
 	reconcileBattlePills(state.items, session.battle.squadBag);
 	const encounter = ENCOUNTERS[session.encounterId];
+	const step = activeQuestStep(state.quest);
 	if (
 		encounter.outcomePolicy.grantsQuestReward &&
-		activeQuestStep(state.quest)?.kind === 'battle'
+		step?.kind === 'battle' &&
+		step.encounterId === session.encounterId
 	) {
 		const reward = grantVictoryReward(state.items);
 		session.result.rewards.push({ ...reward });
 		session.result.questAdvanced = true;
-		state.quest = advanceQuest(state.quest, { type: 'battleWon' });
-		state.roster = expandRoster(state.roster);
+		state.quest = advanceQuest(state.quest, {
+			type: 'battleWon',
+			encounterId: session.encounterId
+		});
+		state.roster = joinDisciple(state.roster, 'lu');
 		setItemFeedback(state, `Won: ${formatReward(reward)}`);
+	}
+
+	// Errand victories join their disciple; a join records the name on the result instead of a
+	// toast, which would sit hidden behind the result scroll until its timer expires.
+	const { advanced, joinedName } = advanceOpenLines(state, {
+		type: 'battleWon',
+		encounterId: session.encounterId
+	});
+	if (advanced) {
+		session.result.questAdvanced = true;
+		if (joinedName) {
+			session.result.joinedName = joinedName;
+		}
 	}
 
 	const firstWinRewards = encounter.outcomePolicy.firstWinRewards;
@@ -965,24 +985,6 @@ function finalizeBattleIfNeeded(state: GameState): void {
 		session.result.rewards.push({ ...reward });
 	}
 	state.firstWinsClaimed.push(session.encounterId);
-}
-
-/**
- * First-day victory joins every catalog disciple. Existing entries keep their equipped arts and
- * new members start with their catalog arts; knowledge stays derived, so joins write no arts.
- */
-function expandRoster(roster: readonly RosterEntry[]): RosterEntry[] {
-	const joined = new Map(roster.map((entry) => [entry.discipleId, entry]));
-	return Object.values(DISCIPLES).map((disciple) => {
-		const existing = joined.get(disciple.id);
-		return existing
-			? { ...existing }
-			: {
-					discipleId: disciple.id,
-					externalArtId: disciple.template.externalArtId,
-					internalArtId: disciple.template.internalArtId
-				};
-	});
 }
 
 /** Shared pause action for the Escape fallback and the deployment cancel-or-pause rule. */

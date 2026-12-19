@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
-import { DEFAULT_HERO_ROSTER, FULL_ROSTER, cloneRoster } from '$lib/game/simulation/battle';
+import {
+	DEFAULT_HERO_ROSTER,
+	FULL_ROSTER,
+	cloneRoster,
+	joinDisciple
+} from '$lib/game/simulation/battle';
 import { getVillager, QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import type { BattleIntent } from '$lib/game/simulation/types';
 import type { GameProgress } from './save';
@@ -350,7 +355,8 @@ describe('game runtime progress persistence', () => {
 			'seenArtIds'
 		]);
 		expect(firstWrite.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
-		expect(firstWrite.roster).toEqual(cloneRoster(FULL_ROSTER));
+		// First-day victory joins only Lu now.
+		expect(firstWrite.roster).toEqual(joinDisciple(cloneRoster(DEFAULT_HERO_ROSTER), 'lu'));
 		expect(firstWrite.learnedArtIds).toEqual([]);
 		expect(firstWrite.seenArtIds).toEqual(['sect_sword_form', 'sect_breathing']);
 		expect(firstWrite.firstWinsClaimed).toEqual([]);
