@@ -27,7 +27,13 @@ import {
 } from '$lib/game/simulation/battleSession';
 import { createDeploymentSession } from '$lib/game/simulation/deployment';
 import { PRACTICE_DEPLOYMENT } from '$lib/game/simulation/practiceTactic';
-import { DASH_MARKERS, getVillager, SHRINE_BELL } from '$lib/game/simulation/villageContent';
+import {
+	DASH_MARKERS,
+	getVillager,
+	MEI_DART_POINTS,
+	QUEST_STEPS,
+	SHRINE_BELL
+} from '$lib/game/simulation/villageContent';
 import { IS_INK, PLAYER_RENDER_ORDER } from './inkSilhouette';
 import {
 	BATTLE_HEAD_ANCHOR_HEIGHT,
@@ -1771,6 +1777,95 @@ describe('scene lifecycle', () => {
 			if (object === dressing) dressingVisible = true;
 		});
 		expect(dressingVisible).toBe(false);
+
+		handle.dispose();
+	});
+
+	test('shows the four disciple actors at their posts and repositions them in battle', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+		const state = createInitialGameState();
+		state.roster = cloneRoster(FULL_ROSTER);
+		handle.render(state, 1 / 60);
+
+		const disciples = ['junior_sister_mei', 'brother_shi', 'sister_lan', 'brother_tao'] as const;
+		const expectAtPost = () => {
+			for (const id of disciples) {
+				const villager = getVillager(id);
+				const actor = scene.getObjectByName(`actor-${villager.discipleId}`)!;
+				expect(actor.visible, villager.discipleId).toBe(true);
+				expect(actor.position.x).toBeCloseTo(villager.position.x);
+				expect(actor.position.z).toBeCloseTo(villager.position.z);
+				expect(actor.rotation.y).toBeCloseTo(villager.heading);
+			}
+		};
+		expectAtPost();
+
+		state.mode = {
+			kind: 'battle',
+			session: createBattleSession(
+				createBattle(
+					createEncounterSetup('bandits_at_the_gate', BANDITS_PLACEMENTS, state.roster, state.items)
+				).state,
+				'bandits_at_the_gate'
+			)
+		};
+		handle.render(state, 1 / 60);
+		for (const id of ['mei', 'shi', 'tao'] as const) {
+			const actor = scene.getObjectByName(`actor-${id}`)!;
+			expect(actor.visible, id).toBe(true);
+			const centre = sectTrainingYardCellCentre(BANDITS_PLACEMENTS[id], BAMBOO_SHRINE_GROVE_BOARD);
+			expect(actor.position.x).toBeCloseTo(centre.x);
+			expect(actor.position.z).toBeCloseTo(centre.z);
+		}
+		// Undeployed squad members follow the reserve pattern and stay hidden.
+		expect(scene.getObjectByName('actor-lan')!.visible).toBe(false);
+
+		state.mode = { kind: 'explore' };
+		handle.render(state, 1 / 60);
+		expectAtPost();
+
+		handle.dispose();
+	});
+
+	test('hides practice darts as Mei picks them up', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+		const state = createInitialGameState();
+		handle.render(state, 1 / 60);
+
+		const darts = scene.children.filter((child) => child.name === 'quest-dart');
+		expect(darts).toHaveLength(MEI_DART_POINTS.length);
+		const dartAt = (point: { x: number; z: number }) =>
+			darts.find(
+				(dart) =>
+					Math.abs(dart.position.x - point.x) < 1e-6 && Math.abs(dart.position.z - point.z) < 1e-6
+			)!;
+		const allVisible = (visible: boolean) => {
+			for (const dart of darts) expect(dart.visible).toBe(visible);
+		};
+
+		// The recruitment lines are locked while the first day runs.
+		allVisible(false);
+
+		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		// Mei's line still sits on its opening talk step, before the collect step.
+		handle.render(state, 1 / 60);
+		allVisible(false);
+
+		state.questLines.mei_darts = { stepIndex: 1, stepProgress: 0 };
+		handle.render(state, 1 / 60);
+		for (const point of MEI_DART_POINTS) expect(dartAt(point).visible).toBe(true);
+
+		state.questLines.mei_darts = { stepIndex: 1, stepProgress: 1 };
+		handle.render(state, 1 / 60);
+		expect(dartAt(MEI_DART_POINTS[0]).visible).toBe(false);
+		expect(dartAt(MEI_DART_POINTS[1]).visible).toBe(true);
+		expect(dartAt(MEI_DART_POINTS[2]).visible).toBe(true);
+
+		state.questLines.mei_darts = { stepIndex: 2, stepProgress: 0 };
+		handle.render(state, 1 / 60);
+		allVisible(false);
 
 		handle.dispose();
 	});

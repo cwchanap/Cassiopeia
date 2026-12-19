@@ -12,10 +12,13 @@ import {
 	sectTrainingYardDimensions
 } from '$lib/game/simulation/battle';
 import { battleShownPosition } from '$lib/game/simulation/battleSession';
+import { collectPointsRemaining } from '$lib/game/simulation/quest';
 import {
 	DASH_MARKERS,
-	getVillager,
+	MEI_DART_POINTS,
 	SHRINE_BELL,
+	VILLAGERS,
+	getVillager,
 	type VillagerContent
 } from '$lib/game/simulation/villageContent';
 import type { BattleBoard, Cell, EncounterId, Facing } from '$lib/game/simulation/battle';
@@ -216,6 +219,8 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 			createGroveDressing(BAMBOO_SHRINE_GROVE_BOARD, villageMaterials, resources)
 		);
 	}
+	const darts = createPracticeDarts(resources);
+	for (const dart of darts) scene.add(dart);
 	renderer.domElement.dataset.assets = 'loading';
 	const disposeAssets = loadWuxiaAssets(
 		{ Player: player, Rival: rival, Mentor: mentor, Village: village },
@@ -294,6 +299,12 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 			const boardOverlay = battleOverlay.boards.get(ENCOUNTERS[battleSession.encounterId].board);
 			if (boardOverlay) boardOverlay.group.visible = true;
 		}
+		const remainingDarts = collectPointsRemaining(snapshot);
+		for (const dart of darts) {
+			const point = dart.userData.point as Vec2;
+			dart.visible = remainingDarts.some((p) => p.x === point.x && p.z === point.z);
+		}
+
 		if (battleSession?.phase === 'deployment') {
 			activePosition = renderDeployment(snapshot, battleSession);
 		} else if (battleSession?.phase === 'combat') {
@@ -384,6 +395,14 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 		applyFighter(qin, auntieQin.position, auntieQin.heading, 'idle');
 		applyFighter(zhu, oldZhu.position, oldZhu.heading, 'idle');
 		applyFighter(wei, peddlerWei.position, peddlerWei.heading, 'idle');
+		// Disciple villagers share their battle actor, exactly like Lu does.
+		for (const villager of VILLAGERS) {
+			if (!villager.discipleId) continue;
+			const actor = actors.get(villager.discipleId);
+			if (!actor) continue;
+			actor.visible = true;
+			applyFighter(actor, villager.position, villager.heading, 'idle');
+		}
 		syncEffects(snapshot.effects, effects, resources, scene);
 	}
 
@@ -1378,6 +1397,24 @@ export function syncMarkers(
 	for (const [index, marker] of markers.entries()) {
 		marker.material = index === activeIndex ? activeMaterial : idleMaterial;
 	}
+}
+
+/** One small thrown dart per authored Mei pickup; the render loop drives visibility. */
+function createPracticeDarts(resources: SceneResources): THREE.Mesh[] {
+	const dartGeometry = geometry(new THREE.ConeGeometry(0.045, 0.42, 6), resources);
+	const dartMaterial = material(
+		new THREE.MeshStandardMaterial({ color: 0xb98a3e, roughness: 0.55 }),
+		resources
+	);
+	return MEI_DART_POINTS.map((point, index) => {
+		const dart = new THREE.Mesh(dartGeometry, dartMaterial);
+		dart.name = 'quest-dart';
+		dart.userData.point = { ...point };
+		dart.position.set(point.x, 0.19, point.z);
+		dart.rotation.set(Math.PI - 0.3, index * 1.1, 0);
+		dart.visible = false;
+		return dart;
+	});
 }
 
 export function syncEffects(
