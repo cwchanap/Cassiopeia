@@ -4,6 +4,7 @@ import { createInitialGameState } from '$lib/game/simulation/state';
 import type { DashEffect } from '$lib/game/simulation/types';
 import {
 	BAMBOO_SHRINE_GROVE_BOARD,
+	BAMBOO_SHRINE_GROVE_TERRAIN,
 	boardFrame,
 	cloneRoster,
 	createBattle,
@@ -56,6 +57,15 @@ const TEST_BATTLE_INSETS = {
 	bottom: 220,
 	headroom: 60,
 	markerMargin: 12
+};
+
+// A legal five-fighter bandits deployment; Sister Lan stays in reserve.
+const BANDITS_PLACEMENTS = {
+	hero: { x: 4, z: 1 },
+	lu: { x: 3, z: 1 },
+	mei: { x: 5, z: 1 },
+	shi: { x: 6, z: 1 },
+	tao: { x: 4, z: 2 }
 };
 
 const rendererMocks = vi.hoisted(() => {
@@ -1683,5 +1693,85 @@ describe('scene lifecycle', () => {
 		expect(releaseTint).toHaveBeenCalledTimes(1);
 		expect(releaseGeometry).toHaveBeenCalledTimes(1);
 		expect(releaseAtlas).toHaveBeenCalledTimes(1);
+	});
+
+	test('shows the grove board group only during bandits deployment and combat', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+		const state = createInitialGameState();
+		state.roster = cloneRoster(FULL_ROSTER);
+
+		const grove = scene.getObjectByName('battle-board-10x8')!;
+		const yard = scene.getObjectByName('battle-board-8x8')!;
+		expect(grove.visible).toBe(false);
+		expect(yard.visible).toBe(false);
+
+		const placements = BANDITS_PLACEMENTS;
+		state.mode = { kind: 'battle', session: createDeploymentSession('bandits_at_the_gate') };
+		handle.render(state, 1 / 60);
+		expect(grove.visible).toBe(true);
+		expect(yard.visible).toBe(false);
+
+		state.mode = {
+			kind: 'battle',
+			session: createBattleSession(
+				createBattle(
+					createEncounterSetup('bandits_at_the_gate', placements, state.roster, state.items)
+				).state,
+				'bandits_at_the_gate'
+			)
+		};
+		handle.render(state, 1 / 60);
+		expect(grove.visible).toBe(true);
+		expect(yard.visible).toBe(false);
+
+		state.mode = {
+			kind: 'battle',
+			session: createBattleSession(
+				createBattle(createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items))
+					.state,
+				'first_day_spar'
+			)
+		};
+		handle.render(state, 1 / 60);
+		expect(yard.visible).toBe(true);
+		expect(grove.visible).toBe(false);
+
+		handle.dispose();
+	});
+
+	test('dresses the grove board once per authored B, ~ and = cell', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+		const terrainCount = (char: string) =>
+			[...BAMBOO_SHRINE_GROVE_TERRAIN.join('')].filter((entry) => entry === char).length;
+
+		const dressing = scene.getObjectByName('battle-grove-dressing')!;
+		const byName = (name: string) => dressing.children.filter((child) => child.name === name);
+		expect(byName('grove-bamboo')).toHaveLength(terrainCount('B'));
+		expect(byName('grove-water')).toHaveLength(terrainCount('~'));
+		expect(byName('grove-plank')).toHaveLength(terrainCount('='));
+		expect(byName('grove-bamboo')[0].children.length).toBeGreaterThan(0);
+
+		const charFor = { 'grove-bamboo': 'B', 'grove-water': '~', 'grove-plank': '=' };
+		for (const [name, char] of Object.entries(charFor)) {
+			for (const child of byName(name)) {
+				const cell = sectTrainingYardCellAt(
+					{ x: child.position.x, z: child.position.z },
+					BAMBOO_SHRINE_GROVE_BOARD
+				);
+				expect(cell, `${name} off-board at ${child.position.x},${child.position.z}`).not.toBeNull();
+				expect(BAMBOO_SHRINE_GROVE_TERRAIN[cell!.z][cell!.x]).toBe(char);
+			}
+		}
+
+		// The dressing hides with its board group while the village is shown.
+		let dressingVisible = false;
+		scene.traverseVisible((object) => {
+			if (object === dressing) dressingVisible = true;
+		});
+		expect(dressingVisible).toBe(false);
+
+		handle.dispose();
 	});
 });
