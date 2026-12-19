@@ -21,6 +21,7 @@ import {
 import { createBattleSession } from '$lib/game/simulation/battleSession';
 import { createDeploymentSession } from '$lib/game/simulation/deployment';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
+import { createInitialQuestLines } from '$lib/game/simulation/quest';
 import { equipArt, inspectArt } from '$lib/game/simulation/arts';
 import type { GameProgress } from './save';
 
@@ -104,6 +105,7 @@ function freshProgress(): GameProgress {
 			lastReward: null
 		},
 		quest: { stepIndex: 0, stepProgress: 0 },
+		questLines: createInitialQuestLines(),
 		roster: cloneRoster(DEFAULT_HERO_ROSTER),
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],

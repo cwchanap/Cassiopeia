@@ -7,11 +7,17 @@ import {
 	type EncounterId,
 	type RosterEntry
 } from '$lib/game/simulation/battle';
-import { normalizeQuestProgress } from '$lib/game/simulation/quest';
+import {
+	cloneQuestLines,
+	normalizeQuestProgress,
+	normalizeStepProgress
+} from '$lib/game/simulation/quest';
 import { createInitialGameState } from '$lib/game/simulation/state';
+import { QUEST_LINES } from '$lib/game/simulation/villageContent';
 import type { ArtId, GameState, ItemProgress, QuestProgress } from '$lib/game/simulation/types';
+import type { QuestLineId } from '$lib/game/simulation/villageContent';
 
-export const GAME_SAVE_KEY = 'cassiopeia.gameProgress.v4';
+export const GAME_SAVE_KEY = 'cassiopeia.gameProgress.v5';
 
 export const AUDIO_SETTINGS_KEY = 'cassiopeia.audioSettings.v1';
 
@@ -72,6 +78,7 @@ export function saveAudioSettings(settings: AudioSettings, storage?: Storage): b
 export type GameProgress = {
 	items: ItemProgress;
 	quest: QuestProgress;
+	questLines: Record<QuestLineId, QuestProgress>;
 	roster: RosterEntry[];
 	learnedArtIds: ArtId[];
 	seenArtIds: ArtId[];
@@ -99,6 +106,7 @@ export function progressOf(state: GameState): GameProgress {
 			lastReward: state.items.lastReward ? { ...state.items.lastReward } : null
 		},
 		quest: { ...state.quest },
+		questLines: cloneQuestLines(state.questLines),
 		roster: state.roster.map((entry) => ({ ...entry })),
 		learnedArtIds: [...state.learnedArtIds],
 		seenArtIds: [...state.seenArtIds],
@@ -120,11 +128,20 @@ export function loadGameProgress(storage?: Storage): GameProgress {
 
 		const items = parseItemProgress(parsed.items);
 		const quest = normalizeQuestProgress(parsed.quest);
+		const questLines = parseQuestLines(parsed.questLines);
 		const roster = parseRoster(parsed.roster);
 		const learnedArtIds = normalizeArtIds(parsed.learnedArtIds);
 		const seenArtIds = normalizeArtIds(parsed.seenArtIds);
 		const firstWinsClaimed = normalizeClaims(parsed.firstWinsClaimed);
-		if (!items || !quest || !roster || !learnedArtIds || !seenArtIds || !firstWinsClaimed) {
+		if (
+			!items ||
+			!quest ||
+			!questLines ||
+			!roster ||
+			!learnedArtIds ||
+			!seenArtIds ||
+			!firstWinsClaimed
+		) {
 			return createFreshGameProgress();
 		}
 
@@ -136,7 +153,7 @@ export function loadGameProgress(storage?: Storage): GameProgress {
 			return createFreshGameProgress();
 		}
 
-		return { items, quest, roster, learnedArtIds, seenArtIds, firstWinsClaimed };
+		return { items, quest, questLines, roster, learnedArtIds, seenArtIds, firstWinsClaimed };
 	} catch {
 		return createFreshGameProgress();
 	}
@@ -152,6 +169,7 @@ export function saveGameProgress(progress: GameProgress, storage?: Storage): boo
 					stepIndex: progress.quest.stepIndex,
 					stepProgress: progress.quest.stepProgress
 				},
+				questLines: cloneQuestLines(progress.questLines),
 				roster: cloneRoster(progress.roster),
 				learnedArtIds: [...progress.learnedArtIds],
 				seenArtIds: [...progress.seenArtIds],
@@ -180,6 +198,22 @@ function normalizeClaims(raw: unknown): EncounterId[] | null {
 	}
 	const saved = new Set(raw);
 	return ENCOUNTER_IDS.filter((encounterId) => saved.has(encounterId));
+}
+
+/** Every authored line must parse; a missing or invalid line rejects the whole save. */
+function parseQuestLines(raw: unknown): Record<QuestLineId, QuestProgress> | null {
+	if (!isRecord(raw)) {
+		return null;
+	}
+	const questLines = {} as Record<QuestLineId, QuestProgress>;
+	for (const line of QUEST_LINES) {
+		const progress = normalizeStepProgress(line.steps, raw[line.id]);
+		if (!progress) {
+			return null;
+		}
+		questLines[line.id] = progress;
+	}
+	return questLines;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

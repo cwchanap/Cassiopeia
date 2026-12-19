@@ -3088,7 +3088,8 @@ describe('partial-progress reload', () => {
 			progress.roster,
 			progress.learnedArtIds,
 			progress.seenArtIds,
-			progress.firstWinsClaimed
+			progress.firstWinsClaimed,
+			progress.questLines
 		);
 	}
 

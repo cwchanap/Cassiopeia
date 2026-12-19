@@ -6,8 +6,10 @@ import {
 	cloneRoster,
 	type RosterEntry
 } from '$lib/game/simulation/battle';
+import { createInitialQuestLines } from '$lib/game/simulation/quest';
 import { createInitialGameState } from '$lib/game/simulation/state';
-import type { ArtId } from '$lib/game/simulation/types';
+import type { ArtId, QuestProgress } from '$lib/game/simulation/types';
+import type { QuestLineId } from '$lib/game/simulation/villageContent';
 import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import {
 	AUDIO_SETTINGS_KEY,
@@ -20,6 +22,7 @@ import {
 	saveGameProgress
 } from './save';
 
+const LEGACY_V4_SAVE_KEY = 'cassiopeia.gameProgress.v4';
 const LEGACY_V3_SAVE_KEY = 'cassiopeia.gameProgress.v3';
 const LEGACY_V2_SAVE_KEY = 'cassiopeia.gameProgress.v2';
 const LEGACY_ITEM_SAVE_KEY = 'cassiopeia.itemProgress.v1';
@@ -59,10 +62,22 @@ function heroRoster(): RosterEntry[] {
 	return cloneRoster(DEFAULT_HERO_ROSTER);
 }
 
+function freshQuestLines(): Record<QuestLineId, QuestProgress> {
+	return createInitialQuestLines();
+}
+
+/** Raw quest-line payload with one authored line omitted, so the loader must reject the save. */
+function questLinesWithout(lineId: QuestLineId): Record<string, unknown> {
+	const lines: Record<string, unknown> = freshQuestLines();
+	delete lines[lineId];
+	return lines;
+}
+
 function validSave(overrides: Record<string, unknown> = {}): Record<string, unknown> {
 	return {
 		items: starterItemsJson(),
 		quest: { stepIndex: 1, stepProgress: 0 },
+		questLines: freshQuestLines(),
 		roster: heroRoster(),
 		learnedArtIds: [],
 		seenArtIds: [...HERO_SEEN_ART_IDS],
@@ -75,6 +90,7 @@ function expectFreshStart(progress: ReturnType<typeof loadGameProgress>): void {
 	expect(progress.items.inventory.lesser_healing_pill).toBe(3);
 	expect(progress.items.equipment.weapon).toBe('training_sword');
 	expect(progress.quest).toEqual({ stepIndex: 0, stepProgress: 0 });
+	expect(progress.questLines).toEqual(freshQuestLines());
 	expect(progress.roster).toEqual(heroRoster());
 	expect(progress.learnedArtIds).toEqual([]);
 	expect(progress.seenArtIds).toEqual(HERO_SEEN_ART_IDS);
@@ -86,7 +102,7 @@ describe('game progress save adapter', () => {
 		expectFreshStart(loadGameProgress(createMemoryStorage()));
 	});
 
-	it('round-trips items, quest, roster, library, seen arts and claims through the v4 key', () => {
+	it('round-trips items, quest, quest lines, roster, library, seen arts and claims through the v5 key', () => {
 		const storage = createMemoryStorage();
 		const items = createStarterItemProgress();
 		items.inventory.lesser_healing_pill = 9;
@@ -94,12 +110,19 @@ describe('game progress save adapter', () => {
 		roster[1] = { ...roster[1], externalArtId: 'willow_darts' };
 		const learnedArtIds: ArtId[] = ['stone_palm'];
 		const seenArtIds: ArtId[] = ['stone_palm', 'sect_sword_form'];
+		// A mid-errand line and a completed line both have to survive verbatim.
+		const questLines = {
+			...freshQuestLines(),
+			mei_darts: { stepIndex: 1, stepProgress: 2 },
+			bandits_at_the_gate: { stepIndex: 1, stepProgress: 0 }
+		};
 
 		expect(
 			saveGameProgress(
 				{
 					items,
 					quest: { stepIndex: 1, stepProgress: 0 },
+					questLines,
 					roster,
 					learnedArtIds,
 					seenArtIds,
@@ -115,6 +138,7 @@ describe('game progress save adapter', () => {
 			'items',
 			'learnedArtIds',
 			'quest',
+			'questLines',
 			'roster',
 			'seenArtIds'
 		]);
@@ -122,10 +146,12 @@ describe('game progress save adapter', () => {
 		expect(parsed.items.version).toBe(1);
 		expect(parsed.items.inventory.lesser_healing_pill).toBe(9);
 		expect(parsed.quest).toEqual({ stepIndex: 1, stepProgress: 0 });
+		expect(parsed.questLines).toEqual(questLines);
 		expect(parsed.roster).toEqual(roster);
 		expect(parsed.learnedArtIds).toEqual(learnedArtIds);
 		expect(parsed.seenArtIds).toEqual(seenArtIds);
 		expect(parsed.firstWinsClaimed).toEqual(['practice_spar']);
+		expect(storage.getItem(LEGACY_V4_SAVE_KEY)).toBeNull();
 		expect(storage.getItem(LEGACY_V3_SAVE_KEY)).toBeNull();
 		expect(storage.getItem(LEGACY_V2_SAVE_KEY)).toBeNull();
 		expect(storage.getItem(LEGACY_ITEM_SAVE_KEY)).toBeNull();
@@ -133,6 +159,7 @@ describe('game progress save adapter', () => {
 		const loaded = loadGameProgress(storage);
 		expect(loaded.items.inventory.lesser_healing_pill).toBe(9);
 		expect(loaded.quest).toEqual({ stepIndex: 1, stepProgress: 0 });
+		expect(loaded.questLines).toEqual(questLines);
 		expect(loaded.roster).toEqual(roster);
 		expect(loaded.learnedArtIds).toEqual(['stone_palm']);
 		expect(loaded.seenArtIds).toEqual(['sect_sword_form', 'stone_palm']);
@@ -152,6 +179,7 @@ describe('game progress save adapter', () => {
 				{
 					items: createStarterItemProgress(),
 					quest: { stepIndex: 1, stepProgress: 0 },
+					questLines: freshQuestLines(),
 					roster: reversedWithExtras,
 					learnedArtIds: [],
 					seenArtIds: [...HERO_SEEN_ART_IDS],
@@ -180,6 +208,7 @@ describe('game progress save adapter', () => {
 				{
 					items: createStarterItemProgress(),
 					quest: { stepIndex: 1, stepProgress: 0 },
+					questLines: freshQuestLines(),
 					roster: [hero, tamperedLu] as RosterEntry[],
 					learnedArtIds: [],
 					seenArtIds: [...HERO_SEEN_ART_IDS],
@@ -203,6 +232,7 @@ describe('game progress save adapter', () => {
 			[GAME_SAVE_KEY]: JSON.stringify({
 				items,
 				quest: { stepIndex: 1, stepProgress: 0 },
+				questLines: freshQuestLines(),
 				roster: [
 					{ discipleId: 'lu', externalArtId: 'sect_sword_form', internalArtId: 'iron_body' },
 					{ discipleId: 'hero', externalArtId: 'willow_darts', internalArtId: 'sect_breathing' }
@@ -316,6 +346,15 @@ describe('game progress save adapter', () => {
 		);
 		expect(progress.roster[0].externalArtId).toBe('willow_darts');
 		expect(progress.learnedArtIds).toEqual(['willow_darts']);
+	});
+
+	it('ignores the v4 save key without migrating it', () => {
+		const storage = createMemoryStorage({
+			[LEGACY_V4_SAVE_KEY]: JSON.stringify(validSave({ quest: { stepIndex: 3, stepProgress: 0 } }))
+		});
+
+		expectFreshStart(loadGameProgress(storage));
+		expect(storage.getItem(LEGACY_V4_SAVE_KEY)).not.toBeNull();
 	});
 
 	it('ignores the v3 save key without migrating it', () => {
@@ -440,6 +479,42 @@ describe('game progress save adapter', () => {
 		}
 	});
 
+	it('discards the whole save when a quest line is missing or invalid', () => {
+		for (const lineId of [
+			'mei_darts',
+			'shi_spar',
+			'lan_medicine',
+			'tao_pair_spar',
+			'bandits_at_the_gate'
+		] as const) {
+			expectFreshStart(
+				loadGameProgress(
+					createMemoryStorage({
+						[GAME_SAVE_KEY]: JSON.stringify(validSave({ questLines: questLinesWithout(lineId) }))
+					})
+				)
+			);
+		}
+
+		for (const badLines of [
+			undefined,
+			[],
+			'lines',
+			{ ...freshQuestLines(), mei_darts: { stepIndex: 0, stepProgress: 3 } },
+			{ ...freshQuestLines(), bandits_at_the_gate: { stepIndex: 5, stepProgress: 0 } },
+			{ ...freshQuestLines(), lan_medicine: 'lost' },
+			{ ...freshQuestLines(), tao_pair_spar: { stepIndex: 0, stepProgress: -1 } }
+		]) {
+			expectFreshStart(
+				loadGameProgress(
+					createMemoryStorage({
+						[GAME_SAVE_KEY]: JSON.stringify(validSave({ questLines: badLines }))
+					})
+				)
+			);
+		}
+	});
+
 	it('projects only persistent state through progressOf', () => {
 		const state = createInitialGameState();
 		state.overlay = 'arts';
@@ -455,10 +530,12 @@ describe('game progress save adapter', () => {
 			'items',
 			'learnedArtIds',
 			'quest',
+			'questLines',
 			'roster',
 			'seenArtIds'
 		]);
 		expect(progress.quest).toEqual(state.quest);
+		expect(progress.questLines).toEqual(state.questLines);
 		expect(progress.learnedArtIds).toEqual(['stone_palm']);
 		expect(progress.seenArtIds).toEqual(['sect_sword_form', 'stone_palm']);
 		expect(progress.firstWinsClaimed).toEqual(['practice_spar']);
@@ -470,6 +547,7 @@ describe('game progress save adapter', () => {
 
 		state.items.inventory.lesser_healing_pill = 1;
 		state.quest.stepIndex = 99;
+		state.questLines.mei_darts.stepIndex = 99;
 		state.roster[0] = { ...state.roster[0], externalArtId: 'willow_darts' };
 		state.learnedArtIds.push('stone_palm');
 		state.seenArtIds.push('stone_palm');
@@ -477,6 +555,7 @@ describe('game progress save adapter', () => {
 
 		expect(progress.items.inventory.lesser_healing_pill).toBe(3);
 		expect(progress.quest).toEqual({ stepIndex: 0, stepProgress: 0 });
+		expect(progress.questLines).toEqual(freshQuestLines());
 		expect(progress.roster[0].externalArtId).toBe('sect_sword_form');
 		expect(progress.learnedArtIds).toEqual([]);
 		expect(progress.seenArtIds).toEqual(HERO_SEEN_ART_IDS);
@@ -494,6 +573,7 @@ describe('game progress save adapter', () => {
 				{
 					items: createStarterItemProgress(),
 					quest: { stepIndex: 0, stepProgress: 0 },
+					questLines: freshQuestLines(),
 					roster: heroRoster(),
 					learnedArtIds: [],
 					seenArtIds: [...HERO_SEEN_ART_IDS],
@@ -524,6 +604,7 @@ describe('game progress save adapter', () => {
 				saveGameProgress({
 					items: createStarterItemProgress(),
 					quest: { stepIndex: 0, stepProgress: 0 },
+					questLines: freshQuestLines(),
 					roster: heroRoster(),
 					learnedArtIds: [],
 					seenArtIds: [...HERO_SEEN_ART_IDS],
@@ -629,6 +710,7 @@ describe('audio settings save adapter', () => {
 				{
 					items: createStarterItemProgress(),
 					quest: { stepIndex: 1, stepProgress: 0 },
+					questLines: freshQuestLines(),
 					roster: heroRoster(),
 					learnedArtIds: [],
 					seenArtIds: [...HERO_SEEN_ART_IDS],

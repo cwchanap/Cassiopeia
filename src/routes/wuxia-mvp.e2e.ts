@@ -17,6 +17,7 @@ import {
 	SECT_TRAINING_YARD_BOARD
 } from '$lib/game/simulation/battle';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
+import { createInitialQuestLines } from '$lib/game/simulation/quest';
 import {
 	DASH_MARKERS,
 	getVillager,
@@ -707,7 +708,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 
 	await page.evaluate(() => {
 		localStorage.setItem(
-			'cassiopeia.gameProgress.v4',
+			'cassiopeia.gameProgress.v5',
 			JSON.stringify({
 				items: {
 					version: 1,
@@ -731,6 +732,13 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 					lastReward: null
 				},
 				quest: { stepIndex: 4, stepProgress: 0 },
+				questLines: {
+					mei_darts: { stepIndex: 0, stepProgress: 0 },
+					shi_spar: { stepIndex: 0, stepProgress: 0 },
+					lan_medicine: { stepIndex: 0, stepProgress: 0 },
+					tao_pair_spar: { stepIndex: 0, stepProgress: 0 },
+					bandits_at_the_gate: { stepIndex: 0, stepProgress: 0 }
+				},
 				roster: [
 					{
 						discipleId: 'hero',
@@ -900,10 +908,12 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	// The solo win joins only Lu now and saves hero + Lu with the completed quest.
 	const earnedRoster = joinDisciple(cloneRoster(DEFAULT_HERO_ROSTER), 'lu');
 	const savedProgress = await page.evaluate(() =>
-		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v4') ?? 'null')
+		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v5') ?? 'null')
 	);
 	expect(savedProgress?.roster).toEqual(earnedRoster);
 	expect(savedProgress?.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+	// The won spar advances no errand line, so every line is saved still fresh.
+	expect(savedProgress?.questLines).toEqual(createInitialQuestLines());
 	// The earned cards and their exact arts are visible through the real deployment UI.
 	const deployment = page.getByTestId('deployment-hud');
 	await walkFramesToPrompt(['s', 'd'], 'Press E to speak with Senior Brother Lu');
@@ -932,11 +942,11 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId('objective-chip')).toContainText('free roam');
 	markPhase('roster-practice');
 
-	// The earned v4 save is authoritative. A valid, distinguishable v2 save alone (v4 removed)
+	// The earned v5 save is authoritative. A valid, distinguishable v2 save alone (v5 removed)
 	// must still boot the fresh starter village, proving the v2 key is ignored rather than used
-	// as a fallback when v4 is absent.
+	// as a fallback when v5 is absent.
 	await page.evaluate(() => {
-		localStorage.removeItem('cassiopeia.gameProgress.v4');
+		localStorage.removeItem('cassiopeia.gameProgress.v5');
 		localStorage.setItem(
 			'cassiopeia.gameProgress.v2',
 			JSON.stringify({
@@ -965,13 +975,13 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId(VICTORY_REWARD.testId)).toHaveCount(0);
 	await page.getByTestId('bag-close').click();
 	await expect(page.getByTestId('quick-slot-2')).toContainText('x2');
-	// The v2 key stays untouched and no v4 save is migrated or written for fresh progress.
+	// The v2 key stays untouched and no v5 save is migrated or written for fresh progress.
 	const legacyState = await page.evaluate(() => ({
 		v2: localStorage.getItem('cassiopeia.gameProgress.v2'),
-		v4: localStorage.getItem('cassiopeia.gameProgress.v4')
+		v5: localStorage.getItem('cassiopeia.gameProgress.v5')
 	}));
 	expect(legacyState.v2).not.toBeNull();
-	expect(legacyState.v4).toBeNull();
+	expect(legacyState.v5).toBeNull();
 	markPhase('v2-ignored');
 });
 
@@ -981,7 +991,7 @@ test('restores the starter village from an invalid save and fits the HUD', async
 	test.setTimeout(120_000);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.addInitScript(() => {
-		localStorage.setItem('cassiopeia.gameProgress.v4', '{');
+		localStorage.setItem('cassiopeia.gameProgress.v5', '{');
 		localStorage.setItem(
 			'cassiopeia.itemProgress.v1',
 			JSON.stringify({
@@ -1071,11 +1081,12 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	items.quickSlots[3] = 'lesser_qi_pill';
 	await page.addInitScript(
 		(progress) => {
-			localStorage.setItem('cassiopeia.gameProgress.v4', JSON.stringify(progress));
+			localStorage.setItem('cassiopeia.gameProgress.v5', JSON.stringify(progress));
 		},
 		{
 			items,
 			quest: { stepIndex: 4, stepProgress: 0 },
+			questLines: createInitialQuestLines(),
 			roster: [
 				{
 					discipleId: 'hero',

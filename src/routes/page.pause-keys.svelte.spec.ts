@@ -13,7 +13,7 @@ vi.mock('$lib/game/render/createWuxiaScene', () => ({
 }));
 
 const AUDIO_SETTINGS_KEY = 'cassiopeia.audioSettings.v1';
-const GAME_SAVE_KEY = 'cassiopeia.gameProgress.v4';
+const GAME_SAVE_KEY = 'cassiopeia.gameProgress.v5';
 
 function storedSettings(): unknown {
 	const raw = localStorage.getItem(AUDIO_SETTINGS_KEY);
