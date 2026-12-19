@@ -16,6 +16,7 @@ import {
 	getReachableCells,
 	sectTrainingYardCellAt,
 	sectTrainingYardCellCentre,
+	sectTrainingYardDimensions,
 	SECT_TRAINING_YARD_BOARD,
 	type ReachableCell
 } from '$lib/game/simulation/battle';
@@ -1793,12 +1794,17 @@ describe('scene lifecycle', () => {
 		const grid = board.children.find(
 			(child) => child.type === 'LineSegments'
 		) as THREE.LineSegments;
-		const gridY = grid.geometry.getAttribute('position').getY(0);
-		const tileY = Math.min(
-			...board.children
-				.filter((child) => child instanceof THREE.Mesh && child.position.y > 0)
-				.map((child) => child.position.y)
+		// Select cues by kind, not elevation, so an empty selection fails the size checks below
+		// instead of the height comparison passing through Math.min(...[]).
+		const tiles = board.children.filter(
+			(child): child is THREE.Mesh =>
+				child instanceof THREE.Mesh && child.geometry.type === 'PlaneGeometry'
 		);
+		const { columns, rows } = sectTrainingYardDimensions(BAMBOO_SHRINE_GROVE_BOARD.terrain);
+		expect(tiles).toHaveLength(columns * rows);
+		expect(grid.geometry.getAttribute('position').count).toBe((columns + 1) * 2 + (rows + 1) * 2);
+		const tileY = Math.min(...tiles.map((tile) => tile.position.y));
+		const gridY = grid.geometry.getAttribute('position').getY(0);
 		expect(plank.position.y + halfThickness).toBeLessThan(tileY);
 		expect(plank.position.y + halfThickness).toBeLessThan(gridY);
 		expect(plank.position.y - halfThickness).toBeGreaterThan(
