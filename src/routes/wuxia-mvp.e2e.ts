@@ -2,7 +2,6 @@ import { expect, test, type Locator, type Page, type TestInfo } from '@playwrigh
 import {
 	computeWuxiaCameraPose,
 	projectWorldToScreen,
-	screenDirectionToWorld,
 	type WuxiaViewport
 } from '$lib/game/render/camera';
 import { battleLayout, getBattleInsets } from '$lib/hud/layout';
@@ -29,6 +28,7 @@ import type { Vec2 } from '$lib/game/simulation/types';
 import { driveDash } from '$lib/test-harness/dashDriver';
 import { holdKeys } from '$lib/test-harness/heldKeys';
 import { walkLeg } from '$lib/test-harness/walkLeg';
+import { readPlayerPosition } from './journeyHelpers';
 
 const VIEWPORT = { width: 960, height: 640 };
 const QIN_ANCHOR_HEIGHT = 1.95;
@@ -561,32 +561,6 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	const dashTickMs = 50;
 	const advanceDashFrame = () => page.clock.fastForward(dashTickMs);
 
-	// The active marker is the quest target; invert its live minimap offset to recover the player.
-	const readPlayerPosition = (marker: Vec2): Promise<Vec2> =>
-		page
-			.evaluate((scale) => {
-				const translate = (element: Element | null) => {
-					const transform = element?.getAttribute('transform') ?? '';
-					const match = /translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(transform);
-					return match ? { x: Number(match[1]), y: Number(match[2]) } : null;
-				};
-				const onMap = translate(document.querySelector('[data-testid="map-target"]'));
-				if (onMap) return { right: onMap.x / scale, down: onMap.y / scale };
-				const rim = translate(document.querySelector('[data-testid="map-rim-target"]'));
-				const metresText =
-					document.querySelector('[data-testid="map-rim-metres"]')?.textContent ?? '';
-				const metres = Number(/([\d.]+)m/.exec(metresText)?.[1]);
-				if (!rim || !metres) return null;
-				const magnitude = Math.hypot(rim.x, rim.y);
-				if (magnitude === 0) return null;
-				return { right: (rim.x / magnitude) * metres, down: (rim.y / magnitude) * metres };
-			}, mapScale)
-			.then((offset) => {
-				if (!offset) throw new Error('Missing dash marker minimap offset');
-				const delta = screenDirectionToWorld(offset.right, offset.down);
-				return { x: marker.x - delta.x, z: marker.z - delta.z };
-			});
-
 	const qinggongReady = page.locator('.technique', { hasText: 'Qinggong' }).locator('small');
 	let spacePresses = 0;
 	const keyboard = {
@@ -625,7 +599,9 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 				marker,
 				deadline,
 				waitTick: advanceDashFrame,
-				readPosition: () => readPlayerPosition(marker),
+				// The active marker is the quest target; readPlayerPosition inverts its live minimap
+				// offset to recover the player.
+				readPosition: () => readPlayerPosition(page, mapScale, marker),
 				waitForReady: waitForQinggongReady,
 				description: label
 			});

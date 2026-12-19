@@ -1,24 +1,14 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import {
-	computeWuxiaCameraPose,
-	projectWorldToScreen,
-	type WuxiaViewport
-} from '$lib/game/render/camera';
-import { battleLayout, getBattleInsets } from '$lib/hud/layout';
+import { battleLayout } from '$lib/hud/layout';
 import {
 	DISCIPLES,
 	ENCOUNTERS,
 	EXTERNAL_ARTS,
 	FULL_ROSTER,
 	INTERNAL_ARTS,
-	SECT_TRAINING_YARD_CELL_SIZE,
-	SECT_TRAINING_YARD_ORIGIN,
 	cloneRoster,
 	createBattle,
-	createEncounterSetup,
-	sectTrainingYardCellCentre,
-	sectTrainingYardDimensions,
-	type Cell
+	createEncounterSetup
 } from '$lib/game/simulation/battle';
 import { ITEM_CATALOG, createStarterItemProgress } from '$lib/game/simulation/items';
 import { PRACTICE_DEPLOYMENT, PRACTICE_TACTIC } from '$lib/game/simulation/practiceTactic';
@@ -26,6 +16,7 @@ import { createInitialQuestLines } from '$lib/game/simulation/quest';
 import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import { holdKeys } from '$lib/test-harness/heldKeys';
 import type { BattleIntent } from '$lib/game/simulation/types';
+import { cellClick, expectCellHit, expectPlacement, readDeployment } from './journeyHelpers';
 
 // The one dedicated full-browser five-discipline victory. It seeds a valid v5 completed-quest
 // save only to skip the first-day journey, then deploys, fights and wins through public DOM and
@@ -40,13 +31,6 @@ const REFERENCE_SIZES = [
 	{ width: 1180, height: 720 }
 ];
 
-const YARD = sectTrainingYardDimensions(ENCOUNTERS.practice_spar.board.terrain);
-const BOARD_WIDTH = YARD.columns * SECT_TRAINING_YARD_CELL_SIZE;
-const BOARD_DEPTH = YARD.rows * SECT_TRAINING_YARD_CELL_SIZE;
-const BOARD_CENTRE = {
-	x: SECT_TRAINING_YARD_ORIGIN.x + BOARD_WIDTH / 2,
-	z: SECT_TRAINING_YARD_ORIGIN.z + BOARD_DEPTH / 2
-};
 const SKILLED_DISCIPLES = ['hero', 'lu', 'mei', 'shi', 'tao'] as const;
 const TACTIC_KEYS: Record<BattleIntent['type'], string | undefined> = {
 	moveMode: 'm',
@@ -77,42 +61,10 @@ type BoardRead = {
 	fighters: Record<string, { side: string; health: number; maxHealth: number; qi: number }>;
 };
 
-type DeploymentRead = {
-	count: number;
-	selected: string;
-	cursor: string;
-	rejected: boolean;
-	cards: Record<
-		string,
-		{ placed: boolean; cell: string; selected: boolean; disabled: boolean; state: string }
-	>;
-};
-
 async function attachHudShot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
 	const shotPath = testInfo.outputPath(`${name}.png`);
 	await page.screenshot({ path: shotPath });
 	await testInfo.attach(name, { path: shotPath, contentType: 'image/png' });
-}
-
-/** The fixed deployment pose centres the board with no fighter follow, so it is projectable. */
-function deploymentPoint(cell: Cell, viewport: WuxiaViewport) {
-	const pose = computeWuxiaCameraPose({
-		mode: 'battle',
-		playerPosition: { x: 0, z: 0 },
-		viewport,
-		battle: {
-			centre: BOARD_CENTRE,
-			active: BOARD_CENTRE,
-			width: BOARD_WIDTH,
-			depth: BOARD_DEPTH,
-			insets: getBattleInsets(viewport, 'deployment')
-		}
-	});
-	return projectWorldToScreen(
-		{ ...sectTrainingYardCellCentre(cell, ENCOUNTERS.practice_spar.board), y: 0 },
-		pose,
-		viewport
-	);
 }
 
 test.use({ viewport: VIEWPORT });
@@ -173,40 +125,6 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	// Pace real RAF/render frames from here on; every documented wait advances one game frame.
 	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 30_000);
 	const advanceFrame = () => page.clock.fastForward(50);
-
-	const readDeployment = (): Promise<DeploymentRead> =>
-		page.evaluate(() => {
-			const panel = document.querySelector<HTMLElement>('[data-testid="deployment-hud"]');
-			if (!panel) throw new Error('deployment HUD is missing');
-			const cards: DeploymentRead['cards'] = {};
-			for (const card of document.querySelectorAll<HTMLElement>(
-				'[data-testid^="deployment-card-"]'
-			)) {
-				const discipleId = card.dataset.disciple ?? '';
-				const select = card.querySelector<HTMLButtonElement>(
-					`[data-testid="deployment-select-${discipleId}"]`
-				);
-				cards[discipleId] = {
-					placed: card.dataset.placed === 'true',
-					cell: card.dataset.cell ?? '',
-					selected: card.dataset.selected === 'true',
-					disabled: select?.disabled ?? true,
-					state:
-						card.querySelector<HTMLElement>(`[data-testid="deployment-state-${discipleId}"]`)
-							?.textContent ?? ''
-				};
-			}
-			return {
-				count: Number(panel.dataset.count ?? 0),
-				selected: panel.dataset.selected ?? '',
-				cursor: panel.dataset.cursor ?? '',
-				rejected:
-					document
-						.querySelector<HTMLElement>('[data-testid="deployment-prompt"]')
-						?.getAttribute('data-rejected') === 'true',
-				cards
-			};
-		});
 
 	const readBoard = (): Promise<BoardRead> =>
 		page.evaluate(() => {
@@ -278,45 +196,9 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 		await advanceFrame();
 	};
 
-	const cellClick = async (cell: Cell) => {
-		const viewport = page.viewportSize();
-		if (!viewport) throw new Error('viewport is missing');
-		const canvas = await page.locator('canvas.wuxia-canvas').boundingBox();
-		if (!canvas) throw new Error('scene canvas is missing');
-		const projected = deploymentPoint(cell, viewport);
-		expect(projected.inView).toBe(true);
-		await page.mouse.click(canvas.x + projected.x, canvas.y + projected.y);
-		await advanceFrame();
-	};
-
-	const expectCellHit = async (cell: Cell, label: string) => {
-		const viewport = page.viewportSize();
-		if (!viewport) throw new Error('viewport is missing');
-		const canvas = await page.locator('canvas.wuxia-canvas').boundingBox();
-		if (!canvas) throw new Error('scene canvas is missing');
-		const projected = deploymentPoint(cell, viewport);
-		const hit = await page.evaluate(
-			({ x, y }) => document.elementFromPoint(x, y)?.tagName ?? null,
-			{ x: canvas.x + projected.x, y: canvas.y + projected.y }
-		);
-		expect(hit, `${label} at ${viewport.width}x${viewport.height}`).toBe('CANVAS');
-	};
-
 	const selectCard = async (discipleId: string) => {
 		await page.getByTestId(`deployment-select-${discipleId}`).click();
 		await advanceFrame();
-	};
-
-	const expectPlacement = async (
-		expected: Record<string, { placed: boolean; cell: string }>,
-		count: number
-	) => {
-		const deploymentState = await readDeployment();
-		expect(deploymentState.count).toBe(count);
-		for (const [discipleId, card] of Object.entries(expected)) {
-			expect(deploymentState.cards[discipleId], discipleId).toMatchObject(card);
-		}
-		return deploymentState;
 	};
 
 	// Approaching Lu through the real village UI opens his completed-quest practice lines.
@@ -356,7 +238,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	// No initiative exists before Begin.
 	await expect(page.getByTestId('battle-turn-order')).toHaveCount(0);
 	await expect(page.getByTestId('battle-hud')).toHaveCount(0);
-	const initial = await readDeployment();
+	const initial = await readDeployment(page);
 	expect(initial.cards.hero).toMatchObject({
 		placed: true,
 		cell: '1,3',
@@ -378,8 +260,8 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	await expect(deployment).toHaveAttribute('data-selected', 'mei');
 	await expect(page.getByTestId('deployment-state-mei')).toHaveText('Placing');
 	await expect(page.getByTestId('deployment-card-mei')).toHaveAttribute('data-selected', 'true');
-	await cellClick(PRACTICE_DEPLOYMENT.mei!);
-	await expectPlacement({ mei: { placed: true, cell: '1,2' } }, 2);
+	await cellClick(page, advanceFrame, PRACTICE_DEPLOYMENT.mei!);
+	await expectPlacement(page, { mei: { placed: true, cell: '1,2' } }, 2);
 
 	// Keyboard placement: Senior Brother Lu takes the second-column middle cell.
 	await selectCard('lu');
@@ -391,29 +273,29 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	await expect(deployment).toHaveAttribute('data-cursor', '2,2');
 	await page.keyboard.press('Enter');
 	await advanceFrame();
-	await expectPlacement({ lu: { placed: true, cell: '2,2' } }, 3);
+	await expectPlacement(page, { lu: { placed: true, cell: '2,2' } }, 3);
 
 	// Repositioning: place Brother Shi low, then move him to the authored (2,4) cell.
 	await selectCard('shi');
-	await cellClick({ x: 1, z: 4 });
-	await expectPlacement({ shi: { placed: true, cell: '1,4' } }, 4);
+	await cellClick(page, advanceFrame, { x: 1, z: 4 });
+	await expectPlacement(page, { shi: { placed: true, cell: '1,4' } }, 4);
 	await selectCard('shi');
 	await page.keyboard.press('ArrowRight');
 	await advanceFrame();
 	await expect(deployment).toHaveAttribute('data-cursor', '2,4');
 	await page.keyboard.press('Enter');
 	await advanceFrame();
-	await expectPlacement({ shi: { placed: true, cell: '2,4' } }, 4);
+	await expectPlacement(page, { shi: { placed: true, cell: '2,4' } }, 4);
 
 	// Place Brother Tao, then reserve and re-place Senior Brother Lu inside the five-fighter cap.
 	await selectCard('tao');
-	await cellClick(PRACTICE_DEPLOYMENT.tao!);
-	await expectPlacement({ tao: { placed: true, cell: '2,3' } }, 5);
+	await cellClick(page, advanceFrame, PRACTICE_DEPLOYMENT.tao!);
+	await expectPlacement(page, { tao: { placed: true, cell: '2,3' } }, 5);
 
 	// Reserve and re-place inside the five-fighter cap.
 	await page.getByTestId('deployment-reserve-lu').click();
 	await advanceFrame();
-	let five = await expectPlacement({}, 4);
+	let five = await expectPlacement(page, {}, 4);
 	expect(five.cards.lu).toMatchObject({ placed: false, state: 'Reserve', disabled: false });
 	await selectCard('lu');
 	await page.keyboard.press('ArrowUp');
@@ -421,7 +303,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	await expect(deployment).toHaveAttribute('data-cursor', '2,2');
 	await page.keyboard.press('Enter');
 	await advanceFrame();
-	five = await expectPlacement({ lu: { placed: true, cell: '2,2' } }, 5);
+	five = await expectPlacement(page, { lu: { placed: true, cell: '2,2' } }, 5);
 	expect(five.cards.shi).toMatchObject({ placed: true, cell: '2,4' });
 	expect(five.cards.mei).toMatchObject({ placed: true, cell: '1,2' });
 	expect(five.cards.tao).toMatchObject({ placed: true, cell: '2,3' });
@@ -520,7 +402,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 
 		// The board stays clear and clickable at every authored starting cell.
 		for (const cell of ENCOUNTERS.practice_spar.startingCells) {
-			await expectCellHit(cell, `starting cell ${cell.x},${cell.z}`);
+			await expectCellHit(page, cell, `starting cell ${cell.x},${cell.z}`);
 		}
 	};
 
@@ -550,12 +432,13 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	// Invalid placement: a non-jade cell and an occupied jade cell both reject and keep the
 	// selection; the committed formation is untouched.
 	await selectCard('tao');
-	await cellClick({ x: 4, z: 4 });
+	await cellClick(page, advanceFrame, { x: 4, z: 4 });
 	await expect(page.getByTestId('deployment-prompt')).toHaveText('Choose a jade starting cell');
 	await expect(page.getByTestId('deployment-prompt')).toHaveAttribute('data-rejected', 'true');
-	await cellClick({ x: 1, z: 3 });
+	await cellClick(page, advanceFrame, { x: 1, z: 3 });
 	await expect(page.getByTestId('deployment-prompt')).toHaveText('That starting cell is taken');
 	await expectPlacement(
+		page,
 		{
 			hero: { placed: true, cell: '1,3' },
 			lu: { placed: true, cell: '2,2' },
@@ -569,7 +452,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	await expect(page.getByTestId('deployment-begin')).toBeEnabled();
 	// The rejection is a 3 s simulated transient; clear it through game frames so the deployment
 	// and combat captures show the intended board, not a stale "cell is taken" toast.
-	for (let frame = 0; frame < 80 && (await readDeployment()).rejected; frame++) {
+	for (let frame = 0; frame < 80 && (await readDeployment(page)).rejected; frame++) {
 		await advanceFrame();
 	}
 	await expect(page.getByTestId('deployment-prompt')).toHaveAttribute('data-rejected', 'false');
@@ -791,7 +674,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	await expect(deployment).toBeVisible();
 	await expect(battleHud).toHaveCount(0);
 	await expect(result).toHaveCount(0);
-	const replay = await readDeployment();
+	const replay = await readDeployment(page);
 	expect(replay.count).toBe(1);
 	expect(replay.cards.hero).toMatchObject({ placed: true, cell: '1,3' });
 	expect(

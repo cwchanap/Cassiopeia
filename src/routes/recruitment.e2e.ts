@@ -17,11 +17,11 @@ import { QUEST_STEPS, SHRINE_BELL, getVillager } from '$lib/game/simulation/vill
 import {
 	computeWuxiaCameraPose,
 	projectWorldToScreen,
-	screenDirectionToWorld,
 	worldDirectionToScreen,
 	type WuxiaViewport
 } from '$lib/game/render/camera';
 import { getBattleInsets } from '$lib/hud/layout';
+import { cellClick, expectCellHit, expectPlacement, readPlayerPosition } from './journeyHelpers';
 
 // Test A crosses most of the map at software-WebGL frame pace, so it carries the same 780 s
 // ceiling as the first-day journey. Test B is a short village walk plus one deployment.
@@ -33,11 +33,6 @@ const VIEWPORT = { width: 1600, height: 900 };
 const ARRIVAL_METRES = 1.2;
 const STEER_DEADZONE_METRES = 0.15;
 const STEER_BATCH_FRAMES = 4;
-
-type DeploymentRead = {
-	count: number;
-	cards: Record<string, { placed: boolean; cell: string; state: string }>;
-};
 
 async function attachHudShot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
 	const shotPath = testInfo.outputPath(`${name}.png`);
@@ -106,33 +101,12 @@ function createWalker(page: Page, mapScale: number) {
 	const promptIs = async (text: string) =>
 		(await prompt.allInnerTexts().catch(() => []))[0] === text;
 
-	const readPlayerPosition = (marker: Vec2): Promise<Vec2> =>
-		page
-			.evaluate((scale) => {
-				const translate = (element: Element | null) => {
-					const transform = element?.getAttribute('transform') ?? '';
-					const match = /translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(transform);
-					return match ? { x: Number(match[1]), y: Number(match[2]) } : null;
-				};
-				const onMap = translate(document.querySelector('[data-testid="map-target"]'));
-				if (onMap) return { right: onMap.x / scale, down: onMap.y / scale };
-				const rim = translate(document.querySelector('[data-testid="map-rim-target"]'));
-				const metresText =
-					document.querySelector('[data-testid="map-rim-metres"]')?.textContent ?? '';
-				const metres = Number(/([\d.]+)m/.exec(metresText)?.[1]);
-				if (!rim || !metres) return null;
-				const magnitude = Math.hypot(rim.x, rim.y);
-				if (magnitude === 0) return null;
-				return { right: (rim.x / magnitude) * metres, down: (rim.y / magnitude) * metres };
-			}, mapScale)
-			.then((offset) => {
-				if (!offset) throw new Error(`Missing minimap marker offset near ${marker.x},${marker.z}`);
-				const delta = screenDirectionToWorld(offset.right, offset.down);
-				return { x: marker.x - delta.x, z: marker.z - delta.z };
-			});
+	// The shared readPlayerPosition inverts the live tracked-marker offset (both marker states)
+	// into the hero's absolute position.
+	const readPosition = (marker: Vec2) => readPlayerPosition(page, mapScale, marker);
 
 	const near = async (destination: Vec2, marker: Vec2) => {
-		const position = await readPlayerPosition(marker);
+		const position = await readPosition(marker);
 		return Math.hypot(destination.x - position.x, destination.z - position.z) <= ARRIVAL_METRES;
 	};
 
@@ -154,7 +128,7 @@ function createWalker(page: Page, mapScale: number) {
 				if (await done()) {
 					break;
 				}
-				const position = await readPlayerPosition(marker);
+				const position = await readPosition(marker);
 				const screen = worldDirectionToScreen(
 					destination.x - position.x,
 					destination.z - position.z
@@ -198,7 +172,7 @@ function createWalker(page: Page, mapScale: number) {
 		if (releaseFailure !== null) throw releaseFailure;
 	};
 
-	return { promptIs, readPlayerPosition, near, steerTowards };
+	return { promptIs, near, steerTowards };
 }
 
 /**
@@ -444,50 +418,17 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 	await expect(groups.filter({ hasText: 'Bandit Archer' })).toContainText('2×');
 	await expect(page.getByTestId('deployment-count')).toContainText('1 / 5');
 
-	const readDeployment = (): Promise<DeploymentRead> =>
-		page.evaluate(() => {
-			const panel = document.querySelector<HTMLElement>('[data-testid="deployment-hud"]');
-			if (!panel) throw new Error('deployment HUD is missing');
-			const cards: DeploymentRead['cards'] = {};
-			for (const card of document.querySelectorAll<HTMLElement>(
-				'[data-testid^="deployment-card-"]'
-			)) {
-				const discipleId = card.dataset.disciple ?? '';
-				cards[discipleId] = {
-					placed: card.dataset.placed === 'true',
-					cell: card.dataset.cell ?? '',
-					state:
-						document.querySelector<HTMLElement>(`[data-testid="deployment-state-${discipleId}"]`)
-							?.textContent ?? ''
-				};
-			}
-			return { count: Number(panel.dataset.count ?? 0), cards };
-		});
-	const cellClick = async (cell: Cell) => {
-		const viewport = page.viewportSize();
-		if (!viewport) throw new Error('viewport is missing');
-		const canvas = await page.locator('canvas.wuxia-canvas').boundingBox();
-		if (!canvas) throw new Error('scene canvas is missing');
-		const projected = grovePoint(cell, viewport);
-		expect(projected.inView).toBe(true);
-		const hit = await page.evaluate(
-			({ x, y }) => document.elementFromPoint(x, y)?.tagName ?? null,
-			{ x: canvas.x + projected.x, y: canvas.y + projected.y }
-		);
-		expect(hit, `grove cell ${cell.x},${cell.z} under the pointer`).toBe('CANVAS');
-		await page.mouse.click(canvas.x + projected.x, canvas.y + projected.y);
-		await advanceFrame(page);
-	};
-
 	// Real picking before Begin: a jade cell click places Junior Sister Mei.
 	await page.getByTestId('deployment-select-mei').click();
 	await advanceFrame(page);
 	await expect(deployment).toHaveAttribute('data-selected', 'mei');
-	await cellClick({ x: 3, z: 1 });
-	const placed = await readDeployment();
-	expect(placed.count).toBe(2);
-	expect(placed.cards.mei).toMatchObject({ placed: true, cell: '3,1' });
-	expect(placed.cards.hero).toMatchObject({ placed: true, cell: '4,1' });
+	await expectCellHit(page, { x: 3, z: 1 }, `grove cell 3,1 under the pointer`, grovePoint);
+	await cellClick(page, () => advanceFrame(page), { x: 3, z: 1 }, grovePoint);
+	await expectPlacement(
+		page,
+		{ mei: { placed: true, cell: '3,1' }, hero: { placed: true, cell: '4,1' } },
+		2
+	);
 	await attachHudShot(page, testInfo, 'bandits-grove-deployment');
 
 	await page.getByTestId('deployment-begin').click();

@@ -2,23 +2,13 @@ import { expect, type Page } from '@playwright/test';
 import { SOUND_IDS } from '$lib/game/audio/battleAudioCues';
 import { PRACTICE_DEPLOYMENT } from '$lib/game/simulation/practiceTactic';
 import {
-	ENCOUNTERS,
 	cloneRoster,
 	createBattle,
 	createEncounterSetup,
-	sectTrainingYardCellCentre,
-	sectTrainingYardDimensions,
-	SECT_TRAINING_YARD_CELL_SIZE,
-	SECT_TRAINING_YARD_ORIGIN,
 	type Cell
 } from '$lib/game/simulation/battle';
-import {
-	computeWuxiaCameraPose,
-	projectWorldToScreen,
-	type WuxiaViewport
-} from '$lib/game/render/camera';
-import { getBattleInsets } from '$lib/hud/layout';
 import { holdKeys } from '$lib/test-harness/heldKeys';
+import { deploymentPoint } from './journeyHelpers';
 import {
 	assertBattleLoopDecoded as assertBattleLoopDecodedNow,
 	assertExactlyOnce as assertExactlyOnceInPage,
@@ -224,35 +214,6 @@ export async function pressDuringBusy(
 	await pollFrames(page, pacer, () => hud.getAttribute('data-phase')).toBe('busy');
 	for (const key of keys) await page.keyboard.press(key);
 	await pacer.advanceFrame(page);
-}
-
-/** The deployment board projection (squad-practice reuse): the fixed pose centres the board. */
-const YARD = sectTrainingYardDimensions(ENCOUNTERS.practice_spar.board.terrain);
-const BOARD_CENTRE = {
-	x: SECT_TRAINING_YARD_ORIGIN.x + (YARD.columns * SECT_TRAINING_YARD_CELL_SIZE) / 2,
-	z: SECT_TRAINING_YARD_ORIGIN.z + (YARD.rows * SECT_TRAINING_YARD_CELL_SIZE) / 2
-};
-
-export function deploymentPoint(cell: Cell, viewport: WuxiaViewport) {
-	const pose = computeWuxiaCameraPose({
-		mode: 'battle',
-		playerPosition: { x: 0, z: 0 },
-		viewport,
-		battle: {
-			centre: BOARD_CENTRE,
-			active: BOARD_CENTRE,
-			width: YARD.columns * SECT_TRAINING_YARD_CELL_SIZE,
-			depth: YARD.rows * SECT_TRAINING_YARD_CELL_SIZE,
-			insets: getBattleInsets(viewport, 'deployment')
-		}
-	});
-	const projected = projectWorldToScreen(
-		{ ...sectTrainingYardCellCentre(cell, ENCOUNTERS.practice_spar.board), y: 0 },
-		pose,
-		viewport
-	);
-	if (!projected.inView) throw new Error(`cell ${cell.x},${cell.z} is not in view`);
-	return projected;
 }
 
 export async function clickDeploymentCell(page: Page, cell: Cell): Promise<void> {
