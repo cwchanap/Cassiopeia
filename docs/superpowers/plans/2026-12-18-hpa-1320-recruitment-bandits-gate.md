@@ -63,6 +63,11 @@ below are vertical slices, so they can be reviewed one at a time.
   - `createGameRuntime.ts`: pointer `sectTrainingYardCellAt(ground, board)` and the fighter-body
     centre.
   - `createWuxiaScene.ts`: the deployment cursor, jade cells, rings, path and combat tiles.
+- [ ] Renderer camera framing. Replace the yard-only `BOARD_CENTRE`, `BOARD_WIDTH` and
+      `BOARD_DEPTH` constants (`createWuxiaScene.ts:86–92`) with a `boardFrame(board)` helper
+      that returns `{ centre, width, depth }`. Use it, fed from the active encounter's board, in
+      the `renderDeployment` and `renderCombat` fallbacks (`:403`, `:411`) and in the battle
+      camera pose (`:272–286`). `camera.ts` already accepts any frame.
 - [ ] Renderer tiles. `createBattleOverlay` (`createWuxiaScene.ts:622–633`) allocates 64 tiles
       and `updateCombatOverlay` (`:872–879`) indexes with the yard's eight-column stride, so
       grove (9,5) would alias (1,6). Allocate highlight tiles per distinct encounter board from
@@ -88,7 +93,8 @@ below are vertical slices, so they can be reviewed one at a time.
   - `ItemKind` gains `'currency'`, and `ItemId` gains `jade_coin` and `manual_still_lake`.
   - Add `ITEM_CATALOG` entries: "Jade Coin" (currency) and "Manual: Still Lake Method" (manual,
     `teachesArtId`).
-  - `ITEM_ART`: `jade_coin` maps to the 玉 medallion and `manual_still_lake` to 秘.
+  - `ITEM_ART`: `jade_coin` maps to the 玉 medallion. `manual_still_lake` reuses the painted
+    manual icon, `atlasArt(battleIcon(BATTLE_ICON_CELLS.manual))`, like `manual_stone_palm`.
   - `createHudInventorySnapshot` gains `currency`, filtered by kind.
   - `REWARD_TABLE` is unchanged.
 - [ ] Changes in `squadContent.ts`:
@@ -151,6 +157,8 @@ below are vertical slices, so they can be reviewed one at a time.
     `bandits_at_the_gate` is active.
   - In `createWuxiaScene.spec.ts`, highlighting grove (9,5) and (1,6) shows two different tiles
     at those cells' centres, each one alone and then both together.
+  - In `createWuxiaScene.spec.ts`, the camera centre follows the active board: the grove centre
+    during a bandits deployment, the yard centre during a yard spar.
 
 ## 3. Quest lines and recruitment
 
@@ -204,6 +212,10 @@ below are vertical slices, so they can be reviewed one at a time.
   - `finalizeBattleIfNeeded`: replace `expandRoster` with `joinDisciple(roster, 'lu')`. Pass
     `encounterId` to the first-day `battleWon`. Then call `advanceOpenLines(battleWon)` and set
     `questAdvanced` if anything advanced. First-win rewards stay last.
+  - `BattleResult` (`types.ts:265–272`) gains an optional `joinedName`. On a battle win, set it
+    from the join `advanceOpenLines` returns, and post no toast. The toast is hidden while the
+    result is open (`layout.ts:52`, `+page.svelte:64–66`) and its timer runs out behind the
+    scroll.
 - [ ] Tests in `quest.spec.ts`, `dialogue.spec.ts` and `state.spec.ts`:
   - A collect step counts in order and completes at three.
   - `battleWon` with the wrong encounter does nothing.
@@ -214,6 +226,12 @@ below are vertical slices, so they can be reviewed one at a time.
   - Tracked-quest rules in dialogue and battle context.
   - Line lines take precedence over practice and ambient lines.
   - First-day victory now joins only Lu. Update the existing `expandRoster` expectations.
+  - Content invariants in `quest.spec.ts` and `world.spec.ts`:
+    - no villager is the talk or battle target of two `QUEST_LINES`;
+    - every `battle` step has an `encounterId`, and every `collect` step has non-empty
+      `points`;
+    - every villager post and dart point passes `canStandAt`. The proposed coordinates were
+      probed and all pass.
 - [ ] Earned post-spar journey in `wuxia-mvp.e2e.ts:898–929`: the saved roster and the deployment
       cards are hero + Lu, not `FULL_ROSTER`. Its objective assertions change in Task 5.
 - [ ] New headless `simulation/recruitment.journey.spec.ts`, driven only through `stepGame` from a
@@ -223,9 +241,10 @@ below are vertical slices, so they can be reviewed one at a time.
     with her catalog arts. Talking again gives ambient lines.
   - **Shi**: talk to start the solo `shi_spar`, lose, and confirm the errand is still open and
     the roster unchanged. Retry, then win using the `winPractice`-style forced last hit. Shi
-    joins.
+    joins, and the result has `joinedName: 'Brother Shi'`.
   - **Lan**: talk to Qin, talk to Lan. Lan joins.
-  - **Tao**: talk to start `tao_pair_spar` with the hero and Lu as squad, win, and Tao joins.
+  - **Tao**: talk to start `tao_pair_spar` with the hero and Lu as squad, win, and Tao joins,
+    with `joinedName` set on the result.
   - **Roster**: it never grows without an errand completing.
   - **Bandits**:
     - At 3 companions, Shen gives ambient lines. At 4 he opens the grove deployment, with seven
@@ -281,6 +300,8 @@ below are vertical slices, so they can be reviewed one at a time.
     only for the first-day spar, and a compact "Also open" list in the full variant.
   - `DialogueScroll.svelte`: "of n".
   - Bag in `+page.svelte`: a Coin section with a `bag-currency` test id.
+  - `BattleResultScroll.svelte:153–155`: when `result.joinedName` is set, show "{name} joined the
+    squad" beside "Objective complete".
   - Confirm that `BattleResultScroll` renders the coin through `ITEM_ART` and that
     `DeploymentHud` groups 1 Chief, 4 Blades and 2 Archers. Fix only what breaks.
 - [ ] Earned post-spar journey in `wuxia-mvp.e2e.ts:874–880,898–929`: with hero + Lu, the
@@ -289,17 +310,16 @@ below are vertical slices, so they can be reviewed one at a time.
 - [ ] Tests:
   - Component specs for `QuestScroll` (errand chain, step count, open list, first-day unchanged),
     `DialogueScroll` (battle-atlas portrait, step count), the bag coin, `BattleResultScroll` with
-    the bandit rewards and its accessible name, `BattleHud` with the bandit heading, and
+    the bandit rewards and its accessible name, `BattleResultScroll` with a join line,
+    `BattleHud` with the bandit heading, and
     `DeploymentHud` with the bandit opponents.
   - `fonts.spec.ts` checks every `QUEST_LINES` step title, every `Encounter.hanzi` and the coin
     medallion against the subset. They must pass without regenerating the font.
 
 ## 6. Renderer
 
-- [ ] Changes in `createWuxiaScene.ts` (tiles, cursor, jade and path already follow the board
-      from Task 1):
-  - Derive the board frame (centre, width, depth) from the active encounter's board for the
-    camera.
+- [ ] Changes in `createWuxiaScene.ts` (camera framing, tiles, cursor, jade and path already
+      follow the board from Task 1):
   - Build grid lines and edge mist once per distinct board (`Map<BattleBoard, THREE.Group>`).
   - The grove group adds:
     - bamboo clumps on `B` cells, extracting the single-clump builder from `createBamboo`;
@@ -316,7 +336,6 @@ below are vertical slices, so they can be reviewed one at a time.
   - The four disciple actors are visible at their posts in the village and repositioned in
     battle.
   - Dart meshes hide as they are picked up.
-  - The camera centre follows the active board.
 
 ## 7. E2E (Chromium Playwright, new `src/routes/recruitment.e2e.ts`)
 

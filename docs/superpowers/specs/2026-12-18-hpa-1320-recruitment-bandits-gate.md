@@ -113,10 +113,12 @@ Line state: `GameState.questLines: Record<QuestLineId, QuestProgress>`, fresh at
   (first-day complete, or the companion count is reached) and its `joins` disciple is not on
   the roster.
 - `advanceOpenLines(state, event): boolean`: applies the event to every open line's current
-  step. A line that completes joins its disciple (catalog arts, catalog order) and posts
-  feedback such as "Junior Sister Mei joined the squad". A content invariant guarantees that no
-  villager is the talk or battle target of two lines, so a shared event never advances two lines
-  by accident.
+  step. A line that completes joins its disciple (catalog arts, catalog order) and returns the
+  joined name. In exploration it posts feedback such as "Junior Sister Mei joined the squad". On a
+  battle win the toast would sit hidden behind the result scroll until its timer expires, so
+  `finalizeBattleIfNeeded` records the name on `BattleResult.joinedName` instead. A content
+  invariant, enforced by a unit test, guarantees that no villager is the talk or battle target of
+  two lines, so a shared event never advances two lines by accident.
 - `trackedQuest(state)`: the line the HUD follows, picked in this order:
   1. the first-day step, while it is active;
   2. the line the player is engaging (the open line targeting the current dialogue speaker, or
@@ -203,7 +205,8 @@ and Return keep their current behaviour, so an errand battle stays open until it
 2. If the encounter grants a quest reward and it matches the active first-day battle step, pay the
    random reward, advance the first-day quest and join Lu.
 3. Call `advanceOpenLines({ type: 'battleWon', encounterId })`. Any advance sets
-   `result.questAdvanced`.
+   `result.questAdvanced`, and a join sets `result.joinedName`. `BattleResultScroll` shows
+   "Brother Shi joined the squad" beside "Objective complete".
 4. Pay first-win rewards once through `firstWinsClaimed`.
 
 Defeat still awards nothing and changes no progress.
@@ -214,8 +217,8 @@ Defeat still awards nothing and changes no progress.
   `manual_still_lake` (kind manual, `teachesArtId: 'still_lake_method'`).
 - `HudInventorySnapshot` gains `currency: HudInventoryItem[]`, a filter on kind, just like
   `consumables`.
-- The bag shows a Coin section. `ITEM_ART` maps the coin to a 玉 medallion and the manual to 秘.
-  Both glyphs are already in the font subset.
+- The bag shows a Coin section. `ITEM_ART` maps the coin to a 玉 medallion, a glyph already in
+  the font subset. The new manual reuses the painted manual icon, as `manual_stone_palm` does.
 - The random `REWARD_TABLE`, quick slots and battle pills are unchanged.
 
 ### Persistence (`runtime/save.ts`)
