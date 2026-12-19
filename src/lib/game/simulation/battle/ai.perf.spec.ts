@@ -6,6 +6,8 @@ import {
 	applyBattleCommand,
 	cellDistance,
 	createBattle,
+	createEncounterSetup,
+	DISCIPLES,
 	getMoveTargets,
 	getReachableCells,
 	getTurnOrder,
@@ -17,12 +19,14 @@ import {
 	type BattleSetup,
 	type BattleState,
 	type Cell,
+	type EncounterPlacements,
 	type ExternalArtId,
 	type FighterSetup,
 	type FighterTemplate,
 	type InternalArtId,
 	type MoveSlot
 } from './index';
+import { createStarterItemProgress } from '../items';
 import { buildActorExcludedThreatMap } from './ai';
 import { movementBudget } from './rules';
 
@@ -213,6 +217,33 @@ function createBenchmarkFixture(): BenchmarkFixture {
 	return { state, activeId, profile: MARKSMAN_PROFILE };
 }
 
+/** Authored bandits opening: five darts disciples deployed on the grove, hero Guardian first. */
+function createBanditsOpeningFixture(): BenchmarkFixture {
+	const placements: EncounterPlacements = {
+		hero: { x: 4, z: 1 },
+		lu: { x: 3, z: 1 },
+		mei: { x: 5, z: 1 },
+		shi: { x: 6, z: 1 },
+		tao: { x: 4, z: 2 }
+	};
+	const items = createStarterItemProgress();
+	items.inventory = {};
+	const roster = (['hero', 'lu', 'mei', 'shi', 'tao'] as const).map((discipleId) => ({
+		discipleId,
+		externalArtId: 'willow_darts' as const,
+		internalArtId:
+			discipleId === 'tao' ? DISCIPLES.tao.template.internalArtId : ('iron_body' as const)
+	}));
+	const state = createBattle(
+		createEncounterSetup('bandits_at_the_gate', placements, roster, items)
+	).state;
+	const activeId = getTurnOrder(state).activeId;
+	if (activeId !== 'hero') {
+		throw new Error(`bandits opening active fighter is ${String(activeId)}, not hero`);
+	}
+	return { state, activeId: 'hero', profile: { archetype: 'guardian', post: { x: 4, z: 1 } } };
+}
+
 function fighterIn(state: BattleState, fighterId: string): BattleFighter {
 	const fighter = state.fighters.find((candidate) => candidate.id === fighterId);
 	if (!fighter) {
@@ -346,6 +377,46 @@ function median(samples: readonly number[]): number {
 	return (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
+/** Warms the planner, then times one synchronous decision per iteration on this fixture. */
+function measureFixtureDecisions(fixture: BenchmarkFixture): {
+	warmupCommands: BattleCommand[];
+	samples: number[];
+	cpuSamples: number[];
+	plannedCommands: BattleCommand[][];
+} {
+	let warmupCommands: BattleCommand[] = [];
+	for (let iteration = 0; iteration < WARMUP_DECISIONS; iteration++) {
+		warmupCommands = planBattleTurn(fixture.state, fixture.activeId, fixture.profile);
+	}
+
+	const samples: number[] = [];
+	const cpuSamples: number[] = [];
+	const plannedCommands: BattleCommand[][] = [];
+	for (let iteration = 0; iteration < TIMED_DECISIONS; iteration++) {
+		const cpuStarted = process.cpuUsage();
+		const started = performance.now();
+		const commands = planBattleTurn(fixture.state, fixture.activeId, fixture.profile);
+		const elapsed = performance.now() - started;
+		const cpuEnded = process.cpuUsage(cpuStarted);
+		samples.push(elapsed);
+		cpuSamples.push((cpuEnded.user + cpuEnded.system) / 1000);
+		plannedCommands.push(commands);
+	}
+	return { warmupCommands, samples, cpuSamples, plannedCommands };
+}
+
+function timingOf(samples: readonly number[]): {
+	median: number;
+	p95: number;
+	max: number;
+} {
+	return {
+		median: median(samples),
+		p95: nearestRankPercentile(samples, 95),
+		max: Math.max(...samples)
+	};
+}
+
 function hostDescription(): string {
 	const processors = cpus();
 	const first = processors[0];
@@ -418,41 +489,26 @@ describe('representative battle AI frame benchmark', () => {
 		() => {
 			const fixture = createBenchmarkFixture();
 			const analysis = analyzeFixture(fixture.state, fixture.activeId);
-			let warmupCommands: BattleCommand[] = [];
-			for (let iteration = 0; iteration < WARMUP_DECISIONS; iteration++) {
-				warmupCommands = planBattleTurn(fixture.state, fixture.activeId, fixture.profile);
-			}
+			const measured = measureFixtureDecisions(fixture);
 
-			const samples: number[] = [];
-			const cpuSamples: number[] = [];
-			const plannedCommands: BattleCommand[][] = [];
-			for (let iteration = 0; iteration < TIMED_DECISIONS; iteration++) {
-				const cpuStarted = process.cpuUsage();
-				const started = performance.now();
-				const commands = planBattleTurn(fixture.state, fixture.activeId, fixture.profile);
-				const elapsed = performance.now() - started;
-				const cpuEnded = process.cpuUsage(cpuStarted);
-				samples.push(elapsed);
-				cpuSamples.push((cpuEnded.user + cpuEnded.system) / 1000);
-				plannedCommands.push(commands);
-			}
-
-			replayCommands(fixture.state, warmupCommands);
-			for (const commands of plannedCommands) {
+			replayCommands(fixture.state, measured.warmupCommands);
+			for (const commands of measured.plannedCommands) {
 				expect(commands.length).toBeGreaterThan(0);
 				replayCommands(fixture.state, commands);
 			}
 
-			const milliseconds = {
-				median: median(samples),
-				p95: nearestRankPercentile(samples, 95),
-				max: Math.max(...samples)
-			};
-			const cpuMilliseconds = {
-				median: median(cpuSamples),
-				p95: nearestRankPercentile(cpuSamples, 95),
-				max: Math.max(...cpuSamples)
-			};
+			const bandits = createBanditsOpeningFixture();
+			const banditsMeasured = measureFixtureDecisions(bandits);
+			replayCommands(bandits.state, banditsMeasured.warmupCommands);
+			for (const commands of banditsMeasured.plannedCommands) {
+				expect(commands.length).toBeGreaterThan(0);
+				replayCommands(bandits.state, commands);
+			}
+
+			const milliseconds = timingOf(measured.samples);
+			const cpuMilliseconds = timingOf(measured.cpuSamples);
+			const banditsTiming = timingOf(banditsMeasured.samples);
+			const banditsCpuTiming = timingOf(banditsMeasured.cpuSamples);
 			const report = {
 				fixture: {
 					name: FIXTURE_NAME,
@@ -463,12 +519,21 @@ describe('representative battle AI frame benchmark', () => {
 					movementBudget: 5,
 					profile: fixture.profile
 				},
+				banditsOpening: {
+					map: 'bamboo shrine grove 10x8 with stream',
+					livingFighters: { squad: 5, enemy: 7 },
+					activeFighter: bandits.activeId,
+					externalArt: 'willow_darts',
+					profile: bandits.profile
+				},
 				counts: analysis,
 				warmupDecisions: WARMUP_DECISIONS,
 				timedDecisions: TIMED_DECISIONS,
 				timing: 'monotonic elapsed milliseconds per synchronous decision',
 				milliseconds,
 				cpuMilliseconds,
+				banditsMilliseconds: banditsTiming,
+				banditsCpuMilliseconds: banditsCpuTiming,
 				host: hostDescription(),
 				runtime: runtimeDescription()
 			};
@@ -478,6 +543,7 @@ describe('representative battle AI frame benchmark', () => {
 			expect(analysis.actionCandidates).toBeGreaterThan(0);
 			expect(analysis.targetableGuardingEnemies.length).toBeGreaterThanOrEqual(2);
 			expect(milliseconds.p95).toBeLessThanOrEqual(FRAME_BUDGET_MS);
+			expect(banditsTiming.p95).toBeLessThanOrEqual(FRAME_BUDGET_MS);
 		},
 		30_000
 	);
