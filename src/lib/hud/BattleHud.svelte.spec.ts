@@ -16,6 +16,7 @@ import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simul
 import { computeWuxiaCameraPose, projectWorldToScreen } from '$lib/game/render/camera';
 import { battleLayout, getBattleInsets } from './layout';
 import {
+	createBanditBattleHud,
 	createBattleHud,
 	createBattleHudWithForecast,
 	createHudHost,
@@ -718,6 +719,22 @@ describe('BattleHud', () => {
 		await expect
 			.element(page.getByTestId('battle-prompt'))
 			.toHaveTextContent('Palm 1 could not act');
+	});
+
+	it('labels the bandit battle with its own glyph and name over the neutral controls', async () => {
+		render(BattleHud, {
+			props: {
+				battle: createBanditBattleHud(),
+				isPaused: false,
+				onIntent: () => {},
+				onPause: () => {}
+			}
+		});
+
+		await expect.element(page.getByRole('region', { name: 'Battle controls' })).toBeInTheDocument();
+		const objective = page.getByTestId('battle-objective');
+		await expect.element(objective).toHaveTextContent('敌 Bandits at the Gate');
+		await expect.element(objective).toHaveTextContent('Drive the bandits from the shrine grove');
 	});
 
 	it.each([

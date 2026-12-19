@@ -17,7 +17,7 @@
 
 {#if quest}
 	<div class="dialogue-context" data-testid="dialogue-quest-context">
-		<strong>{quest.title}</strong><span>Step {quest.stepIndex + 1} of 5</span>
+		<strong>{quest.title}</strong><span>Step {quest.stepIndex + 1} of {quest.stepCount}</span>
 	</div>
 {/if}
 <div class="dialogue-wash" aria-hidden="true"></div>

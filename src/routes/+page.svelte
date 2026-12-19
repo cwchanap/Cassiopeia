@@ -96,7 +96,7 @@
 		hud.isPaused
 			? 'Paused'
 			: hud.mode === 'battle'
-				? 'Spar'
+				? 'Battle'
 				: hud.mode === 'dialogue'
 					? (hud.dialogue?.speaker ?? 'Dialogue')
 					: 'Quest'
@@ -383,6 +383,7 @@
 				{modeLabel}
 				region={hud.region}
 				quest={hud.quest}
+				openQuests={hud.openQuests}
 				objective={hud.objective}
 				markerProgress={hud.markerProgress}
 			/>
@@ -413,10 +414,9 @@
 					<span class="eyebrow hanzi-small" aria-hidden="true"
 						>{battlePhase === 'deployment'
 							? DEPLOYMENT_HANZI_LABELS.deployment
-							: BATTLE_HANZI_LABELS.spar}</span
+							: (hud.battle?.hanzi ?? BATTLE_HANZI_LABELS.enemy)}</span
 					>
-					<strong>{battlePhase === 'deployment' ? 'Deployment' : 'The spar'} needs more room</strong
-					>
+					<strong>{battlePhase === 'deployment' ? 'Deployment' : 'Battle'} needs more room</strong>
 					<span class="fallback-hint"
 						>Resize the window to at least 960 × 640 to bring the board back.</span
 					>
@@ -570,6 +570,22 @@
 								</article>
 							{:else}
 								<p class="empty-list">No equipment</p>
+							{/each}
+						</section>
+
+						<section class="bag-section bag-currency" aria-label="Coin">
+							<h2>Coin</h2>
+							{#each hud.inventory.currency as coin (coin.itemId)}
+								<article class="bag-row" data-testid="bag-currency">
+									<span class="bag-art">{@render art(ITEM_ART[coin.itemId])}</span>
+									<div class="item-description">
+										<strong>{coin.name}</strong>
+										<span>{coin.description}</span>
+									</div>
+									<small>x{coin.count}</small>
+								</article>
+							{:else}
+								<p class="empty-list">No coin</p>
 							{/each}
 						</section>
 
@@ -888,6 +904,9 @@
 		gap: 12px;
 	}
 	.bag-manuals {
+		grid-column: 1 / -1;
+	}
+	.bag-currency {
 		grid-column: 1 / -1;
 	}
 	.bag-section h2 {

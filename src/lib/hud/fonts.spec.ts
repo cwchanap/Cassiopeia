@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
+import { ENCOUNTERS } from '$lib/game/simulation/battle';
+import { QUEST_LINES, QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import worldLayout from '$lib/game/world-layout.json';
 import {
 	BATTLE_FIGHTER_FALLBACK_HANZI,
@@ -94,6 +95,20 @@ describe('wuxia hanzi font subset', () => {
 				.flatMap((itemArt) => cjkChars(itemArt.hanzi))
 		];
 		expect(needed).toContain(HUD_HANZI_LABELS.manual);
+		for (const ch of needed) {
+			expect(manifest, `manifest missing ${ch}`).toContain(ch);
+			expect(coverage.has(ch), `subset font missing ${ch}`).toBe(true);
+		}
+	});
+
+	it('covers every quest-line step title, encounter glyph and the coin medallion', () => {
+		const needed = [
+			...QUEST_LINES.flatMap((line) => line.steps.flatMap((step) => cjkChars(step.title))),
+			...Object.values(ENCOUNTERS).flatMap((encounter) => cjkChars(encounter.hanzi)),
+			...cjkChars(ITEM_ART.jade_coin.kind === 'hanzi' ? ITEM_ART.jade_coin.hanzi : '')
+		];
+		expect(needed).toContain('敌');
+		expect(needed).toContain('玉');
 		for (const ch of needed) {
 			expect(manifest, `manifest missing ${ch}`).toContain(ch);
 			expect(coverage.has(ch), `subset font missing ${ch}`).toBe(true);

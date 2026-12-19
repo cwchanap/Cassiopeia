@@ -67,7 +67,7 @@ describe('BattleForecast', () => {
 				if (hit.defeated) expect(row.textContent).toContain('Defeated');
 			}
 			if (forecast.actorDefeated) {
-				expect(card.textContent).toContain('The counter ends the spar');
+				expect(card.textContent).toContain('The counter ends the battle');
 			}
 			expect(card.textContent).toContain('Enter confirm · Esc back');
 		} finally {
@@ -226,7 +226,7 @@ describe('BattleForecast', () => {
 		}
 	});
 
-	it('announces a finishing blow that ends the spar', async () => {
+	it('announces a finishing blow that ends the battle', async () => {
 		const hud = createBattleHudWithForecast();
 		const battle = {
 			...hud,
@@ -236,12 +236,12 @@ describe('BattleForecast', () => {
 		const view = render(BattleForecast, { target: host, props: { battle } });
 		try {
 			const outcome = host.querySelector('[data-testid="battle-forecast-outcome"]');
-			expect(outcome?.textContent).toContain('This attack ends the spar');
+			expect(outcome?.textContent).toContain('This attack ends the battle');
 			await view.rerender({
 				battle: { ...battle, forecast: { ...battle.forecast!, actorDefeated: true } }
 			});
 			expect(host.querySelector('[data-testid="battle-forecast-outcome"]')?.textContent).toContain(
-				'The counter ends the spar'
+				'The counter ends the battle'
 			);
 		} finally {
 			await view.unmount();
@@ -431,7 +431,7 @@ describe('BattleForecast', () => {
 					forecast: { ...battle.forecast, actorId: 'hero', outcome: 'defeat' }
 				}
 			});
-			expect(outcomeText()).toContain('The counter ends the spar');
+			expect(outcomeText()).toContain('The counter ends the battle');
 
 			await view.rerender({
 				battle: {
@@ -439,7 +439,7 @@ describe('BattleForecast', () => {
 					forecast: { ...battle.forecast, actorDefeated: false, outcome: 'victory' }
 				}
 			});
-			expect(outcomeText()).toContain('This attack ends the spar');
+			expect(outcomeText()).toContain('This attack ends the battle');
 
 			await view.rerender({
 				battle: {

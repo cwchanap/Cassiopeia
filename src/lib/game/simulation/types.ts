@@ -465,6 +465,9 @@ export type HudBattle = {
 	actedIds: string[];
 	nextRound: string[];
 	objective: string;
+	/** Neutral battle chrome beside the objective: the encounter's name and single glyph. */
+	name: string;
+	hanzi: string;
 	/** Result-scroll labels from the same encounter descriptor. */
 	retryLabel: string;
 	replayLabel: string;
@@ -684,9 +687,18 @@ export type HudInteractTarget = {
 };
 
 export type HudQuestStep = {
+	chainId: 'first_day' | QuestLineId;
+	chainTitle: string;
 	stepIndex: number;
+	stepCount: number;
 	title: string;
 	instruction: string;
+};
+
+/** One open recruitment errand other than the tracked one, in authored order. */
+export type HudOpenQuest = {
+	chainId: QuestLineId;
+	chainTitle: string;
 };
 
 export type QuestTargetId = InteractTargetId | 'gate_markers';
@@ -705,6 +717,8 @@ export type HudVillager = {
 export type HudSnapshot = {
 	mode: GameModeKind;
 	quest: HudQuestStep | null;
+	/** Open errands other than the tracked one, in authored order. */
+	openQuests: HudOpenQuest[];
 	villagers: HudVillager[];
 	objective: string;
 	markerProgress: MarkerProgress | null;

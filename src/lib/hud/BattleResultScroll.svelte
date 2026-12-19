@@ -121,7 +121,7 @@
 		data-outcome={result.outcome}
 		role="dialog"
 		aria-modal="true"
-		aria-label={result.outcome === 'victory' ? 'Spar victory' : 'Spar defeat'}
+		aria-label={result.outcome === 'victory' ? 'Battle victory' : 'Battle defeat'}
 		tabindex="-1"
 		{@attach manageResultFocus}
 	>
@@ -156,7 +156,14 @@
 			</div>
 		{/each}
 		{#if result.questAdvanced}
-			<span class="result-quest" data-testid="battle-result-quest">Objective complete</span>
+			<span class="result-quest" data-testid="battle-result-quest">
+				Objective complete
+				{#if result.joinedName}
+					<span class="result-join" data-testid="battle-result-join"
+						>· {result.joinedName} joined the squad</span
+					>
+				{/if}
+			</span>
 		{/if}
 		{#if feedback}
 			<p class="result-feedback" data-testid="battle-result-feedback" role="status">{feedback}</p>
@@ -285,6 +292,9 @@
 		color: var(--cinnabar);
 		font: 600 12px/1.3 var(--font-latin);
 		letter-spacing: 0.04em;
+	}
+	.result-join {
+		color: var(--ink-soft);
 	}
 	.result-feedback {
 		max-width: 100%;

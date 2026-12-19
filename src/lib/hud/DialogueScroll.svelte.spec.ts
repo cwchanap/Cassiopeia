@@ -1,11 +1,36 @@
 import { page } from 'vitest/browser';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { getVillager, QUEST_STEPS } from '$lib/game/simulation/villageContent';
+import { getVillager, QUEST_LINES, QUEST_STEPS } from '$lib/game/simulation/villageContent';
+import type { HudQuestStep } from '$lib/game/simulation/types';
 import DialogueScroll from './DialogueScroll.svelte';
 
 const elder = getVillager('elder_shen');
 const lu = getVillager('senior_brother_lu');
+const mei = getVillager('junior_sister_mei');
+
+function firstDayQuest(stepIndex: number): HudQuestStep {
+	return {
+		chainId: 'first_day',
+		chainTitle: 'First Day at the Sect',
+		stepIndex,
+		stepCount: QUEST_STEPS.length,
+		title: QUEST_STEPS[stepIndex].title,
+		instruction: QUEST_STEPS[stepIndex].instruction
+	};
+}
+
+function meiQuest(stepIndex: number): HudQuestStep {
+	const line = QUEST_LINES[0];
+	return {
+		chainId: line.id,
+		chainTitle: line.title,
+		stepIndex,
+		stepCount: line.steps.length,
+		title: line.steps[stepIndex].title,
+		instruction: line.steps[stepIndex].instruction
+	};
+}
 
 describe('DialogueScroll', () => {
 	it('shows the current quest context during dialogue and removes it after completion', async () => {
@@ -16,11 +41,7 @@ describe('DialogueScroll', () => {
 			lineIndex: 0,
 			lineCount: elder.questLines.length
 		};
-		const quest = {
-			stepIndex: 0,
-			title: QUEST_STEPS[0].title,
-			instruction: QUEST_STEPS[0].instruction
-		};
+		const quest = firstDayQuest(0);
 		const { rerender } = render(DialogueScroll, { props: { dialogue, quest } });
 
 		const context = page.getByTestId('dialogue-quest-context');
@@ -109,5 +130,26 @@ describe('DialogueScroll', () => {
 		expect(portrait.style.backgroundPosition).toBe('66.6667% 0%');
 		expect(container.querySelector('.speaker-title')?.textContent?.trim()).toBe('陆师兄');
 		await expect.element(page.getByTestId('game-prompt')).toHaveTextContent(`${lu.name}:`);
+	});
+
+	it('renders a disciple villager from the battle atlas with the errand step count', async () => {
+		const { container } = render(DialogueScroll, {
+			props: {
+				dialogue: {
+					villagerId: 'junior_sister_mei',
+					speaker: mei.name,
+					line: mei.questLines[0],
+					lineIndex: 0,
+					lineCount: mei.questLines.length
+				},
+				quest: meiQuest(0)
+			}
+		});
+
+		const portrait = container.querySelector<HTMLElement>('[data-testid="dialogue-portrait"]')!;
+		expect(portrait.getAttribute('data-atlas')).toBe('battle');
+		const context = page.getByTestId('dialogue-quest-context');
+		await expect.element(context).toHaveTextContent(meiQuest(0).title);
+		await expect.element(context).toHaveTextContent('Step 1 of 3');
 	});
 });

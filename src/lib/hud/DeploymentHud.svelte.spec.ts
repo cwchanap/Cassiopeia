@@ -17,7 +17,12 @@ import type {
 	InputSnapshot
 } from '$lib/game/simulation/types';
 import { battleLayout, getBattleInsets } from './layout';
-import { createDeploymentHud, createDeploymentSnapshot, createHudHost } from './battleFixture';
+import {
+	createBanditDeploymentHud,
+	createDeploymentHud,
+	createDeploymentSnapshot,
+	createHudHost
+} from './battleFixture';
 import DeploymentHud from './DeploymentHud.svelte';
 import './hud.css';
 
@@ -178,6 +183,37 @@ describe('DeploymentHud', () => {
 				.toHaveAttribute('aria-pressed', 'true');
 		} finally {
 			await view.unmount();
+		}
+	});
+
+	it('groups the bandit opponents into one Chief, four Blades and two Archers', async () => {
+		const deployment = createBanditDeploymentHud();
+		const host = createHudHost(1180, 720, 'deployment');
+		const view = render(DeploymentHud, {
+			target: host,
+			props: { deployment, isPaused: false, onIntent: () => {}, onSceneFocus: () => {} }
+		});
+		try {
+			await expect
+				.element(page.getByTestId('deployment-opponents'))
+				.toHaveTextContent('Opponents · 7');
+			const groups = page.getByTestId('deployment-opponent-group').all();
+			expect(groups).toHaveLength(3);
+			const rows = groups.map((group) => group.element().textContent ?? '');
+			expect(rows[0]).toContain('1×');
+			expect(rows[0]).toContain('Bandit Chief');
+			expect(rows[0]).toContain('Guardian');
+			expect(rows[1]).toContain('4×');
+			expect(rows[1]).toContain('Bandit Blade');
+			expect(rows[1]).toContain('Aggressor');
+			expect(rows[1]).toContain('Sect Sword Form');
+			expect(rows[2]).toContain('2×');
+			expect(rows[2]).toContain('Bandit Archer');
+			expect(rows[2]).toContain('Marksman');
+			expect(rows[2]).toContain('Willow Darts');
+		} finally {
+			await view.unmount();
+			host.remove();
 		}
 	});
 

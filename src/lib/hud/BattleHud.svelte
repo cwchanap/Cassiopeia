@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 	import type { BattleIntent, HudBattle, HudBattleStep } from '$lib/game/simulation/types';
-	import { BATTLE_HANZI_LABELS } from './labels';
 	import BattleActionBar from './BattleActionBar.svelte';
 	import BattleFighterPanel from './BattleFighterPanel.svelte';
 	import BattleForecast from './BattleForecast.svelte';
@@ -39,7 +38,7 @@
 
 <section
 	class="battle-hud"
-	aria-label="Spar controls"
+	aria-label="Battle controls"
 	data-testid="battle-hud"
 	data-phase={battle.phase}
 	data-active={battle.activeId}
@@ -58,7 +57,7 @@
 	{:else}
 		<BattleTurnOrder {battle} />
 		<aside class="objective paper-panel" data-testid="battle-objective">
-			<span class="eyebrow hanzi-small" aria-hidden="true">{BATTLE_HANZI_LABELS.spar} Spar</span>
+			<span class="eyebrow hanzi-small" aria-hidden="true">{battle.hanzi} {battle.name}</span>
 			<strong>{battle.objective}</strong>
 			<span class="remaining" data-testid="battle-remaining"
 				>{battle.remainingFoes} {battle.remainingFoes === 1 ? 'foe' : 'foes'} remaining</span
