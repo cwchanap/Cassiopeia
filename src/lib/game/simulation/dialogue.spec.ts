@@ -6,8 +6,8 @@ import {
 	dialogueLinesFor,
 	practiceLinesFor
 } from './dialogue';
-import { lineStepFor } from './quest';
-import { getVillager, QUEST_STEPS } from './villageContent';
+import { lineStepFor, type LineStep } from './quest';
+import { getVillager, QUEST_LINES, QUEST_STEPS } from './villageContent';
 import type { GameMode } from './types';
 
 describe('dialogueLinesFor', () => {
@@ -131,14 +131,19 @@ describe('advanceDialogue', () => {
 describe('quest line dialogue', () => {
 	it('speaks the engaged line step over practice and ambient lines', () => {
 		const complete = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
-		const state = createInitialGameState();
-		state.quest = complete;
-		const shi = getVillager('brother_shi');
-		const lineStep = lineStepFor(state, shi.id)!;
+		const lu = getVillager('senior_brother_lu');
+		// Lu is the only villager with practice lines and no authored line targets him, so the
+		// competing line step is a constructed fixture; the precedence lives in dialogueLinesFor.
+		const lineStep: LineStep = {
+			line: QUEST_LINES[0],
+			stepIndex: 0,
+			step: QUEST_LINES[0].steps[0]
+		};
 
 		expect(lineStep.step.lines?.length).toBeGreaterThan(0);
-		expect(dialogueLinesFor(complete, shi, lineStep)).toBe(lineStep.step.lines);
-		expect(dialogueLinesFor(complete, shi)).toBe(shi.ambientLines);
+		expect(lu.practiceLines?.length).toBeGreaterThan(0);
+		expect(dialogueLinesFor(complete, lu, lineStep)).toBe(lineStep.step.lines);
+		expect(dialogueLinesFor(complete, lu)).toBe(lu.practiceLines);
 	});
 
 	it('counts the engaged line step in advanceDialogue', () => {
@@ -167,9 +172,16 @@ describe('quest line dialogue', () => {
 	it('keeps active first-day quest lines ahead of any line step', () => {
 		const elder = getVillager('elder_shen');
 		const quest = { stepIndex: 0, stepProgress: 0 };
+		// The bandits battle step targets Elder Shen with lines of its own; it stays locked
+		// behind four companions, but the precedence under test is structural.
+		const lineStep: LineStep = {
+			line: QUEST_LINES[4],
+			stepIndex: 0,
+			step: QUEST_LINES[4].steps[0]
+		};
 
-		// Lines are closed before the first day completes, but the precedence is structural:
-		// a passed-in line step never displaces the first-day quest lines.
-		expect(dialogueLinesFor(quest, elder, null)).toBe(elder.questLines);
+		expect(lineStep.step.targetId).toBe(elder.id);
+		expect(lineStep.step.lines?.length).toBeGreaterThan(0);
+		expect(dialogueLinesFor(quest, elder, lineStep)).toBe(elder.questLines);
 	});
 });
