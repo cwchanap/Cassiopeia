@@ -6,10 +6,12 @@ import {
 	DASH_MARKERS,
 	getVillager,
 	PLAYER_SPAWN,
+	QUEST_LINES,
 	QUEST_STEPS,
 	SHRINE_BELL,
 	VILLAGERS
 } from './villageContent';
+import { createInitialQuestLines, lineStepFor } from './quest';
 import {
 	BAMBOO_SHRINE_GROVE_BOARD,
 	createBattle,
@@ -2360,6 +2362,74 @@ describe('hud quest target and player position', () => {
 	it('returns no quest target once the quest is complete', () => {
 		const state = atStep(QUEST_STEPS.length);
 		expect(toHudSnapshot(state).questTarget).toBeNull();
+	});
+});
+
+describe('recruitment errands', () => {
+	it('covers the dart in prompts and snapshots and counts pickups', () => {
+		const state = createInitialGameState();
+		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		state.questLines = {
+			...createInitialQuestLines(),
+			mei_darts: { stepIndex: 1, stepProgress: 0 }
+		};
+		const darts = QUEST_LINES[0].steps[1].points!;
+		state.player.position = { x: darts[0].x - 0.3, z: darts[0].z };
+		stepGame(state, idleInput, frame);
+
+		expect(state.interactTarget).toMatchObject({ id: 'practice_dart', position: darts[0] });
+		expect(toHudSnapshot(state).interactTarget?.name).toBe('Practice Dart');
+		expect(state.prompt).toBe('Press E to pick up the practice dart');
+
+		stepGame(state, { ...idleInput, interact: true }, frame);
+		expect(state.itemFeedback).toBe('Picked up a practice dart (1/3)');
+		expect(state.questLines.mei_darts).toEqual({ stepIndex: 1, stepProgress: 1 });
+
+		state.player.position = { x: darts[1].x - 0.3, z: darts[1].z };
+		stepGame(state, idleInput, frame);
+		expect(state.interactTarget?.position).toEqual(darts[1]);
+	});
+
+	it('falls back to the tracked errand instruction once the first day is complete', () => {
+		const state = createInitialGameState();
+		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+
+		stepGame(state, idleInput, frame);
+
+		expect(state.prompt).toBe(QUEST_LINES[0].steps[0].instruction);
+	});
+
+	it('opens the shi spar from his errand dialogue while Lu keeps practice', () => {
+		const state = createInitialGameState();
+		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		const shi = getVillager('brother_shi');
+		state.player.position = { x: shi.position.x + 0.5, z: shi.position.z };
+
+		stepGame(state, { ...idleInput, interact: true }, frame);
+		expect(state.mode).toMatchObject({ kind: 'dialogue', villagerId: 'brother_shi' });
+		const lineStep = lineStepFor(state, shi.id)!;
+		expect(state.prompt).toBe(`${shi.name}: ${lineStep.step.lines![0]} (E)`);
+		finishDialogue(state, lineStep.step.lines!.length);
+
+		expect(state.mode.kind).toBe('battle');
+		expect(battleState(state).encounterId).toBe('shi_spar');
+	});
+
+	it('keeps Elder Shen ambient once the bandits line is complete, even on a full roster', () => {
+		const state = createInitialGameState();
+		state.quest = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		state.roster = cloneRoster(FULL_ROSTER);
+		state.questLines = {
+			...createInitialQuestLines(),
+			bandits_at_the_gate: { stepIndex: QUEST_LINES[4].steps.length, stepProgress: 0 }
+		};
+		state.player.position = { x: elder.position.x + 0.5, z: elder.position.z };
+
+		stepGame(state, { ...idleInput, interact: true }, frame);
+		expect(state.mode).toMatchObject({ kind: 'dialogue', villagerId: 'elder_shen' });
+		finishDialogue(state, elder.ambientLines.length);
+
+		expect(state.mode).toEqual({ kind: 'explore' });
 	});
 });
 

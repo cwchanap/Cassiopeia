@@ -55,7 +55,10 @@ import {
 	cloneQuestLines,
 	createInitialQuest,
 	createInitialQuestLines,
-	markerProgress
+	lineStepFor,
+	markerProgress,
+	openQuestLines,
+	trackedQuest
 } from './quest';
 import {
 	DASH_MARKERS,
@@ -305,7 +308,8 @@ function stepGameFrame(
 
 	if (state.mode.kind === 'dialogue') {
 		if (input.interact) {
-			const advance = advanceDialogue(state.mode, state.quest);
+			const lineStep = lineStepFor(state, state.mode.villagerId);
+			const advance = advanceDialogue(state.mode, state.quest, lineStep);
 			if (advance) {
 				state.mode = advance.mode;
 				if (advance.finishedVillagerId) {
@@ -865,41 +869,78 @@ function handleInteract(state: GameState, input: InputSnapshot): void {
 		return;
 	}
 	if (target.id === PRACTICE_DART.id) {
-		// Errand pickups are wired with the quest lines; a dart never targets before then.
+		const collect = collectStepAt(state);
+		const { advanced } = advanceOpenLines(state, {
+			type: 'objectUsed',
+			targetId: PRACTICE_DART.id
+		});
+		if (advanced && collect) {
+			setItemFeedback(state, `Picked up a practice dart (${collect.picked}/${collect.total})`);
+		}
 		return;
 	}
 
 	state.mode = { kind: 'dialogue', villagerId: target.id, lineIndex: 0 };
 }
 
+/** Pickup counts for the feedback toast; the interact target only exists while a collect step runs. */
+function collectStepAt(state: GameState): { picked: number; total: number } | null {
+	for (const line of openQuestLines(state)) {
+		const progress = state.questLines[line.id];
+		const step = line.steps[progress.stepIndex];
+		if (step?.kind === 'collect' && step.targetId === PRACTICE_DART.id) {
+			return {
+				picked: progress.stepProgress + 1,
+				total: step.points?.length ?? 0
+			};
+		}
+	}
+	return null;
+}
+
 function finishDialogue(state: GameState, villagerId: VillagerId): void {
 	const step = activeQuestStep(state.quest);
-	if (!step) {
-		if (practiceLinesFor(state.quest, getVillager(villagerId))) {
-			beginEncounter(state, 'practice_spar');
+	if (step && step.targetId === villagerId) {
+		switch (step.kind) {
+			case 'talk':
+				state.quest = advanceQuest(state.quest, { type: 'dialogueComplete', villagerId });
+				break;
+			case 'receiveItem': {
+				const stepProgressBefore = state.quest.stepProgress;
+				state.quest = advanceQuest(state.quest, { type: 'dialogueComplete', villagerId });
+				if (step.grant && stepProgressBefore === 0 && state.quest.stepProgress === 1) {
+					grantItem(state.items, step.grant.itemId, step.grant.count);
+					setItemFeedback(state, `Received ${formatReward(step.grant)}`);
+				}
+				break;
+			}
+			case 'battle':
+				beginEncounter(state, step.encounterId!);
+				break;
 		}
-		return;
-	}
-	if (step.targetId !== villagerId) {
 		return;
 	}
 
-	switch (step.kind) {
-		case 'talk':
-			state.quest = advanceQuest(state.quest, { type: 'dialogueComplete', villagerId });
-			break;
-		case 'receiveItem': {
-			const stepProgressBefore = state.quest.stepProgress;
-			state.quest = advanceQuest(state.quest, { type: 'dialogueComplete', villagerId });
-			if (step.grant && stepProgressBefore === 0 && state.quest.stepProgress === 1) {
-				grantItem(state.items, step.grant.itemId, step.grant.count);
-				setItemFeedback(state, `Received ${formatReward(step.grant)}`);
+	// Errand dialogue follows the first-day step: a talk step advances, a battle step opens
+	// its encounter, and everything else keeps the villager's own lines.
+	const lineStep = lineStepFor(state, villagerId);
+	if (lineStep) {
+		if (lineStep.step.kind === 'talk') {
+			const { joinedName } = advanceOpenLines(state, {
+				type: 'dialogueComplete',
+				villagerId
+			});
+			if (joinedName) {
+				setItemFeedback(state, `${joinedName} joined the squad`);
 			}
-			break;
+		} else if (lineStep.step.kind === 'battle') {
+			beginEncounter(state, lineStep.step.encounterId!);
 		}
-		case 'battle':
-			beginEncounter(state, 'first_day_spar');
-			break;
+		return;
+	}
+
+	if (!step && practiceLinesFor(state.quest, getVillager(villagerId))) {
+		beginEncounter(state, 'practice_spar');
 	}
 }
 
@@ -1208,6 +1249,13 @@ function updatePrompt(state: GameState): void {
 
 	if (step) {
 		state.prompt = step.instruction;
+		return;
+	}
+
+	// After the first day the prompt falls back to the tracked errand's instruction.
+	const tracked = trackedQuest(state);
+	if (tracked) {
+		state.prompt = tracked.step.instruction;
 		return;
 	}
 

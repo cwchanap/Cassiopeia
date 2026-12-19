@@ -6,6 +6,7 @@ import {
 	dialogueLinesFor,
 	practiceLinesFor
 } from './dialogue';
+import { lineStepFor } from './quest';
 import { getVillager, QUEST_STEPS } from './villageContent';
 import type { GameMode } from './types';
 
@@ -124,5 +125,51 @@ describe('advanceDialogue', () => {
 			villagerId: 'elder_shen',
 			lineIndex: 1
 		});
+	});
+});
+
+describe('quest line dialogue', () => {
+	it('speaks the engaged line step over practice and ambient lines', () => {
+		const complete = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		const state = createInitialGameState();
+		state.quest = complete;
+		const shi = getVillager('brother_shi');
+		const lineStep = lineStepFor(state, shi.id)!;
+
+		expect(lineStep.step.lines?.length).toBeGreaterThan(0);
+		expect(dialogueLinesFor(complete, shi, lineStep)).toBe(lineStep.step.lines);
+		expect(dialogueLinesFor(complete, shi)).toBe(shi.ambientLines);
+	});
+
+	it('counts the engaged line step in advanceDialogue', () => {
+		const complete = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+		const state = createInitialGameState();
+		state.quest = complete;
+		const shi = getVillager('brother_shi');
+		const lineStep = lineStepFor(state, shi.id)!;
+		const lines = lineStep.step.lines!;
+
+		expect(
+			advanceDialogue({ kind: 'dialogue', villagerId: shi.id, lineIndex: 0 }, complete, lineStep)
+		).toEqual({
+			mode: { kind: 'dialogue', villagerId: shi.id, lineIndex: 1 },
+			finishedVillagerId: null
+		});
+		expect(
+			advanceDialogue(
+				{ kind: 'dialogue', villagerId: shi.id, lineIndex: lines.length - 1 },
+				complete,
+				lineStep
+			)
+		).toEqual({ mode: { kind: 'explore' }, finishedVillagerId: shi.id });
+	});
+
+	it('keeps active first-day quest lines ahead of any line step', () => {
+		const elder = getVillager('elder_shen');
+		const quest = { stepIndex: 0, stepProgress: 0 };
+
+		// Lines are closed before the first day completes, but the precedence is structural:
+		// a passed-in line step never displaces the first-day quest lines.
+		expect(dialogueLinesFor(quest, elder, null)).toBe(elder.questLines);
 	});
 });

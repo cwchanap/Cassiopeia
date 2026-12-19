@@ -1,5 +1,11 @@
-import { activeQuestStep } from './quest';
-import { getVillager, SHRINE_BELL, VILLAGERS, type VillagerContent } from './villageContent';
+import { activeQuestStep, openQuestLines } from './quest';
+import {
+	getVillager,
+	PRACTICE_DART,
+	SHRINE_BELL,
+	VILLAGERS,
+	type VillagerContent
+} from './villageContent';
 import { distance, INTERACT_RANGE } from './world';
 import type { GameState, InteractTarget, Vec2, VillagerId } from './types';
 
@@ -14,6 +20,17 @@ export function interactTargets(state: GameState): InteractTarget[] {
 	const step = activeQuestStep(state.quest);
 	if (step?.kind === 'object' && step.targetId === SHRINE_BELL.id) {
 		targets.push({ id: SHRINE_BELL.id, position: SHRINE_BELL.position });
+	}
+	for (const line of openQuestLines(state)) {
+		const progress = state.questLines[line.id];
+		const lineStep = line.steps[progress.stepIndex];
+		if (lineStep?.kind !== 'collect') {
+			continue;
+		}
+		const point = lineStep.points?.[progress.stepProgress];
+		if (point) {
+			targets.push({ id: PRACTICE_DART.id, position: point });
+		}
 	}
 	for (const villager of VILLAGERS) {
 		targets.push({ id: villager.id, position: villagerPosition(villager.id) });
@@ -41,12 +58,7 @@ export function nearestInteractTarget(state: GameState, from: Vec2): InteractTar
 	return nearestInteractable(interactTargets(state), from);
 }
 
-export function nearestVillager(state: GameState, from: Vec2): VillagerContent | null {
-	const target = nearestInteractable(
-		interactTargets(state).filter(
-			(entry): entry is InteractTarget & { id: VillagerId } => entry.id !== SHRINE_BELL.id
-		),
-		from
-	);
-	return target ? getVillager(target.id) : null;
+/** Villagers only — a nearby collect point must never reach `getVillager` as a villager. */
+export function nearestVillager(from: Vec2): VillagerContent | null {
+	return nearestInteractable(VILLAGERS, from);
 }
