@@ -12,22 +12,25 @@ Ground rules:
 - Before any Svelte work, use Svelte MCP `list-sections` and `get-documentation`. Run
   `svelte-autofixer` on every changed `.svelte` file until it reports nothing.
 - No new battle rules, archetypes, generated art, sound or font glyphs.
-- Every commit leaves `bun run check` green. Each task ends with its focused tests passing.
+- Every commit leaves `bun run check` and the unit suites green. A task that changes a type or
+  contract also updates every consumer, fixture and test of it in the same task, including the
+  exhaustive `Record` maps in `hud/labels.ts`.
+- E2E files change in the task that changes what they assert. Run the affected e2e files at the
+  end of Tasks 3, 4 and 5.
 
 Scope warning: this is a large ticket. It stays one PR because the ticket says so. The tasks
 below are vertical slices, so they can be reviewed one at a time.
 
-## 1. Boards, terrain and battle content
+## 1. Boards: the contract change and every caller
 
 - [ ] In `battle/types.ts` (or `content.ts`), add
       `BattleBoard = { readonly terrain: readonly string[]; readonly origin: Readonly<Cell> }`.
       In `content.ts`, add `SECT_TRAINING_YARD_BOARD`, which wraps the existing terrain and
       origin.
-- [ ] Change the yard helpers' optional parameter to
-      `board: BattleBoard = SECT_TRAINING_YARD_BOARD`. This applies to
-      `sectTrainingYardCellCentre(cell, board)` and `sectTrainingYardCellAt(position, board)`.
+- [ ] Make the board a **required** parameter, with no default, so a missed call site fails
+      `check`: `sectTrainingYardCellCentre(cell, board)` and `sectTrainingYardCellAt(position, board)`.
       Both use `board.origin` and `board.terrain`. `sectTrainingYardDimensions(terrain)` keeps
-      its signature. Calls that pass no board keep their current results.
+      its signature.
 - [ ] In `grid.ts` `TERRAIN_BY_CHAR`, add `B: 'obstacle'` (thicket dressing) and
       `'=': 'ground'` (bridge dressing). These are renderer hints only.
 - [ ] Add `BAMBOO_SHRINE_GROVE_TERRAIN` and `BAMBOO_SHRINE_GROVE_BOARD` with origin
@@ -45,6 +48,25 @@ below are vertical slices, so they can be reviewed one at a time.
       .T#.T.T.#T   existing bamboo T, lanterns #
       ```
 
+- [ ] Replace `Encounter.terrain` with `board`. The two existing encounters use
+      `SECT_TRAINING_YARD_BOARD`. Move these consumers in the same commit:
+  - `deployment.ts:297` (`placementProblem`) and `:359` (`boardDimensions`) read
+    `encounter.board.terrain`;
+  - `battle/squadContent.spec.ts:264,363,405,449` assert on `board`;
+  - `battle/content.spec.ts:336,357,364` pass `{ terrain: ['......', '......'], origin: SECT_TRAINING_YARD_ORIGIN }`
+    in place of the raw arrays. The other yard tests pass `SECT_TRAINING_YARD_BOARD` and keep
+    their expected values.
+- [ ] Pass the session's encounter board to every production call:
+  - `battleSession.ts`: `battleShownPosition` and the damage-effect position.
+  - `deployment.ts`: enemy `position` and `cursorWorld`.
+  - `state.ts`: `hudBattle` `cellTag.world`.
+  - `createGameRuntime.ts`: pointer `sectTrainingYardCellAt(ground, board)` and the fighter-body
+    centre.
+  - `createWuxiaScene.ts`: the deployment cursor, jade cells, rings, path and combat tiles.
+- [ ] Renderer tiles. `createBattleOverlay` (`createWuxiaScene.ts:622–633`) allocates 64 tiles
+      and `updateCombatOverlay` (`:872–879`) indexes with the yard's eight-column stride, so
+      grove (9,5) would alias (1,6). Allocate highlight tiles per distinct encounter board from
+      that board's dimensions, and index the active board's tiles with its own column count.
 - [ ] Tests in `content.spec.ts`:
   - For every layout prop, tree and `SHRINE_BELL` whose centre falls inside the grove rectangle,
     its cell is `#` (prop or bell) or `T` (tree). Every `#` cell contains such a centre.
@@ -52,13 +74,26 @@ below are vertical slices, so they can be reviewed one at a time.
   - A breadth-first search over enterable cells shows that the two banks connect only through
     the `=` cell. Removing it disconnects every squad starting cell from every bandit start.
   - `legalAimCells` stops a dart ray at a `B` cell and crosses `~`.
-  - The existing yard tests stay green without edits.
+- [ ] A grep shows no yard-helper call without a board, and no production call that passes
+      `SECT_TRAINING_YARD_BOARD` where a session board is available.
+
+## 2. Battle content, art, items and AI
+
 - [ ] In `content.ts` and `types.ts` (`InternalArtId`), add the internal art `still_lake_method`:
       "Still Lake Method", maxQi 120, qiRegen 12, gatherBonus 15, damageTakenPercent 100,
-      moveBonus 0. Add its entry to `ART_DESCRIPTIONS` in `arts.ts`. Fix any test that counts the
-      catalog size.
+      moveBonus 0. In the same commit, add its entry to `ART_DESCRIPTIONS` in `arts.ts` and
+      `ART_ICON.still_lake_method` (reuse `battleIcon(BATTLE_ICON_CELLS.sectBreathing)`) in
+      `labels.ts`. Fix any test that counts the catalog size.
+- [ ] Item changes in `items.ts` and `types.ts`, with `labels.ts` in the same commit:
+  - `ItemKind` gains `'currency'`, and `ItemId` gains `jade_coin` and `manual_still_lake`.
+  - Add `ITEM_CATALOG` entries: "Jade Coin" (currency) and "Manual: Still Lake Method" (manual,
+    `teachesArtId`).
+  - `ITEM_ART`: `jade_coin` maps to the 玉 medallion and `manual_still_lake` to 秘.
+  - `createHudInventorySnapshot` gains `currency`, filtered by kind.
+  - `REWARD_TABLE` is unchanged.
 - [ ] Changes in `squadContent.ts`:
-  - Replace `Encounter.terrain` with `board`. Add the optional `fixedAllies?: EncounterPlacements`.
+  - Add the optional `fixedAllies?: EncounterPlacements` and a required `hanzi` (切磋 for the
+    spars, 敌 for the bandits) to `Encounter`.
   - In `createEncounterSetup`, use `encounter.deploy ? placements : (encounter.fixedAllies ?? {})`
     and `terrain: encounter.board.terrain`.
   - Extend `EncounterId` with `'shi_spar' | 'tao_pair_spar' | 'bandits_at_the_gate'`.
@@ -80,41 +115,42 @@ below are vertical slices, so they can be reviewed one at a time.
     label "Fight again". The outcome policy is
     `{ grantsQuestReward: false, firstWinRewards: [jade_coin 50, lesser_healing_pill 2, lesser_qi_pill 2, manual_still_lake 1] }`.
   - The other two new encounters use `{ grantsQuestReward: false }`.
+  - In the same commit, `BATTLE_PORTRAITS` in `labels.ts`:
+    - `bandit_chief` uses `villagePortrait(6)`;
+    - the blades and archers use `battlePortrait(7)`;
+    - `tao_partner` uses `battlePortrait(4)`.
 - [ ] Add a pure `joinDisciple(roster, discipleId)`. It inserts the catalog entry in catalog order
       and returns an unchanged copy if the disciple is already there. Keep `FULL_ROSTER`, which
       test seeds use.
-- [ ] Item changes in `items.ts` and `types.ts`:
-  - `ItemKind` gains `'currency'`, and `ItemId` gains `jade_coin` and `manual_still_lake`.
-  - Add `ITEM_CATALOG` entries: "Jade Coin" (currency) and "Manual: Still Lake Method" (manual,
-    `teachesArtId`).
-  - `createHudInventorySnapshot` gains `currency`, filtered by kind.
-  - `REWARD_TABLE` is unchanged.
 - [ ] Tests in `squadContent.spec.ts`:
   - `createBattle(createEncounterSetup(...))` succeeds for each new encounter, using `FULL_ROSTER`
     and the five-disciple placement.
   - Bandit composition matches the ticket: 1 guardian palm, 4 aggressor sword, 2 marksman darts.
   - `tao_pair_spar` fields the hero and Lu as squad and ignores the passed placements.
   - `joinDisciple` keeps existing slots, keeps catalog order and is idempotent.
-- [ ] In `ai.spec.ts`, add a smoke test: from the bandits' opening state, `planBattleTurn`
-      returns a legal plan for every bandit. In `ai.perf.spec.ts`, add the bandits opening to the
-      opt-in `RUN_AI_BENCH` case.
-
-## 2. Board-aware simulation and runtime
-
-- [ ] Pass the session's encounter board to every production yard-helper call:
-  - `battleSession.ts`: `battleShownPosition` and the damage-effect position.
-  - `deployment.ts`: enemy `position`, `cursorWorld` and `boardDimensions`. `placementProblem`
-    reads `encounter.board.terrain`.
-  - `state.ts`: `hudBattle` `cellTag.world`.
-  - `createGameRuntime.ts`: pointer `sectTrainingYardCellAt(ground, board)` and the fighter-body
-    centre.
-  - A grep must show no production call without a board, except yard-only code.
-- [ ] Tests:
+- [ ] AI checks on the public engine, in the style of `battle/ai.journey.spec.ts:313–339`. Drive
+      actual turns: the active fighter plans with `planBattleTurn`, only the first command is
+      applied, then it replans, as `battleSession.ts:563–578` does. Planning every bandit from
+      the opening state is not a valid check. The hero acts first, and `ai.ts:97–106` returns
+      `[]` for every inactive actor.
+  - **First turns.** Each bandit's first real turn yields an accepted command.
+  - **Full legal win.** Hero (4,1), Lu (3,1), Mei (5,1), Shi (6,1), Tao (4,2), all facing E.
+    Starter gear, Willow Darts on all five, Iron Body on the first four and Tao's default
+    internal art. The hero is a Guardian posted at (4,1) and the other four are Marksmen. No
+    pills. The battle ends in victory (the design probe won in round 27).
+  - **Full legal loss.** Same cells with catalog arts, Marksman for the dart users and Aggressor
+    for the rest. The battle ends in defeat (probe: round 4).
+  - All three bound the run with a planned-turn limit and use the authored bandit profiles. If
+    content changes break the win, retune the squad config before the bandits.
+  - In `ai.perf.spec.ts`, add the bandits opening to the opt-in `RUN_AI_BENCH` case.
+- [ ] Grove board-aware tests, now that `bandits_at_the_gate` exists:
   - A bandits deployment HUD has enemy positions and a cursor inside the grove rectangle.
   - Combat shown positions for a grove battle equal the grove cell centres.
   - The cell tag world is on the grove.
   - In `createGameRuntime.spec`, a pointer over a grove cell emits that cell while
     `bandits_at_the_gate` is active.
+  - In `createWuxiaScene.spec.ts`, highlighting grove (9,5) and (1,6) shows two different tiles
+    at those cells' centres, each one alone and then both together.
 
 ## 3. Quest lines and recruitment
 
@@ -123,8 +159,8 @@ below are vertical slices, so they can be reviewed one at a time.
   - `VillagerContent` gains an optional `discipleId`.
   - Placeholder posts: Mei at (16, 2.5), Shi at (-3.5, 3.5), Lan at (-40.5, -15.5) and Tao at
     (4.6, 2.6). Each gets ambient lines.
-  - `QuestTargetId` gains `'practice_dart'`. Add a `PRACTICE_DART` id and name, alongside
-    `SHRINE_BELL`.
+  - `InteractTargetId` gains `'practice_dart'`, so `QuestTargetId` includes it. Add a
+    `PRACTICE_DART` id and name, alongside `SHRINE_BELL`.
   - `QuestStep` gains `'collect'` and the optional `points`, `encounterId` and `lines`.
   - The first-day spar step authors `encounterId: 'first_day_spar'`.
   - Add `QUEST_LINES` per the spec table:
@@ -132,6 +168,16 @@ below are vertical slices, so they can be reviewed one at a time.
       Lan", "Two Against Two", "Bandits at the Gate".
     - Step titles use only the Hanzi 梅, 石, 岚, 陶 and 敌.
     - Mei's three dart points sit on the west bank, roughly (16.8, -9), (16.8, 9) and (16.8, 16).
+- [ ] In the same commit, replace `VILLAGER_PORTRAIT_INDEX` in `labels.ts` with
+      `VILLAGER_PORTRAITS: Record<VillagerId, PortraitCell>`. The four disciple villagers reuse
+      their battle cells 0 to 3. `DialogueScroll.svelte` draws the `PortraitCell` through
+      `data-atlas` (run the autofixer).
+- [ ] In `interaction.ts`:
+  - `interactTargets` adds the current point of any open collect step.
+  - `nearestVillager` selects from `VILLAGERS` directly, not from "every target that is not the
+    bell". Otherwise a nearby dart reaches `getVillager` and throws.
+  - `interaction.spec.ts`: at the current dart, the nearest interaction is the dart and the
+    nearest villager is null. The five-villager assertion at `:72–82` becomes nine.
 - [ ] In `quest.ts`:
   - Add the step-list versions `activeStep`, `advanceSteps` and `normalizeStepProgress`. Keep
     the first-day exports as wrappers.
@@ -151,7 +197,6 @@ below are vertical slices, so they can be reviewed one at a time.
     `advanceOpenLines(dialogueComplete)`. For a `battle` step, call
     `beginEncounter(step.encounterId)`. Otherwise use the existing practice offer.
   - The first-day `battle` case uses `step.encounterId`.
-  - `interactTargets` adds the current point of any open collect step.
   - `handleInteract`: on a `practice_dart`, call `advanceOpenLines(objectUsed)` and show feedback
     "Picked up a practice dart (n/3)".
   - Prompt and `hudInteractTarget` names cover the dart.
@@ -166,11 +211,14 @@ below are vertical slices, so they can be reviewed one at a time.
     - every errand is closed before the first day completes and open after it;
     - an errand closes once its disciple has joined;
     - bandits stay closed at 3 companions and open at 4.
-  - Tracked-quest rules, including after a reload, and in dialogue and battle context.
+  - Tracked-quest rules in dialogue and battle context.
   - Line lines take precedence over practice and ambient lines.
   - First-day victory now joins only Lu. Update the existing `expandRoster` expectations.
+- [ ] Earned post-spar journey in `wuxia-mvp.e2e.ts:898–929`: the saved roster and the deployment
+      cards are hero + Lu, not `FULL_ROSTER`. Its objective assertions change in Task 5.
 - [ ] New headless `simulation/recruitment.journey.spec.ts`, driven only through `stepGame` from a
-      seeded first-day-complete state (hero + Lu):
+      seeded first-day-complete state (hero + Lu). Forced finishes are fine here; Task 2 owns the
+      legal win.
   - **Mei**: talk, pick up three darts in order (out of range does nothing), return. Mei joins
     with her catalog arts. Talking again gives ambient lines.
   - **Shi**: talk to start the solo `shi_spar`, lose, and confirm the errand is still open and
@@ -187,8 +235,6 @@ below are vertical slices, so they can be reviewed one at a time.
       them once. The line completes and Shen gives ambient lines.
     - Replay and win again: rewards are `[]`.
     - Read the new manual: `still_lake_method` becomes known and can be equipped.
-  - Round-trip `progressOf` and `loadGameProgress` mid-errand (Mei 2/3) and after bandits, using
-    an in-memory `Storage`.
 
 ## 4. Save v5
 
@@ -199,7 +245,13 @@ below are vertical slices, so they can be reviewed one at a time.
     back to fresh progress.
   - The runtime passes `questLines` into `createInitialGameState`.
 - [ ] `save.spec.ts`: round trip, missing line, malformed line, a v4-only save loads as fresh.
-      Update the existing seeds to v5 with `questLines`.
+- [ ] In the same commit, move every hard-coded v4 seed and read to the v5 key with `questLines`:
+      `squad-practice.e2e.ts`, `arts-scroll.e2e.ts`, `wuxia-mvp.e2e.ts` (including the earned
+      journey's `localStorage` read), `battleAudioProbe.ts`, the runtime specs and the HUD
+      fixtures. Seeds that use `FULL_ROSTER` mark `bandits_at_the_gate` complete.
+- [ ] Extend `recruitment.journey.spec.ts`: round-trip `progressOf` and `loadGameProgress`
+      mid-errand (Mei 2/3) and after the bandits, using an in-memory `Storage`. The tracked quest
+      is the same after the reload.
 
 ## 5. HUD projection and components
 
@@ -212,32 +264,40 @@ below are vertical slices, so they can be reviewed one at a time.
     open (keep the substring "free roam").
   - `markerProgress` is the tracked dash or collect count.
   - `questTarget`: gate markers, then the collect point, then the target position.
-- [ ] Changes in `labels.ts`:
-  - `ITEM_ART`: `jade_coin` maps to the 玉 medallion and `manual_still_lake` to 秘.
-  - `ART_ICON.still_lake_method` reuses `battleIcon(BATTLE_ICON_CELLS.sectBreathing)`.
-  - `BATTLE_PORTRAITS`:
-    - `bandit_chief` uses `villagePortrait(6)`;
-    - the blades and archers use `battlePortrait(7)`;
-    - `tao_partner` uses `battlePortrait(4)`.
-  - Replace `VILLAGER_PORTRAIT_INDEX` with `VILLAGER_PORTRAITS: Record<VillagerId, PortraitCell>`.
-    The four disciple villagers reuse their battle cells 0 to 3.
+  - The HUD battle snapshot (`state.ts:641–643`) projects the encounter `name` and `hanzi`
+    beside `objective`.
+- [ ] Neutral battle copy, in shared strings:
+  - `BattleHud.svelte:42` aria label "Battle controls". The objective eyebrow (`:61`) shows
+    `{battle.hanzi} {battle.name}` in place of "切磋 Spar".
+  - `BattleForecast.svelte:16–21`: "The counter ends the battle" and "This attack ends the
+    battle".
+  - `BattleResultScroll.svelte:124`: "Battle victory" and "Battle defeat".
+  - `+page.svelte:99` mode label "Battle". `+page.svelte:416–418` fallback "The battle needs more
+    room", with the battle glyph from the snapshot.
+  - `state.ts:727`: "The battle is over."
+  - Update the existing assertions on these strings in the same commit.
 - [ ] Svelte changes, running the autofixer on each:
   - `QuestScroll.svelte`: chain title and dots from `stepCount`, "Step i of n", the duel suffix
     only for the first-day spar, and a compact "Also open" list in the full variant.
-  - `DialogueScroll.svelte`: "of n" and the `PortraitCell` portrait using `data-atlas`.
+  - `DialogueScroll.svelte`: "of n".
   - Bag in `+page.svelte`: a Coin section with a `bag-currency` test id.
   - Confirm that `BattleResultScroll` renders the coin through `ITEM_ART` and that
     `DeploymentHud` groups 1 Chief, 4 Blades and 2 Archers. Fix only what breaks.
+- [ ] Earned post-spar journey in `wuxia-mvp.e2e.ts:874–880,898–929`: with hero + Lu, the
+      objective chip tracks Mei's errand on Return, after the reload and after exiting practice,
+      in place of "free roam".
 - [ ] Tests:
   - Component specs for `QuestScroll` (errand chain, step count, open list, first-day unchanged),
     `DialogueScroll` (battle-atlas portrait, step count), the bag coin, `BattleResultScroll` with
-    the bandit rewards, and `DeploymentHud` with the bandit opponents.
-  - `fonts.spec.ts` checks every `QUEST_LINES` step title and the coin medallion against the
-    subset. They must pass without regenerating the font.
+    the bandit rewards and its accessible name, `BattleHud` with the bandit heading, and
+    `DeploymentHud` with the bandit opponents.
+  - `fonts.spec.ts` checks every `QUEST_LINES` step title, every `Encounter.hanzi` and the coin
+    medallion against the subset. They must pass without regenerating the font.
 
 ## 6. Renderer
 
-- [ ] Changes in `createWuxiaScene.ts`:
+- [ ] Changes in `createWuxiaScene.ts` (tiles, cursor, jade and path already follow the board
+      from Task 1):
   - Derive the board frame (centre, width, depth) from the active encounter's board for the
     camera.
   - Build grid lines and edge mist once per distinct board (`Map<BattleBoard, THREE.Group>`).
@@ -246,7 +306,6 @@ below are vertical slices, so they can be reviewed one at a time.
     - water planes on `~` cells, using the river material;
     - a plank on `=`, using the village bridge material.
   - Only the active board's group is visible.
-  - Deployment, combat tiles, the path and the cursor use the active board.
   - In `renderVillage`, villagers with a `discipleId` show that disciple's actor at their post.
   - Add one small procedural dart mesh per collect point, visible while
     `collectPointsRemaining(state)` contains it.
@@ -259,25 +318,22 @@ below are vertical slices, so they can be reviewed one at a time.
   - Dart meshes hide as they are picked up.
   - The camera centre follows the active board.
 
-## 7. Existing tests and e2e seeds
+## 7. E2E (Chromium Playwright, new `src/routes/recruitment.e2e.ts`)
 
-- [ ] Move every hard-coded v4 seed to the v5 key with `questLines`: `squad-practice.e2e.ts`,
-      `arts-scroll.e2e.ts`, `wuxia-mvp.e2e.ts`, `battleAudioProbe.ts`, the runtime specs and the
-      HUD fixtures.
-- [ ] Seeds that use `FULL_ROSTER` mark `bandits_at_the_gate` complete, so the existing
-      "free roam" assertions hold.
-- [ ] Update the first-day journeys that expected all six disciples after victory. They now
-      expect hero + Lu, and the practice-reward tests seed the roster they need.
-
-## 8. E2E (Chromium Playwright, new `src/routes/recruitment.e2e.ts`)
-
+- [ ] `world.spec.ts`: in the style of the shrine-frontage test (`:76–94`), `moveThroughWorld`
+      from Qin's post reaches Lan's post through `(0, -9.5)`, `(0, 8.5)`, `(-44, 8.5)`,
+      `(-44, -9)`, `SHRINE_BELL.position` and Lan's post. A direct walk stops near x = −27.3.
 - [ ] **Test A, recruits Lan.**
   - One-shot v5 seed: first day complete; roster hero, Lu, Mei and Shi; fresh `questLines`.
     The tracked errand is Lan's.
   - Follow the minimap marker (the `walkFramesToPrompt` pattern from `wuxia-mvp.e2e.ts`) to
     Auntie Qin, then advance her lines with E.
-  - Assert the scroll shows "Medicine for Sister Lan", step 2 of 2.
-  - Follow the marker to Lan at the shrine, talk, and assert the "joined" feedback.
+  - Assert the scroll shows "Medicine for Sister Lan", step 2 of 2, and that the minimap shows
+    `map-rim-target` (Lan is more than 20 m away), not `map-target`.
+  - Walk the waypoints from the `world.spec.ts` route, steering with the `readPlayerPosition`
+    minimap inversion (`wuxia-mvp.e2e.ts:555–578`), which reads both marker states. On approach,
+    assert `map-target` replaces the rim pointer, then Lan's prompt. Talk, and assert the
+    "joined" feedback.
   - Open the arts scroll with U and assert a Lan card.
   - Assert the scroll now tracks "Two Against Two" and lists "Bandits at the Gate" under also
     open.
@@ -291,25 +347,29 @@ below are vertical slices, so they can be reviewed one at a time.
   - Open the bag and assert the Coin section. Screenshot it.
   - Follow the marker to Elder Shen and talk. The deployment HUD shows "Bandits at the Gate",
     grouped opponents 1 / 4 / 2 and maximum five.
+  - **During deployment**, select a disciple card and click a projected jade grove cell, using
+    the `cellClick`/`expectPlacement` pattern from `squad-practice.e2e.ts:271–304,366–372` with
+    the grove board. Assert that disciple's cell and the count. This must happen before Begin,
+    because jade cells hide on Begin, and an in-bounds projection alone passes even with broken
+    picking.
   - Screenshot the grove deployment: stream, bridge, thickets and jade cells.
-  - Begin with the hero only. The combat HUD appears. Screenshot it.
-  - Assert, by projecting cell centres with `projectWorldToScreen` and the yard-style helpers on
-    the grove board, that a jade starting cell and an enemy actor are on screen and inside the
-    canvas.
+  - Begin. The combat HUD shows the "Bandits at the Gate" heading. Assert that an enemy actor's
+    projected cell is inside the canvas. Screenshot it.
 - [ ] Both tests use the existing frame pacing (`page.clock`), reduced motion and the 1600×900
       viewport, and keep the asset-ready waits.
 
-## 9. Docs
+## 8. Docs
 
 - [ ] Update CLAUDE.md:
   - the v5 save key and fields;
   - `QUEST_LINES` and line tracking;
-  - `BattleBoard` and the second board;
+  - `BattleBoard`, the required board argument and the second board;
   - the `B` and `=` dressing characters;
   - the new villagers;
   - the Lu-only first-day join;
   - the coin and currency kind;
-  - the second manual and art.
+  - the second manual and art;
+  - neutral "Battle" chrome with the encounter name.
     Keep it terse.
 
 ## E2E acceptance criteria (agent-run via MCP, no human steps)
@@ -324,12 +384,14 @@ on desktop Chromium only.
    - `bun run test` locally.
 
    All must pass. The new journey spec covers every errand, the unlock condition, deploy,
-   win, loss, one-time rewards and reload.
+   win, loss, one-time rewards and reload. The AI journey covers a full legal win and loss on
+   the grove.
 
 2. **Recruitment, real app via Playwright MCP.**
    - Start `bun run preview`. Use `browser_navigate` to open it at 1600×900, and seed Test A's
      v5 save with `browser_evaluate` before reload.
-   - Drive Qin and then Lan with `browser_press_key`, using the minimap marker for direction.
+   - Drive Qin with `browser_press_key` and the minimap marker, then the Test A waypoint route
+     to Lan.
    - `browser_snapshot` must show the joined feedback. A `browser_evaluate` read of
      `localStorage['cassiopeia.gameProgress.v5']` must show `lan` in `roster`.
    - Reload. The objective chip must read "Two Against Two".
@@ -341,8 +403,9 @@ on desktop Chromium only.
    - the dialogue scroll with a disciple portrait;
    - the bag Coin row with the 玉 medallion;
    - the grove deployment and combat: stream with one bridge, bamboo thickets on `B` cells, grid
-     aligned with the lanterns and bell, the five-cap tray, seven grouped opponents, and no HUD
-     overlap or horizontal page scroll;
+     aligned with the lanterns and bell, highlights on the far columns, the five-cap tray, seven
+     grouped opponents, the "Bandits at the Gate" heading, and no HUD overlap or horizontal page
+     scroll;
    - the battle result scroll with coin, pills and the manual, from the component screenshot or
      the journey fixture.
 

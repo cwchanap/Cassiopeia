@@ -54,9 +54,10 @@ ticket does not name stay out of scope.
    New map characters only choose renderer dressing. They map to existing terrain kinds.
 4. Bandits at the Gate is a story battle. Winning completes its quest line, so Shen stops offering
    it. The result scroll's replay stays available, as for practice, but pays nothing again.
-5. The second manual teaches one new internal art, added as data only. Every existing art is
-   already known through recruited disciples by the time this battle opens, so a manual for an
-   existing art would be useless.
+5. The second manual teaches one new internal art, added as data only. A manual for an existing
+   art may already be known, depending on recruitment order: the battle can open without Shi (no
+   Monk Staff), and even a full roster lacks Stone Palm until the practice manual is read. A new
+   art is a useful reward whatever the order.
 
 ## Architecture
 
@@ -95,7 +96,9 @@ export const QUEST_LINES: readonly QuestLine[]; // authored order = tracking pri
   first-day spar step authors `'first_day_spar'`, so `battleWon` matches on encounter.
 - `lines?: readonly string[]` is what the target says while this step is active. It falls back
   to the villager's `questLines`, so the first-day content is untouched.
-- `QuestTargetId` gains the four disciple villagers and `'practice_dart'`.
+- `VillagerId` gains the four disciple villagers and `InteractTargetId` gains `'practice_dart'`,
+  so `QuestTargetId` picks both up. `nearestVillager` selects from `VILLAGERS` directly, since its
+  current "anything but the bell is a villager" guard would hand a dart to `getVillager`.
 
 `quest.ts` turns the current single-chain functions into step-list functions
 (`activeStep(steps, p)`, `advanceSteps(steps, p, event)`, `normalizeStepProgress(steps, raw)`).
@@ -160,11 +163,12 @@ and Return keep their current behaviour, so an errand battle stays open until it
 
 - `BattleBoard = { terrain: readonly string[]; origin: Readonly<Cell> }`. `SECT_TRAINING_YARD_BOARD`
   wraps the existing terrain and origin. `Encounter.terrain` becomes `Encounter.board`.
-- The yard cell helpers keep their names and switch their optional `terrain` parameter for
-  `board: BattleBoard = SECT_TRAINING_YARD_BOARD`, so existing tests do not change. Every
-  production call site passes `ENCOUNTERS[session.encounterId].board`: the battle session, the
-  deployment, the HUD cell tag, runtime picking and the renderer. Renaming the helpers was
-  rejected as churn only.
+- The yard cell helpers keep their names and take a **required** `board: BattleBoard` in place
+  of the optional `terrain`, so a missed call site fails `bun run check` instead of silently
+  projecting onto the yard. Every production call site passes
+  `ENCOUNTERS[session.encounterId].board`: the battle session, the deployment, the HUD cell tag,
+  runtime picking and the renderer. Yard tests pass `SECT_TRAINING_YARD_BOARD` and keep their
+  expected values. Renaming the helpers was rejected as churn only.
 - `TERRAIN_BY_CHAR` gains `B: 'obstacle'` (thicket dressing) and `'=': 'ground'` (bridge
   dressing). No rule changes.
 - `BAMBOO_SHRINE_GROVE_BOARD` uses origin (-52.25, -14.75), 10 columns × 8 rows, with 1.5 m cells.
@@ -234,7 +238,9 @@ Defeat still awards nothing and changes no progress.
   - a water plane per `~` cell, using the river material;
   - a plank on the `=` cell, using the bridge material.
     Only the active board's group is visible. The training posts remain village scenery.
-- Deployment, combat tiles, the path and the cursor use the active board's cell centres.
+- Deployment, combat tiles, the path and the cursor use the active board's cell centres. Each
+  board owns its highlight tiles, allocated from its own dimensions and indexed with its own
+  column count. Today's 64 tiles and eight-column stride would alias grove (9,5) onto (1,6).
 - In the village, the actors for Mei, Shi, Lan and Tao stand at their posts. Each dart point gets
   one small procedural mesh, visible while `collectPointsRemaining(state)` (a simulation helper)
   contains it.
@@ -255,6 +261,12 @@ Defeat still awards nothing and changes no progress.
   otherwise.
 - `BattleResultScroll` and `DeploymentHud` need no structural change. Rewards render through
   `ITEM_ART`, and opponents already group by name and archetype.
+- Shared battle chrome stops saying "Spar". The `BattleHud` aria label, the terminal forecast
+  lines, the result dialog's accessible name, the small-screen fallback, the mode label and the
+  `result` prompt say "Battle" or "the battle". The HUD battle snapshot projects the encounter
+  `name` beside `objective`, and the objective eyebrow shows it in place of "Spar". Its glyph
+  comes from a new `Encounter.hanzi`: 切磋 for the spars and 敌 for the bandits, both in the
+  subset.
 
 ## Trade-offs
 
