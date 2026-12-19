@@ -26,12 +26,7 @@ import {
 } from '$lib/game/simulation/battleSession';
 import { createDeploymentSession } from '$lib/game/simulation/deployment';
 import { PRACTICE_DEPLOYMENT } from '$lib/game/simulation/practiceTactic';
-import {
-	DASH_MARKERS,
-	getVillager,
-	SHRINE_BELL,
-	VILLAGERS
-} from '$lib/game/simulation/villageContent';
+import { DASH_MARKERS, getVillager, SHRINE_BELL } from '$lib/game/simulation/villageContent';
 import { IS_INK, PLAYER_RENDER_ORDER } from './inkSilhouette';
 import {
 	BATTLE_HEAD_ANCHOR_HEIGHT,
@@ -249,6 +244,16 @@ function ringMaterialName(ring: THREE.Object3D): string {
 	return (((ring.children[0] as THREE.Mesh).material as THREE.Material).name ?? '') as string;
 }
 
+// The scene dresses exactly these villagers; the four disciple villagers join the cast with
+// the renderer dressing task, so villager loops follow the dressed cast, not all content.
+const DRESSED_VILLAGER_IDS = [
+	'elder_shen',
+	'senior_brother_lu',
+	'auntie_qin',
+	'old_zhu',
+	'peddler_wei'
+] as const;
+
 describe('villager actors', () => {
 	test('builds stationary procedural actors at every authored post, including off-screen Zhu and Wei', () => {
 		const resources = {
@@ -451,7 +456,8 @@ describe('scene lifecycle', () => {
 		const { handle, renderer, scene } = createScene();
 		expect(renderer.domElement.dataset.assets).toBe('ready');
 
-		for (const villager of VILLAGERS) {
+		for (const id of DRESSED_VILLAGER_IDS) {
+			const villager = getVillager(id);
 			const actor = actorAt(scene, villager.position);
 			expect(actor).toBeDefined();
 			for (const mesh of meshesOf(actor!)) {
@@ -523,7 +529,7 @@ describe('scene lifecycle', () => {
 		const { handle, renderer, scene } = createScene();
 		expect(renderer.domElement.dataset.assets).toBe('fallback');
 
-		for (const villager of VILLAGERS) {
+		for (const villager of DRESSED_VILLAGER_IDS.map((id) => getVillager(id))) {
 			const actor = actorAt(scene, villager.position);
 			expect(actor).toBeDefined();
 			const meshes = meshesOf(actor!);

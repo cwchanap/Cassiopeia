@@ -21,15 +21,20 @@ import type {
 	Terrain
 } from './battle';
 import type { MoveDiagram } from './moveDiagrams';
+import type { QuestLineId } from './villageContent';
 
 export type VillagerId =
 	| 'elder_shen'
 	| 'senior_brother_lu'
 	| 'auntie_qin'
 	| 'old_zhu'
-	| 'peddler_wei';
+	| 'peddler_wei'
+	| 'junior_sister_mei'
+	| 'brother_shi'
+	| 'sister_lan'
+	| 'brother_tao';
 
-export type InteractTargetId = VillagerId | 'shrine_bell';
+export type InteractTargetId = VillagerId | 'shrine_bell' | 'practice_dart';
 
 export type InteractTarget = {
 	id: InteractTargetId;
@@ -269,8 +274,10 @@ export type BattleResult = {
 	outcome: Exclude<BattleOutcome, 'ongoing'>;
 	/** Rewards this session actually granted; empty for defeats and rewardless replays. */
 	rewards: ItemReward[];
-	/** True only when this win advanced the active first-day battle step. */
+	/** True when this win advanced the first-day step or an open quest line. */
 	questAdvanced: boolean;
+	/** Catalog name of the disciple the winning errand joined; a join posts no toast. */
+	joinedName?: string;
 	rounds: number;
 };
 
@@ -635,6 +642,8 @@ export type GameState = {
 	elapsed: number;
 	nextEffectId: number;
 	items: ItemProgress;
+	/** Per-errand step progress, fresh until the first day completes. */
+	questLines: Record<QuestLineId, QuestProgress>;
 	/** Persistent membership and equipped arts; never derived from quest progress on load. */
 	roster: RosterEntry[];
 	/** Arts learned from manuals; joined disciples' catalog arts are derived, never stored here. */

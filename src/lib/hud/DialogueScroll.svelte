@@ -2,17 +2,17 @@
 	import type { HudDialogue, HudQuestStep } from '$lib/game/simulation/types';
 	import {
 		HUD_HANZI_LABELS,
-		VILLAGER_PORTRAIT_INDEX,
+		VILLAGER_PORTRAITS,
 		VILLAGER_TITLES,
 		atlasBackgroundPosition
 	} from './labels';
 
 	let { dialogue, quest = null }: { dialogue: HudDialogue; quest?: HudQuestStep | null } = $props();
 
-	const portraitIndex = $derived(VILLAGER_PORTRAIT_INDEX[dialogue.villagerId]);
+	const portrait = $derived(VILLAGER_PORTRAITS[dialogue.villagerId]);
 	const speakerTitle = $derived(VILLAGER_TITLES[dialogue.villagerId]);
 	const lineIndices = $derived(Array.from({ length: dialogue.lineCount }, (_, i) => i));
-	const portraitPosition = $derived(atlasBackgroundPosition(portraitIndex));
+	const portraitPosition = $derived(atlasBackgroundPosition(portrait.index));
 </script>
 
 {#if quest}
@@ -29,6 +29,7 @@
 	<div
 		class="dialogue-portrait portrait"
 		data-testid="dialogue-portrait"
+		data-atlas={portrait.atlas}
 		aria-hidden="true"
 		style:background-position={portraitPosition}
 	></div>

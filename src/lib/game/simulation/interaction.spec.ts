@@ -70,11 +70,11 @@ describe('nearestVillager', () => {
 });
 
 describe('interactTargets', () => {
-	it('lists all five stationary villagers at their authored posts', () => {
+	it('lists all nine stationary villagers at their authored posts', () => {
 		const state = createInitialGameState();
 		const targets = interactTargets(state);
 
-		expect(VILLAGERS).toHaveLength(5);
+		expect(VILLAGERS).toHaveLength(9);
 		for (const villager of VILLAGERS) {
 			const target = targets.find((entry) => entry.id === villager.id);
 			expect(target?.position).toEqual(villager.position);

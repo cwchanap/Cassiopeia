@@ -23,19 +23,6 @@ export const REGION_TITLES: Record<string, string> = {
 	'Jadebank Market': '玉岸集'
 };
 
-export const VILLAGER_PORTRAIT_INDEX: Record<VillagerId, number> = {
-	elder_shen: 1,
-	senior_brother_lu: 2,
-	auntie_qin: 3,
-	old_zhu: 4,
-	peddler_wei: 5
-};
-
-/** Both atlases are 4 x 2 cells; CSS background-position percentages for one cell. */
-export function atlasBackgroundPosition(index: number): string {
-	return `${((index % 4) * 100) / 3}% ${index < 4 ? 0 : 100}%`;
-}
-
 /**
  * Every atlas is a 4 x 2 grid of equal square cells. A portrait cell names its sheet:
  * 'village' is ink-portraits.png and 'battle' is ink-portraits-battle.png; hud.css maps the
@@ -46,6 +33,23 @@ export type PortraitCell = { readonly atlas: 'village' | 'battle'; readonly inde
 const villagePortrait = (index: number): PortraitCell => ({ atlas: 'village', index });
 const battlePortrait = (index: number): PortraitCell => ({ atlas: 'battle', index });
 
+/** Dialogue portrait cell per villager; the four disciple villagers reuse their battle cells. */
+export const VILLAGER_PORTRAITS: Record<VillagerId, PortraitCell> = {
+	elder_shen: villagePortrait(1),
+	senior_brother_lu: villagePortrait(2),
+	auntie_qin: villagePortrait(3),
+	old_zhu: villagePortrait(4),
+	peddler_wei: villagePortrait(5),
+	junior_sister_mei: battlePortrait(0),
+	brother_shi: battlePortrait(1),
+	sister_lan: battlePortrait(2),
+	brother_tao: battlePortrait(3)
+};
+
+export function atlasBackgroundPosition(index: number): string {
+	return `${((index % 4) * 100) / 3}% ${index < 4 ? 0 : 100}%`;
+}
+
 /**
  * Portrait cell per fighter id; a fighter without an entry draws its hanzi medallion instead.
  * Cell order is fixed by assets/wuxia/battle-art-prompts.txt. The painted Gate Bandit
@@ -54,7 +58,7 @@ const battlePortrait = (index: number): PortraitCell => ({ atlas: 'battle', inde
  */
 export const BATTLE_PORTRAITS: Record<string, PortraitCell> = {
 	hero: villagePortrait(0),
-	lu: villagePortrait(VILLAGER_PORTRAIT_INDEX.senior_brother_lu),
+	lu: villagePortrait(VILLAGER_PORTRAITS.senior_brother_lu.index),
 	mei: battlePortrait(0),
 	shi: battlePortrait(1),
 	lan: battlePortrait(2),

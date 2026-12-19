@@ -47,8 +47,22 @@ import {
 	reconcileBattlePills
 } from './items';
 import { interactTargets, nearestInteractTarget, villagerPosition } from './interaction';
-import { activeQuestStep, advanceQuest, createInitialQuest, markerProgress } from './quest';
-import { DASH_MARKERS, getVillager, PLAYER_SPAWN, SHRINE_BELL, VILLAGERS } from './villageContent';
+import {
+	activeQuestStep,
+	advanceQuest,
+	cloneQuestLines,
+	createInitialQuest,
+	createInitialQuestLines,
+	markerProgress
+} from './quest';
+import {
+	DASH_MARKERS,
+	getVillager,
+	PLAYER_SPAWN,
+	PRACTICE_DART,
+	SHRINE_BELL,
+	VILLAGERS
+} from './villageContent';
 import {
 	cooldown,
 	DASH_COOLDOWN,
@@ -89,10 +103,12 @@ import type {
 	HudBattleStep,
 	HudSnapshot,
 	InputSnapshot,
+	QuestProgress,
 	QuickSlotNumber,
 	Vec2,
 	VillagerId
 } from './types';
+import type { QuestLineId } from './villageContent';
 
 const QUEST_COMPLETE_OBJECTIVE = 'First day complete — free roam';
 export const ITEM_FEEDBACK_DURATION = 3;
@@ -121,7 +137,8 @@ export function createInitialGameState(
 		DISCIPLES.hero.template.externalArtId,
 		DISCIPLES.hero.template.internalArtId
 	],
-	claimedFirstWins: readonly EncounterId[] = []
+	claimedFirstWins: readonly EncounterId[] = [],
+	questLinesProgress: Record<QuestLineId, QuestProgress> = createInitialQuestLines()
 ): GameState {
 	const items = cloneItemProgress(itemProgress);
 	const roster = cloneRoster(rosterProgress);
@@ -132,6 +149,7 @@ export function createInitialGameState(
 		mode: { kind: 'explore' },
 		paused: false,
 		quest: { ...questProgress },
+		questLines: cloneQuestLines(questLinesProgress),
 		prompt: null,
 		player: {
 			position: { ...PLAYER_SPAWN },
@@ -469,9 +487,15 @@ function hudInteractTarget(state: GameState): HudSnapshot['interactTarget'] {
 	if (!target) {
 		return null;
 	}
+	const name =
+		target.id === SHRINE_BELL.id
+			? SHRINE_BELL.name
+			: target.id === PRACTICE_DART.id
+				? PRACTICE_DART.name
+				: getVillager(target.id).name;
 	return {
 		id: target.id,
-		name: target.id === SHRINE_BELL.id ? SHRINE_BELL.name : getVillager(target.id).name,
+		name,
 		position: { ...target.position }
 	};
 }
@@ -838,6 +862,10 @@ function handleInteract(state: GameState, input: InputSnapshot): void {
 		state.quest = advanceQuest(state.quest, { type: 'objectUsed', targetId: target.id });
 		return;
 	}
+	if (target.id === PRACTICE_DART.id) {
+		// Errand pickups are wired with the quest lines; a dart never targets before then.
+		return;
+	}
 
 	state.mode = { kind: 'dialogue', villagerId: target.id, lineIndex: 0 };
 }
@@ -1170,7 +1198,9 @@ function updatePrompt(state: GameState): void {
 		state.prompt =
 			target.id === SHRINE_BELL.id
 				? 'Press E to ring the shrine bell'
-				: `Press E to speak with ${getVillager(target.id).name}`;
+				: target.id === PRACTICE_DART.id
+					? 'Press E to pick up the practice dart'
+					: `Press E to speak with ${getVillager(target.id).name}`;
 		return;
 	}
 
