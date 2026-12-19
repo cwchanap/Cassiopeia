@@ -346,10 +346,12 @@ describe('bamboo shrine grove terrain', () => {
 
 	it('marks every grove tree, prop and the shrine bell, and every blocker has that scenery', () => {
 		const blockers = new Set<string>();
-		// The bell sits exactly on its cell centre; the other scenery stays within half a cell of one.
+		// The bell sits exactly on its cell centre; the other scenery stays within a third of a
+		// cell of one on every axis, so nothing hides a millimetre from a cell edge.
 		const nearCentre = (point: { x: number; z: number }): void => {
 			const centre = centreOf(cellOf(point));
-			expect(Math.hypot(point.x - centre.x, point.z - centre.z)).toBeLessThan(cellSize / 2);
+			expect(Math.abs(point.x - centre.x)).toBeLessThanOrEqual(cellSize / 3);
+			expect(Math.abs(point.z - centre.z)).toBeLessThanOrEqual(cellSize / 3);
 		};
 		for (const tree of layout.trees) {
 			if (!inGrove(tree)) continue;
