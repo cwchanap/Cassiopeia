@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import layout from '../world-layout.json';
-import { getVillager, SHRINE_BELL } from './villageContent';
+import { getVillager, SHRINE_BELL, VILLAGERS, MEI_DART_POINTS } from './villageContent';
 import { canStandAt, moveThroughWorld, regionAt, WORLD_BOUNDS } from './world';
 
 it('opens the country lanes beyond the old courtyard and stops at world edges', () => {
@@ -184,4 +184,13 @@ it('keeps the z = 0 bridge market corridor walkable into Jadebank Market', () =>
 	position = moveThroughWorld(position, { x: 24, z: 30 });
 	expect(canStandAt(position)).toBe(true);
 	expect(regionAt(position)).toBe('Jadebank Market');
+});
+
+it('stands every villager post and quest-line dart point on walkable ground', () => {
+	for (const villager of VILLAGERS) {
+		expect(canStandAt(villager.position), villager.id).toBe(true);
+	}
+	for (const point of MEI_DART_POINTS) {
+		expect(canStandAt(point), JSON.stringify(point)).toBe(true);
+	}
 });

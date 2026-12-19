@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { QUEST_STEPS } from './villageContent';
-import { activeQuestStep, advanceQuest, createInitialQuest, normalizeQuestProgress } from './quest';
+import { QUEST_LINES, QUEST_STEPS } from './villageContent';
+import {
+	activeQuestStep,
+	advanceQuest,
+	createInitialQuest,
+	createInitialQuestLines,
+	normalizeQuestProgress
+} from './quest';
 
 describe('quest progress', () => {
 	it('starts on the first authored step', () => {
@@ -103,7 +109,6 @@ describe('quest progress', () => {
 		expect(done).toEqual({ stepIndex: 3, stepProgress: 0 });
 		expect(activeQuestStep(done)?.id).toBe('ring_shrine_bell');
 	});
-
 	it('rings the shrine bell only while its step is active', () => {
 		const atBell = { stepIndex: 3, stepProgress: 0 };
 		expect(QUEST_STEPS[3].id).toBe('ring_shrine_bell');
@@ -200,5 +205,61 @@ describe('normalizeQuestProgress', () => {
 		expect(
 			normalizeQuestProgress({ stepIndex: QUEST_STEPS.length + 1, stepProgress: 0 })
 		).toBeNull();
+	});
+});
+
+describe('createInitialQuestLines', () => {
+	it('opens a fresh progress entry for every authored line', () => {
+		const questLines = createInitialQuestLines();
+
+		expect(Object.keys(questLines).sort()).toEqual(QUEST_LINES.map((line) => line.id).sort());
+		for (const line of QUEST_LINES) {
+			expect(questLines[line.id]).toEqual({ stepIndex: 0, stepProgress: 0 });
+		}
+	});
+});
+
+describe('quest line content', () => {
+	it('never makes one villager the talk or battle target of two quest lines', () => {
+		const linesByTarget = new Map<string, Set<string>>();
+		for (const line of QUEST_LINES) {
+			for (const step of line.steps) {
+				if (step.kind !== 'talk' && step.kind !== 'battle') continue;
+				const owners = linesByTarget.get(step.targetId) ?? new Set<string>();
+				owners.add(line.id);
+				linesByTarget.set(step.targetId, owners);
+			}
+		}
+		for (const [targetId, lineIds] of linesByTarget) {
+			expect([...lineIds], targetId).toHaveLength(1);
+		}
+		// Mei is targeted twice within her own errand, so the guard only spans lines.
+		expect(linesByTarget.get('junior_sister_mei')).toEqual(new Set(['mei_darts']));
+	});
+
+	it('authors an encounterId on every battle step and points on every collect step', () => {
+		for (const line of QUEST_LINES) {
+			for (const step of line.steps) {
+				if (step.kind === 'battle') {
+					expect(step.encounterId, `${line.id}/${step.id}`).toBeTruthy();
+				}
+				if (step.kind === 'collect') {
+					expect(step.points?.length ?? 0, `${line.id}/${step.id}`).toBeGreaterThan(0);
+				}
+			}
+		}
+		expect(QUEST_STEPS.find((step) => step.id === 'spar')?.encounterId).toBe('first_day_spar');
+	});
+
+	it('keeps every step-title hanzi inside the shipped font subset', () => {
+		const allowed = new Set(['梅', '石', '岚', '陶', '敌']);
+		for (const line of QUEST_LINES) {
+			for (const step of line.steps) {
+				for (const char of step.title) {
+					if (!/[\u4e00-\u9fff]/.test(char)) continue;
+					expect(allowed.has(char), `${line.id}/${step.id}: ${step.title}`).toBe(true);
+				}
+			}
+		}
 	});
 });
