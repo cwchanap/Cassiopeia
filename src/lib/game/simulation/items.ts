@@ -113,6 +113,21 @@ export const ITEM_CATALOG: Record<ItemId, ItemDefinition> = {
 		kind: 'manual',
 		description: 'Teaches the Stone Palm external art.',
 		teachesArtId: 'stone_palm'
+	},
+	jade_coin: {
+		id: 'jade_coin',
+		name: 'Jade Coin',
+		shortName: 'Coin',
+		kind: 'currency',
+		description: 'Jade currency traded with the village.'
+	},
+	manual_still_lake: {
+		id: 'manual_still_lake',
+		name: 'Manual: Still Lake Method',
+		shortName: 'Still Lake',
+		kind: 'manual',
+		description: 'Teaches the Still Lake Method internal art.',
+		teachesArtId: 'still_lake_method'
 	}
 };
 
@@ -334,6 +349,7 @@ export function createHudInventorySnapshot(
 		consumables: items.filter((item) => item.kind === 'consumable'),
 		equipment: items.filter((item) => item.kind === 'equipment'),
 		manuals,
+		currency: items.filter((item) => item.kind === 'currency'),
 		equipmentSlots: (['weapon', 'robe', 'accessory'] as EquipmentSlot[]).map((slot) => ({
 			slot,
 			label: equipmentSlotLabels[slot],

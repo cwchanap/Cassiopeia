@@ -235,6 +235,47 @@ describe('item system rules', () => {
 		expect(REWARD_TABLE.some((reward) => reward.itemId === 'manual_stone_palm')).toBe(false);
 	});
 
+	it('authors the Jade Coin currency and the Still Lake manual, both outside the random reward', () => {
+		expect(ITEM_CATALOG.jade_coin).toMatchObject({
+			name: 'Jade Coin',
+			kind: 'currency'
+		});
+		expect(ITEM_CATALOG.jade_coin.consumable).toBeUndefined();
+		expect(ITEM_CATALOG.jade_coin.equipmentSlot).toBeUndefined();
+		expect(ITEM_CATALOG.jade_coin.stats).toBeUndefined();
+		expect(ITEM_CATALOG.manual_still_lake).toMatchObject({
+			name: 'Manual: Still Lake Method',
+			kind: 'manual',
+			teachesArtId: 'still_lake_method'
+		});
+		expect(REWARD_TABLE.some((reward) => reward.itemId === 'jade_coin')).toBe(false);
+		expect(REWARD_TABLE.some((reward) => reward.itemId === 'manual_still_lake')).toBe(false);
+	});
+
+	it('projects owned currency into its own section without touching consumables', () => {
+		const progress = createStarterItemProgress();
+		grantItem(progress, 'jade_coin', 50);
+
+		const snapshot = createHudInventorySnapshot(progress, new Set<ArtId>(), null);
+		expect(snapshot.currency).toEqual([
+			{
+				itemId: 'jade_coin',
+				name: 'Jade Coin',
+				shortName: 'Coin',
+				kind: 'currency',
+				description: 'Jade currency traded with the village.',
+				count: 50,
+				equipmentSlot: null,
+				isEquipped: false
+			}
+		]);
+		expect(snapshot.consumables.every((item) => item.kind === 'consumable')).toBe(true);
+		expect(snapshot.currency.every((item) => item.kind === 'currency')).toBe(true);
+
+		const empty = createHudInventorySnapshot(createStarterItemProgress(), new Set<ArtId>(), null);
+		expect(empty.currency).toEqual([]);
+	});
+
 	it('parses manuals as inventory while refusing pills, quick slots and equipment', () => {
 		const progress = createStarterItemProgress();
 		grantItem(progress, 'manual_stone_palm', 2);

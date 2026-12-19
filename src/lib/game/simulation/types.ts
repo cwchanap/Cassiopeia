@@ -99,9 +99,11 @@ export type ItemId =
 	| 'tempered_practice_sword'
 	| 'reinforced_training_robe'
 	| 'jade_breathing_charm'
-	| 'manual_stone_palm';
+	| 'manual_stone_palm'
+	| 'jade_coin'
+	| 'manual_still_lake';
 
-export type ItemKind = 'consumable' | 'equipment' | 'manual';
+export type ItemKind = 'consumable' | 'equipment' | 'manual' | 'currency';
 
 export type EquipmentSlot = 'weapon' | 'robe' | 'accessory';
 
@@ -210,6 +212,7 @@ export type HudInventorySnapshot = {
 	consumables: HudInventoryItem[];
 	equipment: HudInventoryItem[];
 	manuals: HudInventoryManual[];
+	currency: HudInventoryItem[];
 	equipmentSlots: HudEquipmentSlot[];
 	quickSlots: HudQuickSlot[];
 	feedback: string | null;

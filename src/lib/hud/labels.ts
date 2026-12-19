@@ -49,7 +49,8 @@ const battlePortrait = (index: number): PortraitCell => ({ atlas: 'battle', inde
 /**
  * Portrait cell per fighter id; a fighter without an entry draws its hanzi medallion instead.
  * Cell order is fixed by assets/wuxia/battle-art-prompts.txt. The painted Gate Bandit
- * (battle 7) and Bandit Chief (village 6) have no fighter id yet; the bandit encounter maps them.
+ * (battle 7) and Bandit Chief (village 6) map to the bandit encounter; the four blades and two
+ * archers deliberately share the one painted bandit look.
  */
 export const BATTLE_PORTRAITS: Record<string, PortraitCell> = {
 	hero: villagePortrait(0),
@@ -62,7 +63,15 @@ export const BATTLE_PORTRAITS: Record<string, PortraitCell> = {
 	practice_palm_2: battlePortrait(4),
 	practice_palm_3: battlePortrait(4),
 	practice_senior: battlePortrait(5),
-	practice_darts: battlePortrait(6)
+	practice_darts: battlePortrait(6),
+	bandit_chief: villagePortrait(6),
+	bandit_blade_1: battlePortrait(7),
+	bandit_blade_2: battlePortrait(7),
+	bandit_blade_3: battlePortrait(7),
+	bandit_blade_4: battlePortrait(7),
+	bandit_archer_1: battlePortrait(7),
+	bandit_archer_2: battlePortrait(7),
+	tao_partner: battlePortrait(4)
 };
 
 /** Supported hanzi for battle chrome; every value is in the shipped font subset. */
@@ -137,7 +146,9 @@ export const ART_ICON: Record<ArtId, IconCell> = {
 	willow_darts: battleIcon(BATTLE_ICON_CELLS.willowDarts),
 	sect_breathing: battleIcon(BATTLE_ICON_CELLS.sectBreathing),
 	iron_body: battleIcon(BATTLE_ICON_CELLS.ironBody),
-	flowing_cloud_steps: battleIcon(BATTLE_ICON_CELLS.flowingCloudSteps)
+	flowing_cloud_steps: battleIcon(BATTLE_ICON_CELLS.flowingCloudSteps),
+	// Still Lake Method has no painted cell yet; it reuses the Sect Breathing medallion.
+	still_lake_method: battleIcon(BATTLE_ICON_CELLS.sectBreathing)
 };
 
 /** One item icon: an icon cell or an explicit Hanzi medallion for items that have no art yet. */
@@ -159,7 +170,9 @@ export const ITEM_ART: Record<ItemId, ItemArt> = {
 	tempered_practice_sword: atlasArt(hudIcon(2)),
 	reinforced_training_robe: atlasArt(hudIcon(7)),
 	jade_breathing_charm: atlasArt(hudIcon(3)),
-	manual_stone_palm: atlasArt(battleIcon(BATTLE_ICON_CELLS.manual))
+	manual_stone_palm: atlasArt(battleIcon(BATTLE_ICON_CELLS.manual)),
+	jade_coin: { kind: 'hanzi', hanzi: '玉' },
+	manual_still_lake: atlasArt(battleIcon(BATTLE_ICON_CELLS.manual))
 };
 
 /**

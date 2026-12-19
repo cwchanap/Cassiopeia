@@ -56,7 +56,11 @@ export type BattleMap = {
 
 export type ExternalArtId = 'sect_sword_form' | 'stone_palm' | 'monk_staff' | 'willow_darts';
 
-export type InternalArtId = 'sect_breathing' | 'iron_body' | 'flowing_cloud_steps';
+export type InternalArtId =
+	| 'sect_breathing'
+	| 'iron_body'
+	| 'flowing_cloud_steps'
+	| 'still_lake_method';
 
 export type MoveId =
 	| 'sword_cut'
