@@ -5,6 +5,7 @@ import {
 	EXTERNAL_ARTS,
 	INTERNAL_ARTS,
 	LU_PROFILE,
+	BAMBOO_SHRINE_GROVE_BOARD,
 	SECT_HERO_TEMPLATE,
 	SECT_TRAINING_YARD_BOARD,
 	SENIOR_BROTHER_LU_TEMPLATE
@@ -25,8 +26,13 @@ import type {
 /** Closed identities for the six playable disciples; the catalog is keyed by the same union. */
 export type DiscipleId = 'hero' | 'lu' | 'mei' | 'shi' | 'lan' | 'tao';
 
-/** Closed encounter identities; each descriptor authors one battle in the training yard. */
-export type EncounterId = 'first_day_spar' | 'practice_spar';
+/** Closed encounter identities; each descriptor authors one battle on its authored board. */
+export type EncounterId =
+	| 'first_day_spar'
+	| 'practice_spar'
+	| 'shi_spar'
+	| 'tao_pair_spar'
+	| 'bandits_at_the_gate';
 
 /** Immutable disciple identity; the saved roster stores only the IDs and equipped arts. */
 export type Disciple = {
@@ -77,10 +83,14 @@ export type Encounter = {
 	readonly objective: string;
 	readonly retryLabel: string;
 	readonly replayLabel: string;
+	/** Single-glyph battle chrome label; 切磋 marks a spar and 敌 a hostile battle. */
+	readonly hanzi: string;
 	readonly deploy: boolean;
 	readonly board: BattleBoard;
 	readonly startingCells: readonly Readonly<Cell>[];
 	readonly defaultHeroCell: Readonly<Cell>;
+	/** Roster members a non-deploy encounter fields beside the hero; a deploy encounter ignores it. */
+	readonly fixedAllies?: EncounterPlacements;
 	readonly enemies: readonly EncounterEnemy[];
 	readonly outcomePolicy: EncounterOutcomePolicy;
 };
@@ -179,6 +189,37 @@ export const FULL_ROSTER: readonly RosterEntry[] = deepFreeze(
 );
 
 /**
+ * Pure recruitment: joins one catalog disciple with their starting arts, keeping the roster in
+ * catalog order and never touching the input. An already-joined disciple returns an unchanged
+ * copy. The state wiring lands with the quest lines; this stays the single join rule.
+ */
+export function joinDisciple(
+	roster: readonly RosterEntry[],
+	discipleId: DiscipleId
+): RosterEntry[] {
+	if (roster.some((entry) => entry.discipleId === discipleId)) {
+		return copyRoster(roster);
+	}
+	const template = DISCIPLES[discipleId].template;
+	const entry: RosterEntry = {
+		discipleId,
+		externalArtId: template.externalArtId,
+		internalArtId: template.internalArtId
+	};
+	const catalogOrder = Object.keys(DISCIPLES) as DiscipleId[];
+	const joined = copyRoster(roster);
+	const firstLater = joined.findIndex(
+		(existing) => catalogOrder.indexOf(existing.discipleId) > catalogOrder.indexOf(discipleId)
+	);
+	if (firstLater === -1) {
+		joined.push(entry);
+	} else {
+		joined.splice(firstLater, 0, entry);
+	}
+	return joined;
+}
+
+/**
  * Copies a roster through the same parser as the save boundary: catalog order, fresh entries
  * with known fields only. Invalid in-memory data falls back to the fresh hero roster like item
  * progress does. Parsing runs on the live objects, so no serialization hook can alter an entry.
@@ -270,6 +311,7 @@ export const ENCOUNTERS: Readonly<Record<EncounterId, Encounter>> = deepFreeze({
 		board: SECT_TRAINING_YARD_BOARD,
 		startingCells: [{ x: 1, z: 3 }],
 		defaultHeroCell: { x: 1, z: 3 },
+		hanzi: '切磋',
 		enemies: [
 			{
 				id: 'lu',
@@ -294,6 +336,7 @@ export const ENCOUNTERS: Readonly<Record<EncounterId, Encounter>> = deepFreeze({
 		board: SECT_TRAINING_YARD_BOARD,
 		startingCells: PRACTICE_STARTING_CELLS,
 		defaultHeroCell: { x: 1, z: 3 },
+		hanzi: '切磋',
 		enemies: [
 			{
 				id: 'practice_senior',
@@ -380,6 +423,218 @@ export const ENCOUNTERS: Readonly<Record<EncounterId, Encounter>> = deepFreeze({
 			grantsQuestReward: false,
 			firstWinRewards: [{ itemId: 'manual_stone_palm', count: 1 }]
 		}
+	},
+	shi_spar: {
+		id: 'shi_spar',
+		name: 'Shi Spar',
+		objective: 'Win the spar',
+		retryLabel: 'Retry',
+		replayLabel: 'Spar again',
+		deploy: false,
+		board: SECT_TRAINING_YARD_BOARD,
+		startingCells: [{ x: 1, z: 3 }],
+		defaultHeroCell: { x: 1, z: 3 },
+		hanzi: '切磋',
+		enemies: [
+			{
+				id: 'shi',
+				name: 'Brother Shi',
+				shortName: 'Shi',
+				template: DISCIPLES.shi.template,
+				cell: { x: 5, z: 3 },
+				facing: 'W',
+				profile: { archetype: 'aggressor' },
+				tint: DISCIPLES.shi.tint
+			}
+		],
+		outcomePolicy: { grantsQuestReward: false }
+	},
+	tao_pair_spar: {
+		id: 'tao_pair_spar',
+		name: 'Tao Pair Spar',
+		objective: 'Win the pair spar',
+		retryLabel: 'Retry',
+		replayLabel: 'Spar again',
+		deploy: false,
+		board: SECT_TRAINING_YARD_BOARD,
+		startingCells: [
+			{ x: 1, z: 3 },
+			{ x: 1, z: 4 }
+		],
+		defaultHeroCell: { x: 1, z: 3 },
+		fixedAllies: { lu: { x: 1, z: 4 } },
+		hanzi: '切磋',
+		enemies: [
+			{
+				id: 'tao',
+				name: 'Brother Tao',
+				shortName: 'Tao',
+				template: DISCIPLES.tao.template,
+				cell: { x: 6, z: 3 },
+				facing: 'W',
+				profile: { archetype: 'marksman' },
+				tint: DISCIPLES.tao.tint
+			},
+			{
+				id: 'tao_partner',
+				name: 'Sparring Partner',
+				shortName: 'Partner',
+				template: {
+					maxHealth: 75,
+					power: 8,
+					agility: 12,
+					externalArtId: 'stone_palm',
+					internalArtId: 'sect_breathing'
+				},
+				cell: { x: 5, z: 4 },
+				facing: 'W',
+				profile: { archetype: 'aggressor' },
+				tint: 0x9c6b4a
+			}
+		],
+		outcomePolicy: { grantsQuestReward: false }
+	},
+	bandits_at_the_gate: {
+		id: 'bandits_at_the_gate',
+		name: 'Bandits at the Gate',
+		objective: 'Drive the bandits from the shrine grove',
+		retryLabel: 'Retry',
+		replayLabel: 'Fight again',
+		deploy: true,
+		board: BAMBOO_SHRINE_GROVE_BOARD,
+		startingCells: [
+			{ x: 3, z: 1 },
+			{ x: 4, z: 1 },
+			{ x: 5, z: 1 },
+			{ x: 6, z: 1 },
+			{ x: 4, z: 2 },
+			{ x: 5, z: 2 }
+		],
+		defaultHeroCell: { x: 4, z: 1 },
+		hanzi: '敌',
+		enemies: [
+			{
+				id: 'bandit_chief',
+				name: 'Bandit Chief',
+				shortName: 'Chief',
+				template: {
+					maxHealth: 130,
+					power: 10,
+					agility: 11,
+					externalArtId: 'stone_palm',
+					internalArtId: 'iron_body'
+				},
+				cell: { x: 6, z: 6 },
+				facing: 'N',
+				profile: { archetype: 'guardian', post: { x: 6, z: 6 } },
+				tint: 0x5a2f2a
+			},
+			{
+				id: 'bandit_blade_1',
+				name: 'Bandit Blade',
+				shortName: 'Blade 1',
+				template: {
+					maxHealth: 85,
+					power: 9,
+					agility: 12,
+					externalArtId: 'sect_sword_form',
+					internalArtId: 'sect_breathing'
+				},
+				cell: { x: 3, z: 5 },
+				facing: 'N',
+				profile: { archetype: 'aggressor' },
+				tint: 0x8c4a3a
+			},
+			{
+				id: 'bandit_blade_2',
+				name: 'Bandit Blade',
+				shortName: 'Blade 2',
+				template: {
+					maxHealth: 85,
+					power: 9,
+					agility: 12,
+					externalArtId: 'sect_sword_form',
+					internalArtId: 'sect_breathing'
+				},
+				cell: { x: 5, z: 5 },
+				facing: 'N',
+				profile: { archetype: 'aggressor' },
+				tint: 0x7a4034
+			},
+			{
+				id: 'bandit_blade_3',
+				name: 'Bandit Blade',
+				shortName: 'Blade 3',
+				template: {
+					maxHealth: 85,
+					power: 9,
+					agility: 12,
+					externalArtId: 'sect_sword_form',
+					internalArtId: 'sect_breathing'
+				},
+				cell: { x: 4, z: 6 },
+				facing: 'N',
+				profile: { archetype: 'aggressor' },
+				tint: 0x96543c
+			},
+			{
+				id: 'bandit_blade_4',
+				name: 'Bandit Blade',
+				shortName: 'Blade 4',
+				template: {
+					maxHealth: 85,
+					power: 9,
+					agility: 12,
+					externalArtId: 'sect_sword_form',
+					internalArtId: 'sect_breathing'
+				},
+				cell: { x: 8, z: 6 },
+				facing: 'N',
+				profile: { archetype: 'aggressor' },
+				tint: 0x6b3a30
+			},
+			{
+				id: 'bandit_archer_1',
+				name: 'Bandit Archer',
+				shortName: 'Archer 1',
+				template: {
+					maxHealth: 70,
+					power: 8,
+					agility: 15,
+					externalArtId: 'willow_darts',
+					internalArtId: 'flowing_cloud_steps'
+				},
+				cell: { x: 1, z: 6 },
+				facing: 'N',
+				profile: { archetype: 'marksman' },
+				tint: 0x4e5d3a
+			},
+			{
+				id: 'bandit_archer_2',
+				name: 'Bandit Archer',
+				shortName: 'Archer 2',
+				template: {
+					maxHealth: 70,
+					power: 8,
+					agility: 15,
+					externalArtId: 'willow_darts',
+					internalArtId: 'flowing_cloud_steps'
+				},
+				cell: { x: 9, z: 5 },
+				facing: 'N',
+				profile: { archetype: 'marksman' },
+				tint: 0x5f6e4c
+			}
+		],
+		outcomePolicy: {
+			grantsQuestReward: false,
+			firstWinRewards: [
+				{ itemId: 'jade_coin', count: 50 },
+				{ itemId: 'lesser_healing_pill', count: 2 },
+				{ itemId: 'lesser_qi_pill', count: 2 },
+				{ itemId: 'manual_still_lake', count: 1 }
+			]
+		}
 	}
 });
 
@@ -438,7 +693,7 @@ export function createEncounterSetup(
 	items: ItemProgress
 ): BattleSetup {
 	const encounter = ENCOUNTERS[encounterId];
-	const deployed = encounter.deploy ? placements : {};
+	const deployed = encounter.deploy ? placements : (encounter.fixedAllies ?? {});
 	const squadBag: Partial<Record<BattlePillId, number>> = {
 		lesser_healing_pill: safePillCount(items.inventory.lesser_healing_pill),
 		lesser_qi_pill: safePillCount(items.inventory.lesser_qi_pill)

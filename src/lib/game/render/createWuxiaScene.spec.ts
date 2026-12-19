@@ -776,7 +776,11 @@ describe('scene lifecycle', () => {
 			if (
 				object instanceof THREE.Mesh &&
 				object.geometry.type === 'PlaneGeometry' &&
-				(object.material as THREE.Material).transparent
+				(object.material as THREE.Material).transparent &&
+				sectTrainingYardCellAt(
+					{ x: object.position.x, z: object.position.z },
+					SECT_TRAINING_YARD_BOARD
+				)
 			) {
 				tiles.push(object);
 			}
