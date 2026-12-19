@@ -9,9 +9,10 @@ import { battleLayout, getBattleInsets } from '$lib/hud/layout';
 import {
 	DISCIPLES,
 	EXTERNAL_ARTS,
-	FULL_ROSTER,
+	DEFAULT_HERO_ROSTER,
 	INTERNAL_ARTS,
 	cloneRoster,
+	joinDisciple,
 	sectTrainingYardCellCentre,
 	SECT_TRAINING_YARD_BOARD
 } from '$lib/game/simulation/battle';
@@ -896,13 +897,14 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId('quick-slot-2')).toContainText('x2');
 	markPhase('reward-reload');
 
-	// The solo win unlocks the full six-disciple roster and saves it with the completed quest.
+	// The solo win joins only Lu now and saves hero + Lu with the completed quest.
+	const earnedRoster = joinDisciple(cloneRoster(DEFAULT_HERO_ROSTER), 'lu');
 	const savedProgress = await page.evaluate(() =>
 		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v4') ?? 'null')
 	);
-	expect(savedProgress?.roster).toEqual(cloneRoster(FULL_ROSTER));
+	expect(savedProgress?.roster).toEqual(earnedRoster);
 	expect(savedProgress?.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
-	// The six unlocked cards and their exact arts are visible through the real deployment UI.
+	// The earned cards and their exact arts are visible through the real deployment UI.
 	const deployment = page.getByTestId('deployment-hud');
 	await walkFramesToPrompt(['s', 'd'], 'Press E to speak with Senior Brother Lu');
 	await page.keyboard.press('e');
@@ -914,7 +916,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId('deployment-count')).toContainText('1 / 5');
 	await expect(page.getByTestId('battle-turn-order')).toHaveCount(0);
 	await expect(page.getByTestId('battle-hud')).toHaveCount(0);
-	for (const entry of cloneRoster(FULL_ROSTER)) {
+	for (const entry of earnedRoster) {
 		const card = page.getByTestId(`deployment-card-${entry.discipleId}`);
 		await expect(card).toBeVisible();
 		await expect(card).toContainText(DISCIPLES[entry.discipleId].name);
