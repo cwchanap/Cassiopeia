@@ -4,6 +4,7 @@ import {
 	applyBattleCommand,
 	createBattle,
 	createEncounterSetup,
+	DISCIPLES,
 	ENCOUNTERS,
 	getTurnOrder,
 	planBattleTurn,
@@ -21,7 +22,6 @@ import {
 	type FighterTemplate,
 	type RosterEntry
 } from './index';
-import { DISCIPLES } from './squadContent';
 
 const PLANNED_TURN_LIMIT = 200;
 

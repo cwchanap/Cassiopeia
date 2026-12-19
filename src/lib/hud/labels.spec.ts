@@ -36,10 +36,11 @@ describe('battle portrait and icon atlas mapping', () => {
 	});
 
 	it('never shares a cell between different painted characters', () => {
-		// One authored look per group on purpose: the three Sparring Disciples and the six gate
-		// bandits (four blades and two archers over the painted Gate Bandit).
+		// One authored look per group on purpose: the Sparring Disciples plus the Sparring Partner
+		// over the same painted disciple, and the six gate bandits (four blades and two archers over
+		// the painted Gate Bandit).
 		const sharedGroups = [
-			['practice_palm_1', 'practice_palm_2', 'practice_palm_3'],
+			['practice_palm_1', 'practice_palm_2', 'practice_palm_3', 'tao_partner'],
 			[
 				'bandit_blade_1',
 				'bandit_blade_2',
@@ -54,9 +55,11 @@ describe('battle portrait and icon atlas mapping', () => {
 				expect(BATTLE_PORTRAITS[id], id).toEqual(BATTLE_PORTRAITS[anchor]);
 			}
 		}
-		const shared = new Set(sharedGroups.flat());
+		// Exclude only the copies; the anchors stay in the uniqueness check so an unrelated
+		// fighter reusing a group's cell still fails.
+		const copies = new Set(sharedGroups.flatMap(([, ...rest]) => rest));
 		const cells = Object.entries(BATTLE_PORTRAITS)
-			.filter(([id]) => !shared.has(id))
+			.filter(([id]) => !copies.has(id))
 			.map(([, cell]: [string, PortraitCell]) => `${cell.atlas}:${cell.index}`);
 		expect(new Set(cells).size).toBe(cells.length);
 		for (const cell of Object.values(BATTLE_PORTRAITS)) {
