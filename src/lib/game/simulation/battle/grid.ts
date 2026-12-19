@@ -8,7 +8,10 @@ export const TERRAIN_BY_CHAR: Readonly<Record<string, Terrain | undefined>> = {
 	'.': 'ground',
 	'#': 'obstacle',
 	'~': 'water',
-	T: 'bamboo'
+	T: 'bamboo',
+	// Dressing hints for later boards: thicket blocks like an obstacle, bridge walks like ground.
+	B: 'obstacle',
+	'=': 'ground'
 };
 
 const FACING_STEPS: Record<Facing, Cell> = {

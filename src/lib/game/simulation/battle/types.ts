@@ -9,6 +9,12 @@ export type BattlePillId = Extract<ItemId, 'lesser_healing_pill' | 'lesser_qi_pi
 /** Integer square-grid coordinate. N is z - 1, E is x + 1. */
 export type Cell = { x: number; z: number };
 
+/** Authored battlefield: terrain rows plus the fixed world transform of its lower corner. */
+export type BattleBoard = {
+	readonly terrain: readonly string[];
+	readonly origin: Readonly<Cell>;
+};
+
 export type Terrain = 'ground' | 'obstacle' | 'water' | 'bamboo';
 
 export type Facing = 'N' | 'E' | 'S' | 'W';

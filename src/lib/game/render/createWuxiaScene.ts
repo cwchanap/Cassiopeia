@@ -3,9 +3,10 @@ import { createInitialGameState } from '$lib/game/simulation/state';
 import {
 	DISCIPLES,
 	ENCOUNTERS,
+	SECT_TRAINING_YARD_BOARD,
 	SECT_TRAINING_YARD_CELL_SIZE,
-	SECT_TRAINING_YARD_ORIGIN,
 	SECT_TRAINING_YARD_POST_CELLS,
+	boardFrame,
 	sectTrainingYardCellCentre,
 	sectTrainingYardDimensions
 } from '$lib/game/simulation/battle';
@@ -16,7 +17,7 @@ import {
 	SHRINE_BELL,
 	type VillagerContent
 } from '$lib/game/simulation/villageContent';
-import type { Cell, EncounterId, Facing } from '$lib/game/simulation/battle';
+import type { BattleBoard, Cell, EncounterId, Facing } from '$lib/game/simulation/battle';
 import type {
 	BattlePose,
 	BattleSession,
@@ -73,9 +74,17 @@ const mentorColor = 0x6a796c;
 const qinColor = 0x7a5560;
 const zhuColor = 0x6e5f49;
 const weiColor = 0x54617a;
+type BoardOverlay = {
+	group: THREE.Group;
+	/** Highlight tiles in row-major board order; index with the board's own column count. */
+	tiles: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[];
+	columns: number;
+};
+
 type BattleOverlay = {
 	group: THREE.Group;
-	tiles: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[];
+	/** Grid, mist and highlight tiles per distinct encounter board, from its own dimensions. */
+	boards: Map<BattleBoard, BoardOverlay>;
 	tints: Record<'range' | 'aim' | 'affected' | 'hit', THREE.MeshBasicMaterial>;
 	path: THREE.InstancedMesh;
 	cursor: THREE.Mesh;
@@ -84,14 +93,6 @@ type BattleOverlay = {
 	ringMaterials: Record<'squad' | 'enemy' | 'selected', THREE.MeshBasicMaterial>;
 	/** Dashed jade starting cells, one static group per authored encounter. */
 	jade: Map<EncounterId, THREE.Group>;
-};
-
-const YARD_DIMENSIONS = sectTrainingYardDimensions();
-const BOARD_WIDTH = YARD_DIMENSIONS.columns * SECT_TRAINING_YARD_CELL_SIZE;
-const BOARD_DEPTH = YARD_DIMENSIONS.rows * SECT_TRAINING_YARD_CELL_SIZE;
-const BOARD_CENTRE: Vec2 = {
-	x: SECT_TRAINING_YARD_ORIGIN.x + BOARD_WIDTH / 2,
-	z: SECT_TRAINING_YARD_ORIGIN.z + BOARD_DEPTH / 2
 };
 
 const FACING_HEADINGS: Record<Facing, number> = {
@@ -276,10 +277,14 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 		}
 		for (const ring of battleOverlay.rings.values()) ring.visible = false;
 		for (const jade of battleOverlay.jade.values()) jade.visible = false;
-		for (const tile of battleOverlay.tiles) tile.visible = false;
+		for (const boardOverlay of battleOverlay.boards.values()) boardOverlay.group.visible = false;
 		battleOverlay.path.visible = false;
 		battleOverlay.cursor.visible = false;
 		battleOverlay.group.visible = inBattle;
+		if (battleSession) {
+			const boardOverlay = battleOverlay.boards.get(ENCOUNTERS[battleSession.encounterId].board);
+			if (boardOverlay) boardOverlay.group.visible = true;
+		}
 
 		if (battleSession?.phase === 'deployment') {
 			activePosition = renderDeployment(snapshot, battleSession);
@@ -295,17 +300,20 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 			markerIdleMaterial
 		);
 
+		const boardFrameData = battleSession
+			? boardFrame(ENCOUNTERS[battleSession.encounterId].board)
+			: null;
 		const desiredPose = computeWuxiaCameraPose({
 			mode: snapshot.mode.kind,
 			playerPosition: snapshot.player.position,
 			viewport,
 			battle:
-				inBattle && activePosition
+				inBattle && activePosition && boardFrameData
 					? {
-							centre: BOARD_CENTRE,
+							centre: boardFrameData.centre,
 							active: activePosition,
-							width: BOARD_WIDTH,
-							depth: BOARD_DEPTH,
+							width: boardFrameData.width,
+							depth: boardFrameData.depth,
 							insets: phase ? options.getBattleInsets?.(viewport, phase) : undefined
 						}
 					: null
@@ -372,11 +380,12 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 	}
 
 	function renderDeployment(snapshot: GameState, session: DeploymentSession): Vec2 {
+		const board = ENCOUNTERS[session.encounterId].board;
 		for (const [discipleId, cell] of Object.entries(session.placements)) {
 			if (!cell) continue;
 			const actor = actors.get(discipleId);
 			if (!actor) continue;
-			const position = sectTrainingYardCellCentre(cell);
+			const position = sectTrainingYardCellCentre(cell, board);
 			actor.visible = true;
 			applyFighter(actor, position, FACING_HEADINGS.E, 'idle', snapshot.elapsed);
 			showRing(
@@ -392,24 +401,25 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 		for (const enemy of ENCOUNTERS[session.encounterId].enemies) {
 			const actor = actors.get(enemy.id);
 			if (!actor) continue;
-			const position = sectTrainingYardCellCentre(enemy.cell);
+			const position = sectTrainingYardCellCentre(enemy.cell, board);
 			actor.visible = true;
 			applyFighter(actor, position, FACING_HEADINGS[enemy.facing], 'idle', snapshot.elapsed);
 			showRing(enemy.id, position, enemy.facing, true, battleOverlay.ringMaterials.enemy);
 		}
 		const jade = battleOverlay.jade.get(session.encounterId);
 		if (jade) jade.visible = true;
-		const cursorCell = sectTrainingYardCellCentre(session.cursor);
+		const cursorCell = sectTrainingYardCellCentre(session.cursor, board);
 		battleOverlay.cursor.position.set(cursorCell.x, 0.07, cursorCell.z);
 		battleOverlay.cursor.visible = true;
 		syncEffects([], effects, resources, scene);
-		return BOARD_CENTRE;
+		return boardFrame(board).centre;
 	}
 
 	function renderCombat(snapshot: GameState, session: BattleSession): Vec2 {
+		const board = ENCOUNTERS[session.encounterId].board;
 		const movingActorId = session.pending[0]?.type === 'moved' ? session.pending[0].actorId : null;
 		const shownActiveId = session.shown.activeId;
-		let activePosition: Vec2 = BOARD_CENTRE;
+		let activePosition: Vec2 = boardFrame(board).centre;
 		for (const fighter of session.battle.fighters) {
 			const actor = actors.get(fighter.id);
 			const shown = session.shown.fighters[fighter.id];
@@ -565,45 +575,6 @@ function createCourtyard(resources: SceneResources): THREE.Group {
 function createBattleOverlay(resources: SceneResources, actorIds: Iterable<string>): BattleOverlay {
 	const group = new THREE.Group();
 	const cell = SECT_TRAINING_YARD_CELL_SIZE;
-	const width = YARD_DIMENSIONS.columns * cell;
-	const depth = YARD_DIMENSIONS.rows * cell;
-	group.add(createBattleEdgeMist(width, depth, resources));
-
-	const linePositions: number[] = [];
-	for (let column = 0; column <= YARD_DIMENSIONS.columns; column += 1) {
-		const x = SECT_TRAINING_YARD_ORIGIN.x + column * cell;
-		linePositions.push(
-			x,
-			0.035,
-			SECT_TRAINING_YARD_ORIGIN.z,
-			x,
-			0.035,
-			SECT_TRAINING_YARD_ORIGIN.z + depth
-		);
-	}
-	for (let row = 0; row <= YARD_DIMENSIONS.rows; row += 1) {
-		const z = SECT_TRAINING_YARD_ORIGIN.z + row * cell;
-		linePositions.push(
-			SECT_TRAINING_YARD_ORIGIN.x,
-			0.035,
-			z,
-			SECT_TRAINING_YARD_ORIGIN.x + width,
-			0.035,
-			z
-		);
-	}
-	const lineGeometry = geometry(new THREE.BufferGeometry(), resources);
-	lineGeometry.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
-	const grid = new THREE.LineSegments(
-		lineGeometry,
-		material(
-			new THREE.LineBasicMaterial({ color: 0x2f3d37, transparent: true, opacity: 0.55 }),
-			resources
-		)
-	);
-	group.add(grid);
-
-	const tileGeometry = geometry(new THREE.PlaneGeometry(cell * 0.88, cell * 0.88), resources);
 	const tint = (name: string, color: number, opacity: number) => {
 		// The tint needs depth writes to composite over the courtyard.
 		const value = material(
@@ -619,18 +590,14 @@ function createBattleOverlay(resources: SceneResources, actorIds: Iterable<strin
 		affected: tint('affected', 0xdd9863, 0.55),
 		hit: tint('hit', 0xc34d3d, 0.75)
 	};
-	const tiles: BattleOverlay['tiles'] = [];
-	for (let z = 0; z < YARD_DIMENSIONS.rows; z += 1) {
-		for (let x = 0; x < YARD_DIMENSIONS.columns; x += 1) {
-			const tile = new THREE.Mesh(tileGeometry, tints.range);
-			const centre = sectTrainingYardCellCentre({ x, z });
-			tile.rotation.x = -Math.PI / 2;
-			tile.position.set(centre.x, 0.033, centre.z);
-			tile.visible = false;
-			tiles.push(tile);
-			group.add(tile);
-		}
+	// One highlight set per distinct encounter board; the two yard encounters share theirs.
+	const distinctBoards: BattleBoard[] = [];
+	for (const encounter of Object.values(ENCOUNTERS)) {
+		if (!distinctBoards.includes(encounter.board)) distinctBoards.push(encounter.board);
 	}
+	const boards = new Map(
+		distinctBoards.map((board) => [board, createBoardOverlay(board, tints.range, group, resources)])
+	);
 
 	const gold = material(
 		new THREE.MeshBasicMaterial({ color: 0xe9c46a, toneMapped: false }),
@@ -656,11 +623,13 @@ function createBattleOverlay(resources: SceneResources, actorIds: Iterable<strin
 		new THREE.PlaneGeometry(pathWidth, cell * 0.38).rotateX(-Math.PI / 2),
 		resources
 	);
-	const path = new THREE.InstancedMesh(
-		pathGeometry,
-		gold,
-		YARD_DIMENSIONS.columns * YARD_DIMENSIONS.rows - 1
+	const pathCapacity = Math.max(
+		...distinctBoards.map((board) => {
+			const { columns, rows } = sectTrainingYardDimensions(board.terrain);
+			return columns * rows - 1;
+		})
 	);
+	const path = new THREE.InstancedMesh(pathGeometry, gold, pathCapacity);
 	path.name = 'battle-path';
 	path.visible = false;
 	path.frustumCulled = false;
@@ -705,7 +674,7 @@ function createBattleOverlay(resources: SceneResources, actorIds: Iterable<strin
 
 	return {
 		group,
-		tiles,
+		boards,
 		tints,
 		path,
 		cursor,
@@ -713,6 +682,58 @@ function createBattleOverlay(resources: SceneResources, actorIds: Iterable<strin
 		ringMaterials,
 		jade: createDeploymentTiles(group, resources)
 	};
+}
+
+/** Grid, edge mist and highlight tiles for one board, hidden until that board is active. */
+function createBoardOverlay(
+	board: BattleBoard,
+	rangeTint: THREE.MeshBasicMaterial,
+	parent: THREE.Group,
+	resources: SceneResources
+): BoardOverlay {
+	const boardGroup = new THREE.Group();
+	parent.add(boardGroup);
+	const cell = SECT_TRAINING_YARD_CELL_SIZE;
+	const { columns, rows } = sectTrainingYardDimensions(board.terrain);
+	const width = columns * cell;
+	const depth = rows * cell;
+	boardGroup.add(createBattleEdgeMist(board, resources));
+
+	const linePositions: number[] = [];
+	for (let column = 0; column <= columns; column += 1) {
+		const x = board.origin.x + column * cell;
+		linePositions.push(x, 0.035, board.origin.z, x, 0.035, board.origin.z + depth);
+	}
+	for (let row = 0; row <= rows; row += 1) {
+		const z = board.origin.z + row * cell;
+		linePositions.push(board.origin.x, 0.035, z, board.origin.x + width, 0.035, z);
+	}
+	const lineGeometry = geometry(new THREE.BufferGeometry(), resources);
+	lineGeometry.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
+	const grid = new THREE.LineSegments(
+		lineGeometry,
+		material(
+			new THREE.LineBasicMaterial({ color: 0x2f3d37, transparent: true, opacity: 0.55 }),
+			resources
+		)
+	);
+	boardGroup.add(grid);
+
+	const tileGeometry = geometry(new THREE.PlaneGeometry(cell * 0.88, cell * 0.88), resources);
+	const tiles: BoardOverlay['tiles'] = [];
+	for (let z = 0; z < rows; z += 1) {
+		for (let x = 0; x < columns; x += 1) {
+			const tile = new THREE.Mesh(tileGeometry, rangeTint);
+			const centre = sectTrainingYardCellCentre({ x, z }, board);
+			tile.rotation.x = -Math.PI / 2;
+			tile.position.set(centre.x, 0.033, centre.z);
+			tile.visible = false;
+			tiles.push(tile);
+			boardGroup.add(tile);
+		}
+	}
+	boardGroup.visible = false;
+	return { group: boardGroup, tiles, columns };
 }
 
 /**
@@ -761,7 +782,7 @@ function createDeploymentTiles(
 		const fillPositions: number[] = [];
 		const fillIndices: number[] = [];
 		for (const [index, start] of encounter.startingCells.entries()) {
-			const centre = sectTrainingYardCellCentre(start);
+			const centre = sectTrainingYardCellCentre(start, encounter.board);
 			for (let corner = 0; corner < corners.length; corner += 1) {
 				const [fromX, fromZ] = corners[corner];
 				const [toX, toZ] = corners[(corner + 1) % corners.length];
@@ -820,7 +841,8 @@ function createBattleActor(color: number, resources: SceneResources): THREE.Grou
 	return actor;
 }
 
-function createBattleEdgeMist(width: number, depth: number, resources: SceneResources): THREE.Mesh {
+function createBattleEdgeMist(board: BattleBoard, resources: SceneResources): THREE.Mesh {
+	const { centre, width, depth } = boardFrame(board);
 	const positions: number[] = [];
 	const colors: number[] = [];
 	const indices: number[] = [];
@@ -837,7 +859,7 @@ function createBattleEdgeMist(width: number, depth: number, resources: SceneReso
 			[x, z],
 			[-x, z]
 		]) {
-			positions.push(BOARD_CENTRE.x + dx, 0.15, BOARD_CENTRE.z + dz);
+			positions.push(centre.x + dx, 0.15, centre.z + dz);
 			colors.push(1, 1, 1, alpha);
 		}
 	}
@@ -872,9 +894,12 @@ function createBattleEdgeMist(width: number, depth: number, resources: SceneReso
 function updateCombatOverlay(overlay: BattleOverlay, session: BattleSession): void {
 	const { selection, shown } = session;
 	const canSelect = session.overlay.active;
-	for (const tile of overlay.tiles) tile.visible = false;
+	const board = ENCOUNTERS[session.encounterId].board;
+	const boardOverlay = overlay.boards.get(board);
+	if (!boardOverlay) return;
+	for (const tile of boardOverlay.tiles) tile.visible = false;
 	const tintCell = (cell: Cell, tint: keyof BattleOverlay['tints']) => {
-		const tile = overlay.tiles[cell.z * YARD_DIMENSIONS.columns + cell.x];
+		const tile = boardOverlay.tiles[cell.z * boardOverlay.columns + cell.x];
 		tile.material = overlay.tints[tint];
 		tile.visible = true;
 	};
@@ -903,8 +928,8 @@ function updateCombatOverlay(overlay: BattleOverlay, session: BattleSession): vo
 		const transform = new THREE.Matrix4();
 		overlay.path.count = route.length - 1;
 		for (let index = 0; index < overlay.path.count; index++) {
-			const from = sectTrainingYardCellCentre(route[index]);
-			const to = sectTrainingYardCellCentre(route[index + 1]);
+			const from = sectTrainingYardCellCentre(route[index], board);
+			const to = sectTrainingYardCellCentre(route[index + 1], board);
 			transform.makeRotationY(Math.atan2(to.x - from.x, to.z - from.z));
 			transform.setPosition((from.x + to.x) / 2, 0.068, (from.z + to.z) / 2);
 			overlay.path.setMatrixAt(index, transform);
@@ -912,7 +937,7 @@ function updateCombatOverlay(overlay: BattleOverlay, session: BattleSession): vo
 		overlay.path.instanceMatrix.needsUpdate = true;
 	}
 
-	const cursorCell = sectTrainingYardCellCentre(selection.cursor);
+	const cursorCell = sectTrainingYardCellCentre(selection.cursor, board);
 	overlay.cursor.position.set(cursorCell.x, 0.07, cursorCell.z);
 	overlay.cursor.visible = canSelect;
 }
@@ -1036,7 +1061,7 @@ function createTrainingPosts(resources: SceneResources): THREE.Mesh[] {
 		resources
 	);
 	return SECT_TRAINING_YARD_POST_CELLS.map((cell) => {
-		const centre = sectTrainingYardCellCentre(cell);
+		const centre = sectTrainingYardCellCentre(cell, SECT_TRAINING_YARD_BOARD);
 		const post = new THREE.Mesh(
 			geometry(new THREE.CylinderGeometry(0.11, 0.14, 1.25, 12), resources),
 			postMat

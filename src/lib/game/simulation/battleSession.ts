@@ -127,15 +127,16 @@ export function refreshBattleOverlay(session: BattleSession): void {
 }
 
 export function battleShownPosition(session: BattleSession, actorId: string): Vec2 {
+	const board = ENCOUNTERS[session.encounterId].board;
 	const event = session.pending[0];
 	if (event?.type !== 'moved' || event.actorId !== actorId || event.path.length < 2) {
-		return sectTrainingYardCellCentre(session.shown.fighters[actorId].cell);
+		return sectTrainingYardCellCentre(session.shown.fighters[actorId].cell, board);
 	}
 	const last = event.path.length - 1;
 	const progress = (session.eventElapsed / BATTLE_EVENT_DURATION) * last;
 	const leg = Math.min(Math.floor(progress), last - 1);
-	const from = sectTrainingYardCellCentre(event.path[leg]);
-	const to = sectTrainingYardCellCentre(event.path[leg + 1]);
+	const from = sectTrainingYardCellCentre(event.path[leg], board);
+	const to = sectTrainingYardCellCentre(event.path[leg + 1], board);
 	const fraction = progress - leg;
 	return { x: from.x + (to.x - from.x) * fraction, z: from.z + (to.z - from.z) * fraction };
 }
@@ -684,7 +685,7 @@ function applyBattleEvent(session: BattleSession, event: BattleSession['pending'
 			target.pose = 'hit';
 			session.effects.push({
 				id: session.nextEffectId,
-				position: sectTrainingYardCellCentre(target.cell),
+				position: sectTrainingYardCellCentre(target.cell, ENCOUNTERS[session.encounterId].board),
 				age: 0,
 				damage: event.applied,
 				side:

@@ -6,7 +6,7 @@ import {
 	projectWorldToScreen
 } from '$lib/game/render/camera';
 import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
-import { sectTrainingYardCellCentre } from '$lib/game/simulation/battle';
+import { sectTrainingYardCellCentre, SECT_TRAINING_YARD_BOARD } from '$lib/game/simulation/battle';
 import type { HudBattle } from '$lib/game/simulation/types';
 import { battleLayout, getBattleInsets } from './layout';
 import {
@@ -114,7 +114,7 @@ describe('BattleWorldAnchors', () => {
 			cellTag: {
 				...idle.cellTag,
 				cell,
-				world: sectTrainingYardCellCentre(cell),
+				world: sectTrainingYardCellCentre(cell, SECT_TRAINING_YARD_BOARD),
 				cost: 2
 			}
 		};
@@ -306,12 +306,12 @@ describe('BattleWorldAnchors', () => {
 		battle.fighters.hero = {
 			...battle.fighters.hero,
 			cell: { x: 5, z: 3 },
-			position: sectTrainingYardCellCentre({ x: 5, z: 3 })
+			position: sectTrainingYardCellCentre({ x: 5, z: 3 }, SECT_TRAINING_YARD_BOARD)
 		};
 		battle.fighters.lu = {
 			...battle.fighters.lu,
 			cell: { x: 4, z: 2 },
-			position: sectTrainingYardCellCentre({ x: 4, z: 2 })
+			position: sectTrainingYardCellCentre({ x: 4, z: 2 }, SECT_TRAINING_YARD_BOARD)
 		};
 		const frame = frameFor(battle, 960, 640);
 		expect(
@@ -349,12 +349,12 @@ describe('BattleWorldAnchors', () => {
 		battle.fighters.hero = {
 			...battle.fighters.hero,
 			cell: { x: 6, z: 0 },
-			position: sectTrainingYardCellCentre({ x: 6, z: 0 })
+			position: sectTrainingYardCellCentre({ x: 6, z: 0 }, SECT_TRAINING_YARD_BOARD)
 		};
 		battle.fighters.lu = {
 			...battle.fighters.lu,
 			cell: { x: 7, z: 0 },
-			position: sectTrainingYardCellCentre({ x: 7, z: 0 })
+			position: sectTrainingYardCellCentre({ x: 7, z: 0 }, SECT_TRAINING_YARD_BOARD)
 		};
 		const frame = frameFor(battle, 960, 640);
 		expect(
@@ -518,7 +518,10 @@ describe('BattleWorldAnchors', () => {
 		const probe = frameFor(base, 1600, 900);
 		const screenOf = (cell: { x: number; z: number }) =>
 			projectWorldToScreen(
-				{ ...sectTrainingYardCellCentre(cell), y: BATTLE_HEAD_ANCHOR_HEIGHT },
+				{
+					...sectTrainingYardCellCentre(cell, SECT_TRAINING_YARD_BOARD),
+					y: BATTLE_HEAD_ANCHOR_HEIGHT
+				},
 				probe.pose,
 				probe.viewport
 			);
@@ -538,8 +541,14 @@ describe('BattleWorldAnchors', () => {
 			...base,
 			fighters: {
 				...base.fighters,
-				hero: { ...base.fighters.hero, position: sectTrainingYardCellCentre(heroCell) },
-				lu: { ...base.fighters.lu, position: sectTrainingYardCellCentre(luCell) }
+				hero: {
+					...base.fighters.hero,
+					position: sectTrainingYardCellCentre(heroCell, SECT_TRAINING_YARD_BOARD)
+				},
+				lu: {
+					...base.fighters.lu,
+					position: sectTrainingYardCellCentre(luCell, SECT_TRAINING_YARD_BOARD)
+				}
 			}
 		};
 		const frame = frameFor(battle, 1600, 900);
@@ -575,7 +584,10 @@ describe('BattleWorldAnchors', () => {
 		const probe = frameFor(base, 1600, 900);
 		const screenOf = (cell: { x: number; z: number }) =>
 			projectWorldToScreen(
-				{ ...sectTrainingYardCellCentre(cell), y: BATTLE_HEAD_ANCHOR_HEIGHT },
+				{
+					...sectTrainingYardCellCentre(cell, SECT_TRAINING_YARD_BOARD),
+					y: BATTLE_HEAD_ANCHOR_HEIGHT
+				},
 				probe.pose,
 				probe.viewport
 			);
@@ -597,8 +609,14 @@ describe('BattleWorldAnchors', () => {
 			...base,
 			fighters: {
 				...base.fighters,
-				hero: { ...base.fighters.hero, position: sectTrainingYardCellCentre(heroCell) },
-				lu: { ...base.fighters.lu, position: sectTrainingYardCellCentre(luCell) }
+				hero: {
+					...base.fighters.hero,
+					position: sectTrainingYardCellCentre(heroCell, SECT_TRAINING_YARD_BOARD)
+				},
+				lu: {
+					...base.fighters.lu,
+					position: sectTrainingYardCellCentre(luCell, SECT_TRAINING_YARD_BOARD)
+				}
 			}
 		};
 		const frame = frameFor(battle, 1600, 900);
@@ -859,7 +877,7 @@ describe('BattleWorldAnchors', () => {
 		const placed = (id: string, cell: { x: number; z: number }) => ({
 			...base.fighters[id],
 			cell,
-			position: sectTrainingYardCellCentre(cell)
+			position: sectTrainingYardCellCentre(cell, SECT_TRAINING_YARD_BOARD)
 		});
 		const hero = placed('hero', { x: 0, z: 0 });
 		const mei = placed('mei', { x: 3, z: 4 });

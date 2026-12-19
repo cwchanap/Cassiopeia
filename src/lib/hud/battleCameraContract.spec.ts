@@ -16,6 +16,7 @@ import {
 	SECT_TRAINING_YARD_CELL_SIZE,
 	SECT_TRAINING_YARD_ORIGIN,
 	sectTrainingYardCellCentre,
+	SECT_TRAINING_YARD_BOARD,
 	type Cell
 } from '$lib/game/simulation/battle';
 
@@ -42,7 +43,7 @@ describe('battle clear-field framing', () => {
 		{ x: BATTLE_FOCUS_LIMIT * Math.SQRT1_2, z: -BATTLE_FOCUS_LIMIT * Math.SQRT1_2 },
 		{ x: -BATTLE_FOCUS_LIMIT * Math.SQRT1_2, z: BATTLE_FOCUS_LIMIT * Math.SQRT1_2 }
 	];
-	const boardPoint = (cell: Cell) => sectTrainingYardCellCentre(cell);
+	const boardPoint = (cell: Cell) => sectTrainingYardCellCentre(cell, SECT_TRAINING_YARD_BOARD);
 	const boardCorner = (cell: Cell) => ({
 		x: SECT_TRAINING_YARD_ORIGIN.x + (cell.x === 0 ? 0 : 8 * SECT_TRAINING_YARD_CELL_SIZE),
 		z: SECT_TRAINING_YARD_ORIGIN.z + (cell.z === 0 ? 0 : 8 * SECT_TRAINING_YARD_CELL_SIZE)
@@ -211,7 +212,7 @@ describe('battle clear-field framing', () => {
 				viewport,
 				battle: {
 					centre: { x: 0, z: 0 },
-					active: sectTrainingYardCellCentre({ x: 1, z: 3 }),
+					active: sectTrainingYardCellCentre({ x: 1, z: 3 }, SECT_TRAINING_YARD_BOARD),
 					width: 8 * SECT_TRAINING_YARD_CELL_SIZE,
 					depth: 8 * SECT_TRAINING_YARD_CELL_SIZE,
 					insets: getBattleInsets(viewport, 'combat')

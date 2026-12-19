@@ -227,7 +227,7 @@ export async function pressDuringBusy(
 }
 
 /** The deployment board projection (squad-practice reuse): the fixed pose centres the board. */
-const YARD = sectTrainingYardDimensions(ENCOUNTERS.practice_spar.terrain);
+const YARD = sectTrainingYardDimensions(ENCOUNTERS.practice_spar.board.terrain);
 const BOARD_CENTRE = {
 	x: SECT_TRAINING_YARD_ORIGIN.x + (YARD.columns * SECT_TRAINING_YARD_CELL_SIZE) / 2,
 	z: SECT_TRAINING_YARD_ORIGIN.z + (YARD.rows * SECT_TRAINING_YARD_CELL_SIZE) / 2
@@ -247,7 +247,7 @@ export function deploymentPoint(cell: Cell, viewport: WuxiaViewport) {
 		}
 	});
 	const projected = projectWorldToScreen(
-		{ ...sectTrainingYardCellCentre(cell), y: 0 },
+		{ ...sectTrainingYardCellCentre(cell, ENCOUNTERS.practice_spar.board), y: 0 },
 		pose,
 		viewport
 	);

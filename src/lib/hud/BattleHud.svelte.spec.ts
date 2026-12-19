@@ -8,7 +8,8 @@ import {
 	createEncounterSetup,
 	DEFAULT_HERO_ROSTER,
 	getTurnOrder,
-	sectTrainingYardCellCentre
+	sectTrainingYardCellCentre,
+	SECT_TRAINING_YARD_BOARD
 } from '$lib/game/simulation/battle';
 import { createBattleSession, stepBattleSession } from '$lib/game/simulation/battleSession';
 import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simulation/state';
@@ -555,8 +556,14 @@ describe('BattleHud', () => {
 			...base,
 			fighters: {
 				...base.fighters,
-				hero: { ...base.fighters.hero, position: sectTrainingYardCellCentre({ x: 2, z: 0 }) },
-				lu: { ...base.fighters.lu, position: sectTrainingYardCellCentre({ x: 7, z: 0 }) }
+				hero: {
+					...base.fighters.hero,
+					position: sectTrainingYardCellCentre({ x: 2, z: 0 }, SECT_TRAINING_YARD_BOARD)
+				},
+				lu: {
+					...base.fighters.lu,
+					position: sectTrainingYardCellCentre({ x: 7, z: 0 }, SECT_TRAINING_YARD_BOARD)
+				}
 			}
 		};
 		const frame = frameFor(battle, 960, 640);

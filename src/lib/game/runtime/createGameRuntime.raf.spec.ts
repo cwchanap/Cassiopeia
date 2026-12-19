@@ -13,7 +13,8 @@ import {
 	FULL_ROSTER,
 	cloneRoster,
 	sectTrainingYardCellAt,
-	sectTrainingYardCellCentre
+	sectTrainingYardCellCentre,
+	SECT_TRAINING_YARD_BOARD
 } from '$lib/game/simulation/battle';
 import { createBattleSession } from '$lib/game/simulation/battleSession';
 import { createDeploymentSession } from '$lib/game/simulation/deployment';
@@ -271,7 +272,10 @@ describe('game runtime frame ordering', () => {
 			state.itemFeedback = 'Cannot equip items right now';
 			state.itemFeedbackRemaining = 2;
 			state.paused = true;
-			state.mode = { kind: 'battle', session: { phase: 'deployment' } as never };
+			state.mode = {
+				kind: 'battle',
+				session: { phase: 'deployment', encounterId: 'practice_spar' } as never
+			};
 		});
 
 		frame();
@@ -298,7 +302,10 @@ describe('game runtime frame ordering', () => {
 		});
 		runtime.start();
 		runtimeMocks.stepGame.mockImplementation((state: GameState) => {
-			state.mode = { kind: 'battle', session: { phase: 'deployment' } as never };
+			state.mode = {
+				kind: 'battle',
+				session: { phase: 'deployment', encounterId: 'practice_spar' } as never
+			};
 		});
 
 		frame();
@@ -327,7 +334,10 @@ describe('game runtime frame ordering', () => {
 		const screen = projectWorldToScreen({ x: 0.75, y: 0, z: -0.75 }, pose, viewport);
 		pointer('click', 25 + screen.x, 40 + screen.y);
 		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
-			state.mode = { kind: 'battle', session: { phase: 'deployment' } as never };
+			state.mode = {
+				kind: 'battle',
+				session: { phase: 'deployment', encounterId: 'practice_spar' } as never
+			};
 		});
 		runtimeMocks.render.mockReturnValue({ pose, viewport });
 		frame(1000);
@@ -366,7 +376,10 @@ describe('game runtime frame ordering', () => {
 		} as HTMLElement;
 		const runtime = createRuntime(vi.fn(), host);
 		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
-			state.mode = { kind: 'battle', session: { phase: 'deployment' } as never };
+			state.mode = {
+				kind: 'battle',
+				session: { phase: 'deployment', encounterId: 'practice_spar' } as never
+			};
 		});
 		runtimeMocks.render.mockReturnValue({ pose, viewport });
 		frame(1000);
@@ -414,7 +427,10 @@ describe('game runtime frame ordering', () => {
 		} as HTMLElement;
 		const runtime = createRuntime(vi.fn(), host);
 		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
-			state.mode = { kind: 'battle', session: { phase: 'deployment' } as never };
+			state.mode = {
+				kind: 'battle',
+				session: { phase: 'deployment', encounterId: 'practice_spar' } as never
+			};
 		});
 		runtimeMocks.render.mockReturnValue({ pose, viewport });
 		frame();
@@ -461,9 +477,15 @@ describe('game runtime frame ordering', () => {
 		});
 		runtimeMocks.render.mockReturnValue({ pose, viewport });
 		frame();
-		const position = sectTrainingYardCellCentre(session.shown.fighters.lu.cell);
+		const position = sectTrainingYardCellCentre(
+			session.shown.fighters.lu.cell,
+			SECT_TRAINING_YARD_BOARD
+		);
 		const body = projectWorldToScreen({ ...position, y: 1.1 }, pose, viewport);
-		const groundCell = sectTrainingYardCellAt(unprojectToGround(body, pose, viewport)!);
+		const groundCell = sectTrainingYardCellAt(
+			unprojectToGround(body, pose, viewport)!,
+			SECT_TRAINING_YARD_BOARD
+		);
 		expect(groundCell).not.toEqual({ x: 4, z: 3 });
 
 		session.shown.fighters.lu.health = 0;
@@ -518,22 +540,27 @@ describe('game runtime frame ordering', () => {
 		frame();
 
 		const clickedGround = projectWorldToScreen(
-			{ ...sectTrainingYardCellCentre({ x: 4, z: 2 }), y: 0 },
+			{ ...sectTrainingYardCellCentre({ x: 4, z: 2 }, SECT_TRAINING_YARD_BOARD), y: 0 },
 			pose,
 			viewport
 		);
 		const palmOneBody = projectWorldToScreen(
-			{ ...sectTrainingYardCellCentre({ x: 4, z: 2 }), y: 1.1 },
+			{ ...sectTrainingYardCellCentre({ x: 4, z: 2 }, SECT_TRAINING_YARD_BOARD), y: 1.1 },
 			pose,
 			viewport
 		);
 		const palmTwoBody = projectWorldToScreen(
-			{ ...sectTrainingYardCellCentre({ x: 5, z: 3 }), y: 1.1 },
+			{ ...sectTrainingYardCellCentre({ x: 5, z: 3 }, SECT_TRAINING_YARD_BOARD), y: 1.1 },
 			pose,
 			viewport
 		);
 		const snapRadius = (0.65 * viewport.height) / pose.viewHeight;
-		expect(sectTrainingYardCellAt(unprojectToGround(clickedGround, pose, viewport)!)).toEqual({
+		expect(
+			sectTrainingYardCellAt(
+				unprojectToGround(clickedGround, pose, viewport)!,
+				SECT_TRAINING_YARD_BOARD
+			)
+		).toEqual({
 			x: 4,
 			z: 2
 		});
@@ -585,7 +612,10 @@ describe('game runtime frame ordering', () => {
 		});
 		runtimeMocks.render.mockReturnValue({ pose, viewport });
 		frame();
-		const position = sectTrainingYardCellCentre(session.shown.fighters.hero.cell);
+		const position = sectTrainingYardCellCentre(
+			session.shown.fighters.hero.cell,
+			SECT_TRAINING_YARD_BOARD
+		);
 		const body = projectWorldToScreen({ ...position, y: 1.1 }, pose, viewport);
 		runtimeMocks.pointer!('click', body.x, body.y);
 		frame(2000);
@@ -649,12 +679,12 @@ describe('game runtime frame ordering', () => {
 		const ally = session.battle.fighters.find((fighter) => fighter.id === 'lu')!;
 		const enemy = session.battle.fighters.find((fighter) => fighter.id === 'practice_senior')!;
 		const allyBody = projectWorldToScreen(
-			{ ...sectTrainingYardCellCentre(ally.cell), y: 1.1 },
+			{ ...sectTrainingYardCellCentre(ally.cell, SECT_TRAINING_YARD_BOARD), y: 1.1 },
 			pose,
 			viewport
 		);
 		const enemyBody = projectWorldToScreen(
-			{ ...sectTrainingYardCellCentre(enemy.cell), y: 1.1 },
+			{ ...sectTrainingYardCellCentre(enemy.cell, SECT_TRAINING_YARD_BOARD), y: 1.1 },
 			pose,
 			viewport
 		);
@@ -662,7 +692,7 @@ describe('game runtime frame ordering', () => {
 		// body budget if it were measured before its legal aim lookup.
 		const click = { x: (allyBody.x + enemyBody.x) / 2, y: (allyBody.y + enemyBody.y) / 2 };
 		const ground = unprojectToGround(click, pose, viewport)!;
-		expect(sectTrainingYardCellAt(ground)).not.toEqual({ x: 2, z: 3 });
+		expect(sectTrainingYardCellAt(ground, SECT_TRAINING_YARD_BOARD)).not.toEqual({ x: 2, z: 3 });
 		runtimeMocks.pointer!('click', click.x, click.y);
 		frame(2000);
 		expect(runtimeMocks.stepGame.mock.calls[1][3]).toEqual([
@@ -693,12 +723,12 @@ describe('game runtime frame ordering', () => {
 		frame();
 
 		const allyBody = projectWorldToScreen(
-			{ ...sectTrainingYardCellCentre(ally.cell), y: 1.1 },
+			{ ...sectTrainingYardCellCentre(ally.cell, SECT_TRAINING_YARD_BOARD), y: 1.1 },
 			pose,
 			viewport
 		);
 		const ground = unprojectToGround(allyBody, pose, viewport)!;
-		const groundCell = sectTrainingYardCellAt(ground);
+		const groundCell = sectTrainingYardCellAt(ground, SECT_TRAINING_YARD_BOARD);
 		runtimeMocks.pointer!('click', allyBody.x, allyBody.y);
 		frame(2000);
 		expect(groundCell).not.toBeNull();
@@ -728,7 +758,7 @@ describe('game runtime frame ordering', () => {
 		frame();
 
 		const target = projectWorldToScreen(
-			{ ...sectTrainingYardCellCentre({ x: 2, z: 2 }), y: 0 },
+			{ ...sectTrainingYardCellCentre({ x: 2, z: 2 }, SECT_TRAINING_YARD_BOARD), y: 0 },
 			pose,
 			viewport
 		);
@@ -763,7 +793,7 @@ describe('game runtime frame ordering', () => {
 		frame(2000);
 
 		const target = projectWorldToScreen(
-			{ ...sectTrainingYardCellCentre({ x: 2, z: 2 }), y: 0 },
+			{ ...sectTrainingYardCellCentre({ x: 2, z: 2 }, SECT_TRAINING_YARD_BOARD), y: 0 },
 			pose,
 			viewport
 		);
@@ -797,7 +827,7 @@ describe('game runtime frame ordering', () => {
 		frame();
 
 		const target = projectWorldToScreen(
-			{ ...sectTrainingYardCellCentre({ x: 2, z: 2 }), y: 0 },
+			{ ...sectTrainingYardCellCentre({ x: 2, z: 2 }, SECT_TRAINING_YARD_BOARD), y: 0 },
 			pose,
 			viewport
 		);

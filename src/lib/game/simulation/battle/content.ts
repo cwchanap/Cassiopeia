@@ -1,7 +1,9 @@
+import type { Vec2 } from '../types';
 import type {
 	AiArchetypeId,
 	AiArchetypeWeights,
 	BattleAiProfile,
+	BattleBoard,
 	Cell,
 	ExternalArtDefinition,
 	ExternalArtId,
@@ -307,6 +309,34 @@ export const SECT_TRAINING_YARD_TERRAIN: readonly string[] = deepFreeze([
 export const SECT_TRAINING_YARD_ORIGIN: Readonly<Cell> = deepFreeze({ x: -6, z: -6 });
 export const SECT_TRAINING_YARD_CELL_SIZE = 1.5;
 
+/** The authored yard as a battle board: terrain plus its fixed world transform. */
+export const SECT_TRAINING_YARD_BOARD: BattleBoard = deepFreeze({
+	terrain: SECT_TRAINING_YARD_TERRAIN,
+	origin: SECT_TRAINING_YARD_ORIGIN
+});
+
+/**
+ * Bamboo Shrine Grove skirmish map on the shrine's south lawn: 10 x 8 cells of 1.5 m from the
+ * (-52.25,-14.75) corner. Row 0 is the north shrine bank with the bell and the lantern pair;
+ * the stream crosses row 4 and the bridge at column 6 is its only crossing. Thickets (B) dress
+ * the banks, and the south row keeps the grove's bamboo and stone lanterns.
+ */
+export const BAMBOO_SHRINE_GROVE_TERRAIN: readonly string[] = deepFreeze([
+	'.....#....',
+	'..#.....#.',
+	'.B......B.',
+	'....B.....',
+	'~~~~~~=~~~',
+	'..B....B..',
+	'..........',
+	'.T#.T.T.#T'
+]);
+
+export const BAMBOO_SHRINE_GROVE_BOARD: BattleBoard = deepFreeze({
+	terrain: BAMBOO_SHRINE_GROVE_TERRAIN,
+	origin: deepFreeze({ x: -52.25, z: -14.75 })
+});
+
 /** The terrain's obstacle cells are the three shared training posts. */
 export const SECT_TRAINING_YARD_POST_CELLS: readonly Cell[] = deepFreeze(
 	SECT_TRAINING_YARD_TERRAIN.flatMap((row, z) =>
@@ -330,12 +360,24 @@ export function sectTrainingYardDimensions(
 	return { columns, rows: terrain.length };
 }
 
-/** World centre of one terrain cell; used by the renderer and the later overlay/picker. */
+/** Camera frame of one board: its centre and world size, for the fixed battle pose. */
+export function boardFrame(board: BattleBoard): { centre: Vec2; width: number; depth: number } {
+	const { columns, rows } = sectTrainingYardDimensions(board.terrain);
+	const width = columns * SECT_TRAINING_YARD_CELL_SIZE;
+	const depth = rows * SECT_TRAINING_YARD_CELL_SIZE;
+	return {
+		centre: { x: board.origin.x + width / 2, z: board.origin.z + depth / 2 },
+		width,
+		depth
+	};
+}
+
+/** World centre of one cell on the given board; used by the simulation, HUD and renderer. */
 export function sectTrainingYardCellCentre(
 	cell: Cell,
-	terrain: readonly string[] = SECT_TRAINING_YARD_TERRAIN
+	board: BattleBoard
 ): { x: number; z: number } {
-	const { columns, rows } = sectTrainingYardDimensions(terrain);
+	const { columns, rows } = sectTrainingYardDimensions(board.terrain);
 	if (
 		!Number.isInteger(cell.x) ||
 		!Number.isInteger(cell.z) ||
@@ -348,19 +390,19 @@ export function sectTrainingYardCellCentre(
 	}
 
 	return {
-		x: SECT_TRAINING_YARD_ORIGIN.x + (cell.x + 0.5) * SECT_TRAINING_YARD_CELL_SIZE,
-		z: SECT_TRAINING_YARD_ORIGIN.z + (cell.z + 0.5) * SECT_TRAINING_YARD_CELL_SIZE
+		x: board.origin.x + (cell.x + 0.5) * SECT_TRAINING_YARD_CELL_SIZE,
+		z: board.origin.z + (cell.z + 0.5) * SECT_TRAINING_YARD_CELL_SIZE
 	};
 }
 
-/** Inverse picker for the later pointer overlay: world point to cell, or null off-board. */
+/** Inverse picker for the pointer overlay: world point to a cell of the given board, or null. */
 export function sectTrainingYardCellAt(
 	position: { x: number; z: number },
-	terrain: readonly string[] = SECT_TRAINING_YARD_TERRAIN
+	board: BattleBoard
 ): Cell | null {
-	const { columns, rows } = sectTrainingYardDimensions(terrain);
-	const x = Math.floor((position.x - SECT_TRAINING_YARD_ORIGIN.x) / SECT_TRAINING_YARD_CELL_SIZE);
-	const z = Math.floor((position.z - SECT_TRAINING_YARD_ORIGIN.z) / SECT_TRAINING_YARD_CELL_SIZE);
+	const { columns, rows } = sectTrainingYardDimensions(board.terrain);
+	const x = Math.floor((position.x - board.origin.x) / SECT_TRAINING_YARD_CELL_SIZE);
+	const z = Math.floor((position.z - board.origin.z) / SECT_TRAINING_YARD_CELL_SIZE);
 	return x >= 0 && x < columns && z >= 0 && z < rows ? { x, z } : null;
 }
 
