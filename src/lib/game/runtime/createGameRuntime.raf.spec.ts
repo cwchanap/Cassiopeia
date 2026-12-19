@@ -12,6 +12,8 @@ import {
 	DEFAULT_HERO_ROSTER,
 	FULL_ROSTER,
 	cloneRoster,
+	BAMBOO_SHRINE_GROVE_BOARD,
+	boardFrame,
 	sectTrainingYardCellAt,
 	sectTrainingYardCellCentre,
 	SECT_TRAINING_YARD_BOARD
@@ -359,6 +361,47 @@ describe('game runtime frame ordering', () => {
 		pointer('click', 25 + screen.x, 40 + screen.y);
 		frame(3000);
 		expect(runtimeMocks.stepGame.mock.calls[2][3]).toEqual([]);
+		runtime.dispose();
+	});
+
+	it('maps a pointer onto the grove board while the bandits battle is active', () => {
+		const viewport = { width: 960, height: 640 };
+		const centre = boardFrame(BAMBOO_SHRINE_GROVE_BOARD).centre;
+		const pose = computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: { x: 0, z: 0 },
+			battle: { centre, active: centre, width: 15, depth: 12 }
+		});
+		const host = {
+			clientWidth: viewport.width,
+			clientHeight: viewport.height,
+			getBoundingClientRect: () => ({
+				left: 25,
+				top: 40,
+				width: viewport.width,
+				height: viewport.height
+			})
+		} as HTMLElement;
+		const runtime = createRuntime(vi.fn(), host);
+		const pointer = runtimeMocks.pointer!;
+		const world = sectTrainingYardCellCentre({ x: 5, z: 5 }, BAMBOO_SHRINE_GROVE_BOARD);
+		const screen = projectWorldToScreen({ x: world.x, y: 0, z: world.z }, pose, viewport);
+		pointer('click', 25 + screen.x, 40 + screen.y);
+		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
+			state.mode = {
+				kind: 'battle',
+				session: { phase: 'deployment', encounterId: 'bandits_at_the_gate' } as never
+			};
+		});
+		runtimeMocks.render.mockReturnValue({ pose, viewport });
+		frame(1000);
+		expect(runtimeMocks.stepGame.mock.calls[0][3]).toEqual([]);
+
+		pointer('click', 25 + screen.x, 40 + screen.y);
+		frame(2000);
+		expect(runtimeMocks.stepGame.mock.calls[1][3]).toEqual([
+			{ type: 'battleIntent', intent: { type: 'clickCell', cell: { x: 5, z: 5 } }, sequence: 1 }
+		]);
 		runtime.dispose();
 	});
 

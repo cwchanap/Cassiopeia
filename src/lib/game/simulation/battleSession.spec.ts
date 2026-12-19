@@ -12,6 +12,8 @@ import {
 	getMoveTargets,
 	getReachableCells,
 	getTurnOrder,
+	BAMBOO_SHRINE_GROVE_BOARD,
+	sectTrainingYardCellCentre,
 	type Cell,
 	type EncounterPlacements
 } from './battle';
@@ -19,6 +21,7 @@ import {
 	BATTLE_EFFECT_DURATION,
 	BATTLE_EVENT_DURATION,
 	battleActorCanAct,
+	battleShownPosition,
 	cancelBattleSelection,
 	createBattleSession,
 	selectBattle,
@@ -1853,5 +1856,36 @@ describe('accepted ui ticks', () => {
 			stepWithNotices(session, [{ type: 'retry' }, { type: 'return' }], quickSlots, retryNotices)
 		).toEqual({ type: 'retry' });
 		expect(retryNotices).toEqual([{ type: 'uiConfirm' }]);
+	});
+});
+
+describe('grove battle presentation', () => {
+	it('shows combat positions at the grove cell centres', () => {
+		const placements: EncounterPlacements = {
+			hero: { x: 4, z: 1 },
+			lu: { x: 3, z: 1 },
+			mei: { x: 5, z: 1 },
+			shi: { x: 6, z: 1 },
+			tao: { x: 4, z: 2 }
+		};
+		const session = createBattleSession(
+			createBattle(
+				createEncounterSetup(
+					'bandits_at_the_gate',
+					placements,
+					FULL_ROSTER,
+					createStarterItemProgress()
+				)
+			).state,
+			'bandits_at_the_gate'
+		);
+		expect(session.battle.fighters).toHaveLength(12);
+
+		for (const fighter of session.battle.fighters) {
+			const position = battleShownPosition(session, fighter.id);
+			const centre = sectTrainingYardCellCentre(fighter.cell, BAMBOO_SHRINE_GROVE_BOARD);
+			expect(position.x).toBeCloseTo(centre.x, 10);
+			expect(position.z).toBeCloseTo(centre.z, 10);
+		}
 	});
 });
