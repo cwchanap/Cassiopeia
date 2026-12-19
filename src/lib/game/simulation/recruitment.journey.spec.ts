@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { loadGameProgress, progressOf, saveGameProgress } from '$lib/game/runtime/save';
 import { createInitialGameState, stepGame, toHudSnapshot } from './state';
-import { isQuestLineOpen, lineStepFor } from './quest';
+import { isQuestLineOpen, lineStepFor, trackedQuest } from './quest';
 import { QUEST_LINES, QUEST_STEPS, getVillager } from './villageContent';
 import { DEFAULT_HERO_ROSTER, DISCIPLES, cloneRoster, getTurnOrder, joinDisciple } from './battle';
 import type {
@@ -242,6 +243,87 @@ describe('recruitment journey', () => {
 		expect(combat(state).result?.joinedName).toBeUndefined();
 		expect(combat(state).result?.questAdvanced).toBe(false);
 		expect(state.roster.map((entry) => entry.discipleId)).toEqual(['hero', 'lu']);
+	});
+});
+
+describe('recruitment save round trips', () => {
+	function memoryStorage(): Storage {
+		const values = new Map<string, string>();
+		return {
+			get length() {
+				return values.size;
+			},
+			clear() {
+				values.clear();
+			},
+			getItem(key: string) {
+				return values.get(key) ?? null;
+			},
+			key(index: number) {
+				return Array.from(values.keys())[index] ?? null;
+			},
+			removeItem(key: string) {
+				values.delete(key);
+			},
+			setItem(key: string, value: string) {
+				values.set(key, value);
+			}
+		};
+	}
+
+	function reloadFrom(state: GameState): GameState {
+		const storage = memoryStorage();
+		expect(saveGameProgress(progressOf(state), storage)).toBe(true);
+		const progress = loadGameProgress(storage);
+		return createInitialGameState(
+			progress.items,
+			progress.quest,
+			progress.roster,
+			progress.learnedArtIds,
+			progress.seenArtIds,
+			progress.firstWinsClaimed,
+			progress.questLines
+		);
+	}
+
+	it('round-trips a mid-errand save: Mei at two of three darts keeps the tracked quest', () => {
+		const state = firstDayComplete();
+		const darts = QUEST_LINES[0].steps[1].points!;
+
+		talkTo(state, 'junior_sister_mei');
+		finishDialogue(state, engagedLines(state, 'junior_sister_mei').length);
+		for (const dart of darts.slice(0, 2)) {
+			state.player.position = { x: dart.x - 0.3, z: dart.z };
+			stepGame(state, { ...idleInput, interact: true }, frame);
+		}
+		expect(state.questLines.mei_darts).toEqual({ stepIndex: 1, stepProgress: 2 });
+
+		const trackedBefore = trackedQuest(state);
+		const reloaded = reloadFrom(state);
+
+		expect(reloaded.questLines.mei_darts).toEqual({ stepIndex: 1, stepProgress: 2 });
+		expect(trackedQuest(reloaded)).toEqual(trackedBefore);
+	});
+
+	it('round-trips a post-bandits save: the closed line, loot and tracked quest survive', () => {
+		const state = firstDayComplete();
+		state.roster = companionRoster(4);
+
+		talkTo(state, 'elder_shen');
+		finishDialogue(state, engagedLines(state, 'elder_shen').length);
+		deployment(state);
+		stepGame(state, battleInput([{ type: 'beginBattle' }]), frame);
+		forceWin(state, { x: 4, z: 2 });
+		expect(state.questLines.bandits_at_the_gate).toEqual({ stepIndex: 1, stepProgress: 0 });
+		expect(state.items.inventory.jade_coin).toBe(50);
+
+		const trackedBefore = trackedQuest(state);
+		const reloaded = reloadFrom(state);
+
+		expect(reloaded.questLines).toEqual(state.questLines);
+		expect(reloaded.firstWinsClaimed).toEqual(state.firstWinsClaimed);
+		expect(reloaded.items.inventory.jade_coin).toBe(50);
+		expect(trackedQuest(reloaded)).toEqual(trackedBefore);
 	});
 });
 
