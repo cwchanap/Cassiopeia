@@ -624,9 +624,9 @@ test("shows the disciples at their posts while Mei's errand is tracked", async (
 		`Mei's errand route leg to ${waypoint.x},${waypoint.z}`,
 		() => walker.near(waypoint, firstDart)
 	);
-	// Dart capture overlook probed walkable from Mei's post (moveThroughWorld, residual 0 m):
-	// all three dart meshes project in frame from here at both capture viewports.
-	const dartSpot: Vec2 = { x: 16, z: 5.5 };
+	// Dart capture overlook probed walkable from the bank lane (moveThroughWorld, residual 0 m):
+	// two dart meshes project into the HUD-free mid frame from here at both capture viewports.
+	const dartSpot: Vec2 = { x: 14, z: 11 };
 	await walker.steerTowards(
 		dartSpot,
 		firstDart,
