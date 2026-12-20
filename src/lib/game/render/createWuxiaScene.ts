@@ -879,7 +879,7 @@ function createGroveDressing(
 		new THREE.PlaneGeometry(cell, cell).rotateX(-Math.PI / 2),
 		resources
 	);
-	const plankGeometry = geometry(new THREE.BoxGeometry(cell * 0.9, 0.06, cell), resources);
+	const plankGeometry = geometry(new THREE.BoxGeometry(cell * 0.9, 0.016, cell), resources);
 	for (const [z, row] of board.terrain.entries()) {
 		for (const [x, char] of [...row].entries()) {
 			const centre = sectTrainingYardCellCentre({ x, z }, board);
@@ -891,14 +891,16 @@ function createGroveDressing(
 			} else if (char === '~') {
 				const water = new THREE.Mesh(waterGeometry, materials.water);
 				water.name = 'grove-water';
-				water.position.set(centre.x, -0.1, centre.z);
+				// Must clear the GLB ground layers (meadow -0.065, earth -0.018, stone -0.006,
+				// scripts/build_wuxia_assets.py) yet stay under the plank, tiles and grid lines.
+				water.position.set(centre.x, 0.012, centre.z);
 				group.add(water);
 			} else if (char === '=') {
 				const plank = new THREE.Mesh(plankGeometry, materials.wood);
 				plank.name = 'grove-plank';
-				// Top (0.03) stays below the highlight tiles (0.033) and grid lines (0.035) so the
-				// crossing keeps its battle cues; the water plane (-0.1) stays below the plank.
-				plank.position.set(centre.x, 0, centre.z);
+				// Bottom (0.014) stays above the water (0.012); top (0.03) stays below the highlight
+				// tiles (0.033) and grid lines (0.035) so the crossing keeps its battle cues.
+				plank.position.set(centre.x, 0.022, centre.z);
 				group.add(plank);
 			}
 		}
