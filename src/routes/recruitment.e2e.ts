@@ -581,7 +581,7 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 	await attachHudShot(page, testInfo, 'bandits-combat');
 });
 
-test("shows the disciples at their posts while Mei's errand is tracked", async ({
+test("tracks Mei's errand in the village and captures her post, the darts and her dialogue", async ({
 	page
 }, testInfo) => {
 	test.setTimeout(RECRUIT_TIMEOUT);
@@ -647,6 +647,8 @@ test("shows the disciples at their posts while Mei's errand is tracked", async (
 		'the final approach to Junior Sister Mei',
 		() => walker.promptIs('Press E to speak with Junior Sister Mei')
 	);
+	// Mei at her post under her name tag before the dialogue scroll covers the frame.
+	await attachHudShot(page, testInfo, 'village-mei-post');
 
 	// The collect step targets the darts, so E opens Mei's own dialogue under the errand context.
 	await page.keyboard.press('e');
