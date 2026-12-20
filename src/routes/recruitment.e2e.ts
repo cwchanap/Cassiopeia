@@ -647,9 +647,6 @@ test("shows the disciples at their posts while Mei's errand is tracked", async (
 		'the final approach to Junior Sister Mei',
 		() => walker.promptIs('Press E to speak with Junior Sister Mei')
 	);
-	// From the probed overlook: at least two dart meshes in frame on the river bank (all three
-	// at both capture viewports), with Mei's tracked errand marker on the first dart.
-	await attachHudShot(page, testInfo, 'village-mei-post-darts');
 
 	// The collect step targets the darts, so E opens Mei's own dialogue under the errand context.
 	await page.keyboard.press('e');
