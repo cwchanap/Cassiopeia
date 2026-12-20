@@ -13,7 +13,12 @@ import {
 import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { createInitialQuestLines } from '$lib/game/simulation/quest';
 import type { Vec2 } from '$lib/game/simulation/types';
-import { QUEST_STEPS, SHRINE_BELL, getVillager } from '$lib/game/simulation/villageContent';
+import {
+	MEI_DART_POINTS,
+	QUEST_STEPS,
+	SHRINE_BELL,
+	getVillager
+} from '$lib/game/simulation/villageContent';
 import {
 	BATTLE_HEAD_ANCHOR_HEIGHT,
 	computeWuxiaCameraPose,
@@ -29,7 +34,14 @@ import { cellClick, expectCellHit, expectPlacement, readPlayerPosition } from '.
 const RECRUIT_TIMEOUT = 780_000;
 const BANDIT_TIMEOUT = 300_000;
 const LEG_TIMEOUT = 300_000;
-const VIEWPORT = { width: 1600, height: 900 };
+// Acceptance captures rerun these journeys at a second viewport by exporting
+// CASSIOPEIA_E2E_VIEWPORT=<width>x<height>; the default stays the 1600x900 journey viewport.
+const VIEWPORT = (() => {
+	const match = /^(\d+)x(\d+)$/.exec(process.env.CASSIOPEIA_E2E_VIEWPORT ?? '');
+	return match
+		? { width: Number(match[1]), height: Number(match[2]) }
+		: { width: 1600, height: 900 };
+})();
 // Intermediate waypoints stop one lane-width early; the final approach ends on Lan's prompt.
 const ARRIVAL_METRES = 1.2;
 const STEER_DEADZONE_METRES = 0.15;
@@ -257,6 +269,15 @@ test('recruits Lan for Auntie Qin and keeps her through a reload', async ({ page
 	const lan = getVillager('sister_lan');
 	await expect(chip).toContainText('Ask Auntie Qin about Sister Lan');
 
+	// The seeded companions stand at their posts: Shi, Tao and Lu name tags project in view at
+	// spawn (WorldAnchors renders an anchor only for an in-view villager).
+	for (const id of ['brother_shi', 'brother_tao', 'senior_brother_lu'] as const) {
+		await expect(
+			page.locator(`[data-testid="world-anchor"][data-villager-id="${id}"]`)
+		).toBeVisible();
+	}
+	await attachHudShot(page, testInfo, 'village-spawn-disciples');
+
 	// Calibrate from the known spawn-to-Qin offset, then walk the errand through the live marker.
 	const mapScale = await calibrateMapScale(page, qin.position, { x: 0, z: 0 });
 	const walker = createWalker(page, mapScale);
@@ -317,6 +338,9 @@ test('recruits Lan for Auntie Qin and keeps her through a reload', async ({ page
 	await page.keyboard.press('e');
 	await advanceFrame(page);
 	await expect(page.getByTestId('game-prompt')).toContainText('Auntie Qin sent you?');
+	// A disciple villager's dialogue carries the portrait cell over the speaking lines.
+	await expect(page.getByTestId('dialogue-portrait')).toBeVisible();
+	await attachHudShot(page, testInfo, 'dialogue-disciple-portrait');
 	await page.keyboard.press('e');
 	await advanceFrame(page);
 	await expect(page.getByTestId('game-prompt')).toContainText('Sit with me a while');
@@ -534,4 +558,66 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 		60_000
 	).toBe(true);
 	await attachHudShot(page, testInfo, 'bandits-combat');
+});
+
+test("shows the disciples at their posts and Mei's practice darts while her errand is tracked", async ({
+	page
+}, testInfo) => {
+	test.setTimeout(RECRUIT_TIMEOUT);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.clock.install();
+	// First day complete, hero + Lu: Mei's talk step is already done, so her errand is the tracked
+	// line at its collect step and the three dart meshes sit on the river's west bank.
+	const questLines = createInitialQuestLines();
+	questLines.mei_darts = { stepIndex: 1, stepProgress: 0 };
+	const progress = {
+		items: createStarterItemProgress(),
+		quest: { stepIndex: QUEST_STEPS.length, stepProgress: 0 },
+		questLines,
+		roster: joinDisciple(cloneRoster(DEFAULT_HERO_ROSTER), 'lu'),
+		learnedArtIds: [],
+		seenArtIds: ['sect_sword_form', 'sect_breathing'],
+		firstWinsClaimed: []
+	};
+	await seedV5(page, progress);
+	await page.goto('/');
+	await boot(page);
+
+	const chip = page.getByTestId('objective-chip');
+	const mei = getVillager('junior_sister_mei');
+	// The tracked collect step aims at the first dart, which stays on-map from spawn to Mei's post.
+	const firstDart = MEI_DART_POINTS[0];
+	await expect(chip).toContainText("Junior Sister Mei's Darts");
+	await expect(chip).toContainText('Pick up the three practice darts');
+	await expect(page.getByTestId('open-quests')).toContainText("Brother Shi's Challenge");
+
+	const mapScale = await calibrateMapScale(page, firstDart, { x: 0, z: 0 });
+	const walker = createWalker(page, mapScale);
+
+	// The probed walkable lane from the yard to Mei's bridge-end post (moveThroughWorld in
+	// world.spec.ts style): east along the spawn lane, then east along her bank lane.
+	const waypoint: Vec2 = { x: 8, z: 2.5 };
+	await walker.steerTowards(
+		waypoint,
+		firstDart,
+		`Mei's errand route leg to ${waypoint.x},${waypoint.z}`,
+		() => walker.near(waypoint, firstDart)
+	);
+	await walker.steerTowards(
+		mei.position,
+		firstDart,
+		'the final approach to Junior Sister Mei',
+		() => walker.promptIs('Press E to speak with Junior Sister Mei')
+	);
+	// Mei at her post with the collect-step dart meshes on the bank behind her errand marker.
+	await attachHudShot(page, testInfo, 'village-mei-post-darts');
+
+	// The collect step targets the darts, so E opens Mei's own dialogue under the errand context.
+	await page.keyboard.press('e');
+	await advanceFrame(page);
+	await expect(page.getByTestId('dialogue-scroll')).toBeVisible();
+	await expect(page.getByTestId('dialogue-portrait')).toBeVisible();
+	await attachHudShot(page, testInfo, 'dialogue-disciple-portrait-mei');
+	await expect(page.getByTestId('dialogue-quest-context')).toContainText('Pick Up the Darts');
+	await expect(page.getByTestId('dialogue-quest-context')).toContainText('Step 2 of 3');
 });
