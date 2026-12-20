@@ -179,7 +179,8 @@ export const DEFAULT_HERO_ROSTER: readonly RosterEntry[] = deepFreeze([
 	}
 ]);
 
-/** Every catalog disciple with their starting arts, granted once when the quest ends. */
+/** Every catalog disciple with their starting arts; `FULL_ROSTER` itself is a test seed —
+ * production joins happen one disciple at a time through `joinDisciple`. */
 export const FULL_ROSTER: readonly RosterEntry[] = deepFreeze(
 	Object.values(DISCIPLES).map((disciple) => ({
 		discipleId: disciple.id,
@@ -191,7 +192,7 @@ export const FULL_ROSTER: readonly RosterEntry[] = deepFreeze(
 /**
  * Pure recruitment: joins one catalog disciple with their starting arts, keeping the roster in
  * catalog order and never touching the input. An already-joined disciple returns an unchanged
- * copy. The state wiring lands with the quest lines; this stays the single join rule.
+ * copy. This is the single join rule: there is no automatic grant anywhere else.
  */
 export function joinDisciple(
 	roster: readonly RosterEntry[],

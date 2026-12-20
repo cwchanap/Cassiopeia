@@ -21,7 +21,8 @@ import type { Vec2 } from '$lib/game/simulation/types';
  * Helpers shared by the Playwright journey specs (HPA-1320 task 7 review): the minimap position
  * read from the first-day journey, the deployment-board projection shared by squad-practice and
  * the battle-audio journey, and the deployment placement click/expect helpers. Moved, not
- * rewritten — each body is behaviourally identical to the definition it replaces.
+ * rewritten — the bodies keep their behaviour, and `deploymentPoint` deliberately keeps the
+ * stricter out-of-view throw below (the originals differed; squad-practice passes green).
  */
 
 /**

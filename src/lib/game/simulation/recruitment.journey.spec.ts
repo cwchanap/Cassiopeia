@@ -367,14 +367,15 @@ describe('bandits at the gate journey', () => {
 
 	it('pays nothing on defeat, stays open, and Retry reopens the deployment', () => {
 		const state = seedAt(4);
-		const pillsBefore = state.items.inventory.lesser_healing_pill;
 
 		talkToShenForDeployment(state);
 		beginDeployment(state);
 
+		// The name promises the whole persistent projection: a defeat writes none of it.
+		const progressBefore = JSON.stringify(progressOf(state));
 		combat(state).result = { outcome: 'defeat', rewards: [], questAdvanced: false, rounds: 3 };
 		stepGame(state, idleInput, frame);
-		expect(state.items.inventory.lesser_healing_pill).toBe(pillsBefore);
+		expect(JSON.stringify(progressOf(state))).toBe(progressBefore);
 		expect(isQuestLineOpen(QUEST_LINES[4], state)).toBe(true);
 
 		stepGame(state, battleInput([{ type: 'retry' }]), frame);
