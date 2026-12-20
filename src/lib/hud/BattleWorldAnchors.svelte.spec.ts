@@ -6,12 +6,18 @@ import {
 	projectWorldToScreen
 } from '$lib/game/render/camera';
 import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
-import { sectTrainingYardCellCentre, SECT_TRAINING_YARD_BOARD } from '$lib/game/simulation/battle';
+import {
+	ENCOUNTERS,
+	boardFrame,
+	sectTrainingYardCellCentre,
+	SECT_TRAINING_YARD_BOARD
+} from '$lib/game/simulation/battle';
 import type { HudBattle } from '$lib/game/simulation/types';
 import { battleLayout, getBattleInsets } from './layout';
 import {
 	createBattleHud,
 	createBattleHudWithForecast,
+	createBanditBattleHud,
 	createHudHost,
 	createSquadBattleHud
 } from './battleFixture';
@@ -890,6 +896,14 @@ describe('BattleWorldAnchors', () => {
 			actedIds: [],
 			nextRound: [],
 			forecast: null,
+			// The cursor rides with the relocated active fighter, as the live HUD shows Start on
+			// the acting fighter's own cell; the stale fixture tag would sit under Mei's head.
+			cellTag: {
+				...base.cellTag,
+				cell: { x: 0, z: 0 },
+				world: sectTrainingYardCellCentre({ x: 0, z: 0 }, SECT_TRAINING_YARD_BOARD),
+				terrain: 'ground' as const
+			},
 			fighters: { hero, mei, practice_palm_2: palm }
 		};
 		const frame = frameFor(battle, 1600, 900);
@@ -950,6 +964,46 @@ describe('BattleWorldAnchors', () => {
 					host.querySelector(`[data-testid="battle-plate-link-${id}"]`) !== null,
 					`${id} link`
 				).toBe(displaced);
+			}
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('keeps the grove opening cell tag off every fighter nameplate at 1180x720', async () => {
+		// The actual grove opening: the bandits fixture on its authored starting cells, the cursor
+		// on the active fighter's cell, framed by the grove board's own combat pose — the capture
+		// viewport where the Start tag painted over Blade 1's name.
+		const battle = createBanditBattleHud();
+		const viewport = { width: 1180, height: 720 };
+		const grove = boardFrame(ENCOUNTERS.bandits_at_the_gate.board);
+		const pose = computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: { x: 0, z: 0 },
+			viewport,
+			battle: {
+				centre: grove.centre,
+				active: battle.fighters[battle.activeId].position,
+				width: grove.width,
+				depth: grove.depth,
+				insets: getBattleInsets(viewport, 'combat')
+			}
+		});
+		const frame = { pose, viewport };
+		const host = createHudHost(viewport.width, viewport.height);
+		const view = render(BattleWorldAnchors, { target: host, props: { battle, frame } });
+		try {
+			const tag = host.querySelector<HTMLElement>('[data-testid="battle-cell-tag"]');
+			expect(tag).not.toBeNull();
+			const tagBox = tag!.getBoundingClientRect();
+			const cards = [...host.querySelectorAll<HTMLElement>('[data-testid^="battle-plate-card-"]')];
+			expect(cards.length).toBeGreaterThan(1);
+			for (const card of cards) {
+				expect(
+					overlaps(tagBox, card.getBoundingClientRect()),
+					`cell tag overlaps ${card.dataset.fighterId}'s nameplate`
+				).toBe(false);
 			}
 		} finally {
 			await view.unmount();

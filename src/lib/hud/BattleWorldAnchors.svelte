@@ -79,6 +79,34 @@
 		}
 		return sides;
 	});
+	const cellTag = $derived<{ tag: HudBattleCellTag; screen: WuxiaScreenPoint } | null>(
+		!battle.result && battle.cellTag
+			? (() => {
+					const screen = project(battle.cellTag.world, 0.035);
+					return screen ? { tag: battle.cellTag, screen } : null;
+				})()
+			: null
+	);
+	// The tag paints above plates by design, so its rectangle is reserved before any plate is
+	// placed; the 96 x 20 estimate is generous against the real tag (~77 x 17 px) and the -5 px
+	// gap matches the tag's own translate offset.
+	const cellTagRect = $derived.by<{
+		left: number;
+		right: number;
+		top: number;
+		bottom: number;
+	} | null>(() => {
+		if (!cellTag) return null;
+		const width = 96;
+		const height = 20;
+		const bottom = cellTag.screen.y - 5;
+		return {
+			left: cellTag.screen.x - width / 2,
+			right: cellTag.screen.x + width / 2,
+			top: bottom - height,
+			bottom
+		};
+	});
 	// Ten actual fighters keep every plate at its own projected head when it fits. A colliding
 	// plate is compacted first, then steps to a nearby free slot; only a displaced plate draws a
 	// link back to its fighter so shared names cannot be confused.
@@ -97,7 +125,8 @@
 		type PlateRect = { left: number; right: number; top: number; bottom: number };
 		type Attempt = { size: PlateSize; strategy: 'head' | 'local' | 'free' };
 		const clear = layout.clear;
-		const placed: PlateRect[] = [];
+		// The reserved tag rect participates as a placed box, so every strategy avoids it too.
+		const placed: PlateRect[] = cellTagRect ? [cellTagRect] : [];
 		const heads = plates.map((entry) => ({ id: entry.fighter.id, screen: entry.screen }));
 		// Keep every other fighter's head uncovered so a displaced plate's link endpoint stays
 		// visible above the board instead of disappearing under a nearby plate.
@@ -252,14 +281,6 @@
 		}
 		return layouts;
 	});
-	const cellTag = $derived<{ tag: HudBattleCellTag; screen: WuxiaScreenPoint } | null>(
-		!battle.result && battle.cellTag
-			? (() => {
-					const screen = project(battle.cellTag.world, 0.035);
-					return screen ? { tag: battle.cellTag, screen } : null;
-				})()
-			: null
-	);
 	const flanks = $derived.by(() => {
 		const seals: Record<string, { glyph: string; label: string }> = {};
 		for (const hit of battle.forecast?.hits ?? []) {
