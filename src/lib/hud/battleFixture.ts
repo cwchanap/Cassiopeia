@@ -88,14 +88,13 @@ export function createDeploymentHud(
 	return createDeploymentSnapshot(edit).deployment!;
 }
 
-/** Hero plus five companions on the authored bandit starting cells. */
+/** Hero plus four companions on the authored bandit starting cells: the production cap of five. */
 const BANDIT_PLACEMENTS: EncounterPlacements = {
 	hero: { x: 4, z: 1 },
 	lu: { x: 3, z: 1 },
 	mei: { x: 5, z: 1 },
 	shi: { x: 6, z: 1 },
-	lan: { x: 4, z: 2 },
-	tao: { x: 5, z: 2 }
+	lan: { x: 4, z: 2 }
 };
 
 /** The real authored bandit combat HUD, derived from the full six-disciple roster. */
