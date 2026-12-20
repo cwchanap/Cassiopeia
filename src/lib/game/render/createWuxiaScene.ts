@@ -1405,7 +1405,8 @@ export function syncMarkers(
 
 /** One small thrown dart per authored Mei pickup; the render loop drives visibility. */
 function createPracticeDarts(resources: SceneResources): THREE.Mesh[] {
-	const dartGeometry = geometry(new THREE.ConeGeometry(0.045, 0.42, 6), resources);
+	// Sized to read as darts on the river bank from the fixed isometric camera at capture sizes.
+	const dartGeometry = geometry(new THREE.ConeGeometry(0.08, 0.85, 6), resources);
 	const dartMaterial = material(
 		new THREE.MeshStandardMaterial({ color: 0xb98a3e, roughness: 0.55 }),
 		resources
@@ -1414,7 +1415,8 @@ function createPracticeDarts(resources: SceneResources): THREE.Mesh[] {
 		const dart = new THREE.Mesh(dartGeometry, dartMaterial);
 		dart.name = 'quest-dart';
 		dart.userData.point = { ...point };
-		dart.position.set(point.x, 0.19, point.z);
+		// Tip sinks into the bank: half-length tilted by 0.3 rad from vertical sits the nose at ground.
+		dart.position.set(point.x, 0.4, point.z);
 		dart.rotation.set(Math.PI - 0.3, index * 1.1, 0);
 		dart.visible = false;
 		return dart;
