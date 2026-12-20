@@ -735,6 +735,11 @@ describe('BattleHud', () => {
 		const objective = page.getByTestId('battle-objective');
 		await expect.element(objective).toHaveTextContent('敌 Bandits at the Gate');
 		await expect.element(objective).toHaveTextContent('Drive the bandits from the shrine grove');
+		// Assistive technology hears the encounter name; only the Hanzi glyph is decorative.
+		const eyebrow = document.querySelector<HTMLElement>('.objective .eyebrow')!;
+		expect(eyebrow.getAttribute('aria-hidden')).toBeNull();
+		expect(eyebrow.textContent).toContain('Bandits at the Gate');
+		expect(eyebrow.querySelector('[aria-hidden="true"]')?.textContent).toBe('敌');
 	});
 
 	it.each([

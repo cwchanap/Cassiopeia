@@ -57,7 +57,10 @@
 	{:else}
 		<BattleTurnOrder {battle} />
 		<aside class="objective paper-panel" data-testid="battle-objective">
-			<span class="eyebrow hanzi-small" aria-hidden="true">{battle.hanzi} {battle.name}</span>
+			<span class="eyebrow hanzi-small">
+				<span aria-hidden="true">{battle.hanzi}</span>
+				{battle.name}
+			</span>
 			<strong>{battle.objective}</strong>
 			<span class="remaining" data-testid="battle-remaining"
 				>{battle.remainingFoes} {battle.remainingFoes === 1 ? 'foe' : 'foes'} remaining</span
