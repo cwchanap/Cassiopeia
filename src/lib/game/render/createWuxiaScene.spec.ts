@@ -1782,14 +1782,20 @@ describe('scene lifecycle', () => {
 		handle.dispose();
 	});
 
-	test('keeps the grove plank below the crossing battle cues', () => {
+	test('keeps the stream above the ground and below the plank, tiles and grid lines', () => {
 		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
 		const { handle, scene } = createScene();
 
-		// The opaque plank must not bury the crossing's range/target highlights or grid lines, and
-		// the stream stays below it. Heights are read off the built objects so either regression fails.
+		// The full stacking order: ground-top < water < plank bottom < plank top < tiles < grid.
+		// Heights are read off the built objects so either regression fails; ground-top is the
+		// highest GLB ground layer (stone -0.006, scripts/build_wuxia_assets.py) the stream must
+		// clear — on the real build the water plane hid under every ground layer and read as walkable.
+		const groundTop = -0.006;
+		const waterY = scene.getObjectByName('grove-water')!.position.y;
 		const plank = scene.getObjectByName('grove-plank') as THREE.Mesh;
 		const halfThickness = (plank.geometry as THREE.BoxGeometry).parameters.height / 2;
+		const plankBottom = plank.position.y - halfThickness;
+		const plankTop = plank.position.y + halfThickness;
 		const board = scene.getObjectByName('battle-board-10x8')!;
 		const grid = board.children.find(
 			(child) => child.type === 'LineSegments'
@@ -1805,11 +1811,11 @@ describe('scene lifecycle', () => {
 		expect(grid.geometry.getAttribute('position').count).toBe((columns + 1) * 2 + (rows + 1) * 2);
 		const tileY = Math.min(...tiles.map((tile) => tile.position.y));
 		const gridY = grid.geometry.getAttribute('position').getY(0);
-		expect(plank.position.y + halfThickness).toBeLessThan(tileY);
-		expect(plank.position.y + halfThickness).toBeLessThan(gridY);
-		expect(plank.position.y - halfThickness).toBeGreaterThan(
-			scene.getObjectByName('grove-water')!.position.y
-		);
+		expect(groundTop).toBeLessThan(waterY);
+		expect(waterY).toBeLessThan(plankBottom);
+		expect(plankBottom).toBeLessThan(plankTop);
+		expect(plankTop).toBeLessThan(tileY);
+		expect(tileY).toBeLessThan(gridY);
 
 		handle.dispose();
 	});
