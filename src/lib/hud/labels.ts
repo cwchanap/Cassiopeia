@@ -80,7 +80,6 @@ export const BATTLE_PORTRAITS: Record<string, PortraitCell> = {
 
 /** Supported hanzi for battle chrome; every value is in the shipped font subset. */
 export const BATTLE_HANZI_LABELS = {
-	spar: '切磋',
 	victory: '胜',
 	guard: '守',
 	gather: '蓄',

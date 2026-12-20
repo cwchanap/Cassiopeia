@@ -188,6 +188,19 @@ function createWalker(page: Page, mapScale: number) {
 	return { promptIs, near, steerTowards };
 }
 
+/** The page must not scroll horizontally during deployment or combat, at either viewport. */
+async function expectDeploymentAndBodyFit(page: Page): Promise<void> {
+	const fit = await page.evaluate(() => ({
+		document: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+		body: document.body.scrollWidth <= document.body.clientWidth
+	}));
+	expect(
+		fit.document,
+		`documentElement scrollWidth fits clientWidth at ${page.viewportSize()?.width}x${page.viewportSize()?.height}`
+	).toBe(true);
+	expect(fit.body, `body scrollWidth fits clientWidth`).toBe(true);
+}
+
 /**
  * The fixed deployment pose centres the bandits encounter's grove board with no fighter follow, so
  * it is projectable; the same projection serves the placement click and the authored enemy cells.
@@ -422,12 +435,16 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 	const mapScale = await calibrateMapScale(page, elder.position, { x: 0, z: 0 });
 	const walker = createWalker(page, mapScale);
 
-	// The seeded coin stock reads in the bag's Coin section.
+	// The seeded coin stock reads in the bag's Coin section. The Coin row sits below the bag
+	// panel's scroll fold, so bring it into view and prove its medallion is on screen before the
+	// capture, at both viewports.
 	await page.getByTestId('bag-toggle').click();
 	await advanceFrame(page);
 	await expect(page.getByTestId('bag-panel')).toBeVisible();
 	await expect(page.getByTestId('bag-currency')).toContainText('Jade Coin');
 	await expect(page.getByTestId('bag-currency')).toContainText('x40');
+	await page.getByTestId('bag-currency').scrollIntoViewIfNeeded();
+	await expect(page.locator('[data-testid="bag-currency"] .item-medallion')).toBeInViewport();
 	await attachHudShot(page, testInfo, 'bandits-bag-coin');
 	await page.getByTestId('bag-close').click();
 	await advanceFrame(page);
@@ -459,6 +476,8 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 	// encounter name during deployment, so the grouped opponents and the place cap stand in.
 	const deployment = page.getByTestId('deployment-hud');
 	await framePoll(page, () => deployment.count()).toBe(1);
+	// No horizontal overflow during deployment (document and body), at both viewports.
+	await expectDeploymentAndBodyFit(page);
 	await expect(page.getByTestId('deployment-banner')).toContainText('Deployment');
 	await expect(page.getByTestId('deployment-banner')).toContainText(
 		'Place up to 5 disciples on jade cells'
@@ -487,6 +506,8 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 	await page.getByTestId('deployment-begin').click();
 	const battleHud = page.getByTestId('battle-hud');
 	await framePoll(page, () => battleHud.count()).toBe(1);
+	// No horizontal overflow once the combat HUD is live either.
+	await expectDeploymentAndBodyFit(page);
 	await expect(page.getByTestId('battle-objective')).toContainText('Bandits at the Gate');
 	await expect(page.getByTestId('battle-objective')).toContainText(
 		'Drive the bandits from the shrine grove'
@@ -560,7 +581,7 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 	await attachHudShot(page, testInfo, 'bandits-combat');
 });
 
-test("shows the disciples at their posts and Mei's practice darts while her errand is tracked", async ({
+test("shows the disciples at their posts while Mei's errand is tracked", async ({
 	page
 }, testInfo) => {
 	test.setTimeout(RECRUIT_TIMEOUT);
@@ -603,13 +624,24 @@ test("shows the disciples at their posts and Mei's practice darts while her erra
 		`Mei's errand route leg to ${waypoint.x},${waypoint.z}`,
 		() => walker.near(waypoint, firstDart)
 	);
+	// Dart capture overlook probed walkable from Mei's post (moveThroughWorld, residual 0 m):
+	// all three dart meshes project in frame from here at both capture viewports.
+	const dartSpot: Vec2 = { x: 16, z: 5.5 };
+	await walker.steerTowards(
+		dartSpot,
+		firstDart,
+		`Mei's errand route leg to the dart overlook ${dartSpot.x},${dartSpot.z}`,
+		() => walker.near(dartSpot, firstDart)
+	);
+	await attachHudShot(page, testInfo, 'village-mei-post-darts');
 	await walker.steerTowards(
 		mei.position,
 		firstDart,
 		'the final approach to Junior Sister Mei',
 		() => walker.promptIs('Press E to speak with Junior Sister Mei')
 	);
-	// Mei at her post with the collect-step dart meshes on the bank behind her errand marker.
+	// From the probed overlook: at least two dart meshes in frame on the river bank (all three
+	// at both capture viewports), with Mei's tracked errand marker on the first dart.
 	await attachHudShot(page, testInfo, 'village-mei-post-darts');
 
 	// The collect step targets the darts, so E opens Mei's own dialogue under the errand context.
