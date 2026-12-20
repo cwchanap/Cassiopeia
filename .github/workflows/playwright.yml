@@ -155,12 +155,12 @@ jobs:
           retention-days: 14
 
   recruitment:
-    # The recruitment journeys declare 18 minutes of test budgets (780s + 300s) and run isolated
-    # from the default suite on the same Ubuntu 24.04 image; one worker at a time.
+    # The recruitment journeys declare 31 minutes of test budgets (780s + 780s + 300s) and run
+    # isolated from the default suite on the same Ubuntu 24.04 image; one worker at a time.
     runs-on: ubuntu-24.04
-    # 25-minute ceiling: 18 min test budgets plus build/preview startup, browser install and
+    # 40-minute ceiling: 31 min test budgets plus build/preview startup, browser install and
     # reports.
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
         with:
