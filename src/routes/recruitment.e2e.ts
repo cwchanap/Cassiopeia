@@ -633,7 +633,7 @@ test("shows the disciples at their posts while Mei's errand is tracked", async (
 		`Mei's errand route leg east to ${dartLane.x},${dartLane.z}`,
 		() => walker.near(dartLane, firstDart)
 	);
-	const dartSpot: Vec2 = { x: 14, z: 10 };
+	const dartSpot: Vec2 = { x: 14, z: 12 };
 	await walker.steerTowards(
 		dartSpot,
 		firstDart,
