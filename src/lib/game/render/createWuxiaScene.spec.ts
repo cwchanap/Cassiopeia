@@ -261,8 +261,8 @@ function ringMaterialName(ring: THREE.Object3D): string {
 	return (((ring.children[0] as THREE.Mesh).material as THREE.Material).name ?? '') as string;
 }
 
-// The scene dresses exactly these villagers; the four disciple villagers join the cast with
-// the renderer dressing task, so villager loops follow the dressed cast, not all content.
+// The five static GLB villager meshes; the four disciple villagers use procedural battle
+// actors placed during render(), so villager loops follow the dressed cast, not all content.
 const DRESSED_VILLAGER_IDS = [
 	'elder_shen',
 	'senior_brother_lu',
@@ -1410,6 +1410,29 @@ describe('scene lifecycle', () => {
 		handle.render(state, 1 / 60);
 		expect(jade.visible).toBe(false);
 		expect(ringMaterialName(scene.getObjectByName('battle-hero-ring')!)).toBe('battle-ring-squad');
+		handle.dispose();
+	});
+
+	test('clears combat highlight tiles when a battle switches back to deployment', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+		const state = createInitialGameState();
+		state.mode = { kind: 'battle', session: practiceCombatSession(state) };
+		handle.render(state, 1 / 60);
+
+		const yard = scene.getObjectByName('battle-board-8x8')!;
+		const tiles = yard.children.filter(
+			(child): child is THREE.Mesh =>
+				child instanceof THREE.Mesh && child.geometry.type === 'PlaneGeometry'
+		);
+		expect(tiles).toHaveLength(64);
+		expect(tiles.some((tile) => tile.visible)).toBe(true);
+
+		state.mode = { kind: 'battle', session: createDeploymentSession('practice_spar') };
+		handle.render(state, 1 / 60);
+
+		expect(yard.visible).toBe(true);
+		expect(tiles.every((tile) => !tile.visible)).toBe(true);
 		handle.dispose();
 	});
 

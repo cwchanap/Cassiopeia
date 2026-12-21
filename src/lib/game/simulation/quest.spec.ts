@@ -386,6 +386,21 @@ describe('quest line unlocks', () => {
 		expect(isQuestLineOpen(bandits, four)).toBe(true);
 	});
 
+	it('keeps companion-gated lines closed while the first day is active', () => {
+		const bandits = QUEST_LINES[4];
+		const state = lineState({ stepIndex: 0, stepProgress: 0 }, [
+			{ discipleId: 'hero', externalArtId: 'sect_sword_form', internalArtId: 'sect_breathing' },
+			{ discipleId: 'lu', externalArtId: 'monk_staff', internalArtId: 'iron_body' },
+			{ discipleId: 'mei', externalArtId: 'willow_darts', internalArtId: 'flowing_cloud_steps' },
+			{ discipleId: 'shi', externalArtId: 'stone_palm', internalArtId: 'iron_body' },
+			{ discipleId: 'lan', externalArtId: 'sect_sword_form', internalArtId: 'sect_breathing' }
+		]);
+
+		expect(isQuestLineOpen(bandits, state)).toBe(false);
+		expect(openQuestLines(state).map((line) => line.id)).not.toContain('bandits_at_the_gate');
+		expect(lineStepFor(state, 'elder_shen')).toBeNull();
+	});
+
 	it('treats a completed line as closed forever', () => {
 		const state = lineState({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 		state.questLines = {
@@ -425,6 +440,25 @@ describe('advanceOpenLines', () => {
 		expect(state.questLines.shi_spar).toEqual({ stepIndex: 1, stepProgress: 0 });
 		expect(state.roster.map((entry) => entry.discipleId)).toEqual(['hero', 'shi']);
 		expect(isQuestLineOpen(QUEST_LINES[1], state)).toBe(false);
+	});
+
+	it('joins every disciple when one event completes multiple lines', () => {
+		const shiStep = QUEST_LINES[1].steps[0];
+		const taoStep = QUEST_LINES[3].steps[0];
+		const taoEncounter = taoStep.encounterId;
+		taoStep.encounterId = shiStep.encounterId;
+		try {
+			const state = lineState({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
+
+			const won = advanceOpenLines(state, { type: 'battleWon', encounterId: 'shi_spar' });
+
+			expect(won).toEqual({ advanced: true, joinedName: 'Brother Shi' });
+			expect(state.questLines.shi_spar).toEqual({ stepIndex: 1, stepProgress: 0 });
+			expect(state.questLines.tao_pair_spar).toEqual({ stepIndex: 1, stepProgress: 0 });
+			expect(state.roster.map((entry) => entry.discipleId)).toEqual(['hero', 'shi', 'tao']);
+		} finally {
+			taoStep.encounterId = taoEncounter;
+		}
 	});
 
 	it('never touches closed lines', () => {

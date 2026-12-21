@@ -133,14 +133,15 @@ describe('DialogueScroll', () => {
 	});
 
 	it('renders a disciple villager from the battle atlas with the errand step count', async () => {
+		const lines = QUEST_LINES[0].steps[0].lines!;
 		const { container } = render(DialogueScroll, {
 			props: {
 				dialogue: {
 					villagerId: 'junior_sister_mei',
 					speaker: mei.name,
-					line: mei.questLines[0],
+					line: lines[0],
 					lineIndex: 0,
-					lineCount: mei.questLines.length
+					lineCount: lines.length
 				},
 				quest: meiQuest(0)
 			}
@@ -148,6 +149,8 @@ describe('DialogueScroll', () => {
 
 		const portrait = container.querySelector<HTMLElement>('[data-testid="dialogue-portrait"]')!;
 		expect(portrait.getAttribute('data-atlas')).toBe('battle');
+		await expect.element(page.getByTestId('game-prompt')).toHaveTextContent(lines[0]);
+		expect(page.getByTestId('dialogue-line-dot').all()).toHaveLength(lines.length);
 		const context = page.getByTestId('dialogue-quest-context');
 		await expect.element(context).toHaveTextContent(meiQuest(0).title);
 		await expect.element(context).toHaveTextContent('Step 1 of 3');

@@ -169,11 +169,10 @@ export function isQuestLineOpen(line: QuestLine, state: GameState): boolean {
 		return false;
 	}
 	const unlock = line.unlock;
-	if (unlock.kind === 'firstDayComplete') {
-		if (activeQuestStep(state.quest) !== null) {
-			return false;
-		}
-	} else if (state.roster.length - 1 < unlock.count) {
+	if (activeQuestStep(state.quest) !== null) {
+		return false;
+	}
+	if (unlock.kind === 'companions' && state.roster.length - 1 < unlock.count) {
 		return false;
 	}
 	return !(line.joins && state.roster.some((entry) => entry.discipleId === line.joins));
@@ -198,8 +197,8 @@ export type LineAdvance = { advanced: boolean; joinedName: string | null };
 
 /**
  * Applies the event to every open line's current step, mutating only `state.questLines` and
- * `state.roster`. The content invariant (one villager per line target) keeps at most one line
- * completing per event, so one joined name is enough. Callers own the feedback channel.
+ * `state.roster`. Every completing line joins its disciple; the first joined name is enough for
+ * the single feedback channel. Callers own the feedback channel.
  */
 export function advanceOpenLines(state: GameState, event: QuestEvent): LineAdvance {
 	let advanced = false;
@@ -212,9 +211,9 @@ export function advanceOpenLines(state: GameState, event: QuestEvent): LineAdvan
 		}
 		state.questLines[line.id] = next;
 		advanced = true;
-		if (next.stepIndex >= line.steps.length && line.joins && joinedName === null) {
+		if (next.stepIndex >= line.steps.length && line.joins) {
 			state.roster = joinDisciple(state.roster, line.joins);
-			joinedName = DISCIPLES[line.joins].name;
+			joinedName ??= DISCIPLES[line.joins].name;
 		}
 	}
 	return { advanced, joinedName };
