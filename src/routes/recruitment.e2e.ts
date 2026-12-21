@@ -468,7 +468,9 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 	await expect(page.getByTestId('dialogue-quest-context')).toContainText('Drive Off the Bandits');
 	await page.keyboard.press('e');
 	await advanceFrame(page);
-	await expect(page.getByTestId('game-prompt')).toContainText('Take every companion you have');
+	await expect(page.getByTestId('game-prompt')).toContainText(
+		'Choose four companions to march with you'
+	);
 	await page.keyboard.press('e');
 	await advanceFrame(page);
 

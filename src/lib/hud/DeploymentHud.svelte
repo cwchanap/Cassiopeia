@@ -69,7 +69,57 @@
 		return groups;
 	});
 
-	type EnemyBar = { enemy: HudDeploymentEnemy; screen: WuxiaScreenPoint };
+	type EnemyBar = { enemy: HudDeploymentEnemy; screen: WuxiaScreenPoint; offsetY: number };
+	type EnemyBarBox = { left: number; right: number; top: number; bottom: number };
+
+	// The rendered bar is a 42 px track under an 8 px label; leave two horizontal clearance
+	// pixels and stagger with a two-pixel vertical gap so adjacent rows never read as one bar.
+	const ENEMY_BAR_COLLISION_WIDTH = 44;
+	const ENEMY_BAR_HEIGHT = 13;
+	const ENEMY_BAR_VERTICAL_GAP = 2;
+
+	function enemyBarBox(bar: EnemyBar): EnemyBarBox {
+		const bottom = bar.screen.y + bar.offsetY;
+		return {
+			left: bar.screen.x - ENEMY_BAR_COLLISION_WIDTH / 2,
+			right: bar.screen.x + ENEMY_BAR_COLLISION_WIDTH / 2,
+			top: bottom - ENEMY_BAR_HEIGHT,
+			bottom
+		};
+	}
+
+	function enemyBarBoxesOverlap(a: EnemyBarBox, b: EnemyBarBox): boolean {
+		return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+	}
+
+	function staggerEnemyBars(bars: EnemyBar[]): EnemyBar[] {
+		const ordered = bars
+			.map((bar, index) => ({ bar, index }))
+			.sort((a, b) => a.bar.screen.y - b.bar.screen.y || a.bar.screen.x - b.bar.screen.x);
+		const placed: EnemyBar[] = [];
+		const offsets = new Array<number>(bars.length).fill(0);
+		for (const { bar, index } of ordered) {
+			let offsetY = 0;
+			for (;;) {
+				const candidate = { ...bar, offsetY };
+				const collision = placed.find((other) =>
+					enemyBarBoxesOverlap(enemyBarBox(candidate), enemyBarBox(other))
+				);
+				if (!collision) {
+					placed.push(candidate);
+					offsets[index] = offsetY;
+					break;
+				}
+				offsetY =
+					collision.screen.y +
+					collision.offsetY -
+					ENEMY_BAR_HEIGHT -
+					ENEMY_BAR_VERTICAL_GAP -
+					bar.screen.y;
+			}
+		}
+		return bars.map((bar, index) => ({ ...bar, offsetY: offsets[index] }));
+	}
 
 	// Fixed opponents only exist as authored start cells before Begin; the bar is their full
 	// starting health projected from the same frame the renderer used, not a combat resource.
@@ -92,9 +142,9 @@
 			) {
 				continue;
 			}
-			bars.push({ enemy, screen });
+			bars.push({ enemy, screen, offsetY: 0 });
 		}
-		return bars;
+		return staggerEnemyBars(bars);
 	});
 
 	function cardState(card: HudDeploymentCard): string {
@@ -171,7 +221,7 @@
 					aria-valuemax={bar.enemy.maxHealth}
 					aria-valuenow={bar.enemy.maxHealth}
 					style:left={`${bar.screen.x}px`}
-					style:top={`${bar.screen.y}px`}
+					style:top={`${bar.screen.y + bar.offsetY}px`}
 					aria-label={`${bar.enemy.name} starting health ${bar.enemy.maxHealth} of ${
 						bar.enemy.maxHealth
 					}`}
