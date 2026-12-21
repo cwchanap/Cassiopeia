@@ -291,7 +291,10 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 		}
 		for (const ring of battleOverlay.rings.values()) ring.visible = false;
 		for (const jade of battleOverlay.jade.values()) jade.visible = false;
-		for (const boardOverlay of battleOverlay.boards.values()) boardOverlay.group.visible = false;
+		for (const boardOverlay of battleOverlay.boards.values()) {
+			boardOverlay.group.visible = false;
+			for (const tile of boardOverlay.tiles) tile.visible = false;
+		}
 		battleOverlay.path.visible = false;
 		battleOverlay.cursor.visible = false;
 		battleOverlay.group.visible = inBattle;
