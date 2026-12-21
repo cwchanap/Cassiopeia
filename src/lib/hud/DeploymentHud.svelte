@@ -130,8 +130,8 @@
 	<header class="banner ink-panel" data-testid="deployment-banner">
 		<span class="banner-hanzi hanzi" aria-hidden="true">{DEPLOYMENT_HANZI_LABELS.deployment}</span>
 		<div class="banner-copy">
-			<strong>Deployment</strong>
-			<span>Place up to {deployment.maxCount} disciples on jade cells</span>
+			<strong>{deployment.name}</strong>
+			<span>Deployment · Place up to {deployment.maxCount} on jade cells</span>
 		</div>
 	</header>
 
@@ -325,6 +325,9 @@
 		color: color-mix(in srgb, var(--paper) 65%, transparent);
 		font-size: 9px;
 		line-height: 1.2;
+	}
+	.banner-copy strong,
+	.banner-copy span {
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;

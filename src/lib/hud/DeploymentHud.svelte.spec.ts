@@ -104,7 +104,7 @@ describe('DeploymentHud', () => {
 			await expect.element(page.getByTestId('deployment-banner')).toHaveTextContent('Deployment');
 			await expect
 				.element(page.getByTestId('deployment-banner'))
-				.toHaveTextContent('Place up to 5 disciples on jade cells');
+				.toHaveTextContent('Place up to 5 on jade cells');
 			await expect
 				.element(page.getByTestId('deployment-banner'))
 				.not.toHaveTextContent('Win the squad practice');
@@ -216,6 +216,98 @@ describe('DeploymentHud', () => {
 			host.remove();
 		}
 	});
+
+	it('names the encounter being deployed on the banner', async () => {
+		const cases = [
+			[createDeploymentHud(), 'Squad Practice'],
+			[createBanditDeploymentHud(), 'Bandits at the Gate']
+		] as const;
+		for (const [deployment, name] of cases) {
+			const host = createHudHost(1180, 720, 'deployment');
+			const view = render(DeploymentHud, {
+				target: host,
+				props: { deployment, isPaused: false, onIntent: () => {}, onSceneFocus: () => {} }
+			});
+			try {
+				await expect.element(page.getByTestId('deployment-banner')).toHaveTextContent(name);
+				expect(host.querySelector('[data-testid="deployment-banner"] strong')?.textContent).toBe(
+					name
+				);
+			} finally {
+				await view.unmount();
+				host.remove();
+			}
+		}
+	});
+
+	it('keeps a long encounter name to one line inside the fixed-height banner', async () => {
+		const host = createHudHost(1180, 720, 'deployment');
+		const deployment = {
+			...createBanditDeploymentHud(),
+			name: 'The Battle of the Whispering Bamboo Shrine Gate'
+		};
+		const view = render(DeploymentHud, {
+			target: host,
+			props: { deployment, isPaused: false, onIntent: () => {}, onSceneFocus: () => {} }
+		});
+		try {
+			await document.fonts.load('600 16px "Cormorant Garamond"');
+			await document.fonts.ready;
+			const title = host.querySelector<HTMLElement>('[data-testid="deployment-banner"] strong')!;
+			expect(title.textContent).toBe(deployment.name);
+			const { height } = title.getBoundingClientRect();
+			expect(height).toBeGreaterThan(0);
+			expect(height).toBeLessThan(20);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it.each([
+		{ width: 752, height: 640 },
+		{ width: 960, height: 640 },
+		{ width: 1180, height: 720 },
+		{ width: 1600, height: 900 }
+	])(
+		'keeps the banner title and instruction unclipped at $width x $height',
+		async ({ width, height }) => {
+			const viewport = { width: window.innerWidth, height: window.innerHeight };
+			await page.viewport(width, height);
+			const host = createHudHost(width, height, 'deployment');
+			const view = render(DeploymentHud, {
+				target: host,
+				props: {
+					deployment: createBanditDeploymentHud(),
+					isPaused: false,
+					onIntent: () => {},
+					onSceneFocus: () => {}
+				}
+			});
+			try {
+				await document.fonts.load('600 16px "Cormorant Garamond"');
+				await document.fonts.load('9px "Cormorant Garamond"');
+				await document.fonts.ready;
+				const lines = [
+					...host.querySelectorAll<HTMLElement>(
+						'[data-testid="deployment-banner"] strong, [data-testid="deployment-banner"] .banner-copy span'
+					)
+				];
+				expect(lines).toHaveLength(2);
+				const banner = host.querySelector<HTMLElement>('[data-testid="deployment-banner"]')!;
+				const rightEdge =
+					banner.getBoundingClientRect().right - parseFloat(getComputedStyle(banner).paddingRight);
+				for (const line of lines) {
+					expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth + 1);
+					expect(line.getBoundingClientRect().right).toBeLessThanOrEqual(rightEdge + 0.5);
+				}
+			} finally {
+				await view.unmount();
+				host.remove();
+				await page.viewport(viewport.width, viewport.height);
+			}
+		}
+	);
 
 	it('emits selection, Reserve, Begin and Return intents and never offers to reserve the hero', async () => {
 		const deployment = createDeploymentHud((session) => {

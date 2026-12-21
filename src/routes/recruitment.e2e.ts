@@ -457,8 +457,8 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 		() => walker.promptIs('Press E to speak with Elder Shen')
 	);
 
-	// Still the tracked chain on the scroll: "Bandits at the Gate" stays on screen up to the
-	// deployment transition, in addition to the opponent-group and cap assertions below.
+	// Still the tracked chain on the scroll: "Bandits at the Gate" is on screen up to the
+	// deployment transition, and the deployment banner names it again once deployment opens.
 	await expect(page.getByTestId('objective-chip')).toContainText('Bandits at the Gate');
 
 	// Elder Shen's errand dialogue opens the deployable encounter.
@@ -472,16 +472,14 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 	await page.keyboard.press('e');
 	await advanceFrame(page);
 
-	// No in-deployment name assertion exists by spec decision: no spec-defined surface shows the
-	// encounter name during deployment, so the grouped opponents and the place cap stand in.
 	const deployment = page.getByTestId('deployment-hud');
 	await framePoll(page, () => deployment.count()).toBe(1);
 	// No horizontal overflow during deployment (document and body), at both viewports.
 	await expectDeploymentAndBodyFit(page);
+	// The banner names the encounter being deployed, above the mode and the place cap.
+	await expect(page.getByTestId('deployment-banner')).toContainText('Bandits at the Gate');
 	await expect(page.getByTestId('deployment-banner')).toContainText('Deployment');
-	await expect(page.getByTestId('deployment-banner')).toContainText(
-		'Place up to 5 disciples on jade cells'
-	);
+	await expect(page.getByTestId('deployment-banner')).toContainText('Place up to 5 on jade cells');
 	await expect(page.getByTestId('deployment-opponents')).toContainText('Opponents · 7');
 	const groups = page.getByTestId('deployment-opponent-group');
 	await expect(groups).toHaveCount(3);
