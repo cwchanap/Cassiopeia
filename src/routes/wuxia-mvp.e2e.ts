@@ -466,11 +466,13 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 			for (const key of moveKeys) {
 				await page.keyboard.down(key);
 			}
+			let matched = false;
 			try {
 				for (let frame = 0; frame < 6; frame++) {
 					await renderedFrames(1);
 					if ((await prompt.allInnerTexts().catch(() => []))[0] === text) {
-						return;
+						matched = true;
+						break;
 					}
 				}
 			} finally {
@@ -478,6 +480,9 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 					await page.keyboard.up(key);
 				}
 			}
+			// Releases can lag frames on a slow renderer; only accept a match that still stands
+			// after a rendered frame with keys up, otherwise retry toward the live marker.
+			if (matched) await renderedFrames(1);
 			expect(await prompt.allInnerTexts().catch(() => [])).toEqual([text]);
 		}).toPass({ timeout: 120000 });
 	};
