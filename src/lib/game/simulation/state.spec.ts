@@ -2397,6 +2397,9 @@ describe('recruitment errands', () => {
 		stepGame(state, { ...idleInput, interact: true }, frame);
 		expect(state.itemFeedback).toBe('Picked up a practice dart (1/3)');
 		expect(state.questLines.mei_darts).toEqual({ stepIndex: 1, stepProgress: 1 });
+		expect(state.interactTarget).toBeNull();
+		expect(toHudSnapshot(state).interactTarget).toBeNull();
+		expect(state.prompt).toBe(QUEST_LINES[0].steps[1].instruction);
 
 		state.player.position = { x: darts[1].x - 0.3, z: darts[1].z };
 		stepGame(state, idleInput, frame);

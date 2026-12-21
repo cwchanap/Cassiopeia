@@ -404,6 +404,9 @@ function stepGameFrame(
 	if (state.mode.kind === 'explore') {
 		state.interactTarget = nearestInteractTarget(state, state.player.position);
 		handleInteract(state, input);
+		if (input.interact && state.mode.kind === 'explore') {
+			state.interactTarget = nearestInteractTarget(state, state.player.position);
+		}
 	}
 
 	updatePrompt(state);
