@@ -365,6 +365,19 @@ describe('bandits at the gate journey', () => {
 		expect(toHudSnapshot(four).deployment?.enemies).toHaveLength(7);
 	});
 
+	it('tells a full roster to choose four companions for the five-fighter march', () => {
+		const state = seedAt(5);
+
+		talkTo(state, 'elder_shen');
+		expect(engagedLines(state, 'elder_shen')).toContain(
+			'Choose four companions to march with you. Begin the march when the deployment is set.'
+		);
+		finishDialogue(state, engagedLines(state, 'elder_shen').length);
+		deployment(state);
+		expect(toHudSnapshot(state).deployment).toMatchObject({ count: 1, maxCount: 5 });
+		expect(toHudSnapshot(state).deployment?.roster).toHaveLength(6);
+	});
+
 	it('pays nothing on defeat, stays open, and Retry reopens the deployment', () => {
 		const state = seedAt(4);
 

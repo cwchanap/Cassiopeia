@@ -1,7 +1,13 @@
 import { page, userEvent } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { FULL_ROSTER, cloneRoster, type DiscipleId } from '$lib/game/simulation/battle';
+import {
+	BAMBOO_SHRINE_GROVE_BOARD,
+	FULL_ROSTER,
+	boardFrame,
+	cloneRoster,
+	type DiscipleId
+} from '$lib/game/simulation/battle';
 import { createDeploymentSession } from '$lib/game/simulation/deployment';
 import { createInputController } from '$lib/game/input/createInputController';
 import { computeWuxiaCameraPose } from '$lib/game/render/camera';
@@ -72,6 +78,24 @@ function deploymentFrame(width = 1180, height = 720): WuxiaProjectionFrame {
 			active: { x: 0, z: 0 },
 			width: 12,
 			depth: 12,
+			insets: getBattleInsets(viewport, 'deployment')
+		}
+	});
+	return { pose, viewport };
+}
+
+function banditDeploymentFrame(width: number, height: number): WuxiaProjectionFrame {
+	const viewport = { width, height };
+	const board = boardFrame(BAMBOO_SHRINE_GROVE_BOARD);
+	const pose = computeWuxiaCameraPose({
+		mode: 'battle',
+		playerPosition: { x: 0, z: 0 },
+		viewport,
+		battle: {
+			centre: board.centre,
+			active: board.centre,
+			width: board.width,
+			depth: board.depth,
 			insets: getBattleInsets(viewport, 'deployment')
 		}
 	});
@@ -474,6 +498,46 @@ describe('DeploymentHud', () => {
 		} finally {
 			await view.unmount();
 			host.remove();
+		}
+	});
+
+	it('staggers overlapping opponent health bars at the supported 1024 x 560 viewport', async () => {
+		const width = 1024;
+		const height = 560;
+		const viewport = { width: window.innerWidth, height: window.innerHeight };
+		await page.viewport(width, height);
+		const deployment = createBanditDeploymentHud();
+		const host = createHudHost(width, height, 'deployment');
+		const view = render(DeploymentHud, {
+			target: host,
+			props: {
+				deployment,
+				frame: banditDeploymentFrame(width, height),
+				isPaused: false,
+				onIntent: () => {},
+				onSceneFocus: () => {}
+			}
+		});
+		try {
+			await document.fonts.load('8px "Cormorant Garamond"');
+			await document.fonts.ready;
+			const bars = deployment.enemies.map((enemy) => ({
+				id: enemy.id,
+				rect: host
+					.querySelector<HTMLElement>(`[data-testid="deployment-enemy-health-${enemy.id}"]`)!
+					.getBoundingClientRect()
+			}));
+			expect(bars).toHaveLength(7);
+			for (const [index, first] of bars.entries()) {
+				expect(first.rect.width, `${first.id} has no rendered width`).toBeGreaterThan(0);
+				for (const second of bars.slice(index + 1)) {
+					expect(overlap(first.rect, second.rect), `${first.id} overlaps ${second.id}`).toBe(false);
+				}
+			}
+		} finally {
+			await view.unmount();
+			host.remove();
+			await page.viewport(viewport.width, viewport.height);
 		}
 	});
 

@@ -361,7 +361,7 @@ export const QUEST_LINES: readonly QuestLine[] = [
 				encounterId: 'bandits_at_the_gate',
 				lines: [
 					'Bandits hold the shrine grove — the bell we rang this morning is theirs tonight.',
-					'Take every companion you have. Begin the march when the deployment is set.'
+					'Choose four companions to march with you. Begin the march when the deployment is set.'
 				]
 			}
 		]
