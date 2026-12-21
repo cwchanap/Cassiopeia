@@ -1867,7 +1867,7 @@ describe('scene lifecycle', () => {
 		handle.dispose();
 	});
 
-	test('hides practice darts as Mei picks them up', () => {
+	test('shows only the next practice dart and advances as Mei picks them up', () => {
 		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
 		const { handle, scene } = createScene();
 		const state = createInitialGameState();
@@ -1894,12 +1894,20 @@ describe('scene lifecycle', () => {
 
 		state.questLines.mei_darts = { stepIndex: 1, stepProgress: 0 };
 		handle.render(state, 1 / 60);
-		for (const point of MEI_DART_POINTS) expect(dartAt(point).visible).toBe(true);
+		expect(dartAt(MEI_DART_POINTS[0]).visible).toBe(true);
+		expect(dartAt(MEI_DART_POINTS[1]).visible).toBe(false);
+		expect(dartAt(MEI_DART_POINTS[2]).visible).toBe(false);
 
 		state.questLines.mei_darts = { stepIndex: 1, stepProgress: 1 };
 		handle.render(state, 1 / 60);
 		expect(dartAt(MEI_DART_POINTS[0]).visible).toBe(false);
 		expect(dartAt(MEI_DART_POINTS[1]).visible).toBe(true);
+		expect(dartAt(MEI_DART_POINTS[2]).visible).toBe(false);
+
+		state.questLines.mei_darts = { stepIndex: 1, stepProgress: 2 };
+		handle.render(state, 1 / 60);
+		expect(dartAt(MEI_DART_POINTS[0]).visible).toBe(false);
+		expect(dartAt(MEI_DART_POINTS[1]).visible).toBe(false);
 		expect(dartAt(MEI_DART_POINTS[2]).visible).toBe(true);
 
 		state.questLines.mei_darts = { stepIndex: 2, stepProgress: 0 };
