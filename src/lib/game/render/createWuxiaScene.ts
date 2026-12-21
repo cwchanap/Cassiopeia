@@ -299,7 +299,8 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 			const boardOverlay = battleOverlay.boards.get(ENCOUNTERS[battleSession.encounterId].board);
 			if (boardOverlay) boardOverlay.group.visible = true;
 		}
-		const remainingDarts = collectPointsRemaining(snapshot);
+		// Only the next dart in order can be picked up, so only it is drawn.
+		const remainingDarts = collectPointsRemaining(snapshot).slice(0, 1);
 		for (const dart of darts) {
 			const point = dart.userData.point as Vec2;
 			dart.visible = remainingDarts.some((p) => p.x === point.x && p.z === point.z);

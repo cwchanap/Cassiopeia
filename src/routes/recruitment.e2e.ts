@@ -579,14 +579,14 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 	await attachHudShot(page, testInfo, 'bandits-combat');
 });
 
-test("tracks Mei's errand in the village and captures her post, the darts and her dialogue", async ({
+test("tracks Mei's errand in the village and captures her post, the next dart and her dialogue", async ({
 	page
 }, testInfo) => {
 	test.setTimeout(RECRUIT_TIMEOUT);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.clock.install();
 	// First day complete, hero + Lu: Mei's talk step is already done, so her errand is the tracked
-	// line at its collect step and the three dart meshes sit on the river's west bank.
+	// line at its collect step and only the next dart of the three is shown on the river's west bank.
 	const questLines = createInitialQuestLines();
 	questLines.mei_darts = { stepIndex: 1, stepProgress: 0 };
 	const progress = {
@@ -623,7 +623,7 @@ test("tracks Mei's errand in the village and captures her post, the darts and he
 		() => walker.near(waypoint, firstDart)
 	);
 	// Dart capture overlook probed walkable in two straight legs (canStandAt along both lines):
-	// from there two dart meshes project into the HUD-free mid frame at both capture viewports.
+	// from there the next dart mesh projects into the HUD-free mid frame at both capture viewports.
 	const dartLane: Vec2 = { x: 14, z: 2.5 };
 	await walker.steerTowards(
 		dartLane,
@@ -631,11 +631,11 @@ test("tracks Mei's errand in the village and captures her post, the darts and he
 		`Mei's errand route leg east to ${dartLane.x},${dartLane.z}`,
 		() => walker.near(dartLane, firstDart)
 	);
-	const dartSpot: Vec2 = { x: 14, z: 12 };
+	const dartSpot: Vec2 = { x: 15, z: -7 };
 	await walker.steerTowards(
 		dartSpot,
 		firstDart,
-		`Mei's errand route leg south to the dart overlook ${dartSpot.x},${dartSpot.z}`,
+		`Mei's errand route leg north to the dart overlook ${dartSpot.x},${dartSpot.z}`,
 		() => walker.near(dartSpot, firstDart)
 	);
 	await attachHudShot(page, testInfo, 'village-mei-post-darts');
