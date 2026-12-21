@@ -227,9 +227,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	// Deployment opens on the authored roster with only the hero committed.
 	await expect(deployment).toBeVisible();
 	await expect(page.getByTestId('deployment-banner')).toContainText('Deployment');
-	await expect(page.getByTestId('deployment-banner')).toContainText(
-		'Place up to 5 disciples on jade cells'
-	);
+	await expect(page.getByTestId('deployment-banner')).toContainText('Place up to 5 on jade cells');
 	await expect(page.getByTestId('deployment-opponents')).toContainText('Opponents · 5');
 	await expect(page.getByTestId('deployment-count')).toContainText('1 / 5');
 	await expect(page.getByTestId('deployment-prompt')).toHaveText(
@@ -406,7 +404,8 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 		}
 	};
 
-	// Capture the populated deployment at both reference sizes, then restore combat's viewport.
+	// Capture the populated deployment at both reference sizes, then restore combat's viewport and
+	// capture the narrow tray layout there.
 	const settled = Date.now();
 	for (const size of REFERENCE_SIZES) {
 		await page.setViewportSize(size);
@@ -420,6 +419,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	await settleCanvas(VIEWPORT);
 	await page.evaluate(() => document.fonts.ready);
 	await advanceFrame();
+	await attachHudShot(page, testInfo, `practice-deployment-${VIEWPORT.width}x${VIEWPORT.height}`);
 	await expect(deployment).toHaveAttribute('data-selected', 'lu');
 	await page.keyboard.press('Escape');
 	await advanceFrame();
