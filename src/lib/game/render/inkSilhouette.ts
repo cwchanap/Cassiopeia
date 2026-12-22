@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { IS_OUTLINE } from './celLook';
 
 /** Opaque world geometry uses the default order; ink sits between it and the actors. */
 export const INK_RENDER_ORDER = 1;
@@ -21,8 +22,7 @@ export function createInkMaterial(): THREE.MeshBasicMaterial {
 		color: 0x1a1f1c,
 		depthFunc: THREE.GreaterDepth,
 		depthWrite: false,
-		side: THREE.DoubleSide,
-		toneMapped: false
+		side: THREE.DoubleSide
 	});
 }
 
@@ -33,7 +33,8 @@ export function createInkMaterial(): THREE.MeshBasicMaterial {
 export function addInkSilhouette(root: THREE.Object3D, inkMaterial: THREE.Material): void {
 	const sources: THREE.Mesh[] = [];
 	root.traverse((object) => {
-		if (!(object instanceof THREE.Mesh) || object.userData[IS_INK]) return;
+		if (!(object instanceof THREE.Mesh)) return;
+		if (object.userData[IS_INK] || object.userData[IS_OUTLINE]) return;
 		if (object.children.some((child) => child.userData[IS_INK])) return;
 		sources.push(object);
 	});
@@ -43,7 +44,8 @@ export function addInkSilhouette(root: THREE.Object3D, inkMaterial: THREE.Materi
 		ink.userData[IS_INK] = true;
 		ink.renderOrder = INK_RENDER_ORDER;
 		ink.castShadow = false;
-		source.renderOrder = PLAYER_RENDER_ORDER;
+		// The outline hull too: drawn before ink, its depth would let ink paint over the player.
+		setMeshRenderOrder(source, PLAYER_RENDER_ORDER);
 		source.add(ink);
 	}
 }

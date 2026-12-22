@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, test } from 'vitest';
+import { IS_OUTLINE, createCelLook } from './celLook';
 import {
 	INK_RENDER_ORDER,
 	IS_INK,
@@ -52,6 +53,20 @@ describe('addInkSilhouette', () => {
 		addInkSilhouette(root, inkMaterial);
 
 		for (const source of sources) expect(inkChildren(source)).toHaveLength(1);
+	});
+
+	test('never inks an outline hull and lifts it above the ink with its source', () => {
+		const { root, sources } = nestedPlayer();
+		createCelLook().outline(root);
+
+		addInkSilhouette(root, createInkMaterial());
+
+		for (const source of sources) {
+			const hull = source.children.find((child) => child.userData[IS_OUTLINE]) as THREE.Mesh;
+			expect(hull.renderOrder).toBe(PLAYER_RENDER_ORDER);
+			expect(hull.children).toHaveLength(0);
+			expect(inkChildren(source)).toHaveLength(1);
+		}
 	});
 
 	test('leaves joint groups and other containers unmarked', () => {

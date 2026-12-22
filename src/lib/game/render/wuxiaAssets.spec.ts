@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { IS_OUTLINE, createCelLook } from './celLook';
 import { loadWuxiaAssets, type AssetTargets } from './wuxiaAssets';
 import layout from '../world-layout.json';
 
@@ -96,7 +97,8 @@ it.each([false, true])(
 			})
 		) as AssetTargets;
 		const status = vi.fn();
-		const dispose = loadWuxiaAssets(targets, status);
+		const cel = createCelLook();
+		const dispose = loadWuxiaAssets(targets, cel, status);
 		if (late) dispose();
 		resolve({ scene } as GLTF);
 		await vi.waitFor(() => {
@@ -105,6 +107,15 @@ it.each([false, true])(
 		});
 		if (late) expect(targets.Player.children).toHaveLength(1);
 		else expect(targets.Player.children[0].visible).toBe(false);
+		// Attached models carry the look; a load that lands after disposal never builds it.
+		const meshes = Object.values(targets).flatMap((target) =>
+			target.getObjectsByProperty('isMesh', true)
+		) as THREE.Mesh[];
+		const hulls = meshes.filter((mesh) => mesh.userData[IS_OUTLINE]);
+		expect(hulls).toHaveLength(late ? 0 : 4);
+		for (const mesh of meshes.filter((mesh) => !mesh.userData[IS_OUTLINE])) {
+			expect(mesh.material).toBeInstanceOf(THREE.MeshToonMaterial);
+		}
 		dispose();
 		dispose();
 		expect(releaseGeometry).toHaveBeenCalledOnce();
@@ -124,7 +135,7 @@ it('keeps placeholders visible when the pack cannot load', async () => {
 		})
 	) as AssetTargets;
 	const status = vi.fn();
-	const dispose = loadWuxiaAssets(targets, status);
+	const dispose = loadWuxiaAssets(targets, createCelLook(), status);
 	await vi.waitFor(() => expect(status).toHaveBeenCalledWith('fallback'));
 	expect(targets.Player.children[0].visible).toBe(true);
 	dispose();

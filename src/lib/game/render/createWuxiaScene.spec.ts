@@ -35,6 +35,7 @@ import {
 	QUEST_STEPS,
 	SHRINE_BELL
 } from '$lib/game/simulation/villageContent';
+import { IS_OUTLINE, createCelLook, type CelLook } from './celLook';
 import { IS_INK, PLAYER_RENDER_ORDER } from './inkSilhouette';
 import {
 	BATTLE_HEAD_ANCHOR_HEIGHT,
@@ -138,13 +139,18 @@ vi.mock('three', async (importOriginal) => {
 const loaderMock = vi.hoisted(() => ({ loadWuxiaAssets: vi.fn() }));
 vi.mock('./wuxiaAssets', () => loaderMock);
 
+function testResources() {
+	return {
+		geometries: [] as THREE.BufferGeometry[],
+		materials: [] as THREE.Material[],
+		cel: createCelLook()
+	};
+}
+
 describe('syncEffects', () => {
 	test('disposes an expired effect geometry and material immediately', () => {
 		const scene = new THREE.Scene();
-		const resources = {
-			geometries: [] as THREE.BufferGeometry[],
-			materials: [] as THREE.Material[]
-		};
+		const resources = testResources();
 		const meshes = new Map<number, THREE.Mesh>();
 		const effect: DashEffect = {
 			id: 7,
@@ -181,10 +187,7 @@ describe('syncEffects', () => {
 
 describe('dash markers', () => {
 	test('creates one registered mesh at each content marker position', () => {
-		const resources = {
-			geometries: [] as THREE.BufferGeometry[],
-			materials: [] as THREE.Material[]
-		};
+		const resources = testResources();
 		const idle = new THREE.MeshStandardMaterial();
 
 		const markers = createDashMarkers(resources, idle);
@@ -199,10 +202,7 @@ describe('dash markers', () => {
 	});
 
 	test('highlights only the next marker while the step is active', () => {
-		const resources = {
-			geometries: [] as THREE.BufferGeometry[],
-			materials: [] as THREE.Material[]
-		};
+		const resources = testResources();
 		const idle = new THREE.MeshStandardMaterial();
 		const active = new THREE.MeshStandardMaterial();
 		const markers = createDashMarkers(resources, idle);
@@ -222,10 +222,7 @@ describe('dash markers', () => {
 
 describe('shrine bell', () => {
 	test('builds a registered primitive frame at the authored frontage position', () => {
-		const resources = {
-			geometries: [] as THREE.BufferGeometry[],
-			materials: [] as THREE.Material[]
-		};
+		const resources = testResources();
 
 		const bell = createShrineBell(resources);
 
@@ -240,8 +237,8 @@ describe('shrine bell', () => {
 function createFakeMentorModel() {
 	const geometry = new THREE.BoxGeometry();
 	const texture = new THREE.Texture();
-	const atlas = new THREE.MeshStandardMaterial({ name: 'Handpainted_Wuxia_Atlas', map: texture });
-	const skin = new THREE.MeshStandardMaterial({ name: 'Warm_skin' });
+	const atlas = new THREE.MeshToonMaterial({ name: 'Handpainted_Wuxia_Atlas', map: texture });
+	const skin = new THREE.MeshToonMaterial({ name: 'Warm_skin' });
 	const model = new THREE.Group();
 	model.name = 'Mentor';
 	model.add(new THREE.Mesh(geometry, atlas));
@@ -273,10 +270,7 @@ const DRESSED_VILLAGER_IDS = [
 
 describe('villager actors', () => {
 	test('builds stationary procedural actors at every authored post, including off-screen Zhu and Wei', () => {
-		const resources = {
-			geometries: [] as THREE.BufferGeometry[],
-			materials: [] as THREE.Material[]
-		};
+		const resources = testResources();
 
 		for (const id of ['auntie_qin', 'old_zhu', 'peddler_wei'] as const) {
 			const villager = getVillager(id);
@@ -297,10 +291,7 @@ describe('villager actors', () => {
 	});
 
 	test('clones the mentor model with a per-villager tinted atlas material and shared geometry', () => {
-		const resources = {
-			geometries: [] as THREE.BufferGeometry[],
-			materials: [] as THREE.Material[]
-		};
+		const resources = testResources();
 		const { model, geometry, texture, atlas, skin } = createFakeMentorModel();
 
 		const clone = cloneVillagerModel(model, 0x112233, resources);
@@ -310,7 +301,7 @@ describe('villager actors', () => {
 		const atlasMesh = meshes.find(
 			(mesh) => (mesh.material as THREE.Material).name === 'Handpainted_Wuxia_Atlas'
 		)!;
-		const tinted = atlasMesh.material as THREE.MeshStandardMaterial;
+		const tinted = atlasMesh.material as THREE.MeshToonMaterial;
 		expect(tinted).not.toBe(atlas);
 		expect(tinted.color.getHex()).toBe(0x112233);
 		expect(tinted.map).toBe(texture);
@@ -321,7 +312,7 @@ describe('villager actors', () => {
 		const second = cloneVillagerModel(model, 0x445566, resources);
 		const secondTinted = meshesOf(second).find(
 			(mesh) => (mesh.material as THREE.Material).name === 'Handpainted_Wuxia_Atlas'
-		)!.material as THREE.MeshStandardMaterial;
+		)!.material as THREE.MeshToonMaterial;
 		expect(secondTinted).not.toBe(tinted);
 		expect(secondTinted.color.getHex()).toBe(0x445566);
 		expect(secondTinted.map).toBe(texture);
@@ -329,10 +320,7 @@ describe('villager actors', () => {
 	});
 
 	test('keeps the procedural villager untouched when the pack never arrives', () => {
-		const resources = {
-			geometries: [] as THREE.BufferGeometry[],
-			materials: [] as THREE.Material[]
-		};
+		const resources = testResources();
 		const actor = createVillagerActor(getVillager('old_zhu'), 0x6e5f49, resources);
 
 		for (const mesh of meshesOf(actor)) {
@@ -379,7 +367,7 @@ describe('scene lifecycle', () => {
 		const accent = new THREE.MeshStandardMaterial({ name: 'Leather_Accent' });
 		let ready: (() => void) | null = null;
 		loaderMock.loadWuxiaAssets.mockImplementation(
-			(targets: AssetTargets, onStatus: (status: 'ready' | 'fallback') => void) => {
+			(targets: AssetTargets, cel: CelLook, onStatus: (status: 'ready' | 'fallback') => void) => {
 				const attached: THREE.Object3D[] = [];
 				for (const [name, target] of Object.entries(targets)) {
 					for (const child of target.children) child.visible = false;
@@ -392,6 +380,7 @@ describe('scene lifecycle', () => {
 						node.name = `${name}_${joint}`;
 						model.add(node);
 					}
+					cel.dress(model);
 					target.add(model);
 					attached.push(model);
 				}
@@ -438,7 +427,11 @@ describe('scene lifecycle', () => {
 		});
 		const accent = new THREE.MeshStandardMaterial({ name: 'Leather_Accent' });
 		loaderMock.loadWuxiaAssets.mockImplementation(
-			(targets: AssetTargets, onStatus: (status: 'ready' | 'fallback') => void): (() => void) => {
+			(
+				targets: AssetTargets,
+				cel: CelLook,
+				onStatus: (status: 'ready' | 'fallback') => void
+			): (() => void) => {
 				const attached: THREE.Object3D[] = [];
 				for (const [name, target] of Object.entries(targets)) {
 					for (const child of target.children) child.visible = false;
@@ -453,6 +446,7 @@ describe('scene lifecycle', () => {
 							model.add(node);
 						}
 					}
+					cel.dress(model);
 					target.add(model);
 					attached.push(model);
 				}
@@ -484,7 +478,7 @@ describe('scene lifecycle', () => {
 		const bell = actorAt(scene, SHRINE_BELL.position);
 		expect(bell?.children.length).toBeGreaterThan(0);
 
-		const tints: THREE.MeshStandardMaterial[] = [];
+		const tints: THREE.MeshToonMaterial[] = [];
 		for (const id of ['auntie_qin', 'old_zhu', 'peddler_wei'] as const) {
 			const actor = actorAt(scene, getVillager(id).position)!;
 			const clone = actor.getObjectByName('Mentor');
@@ -498,7 +492,7 @@ describe('scene lifecycle', () => {
 					if (entry.name === 'Handpainted_Wuxia_Atlas') {
 						expect(entry).not.toBe(atlas);
 						expect(mesh.geometry).toBe(sharedGeometry);
-						tints.push(entry as THREE.MeshStandardMaterial);
+						tints.push(entry as THREE.MeshToonMaterial);
 					}
 				}
 			}
@@ -517,6 +511,19 @@ describe('scene lifecycle', () => {
 		expect(inkOrders.length).toBeGreaterThan(0);
 		for (const order of inkOrders) expect(order).toBeLessThan(PLAYER_RENDER_ORDER);
 
+		// Hero outlines draw after the ink, or their depth would let it paint over the player.
+		const heroHulls = meshesOf(scene.getObjectByName('actor-hero')!).filter(
+			(mesh) => mesh.userData[IS_OUTLINE]
+		);
+		expect(heroHulls.length).toBeGreaterThan(0);
+		for (const hull of heroHulls) {
+			expect(hull.renderOrder).toBe(PLAYER_RENDER_ORDER);
+			expect(hull.children).toHaveLength(0);
+		}
+		const gradient = tints[0].gradientMap!;
+		const releaseGradient = vi.spyOn(gradient, 'dispose');
+		const releaseOutline = vi.spyOn(heroHulls[0].material as THREE.Material, 'dispose');
+
 		const releaseGeometry = vi.spyOn(sharedGeometry, 'dispose');
 		const releaseAtlas = vi.spyOn(atlas, 'dispose');
 		const releaseAccent = vi.spyOn(accent, 'dispose');
@@ -530,6 +537,8 @@ describe('scene lifecycle', () => {
 		expect(releaseAccent).toHaveBeenCalledTimes(1);
 		expect(releaseTexture).toHaveBeenCalledTimes(1);
 		for (const releaseTint of releaseTints) expect(releaseTint).toHaveBeenCalledTimes(1);
+		expect(releaseGradient).toHaveBeenCalledTimes(1);
+		expect(releaseOutline).toHaveBeenCalledTimes(1);
 		expect(renderer.disposed).toBe(true);
 		expect(renderer.contextLost).toBe(true);
 		expect(renderer.domElement.removed).toBe(true);
@@ -537,7 +546,7 @@ describe('scene lifecycle', () => {
 
 	test('keeps every procedural actor visible and ordered when the load reports fallback', () => {
 		loaderMock.loadWuxiaAssets.mockImplementation(
-			(_targets: AssetTargets, onStatus: (status: 'ready' | 'fallback') => void) => {
+			(_targets: AssetTargets, _cel: CelLook, onStatus: (status: 'ready' | 'fallback') => void) => {
 				onStatus('fallback');
 				return () => {};
 			}
@@ -566,6 +575,21 @@ describe('scene lifecycle', () => {
 		handle.dispose();
 		expect(renderer.disposed).toBe(true);
 		expect(renderer.domElement.removed).toBe(true);
+	});
+
+	test('cel shades the whole procedural scene, leaving only overlays unlit', () => {
+		loaderMock.loadWuxiaAssets.mockImplementation(() => () => {});
+		const { handle, scene } = createScene();
+
+		const gradients = new Set<THREE.Texture>();
+		for (const mesh of meshesOf(scene)) {
+			const entry = mesh.material as THREE.Material;
+			if (entry instanceof THREE.MeshToonMaterial) gradients.add(entry.gradientMap!);
+			else expect(entry, mesh.name).toBeInstanceOf(THREE.MeshBasicMaterial);
+		}
+		expect(gradients.size).toBe(1);
+
+		handle.dispose();
 	});
 
 	test('returns the smoothed projection frame and null once disposed', () => {
@@ -1660,7 +1684,7 @@ describe('scene lifecycle', () => {
 
 	test('keeps battle actors procedural when the asset pack falls back after entry', () => {
 		loaderMock.loadWuxiaAssets.mockImplementation(
-			(_targets: AssetTargets, onStatus: (status: 'ready' | 'fallback') => void) => {
+			(_targets: AssetTargets, _cel: CelLook, onStatus: (status: 'ready' | 'fallback') => void) => {
 				onStatus('fallback');
 				return () => {};
 			}
