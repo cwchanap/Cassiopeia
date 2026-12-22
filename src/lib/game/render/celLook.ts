@@ -13,7 +13,10 @@ const OUTLINE_COLOR = 0x2a2533;
 /** Outline width in CSS pixels, the same at every view height. */
 const OUTLINE_WIDTH = 1.25;
 
-const SUN_OFFSET = { x: -6, y: 18, z: 10 };
+/** Where the sun stands from the camera focus: far enough out for the widest battle view. */
+const SUN_OFFSET = { x: -12, y: 36, z: 20 };
+/** Half the shadow map's ground span per metre of view height; covers the screen when zoomed out. */
+const SHADOW_SPAN = 1.45;
 
 /** Marks outline hulls so ink and teardown leave them alone. */
 export const IS_OUTLINE = 'celOutline';
@@ -127,10 +130,18 @@ export function createCelLook(): CelLook {
 	};
 }
 
-/** Keeps the sun at its fixed angle over the ground point the camera follows. */
-export function aimSun(sun: THREE.DirectionalLight, focus: { x: number; z: number }): void {
-	sun.position.set(focus.x + SUN_OFFSET.x, SUN_OFFSET.y, focus.z + SUN_OFFSET.z);
-	sun.target.position.set(focus.x, 0, focus.z);
+/** Keeps the sun at its fixed angle over the camera's focus, with shadows across the whole view. */
+export function aimSun(
+	sun: THREE.DirectionalLight,
+	{ target, viewHeight }: { target: { x: number; z: number }; viewHeight: number }
+): void {
+	sun.position.set(target.x + SUN_OFFSET.x, SUN_OFFSET.y, target.z + SUN_OFFSET.z);
+	sun.target.position.set(target.x, 0, target.z);
+	const span = viewHeight * SHADOW_SPAN;
+	const box = sun.shadow.camera;
+	box.left = box.bottom = -span;
+	box.right = box.top = span;
+	box.updateProjectionMatrix();
 }
 
 /** A flat sky-blue fill and one sun that add up to exactly the albedo on lit surfaces. */
@@ -141,14 +152,9 @@ function addDaylight(scene: THREE.Scene): THREE.DirectionalLight {
 		new THREE.Color(1 - SHADOW_TINT.r, 1 - SHADOW_TINT.g, 1 - SHADOW_TINT.b),
 		Math.PI
 	);
-	aimSun(sun, { x: 0, z: 0 });
 	sun.castShadow = true;
 	sun.shadow.mapSize.set(2048, 2048);
-	sun.shadow.camera.left = -20;
-	sun.shadow.camera.right = 20;
-	sun.shadow.camera.top = 20;
-	sun.shadow.camera.bottom = -20;
-	sun.shadow.camera.far = 60;
+	sun.shadow.camera.far = 90;
 	sun.shadow.normalBias = 0.04;
 	// One-texel edges: crisp cel shadows instead of a soft penumbra.
 	sun.shadow.radius = 0;

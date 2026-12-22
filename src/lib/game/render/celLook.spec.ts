@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, test, vi } from 'vitest';
-import { IS_OUTLINE, createCelLook } from './celLook';
+import { IS_OUTLINE, aimSun, createCelLook } from './celLook';
 
 function outlinesOf(mesh: THREE.Object3D): THREE.Mesh[] {
 	return mesh.children.filter((child): child is THREE.Mesh => child.userData[IS_OUTLINE] === true);
@@ -47,6 +47,33 @@ describe('daylight', () => {
 		expect(sun.shadow.radius).toBe(0);
 		expect(scene.children).toContain(sun.target);
 		expect(scene.background).toBeInstanceOf(THREE.Color);
+	});
+
+	test('keeps one sun angle and shadows the whole screen at village and battle zoom', () => {
+		const { sun } = lit();
+		const target = { x: -47, z: -11 };
+
+		for (const viewHeight of [14, 31]) {
+			aimSun(sun, { target, viewHeight });
+			sun.updateMatrixWorld();
+			sun.target.updateMatrixWorld();
+			sun.shadow.updateMatrices(sun);
+
+			expect(sun.position.clone().sub(sun.target.position).toArray()).toEqual([-12, 36, 20]);
+			// Ground points at the middle of each 16:9 screen edge, for the 45 degree, 35 degree camera.
+			const right = (viewHeight * 16) / 18 / Math.SQRT2;
+			const down = viewHeight / 2 / Math.sin((35 * Math.PI) / 180) / Math.SQRT2;
+			for (const [x, z] of [
+				[right, -right],
+				[-right, right],
+				[down, down],
+				[-down, -down]
+			]) {
+				const point = new THREE.Vector3(target.x + x, 0, target.z + z);
+				const shadow = point.project(sun.shadow.camera);
+				for (const axis of shadow.toArray()) expect(Math.abs(axis)).toBeLessThan(1);
+			}
+		}
 	});
 });
 

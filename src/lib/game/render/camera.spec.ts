@@ -511,6 +511,19 @@ describe('projectWorldToScreen agreement with THREE.OrthographicCamera', () => {
 		}
 	});
 
+	test('keeps a foreground roof whole at the bottom of the widest battle view', () => {
+		const viewport: WuxiaViewport = { width: 1600, height: 900 };
+		const pose = { ...explorationPose(0, 0), viewHeight: 31 };
+		// Slide a 6.8 m high ridge toward the eye until it sits just above the bottom screen edge.
+		const ridge = [...Array(40).keys()]
+			.map((step) => ({ x: step, y: 6.8, z: step }))
+			.filter((point) => projectWorldToScreen(point, pose, viewport).y < viewport.height)
+			.at(-1)!;
+
+		expect(projectWorldToScreen(ridge, pose, viewport).y).toBeGreaterThan(viewport.height * 0.95);
+		expect(projectWorldToScreen(ridge, pose, viewport).inView).toBe(true);
+	});
+
 	test('keeps authored Cloudrest Hall roof detail past the near plane at the map edge', () => {
 		// Real Village GLB vertices on the monastery roof ridge; these focus points are reachable.
 		const viewport: WuxiaViewport = { width: 1440, height: 900 };
