@@ -360,7 +360,7 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 		camera.far = frustum.far;
 		camera.updateProjectionMatrix();
 
-		aimSun(sunlight, cameraPose.target);
+		aimSun(sunlight, cameraPose);
 
 		renderer.render(scene, camera);
 		return { pose: cameraPose, viewport };
