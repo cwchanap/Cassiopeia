@@ -154,7 +154,8 @@ async function probeDiscs(page: Page, requests: DiscRequest[]): Promise<DiscProb
 	return page.evaluate((rawRequests) => {
 		const signatures: Record<string, (r: number, g: number, b: number) => boolean> = {
 			maroon: (r, g, b) => r > g + 12 && r > b + 12 && r < 170 && g < 110,
-			darkGreen: (r, g, b) => g > r + 8 && g > b + 8 && g <= 140,
+			// Two-tone: the lit robe is green, its sky-blue shadow tone blue-green.
+			darkGreen: (r, g, b) => g > r + 8 && g > b - 8 && g <= 140,
 			nearBlack: (r, g, b) => r + g + b < 60,
 			paleGold: (r, g, b) => r > 220 && g > 210 && b > 170 && r > b + 15 && r - g < 25,
 			sage: (r, g, b) => g > r + 8 && g > b + 10 && g < 215

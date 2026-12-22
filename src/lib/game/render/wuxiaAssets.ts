@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { base } from '$app/paths';
+import type { CelLook } from './celLook';
 
 export type AssetTargets = Record<'Player' | 'Mentor' | 'Rival' | 'Village', THREE.Group>;
 
 /** One local bundle; keep the procedural scene playable if loading fails. */
 export function loadWuxiaAssets(
 	targets: AssetTargets,
+	cel: CelLook,
 	onStatus: (status: 'ready' | 'fallback') => void
 ): () => void {
 	let disposed = false;
@@ -59,6 +61,8 @@ export function loadWuxiaAssets(
 				release = () => {};
 				throw new Error('The wuxia asset pack is missing a required model.');
 			}
+			// Before attaching, so clones made later inherit the cel materials and outlines.
+			cel.dress(scene);
 			Object.values(targets).forEach((target, index) => {
 				for (const child of target.children) child.visible = false;
 				const model = models[index]!;

@@ -41,6 +41,7 @@ import {
 	type WuxiaCameraPose,
 	type WuxiaViewport
 } from './camera';
+import { IS_OUTLINE, aimSun, createCelLook, type CelLook } from './celLook';
 import {
 	IS_INK,
 	PLAYER_RENDER_ORDER,
@@ -70,6 +71,7 @@ export type WuxiaSceneOptions = {
 type SceneResources = {
 	geometries: THREE.BufferGeometry[];
 	materials: THREE.Material[];
+	cel: CelLook;
 };
 
 const playerColor = 0xf4eee4;
@@ -106,26 +108,19 @@ const FACING_HEADINGS: Record<Facing, number> = {
 	W: -Math.PI / 2
 };
 
-const SUN_OFFSET = { x: -9, y: 18, z: 6 };
-
 export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions = {}): WuxiaScene {
-	const resources: SceneResources = { geometries: [], materials: [] };
+	const cel = createCelLook();
+	const resources: SceneResources = { geometries: [], materials: [], cel };
 	const renderer = new THREE.WebGLRenderer({
 		antialias: true,
 		alpha: false,
 		preserveDrawingBuffer: true
 	});
 	renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-	renderer.outputColorSpace = THREE.SRGBColorSpace;
-	renderer.toneMapping = THREE.ACESFilmicToneMapping;
-	renderer.toneMappingExposure = 1.15;
-	renderer.shadowMap.enabled = true;
-	renderer.shadowMap.type = THREE.PCFShadowMap;
 	renderer.domElement.className = 'wuxia-canvas';
 	host.appendChild(renderer.domElement);
 
 	const scene = new THREE.Scene();
-	scene.background = new THREE.Color(0xd7e5de);
 
 	// The frustum is reapplied every frame so battle view-height changes and resizes stay in sync.
 	const camera = new THREE.OrthographicCamera();
@@ -135,7 +130,7 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 	let renderedViewport: WuxiaViewport | null = null;
 	let renderedBattlePhase: BattlePhase | null = null;
 
-	const sunlight = addLighting(scene);
+	const sunlight = cel.light(renderer, scene);
 	const player = createDisciple(playerColor, resources);
 	const inkMaterial = material(createInkMaterial(), resources);
 	addInkSilhouette(player, inkMaterial);
@@ -192,17 +187,9 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 		if (id !== 'hero' && id !== 'lu') scene.add(actor);
 	}
 	scene.add(createShrineBell(resources));
-	const markerIdleMaterial = material(
-		new THREE.MeshStandardMaterial({ color: 0x8fa89b, roughness: 0.7 }),
-		resources
-	);
+	const markerIdleMaterial = material(cel.material({ color: 0x8fa89b }), resources);
 	const markerActiveMaterial = material(
-		new THREE.MeshStandardMaterial({
-			color: 0xf2dfad,
-			emissive: 0xb9822e,
-			emissiveIntensity: 0.8,
-			roughness: 0.5
-		}),
+		cel.material({ color: 0xf2dfad, emissive: 0xb9822e, emissiveIntensity: 0.8 }),
 		resources
 	);
 	const dashMarkers = createDashMarkers(resources, markerIdleMaterial);
@@ -224,6 +211,7 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 	renderer.domElement.dataset.assets = 'loading';
 	const disposeAssets = loadWuxiaAssets(
 		{ Player: player, Rival: rival, Mentor: mentor, Village: village },
+		cel,
 		(status) => {
 			renderer.domElement.dataset.assets = status;
 			// Newly attached GLB meshes need their own ink; already-inked procedural meshes are skipped.
@@ -372,12 +360,7 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 		camera.far = frustum.far;
 		camera.updateProjectionMatrix();
 
-		sunlight.position.set(
-			cameraPose.target.x + SUN_OFFSET.x,
-			SUN_OFFSET.y,
-			cameraPose.target.z + SUN_OFFSET.z
-		);
-		sunlight.target.position.set(cameraPose.target.x, 0, cameraPose.target.z);
+		aimSun(sunlight, cameraPose.target);
 
 		renderer.render(scene, camera);
 		return { pose: cameraPose, viewport };
@@ -515,6 +498,7 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 		) {
 			renderer.setSize(width, height, false);
 		}
+		cel.setViewport(width, height);
 
 		return { width, height };
 	}
@@ -541,6 +525,7 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 		for (const material of resources.materials) {
 			material.dispose();
 		}
+		cel.dispose();
 		sunlight.shadow.map?.dispose();
 		renderer.dispose();
 		renderer.forceContextLoss();
@@ -550,25 +535,6 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 	render(createInitialGameState(), 1 / 60);
 
 	return { render, dispose };
-}
-
-function addLighting(scene: THREE.Scene): THREE.DirectionalLight {
-	const hemi = new THREE.HemisphereLight(0xe8f4ed, 0x4e594d, 2);
-	scene.add(hemi);
-
-	const key = new THREE.DirectionalLight(0xfff1d1, 2.4);
-	key.position.set(SUN_OFFSET.x, SUN_OFFSET.y, SUN_OFFSET.z);
-	key.castShadow = true;
-	key.shadow.mapSize.set(1024, 1024);
-	key.shadow.camera.left = -20;
-	key.shadow.camera.right = 20;
-	key.shadow.camera.top = 20;
-	key.shadow.camera.bottom = -20;
-	key.shadow.camera.far = 60;
-	key.shadow.normalBias = 0.04;
-	scene.add(key);
-	scene.add(key.target);
-	return key;
 }
 
 function createCourtyard(resources: SceneResources): THREE.Group {
@@ -581,7 +547,7 @@ function createCourtyard(resources: SceneResources): THREE.Group {
 			),
 			resources
 		),
-		material(new THREE.MeshStandardMaterial({ color: 0x71885c, roughness: 1 }), resources)
+		material(resources.cel.material({ color: 0x71885c }), resources)
 	);
 	land.rotation.x = -Math.PI / 2;
 	land.position.set(
@@ -591,10 +557,7 @@ function createCourtyard(resources: SceneResources): THREE.Group {
 	);
 	land.receiveShadow = true;
 	group.add(land);
-	const stone = material(
-		new THREE.MeshStandardMaterial({ color: 0x7f8c80, roughness: 0.9 }),
-		resources
-	);
+	const stone = material(resources.cel.material({ color: 0x7f8c80 }), resources);
 	const ground = new THREE.Mesh(geometry(new THREE.BoxGeometry(15, 0.25, 15), resources), stone);
 	ground.position.y = -0.15;
 	ground.receiveShadow = true;
@@ -630,10 +593,7 @@ function createBattleOverlay(resources: SceneResources, actorIds: Iterable<strin
 		distinctBoards.map((board) => [board, createBoardOverlay(board, tints.range, group, resources)])
 	);
 
-	const gold = material(
-		new THREE.MeshBasicMaterial({ color: 0xe9c46a, toneMapped: false }),
-		resources
-	);
+	const gold = material(new THREE.MeshBasicMaterial({ color: 0xe9c46a }), resources);
 	const cursorGeometry = geometry(
 		new THREE.RingGeometry(
 			cell * 0.39 * Math.SQRT2,
@@ -681,7 +641,7 @@ function createBattleOverlay(resources: SceneResources, actorIds: Iterable<strin
 	// Three shared ring materials: squad jade, enemy crimson and the gold deployment selection.
 	// Lu renders with whichever material his current side (or placement) requires.
 	const ringMaterial = (name: string, color: number) => {
-		const value = material(new THREE.MeshBasicMaterial({ color, toneMapped: false }), resources);
+		const value = material(new THREE.MeshBasicMaterial({ color }), resources);
 		value.name = `battle-ring-${name}`;
 		return value;
 	};
@@ -795,8 +755,7 @@ function createDeploymentTiles(
 			transparent: true,
 			opacity: 0.2,
 			depthWrite: false,
-			side: THREE.DoubleSide,
-			toneMapped: false
+			side: THREE.DoubleSide
 		}),
 		resources
 	);
@@ -926,7 +885,7 @@ function createBattleEdgeMist(board: BattleBoard, resources: SceneResources): TH
 	const indices: number[] = [];
 	for (const [padding, alpha] of [
 		[0, 0],
-		[1.5, 0.38],
+		[1.5, 0.28],
 		[3.8, 0]
 	]) {
 		const x = width / 2 + padding;
@@ -1021,15 +980,15 @@ function updateCombatOverlay(overlay: BattleOverlay, session: BattleSession): vo
 }
 
 type VillageMaterials = {
-	wood: THREE.MeshStandardMaterial;
-	water: THREE.MeshStandardMaterial;
+	wood: THREE.MeshToonMaterial;
+	water: THREE.MeshToonMaterial;
 };
 
 /** The shared village surfaces: the river's water and the bridge/wall timber. */
 function createVillageMaterials(resources: SceneResources): VillageMaterials {
 	return {
-		wood: material(new THREE.MeshStandardMaterial({ color: 0x53462d }), resources),
-		water: material(new THREE.MeshStandardMaterial({ color: 0x568d81 }), resources)
+		wood: material(resources.cel.material({ color: 0x53462d }), resources),
+		water: material(resources.cel.material({ color: 0x568d81 }), resources)
 	};
 }
 
@@ -1039,7 +998,7 @@ function createVillageFallback(
 ): THREE.Group {
 	const group = new THREE.Group();
 	group.add(createCourtyard(resources));
-	const plaster = material(new THREE.MeshStandardMaterial({ color: 0xd4c8a6 }), resources);
+	const plaster = material(resources.cel.material({ color: 0xd4c8a6 }), resources);
 	for (const building of layout.buildings) {
 		const house = new THREE.Mesh(
 			geometry(new THREE.BoxGeometry(building.width, 2.7, building.depth), resources),
@@ -1047,6 +1006,7 @@ function createVillageFallback(
 		);
 		house.position.set(building.x, 1.35, building.z);
 		house.rotation.y = (building.turn * Math.PI) / 2;
+		resources.cel.outline(house);
 		group.add(house);
 	}
 	for (const wall of layout.walls) {
@@ -1056,6 +1016,7 @@ function createVillageFallback(
 			materials.wood
 		);
 		mesh.position.set(wall.x, height / 2, wall.z);
+		resources.cel.outline(mesh);
 		group.add(mesh);
 	}
 	for (const tree of layout.trees) {
@@ -1064,6 +1025,7 @@ function createVillageFallback(
 			materials.wood
 		);
 		trunk.position.set(tree.x, 1.25, tree.z);
+		resources.cel.outline(trunk);
 		group.add(trunk);
 	}
 	for (const prop of layout.props) {
@@ -1072,6 +1034,7 @@ function createVillageFallback(
 			materials.wood
 		);
 		mesh.position.set(prop.x, prop.height / 2, prop.z);
+		resources.cel.outline(mesh);
 		group.add(mesh);
 	}
 	const river = new THREE.Mesh(
@@ -1103,22 +1066,19 @@ function createVillageFallback(
 }
 
 function bambooMaterials(resources: SceneResources): {
-	stalk: THREE.MeshStandardMaterial;
-	leaf: THREE.MeshStandardMaterial;
+	stalk: THREE.MeshToonMaterial;
+	leaf: THREE.MeshToonMaterial;
 } {
 	return {
-		stalk: material(
-			new THREE.MeshStandardMaterial({ color: 0x426950, roughness: 0.65 }),
-			resources
-		),
-		leaf: material(new THREE.MeshStandardMaterial({ color: 0x719b77, roughness: 0.8 }), resources)
+		stalk: material(resources.cel.material({ color: 0x426950 }), resources),
+		leaf: material(resources.cel.material({ color: 0x719b77 }), resources)
 	};
 }
 
 /** One bamboo clump: four leaning stalks, each crowned with a leaf cone. */
 function createBambooClump(
-	stalkMat: THREE.MeshStandardMaterial,
-	leafMat: THREE.MeshStandardMaterial,
+	stalkMat: THREE.MeshToonMaterial,
+	leafMat: THREE.MeshToonMaterial,
 	resources: SceneResources
 ): THREE.Group {
 	const group = new THREE.Group();
@@ -1138,6 +1098,7 @@ function createBambooClump(
 		leaves.position.set(stalk.position.x, stalk.position.y + 1.2, stalk.position.z);
 		group.add(leaves);
 	}
+	resources.cel.outline(group);
 	return group;
 }
 
@@ -1164,10 +1125,7 @@ function createBamboo(resources: SceneResources): THREE.Group[] {
 
 // The shared yard transform places each training post at the centre of its terrain post cell.
 function createTrainingPosts(resources: SceneResources): THREE.Mesh[] {
-	const postMat = material(
-		new THREE.MeshStandardMaterial({ color: 0x5f5242, roughness: 0.75 }),
-		resources
-	);
+	const postMat = material(resources.cel.material({ color: 0x5f5242 }), resources);
 	return SECT_TRAINING_YARD_POST_CELLS.map((cell) => {
 		const centre = sectTrainingYardCellCentre(cell, SECT_TRAINING_YARD_BOARD);
 		const post = new THREE.Mesh(
@@ -1176,21 +1134,16 @@ function createTrainingPosts(resources: SceneResources): THREE.Mesh[] {
 		);
 		post.position.set(centre.x, 0.63, centre.z);
 		post.castShadow = true;
+		resources.cel.outline(post);
 		return post;
 	});
 }
 
 function createDisciple(color: number, resources: SceneResources): THREE.Group {
 	const group = new THREE.Group();
-	const robe = material(new THREE.MeshStandardMaterial({ color, roughness: 0.72 }), resources);
-	const trim = material(
-		new THREE.MeshStandardMaterial({ color: 0x202925, roughness: 0.7 }),
-		resources
-	);
-	const skin = material(
-		new THREE.MeshStandardMaterial({ color: 0xd8b993, roughness: 0.65 }),
-		resources
-	);
+	const robe = material(resources.cel.material({ color }), resources);
+	const trim = material(resources.cel.material({ color: 0x202925 }), resources);
+	const skin = material(resources.cel.material({ color: 0xd8b993 }), resources);
 
 	const body = new THREE.Mesh(
 		geometry(new THREE.CapsuleGeometry(0.36, 0.88, 5, 12), resources),
@@ -1213,6 +1166,7 @@ function createDisciple(color: number, resources: SceneResources): THREE.Group {
 	blade.rotation.y = -0.45;
 	group.add(blade);
 
+	resources.cel.outline(group);
 	return group;
 }
 
@@ -1240,7 +1194,7 @@ export function cloneVillagerModel(
 		let copy = tinted.get(entry);
 		if (!copy) {
 			copy = entry.clone();
-			if (copy instanceof THREE.MeshStandardMaterial) copy.color.setHex(color);
+			if (copy instanceof THREE.MeshToonMaterial) copy.color.setHex(color);
 			material(copy, resources);
 			tinted.set(entry, copy);
 		}
@@ -1337,18 +1291,9 @@ export function createShrineBell(resources: SceneResources): THREE.Group {
 	const group = new THREE.Group();
 	group.position.set(SHRINE_BELL.position.x, 0, SHRINE_BELL.position.z);
 
-	const wood = material(
-		new THREE.MeshStandardMaterial({ color: 0x4c3b28, roughness: 0.75 }),
-		resources
-	);
+	const wood = material(resources.cel.material({ color: 0x4c3b28 }), resources);
 	const bronze = material(
-		new THREE.MeshStandardMaterial({
-			color: 0xa0722f,
-			metalness: 0.4,
-			roughness: 0.45,
-			emissive: 0x2b1c08,
-			emissiveIntensity: 0.4
-		}),
+		resources.cel.material({ color: 0xa0722f, emissive: 0x2b1c08, emissiveIntensity: 0.4 }),
 		resources
 	);
 
@@ -1380,6 +1325,7 @@ export function createShrineBell(resources: SceneResources): THREE.Group {
 	clapper.position.set(0, 1.22, 0);
 	group.add(clapper);
 
+	resources.cel.outline(group);
 	return group;
 }
 
@@ -1411,10 +1357,7 @@ export function syncMarkers(
 function createPracticeDarts(resources: SceneResources): THREE.Mesh[] {
 	// Sized to read as darts on the river bank from the fixed isometric camera at capture sizes.
 	const dartGeometry = geometry(new THREE.ConeGeometry(0.08, 0.85, 6), resources);
-	const dartMaterial = material(
-		new THREE.MeshStandardMaterial({ color: 0xb98a3e, roughness: 0.55 }),
-		resources
-	);
+	const dartMaterial = material(resources.cel.material({ color: 0xb98a3e }), resources);
 	return MEI_DART_POINTS.map((point, index) => {
 		const dart = new THREE.Mesh(dartGeometry, dartMaterial);
 		dart.name = 'quest-dart';
@@ -1423,6 +1366,7 @@ function createPracticeDarts(resources: SceneResources): THREE.Mesh[] {
 		dart.position.set(point.x, 0.4, point.z);
 		dart.rotation.set(Math.PI - 0.3, index * 1.1, 0);
 		dart.visible = false;
+		resources.cel.outline(dart);
 		return dart;
 	});
 }
@@ -1481,7 +1425,8 @@ function material<T extends THREE.Material>(value: T, resources: SceneResources)
 }
 
 function disposeObject(mesh: THREE.Mesh, resources: SceneResources): void {
-	if (mesh.userData[IS_INK]) return; // Ink shares its source geometry and the registered material.
+	// Ink and outline hulls share their source geometry, and their materials are owned elsewhere.
+	if (mesh.userData[IS_INK] || mesh.userData[IS_OUTLINE]) return;
 
 	if (!resources.geometries.includes(mesh.geometry)) {
 		mesh.geometry.dispose();
