@@ -28,6 +28,12 @@ def node(name, parent=None, position=(0, 0, 0)):
     return obj
 
 
+def srgb(code):
+    """An on-screen '#rrggbb' colour as the linear values Blender and glTF store."""
+    values = (int(code[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    return tuple(v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in values)
+
+
 def solid(name, color, metallic=0):
     mat = bpy.data.materials.new(name)
     mat.diffuse_color = (*color, 1)
@@ -47,12 +53,9 @@ def finish(obj, name, parent, tile=None, mat=None):
         # Inset each UV island to prevent adjacent atlas tiles bleeding at distance.
         uv = obj.data.uv_layers.active or obj.data.uv_layers.new()
         col, row = tile % 4, tile // 4
-        # The generated sheet's third row ends at 73%, so follow the actual artwork.
-        top, bottom = (0, .25, .50, .73)[row], (.25, .50, .73, 1)[row]
         for loop in uv.data:
             u, v = loop.uv
-            loop.uv = ((col + 0.025 + u * 0.95) / 4,
-                       1 - bottom + (0.025 + v * 0.95) * (bottom - top))
+            loop.uv = ((col + 0.025 + u * 0.95) / 4, (3 - row + 0.025 + v * 0.95) / 4)
     return obj
 
 
@@ -520,6 +523,12 @@ def colored_ground_mesh(name, root, verts, faces, colors, mat, uvs=None, tile=No
     return obj
 
 
+# Vertex colours of the small plants, stones and leaves scattered over the ground.
+BLADE_BASE, BLADE_TIP = srgb('#7fb03c'), srgb('#b7d858')
+PEBBLES = (srgb('#a9a4ad'), srgb('#bdb6bd'), srgb('#9a97a5'))
+FALLEN_LEAF = srgb('#d9a441')
+
+
 def polished_ground(village_root):
     root = node('Ground', village_root)
     root['ground_version'] = 1
@@ -604,7 +613,7 @@ def polished_ground(village_root):
             angle = i * math.tau / 7
             r = radius * rng.uniform(.8, 1.15)
             verts.append((x + math.cos(angle) * r, -.012, z + math.sin(angle) * r))
-        tint = rng.choice(((.26, .29, .23, 1), (.35, .36, .30, 1), (.23, .28, .17, 1)))
+        tint = (*rng.choice(PEBBLES), 1)
         add_detail(verts, [(0, i + 1, (i + 1) % 7 + 1) for i in range(7)], [tint] * 8)
 
     for _ in range(4300):
@@ -620,7 +629,7 @@ def polished_ground(village_root):
             verts = [(sx - dz * .035, -.03, sz + dx * .035),
                      (sx + dz * .035, -.03, sz - dx * .035),
                      (sx + dx * .09, height, sz + dz * .09)]
-            add_detail(verts, [(0, 1, 2)], [(.12, .20, .045, 1), (.12, .20, .045, 1), (.33, .40, .11, 1)])
+            add_detail(verts, [(0, 1, 2)], [(*BLADE_BASE, 1), (*BLADE_BASE, 1), (*BLADE_TIP, 1)])
         if verge < .65 and rng.random() < .16:
             pebble(x + .18, z, rng.uniform(.08, .16))
     for side in (-1, 1):
@@ -633,7 +642,7 @@ def polished_ground(village_root):
         for _ in range(15):
             x, z = tree['x'] + rng.uniform(-1, 1), tree['z'] + rng.uniform(-1, 1)
             add_detail([(x - .04, -.006, z), (x, -.004, z + .08), (x + .04, -.006, z), (x, -.004, z - .08)],
-                       [(0, 1, 2, 3)], [(.27, .16, .045, 1)] * 4)
+                       [(0, 1, 2, 3)], [(*FALLEN_LEAF, 1)] * 4)
     for key, (verts, faces, colors) in batches.items():
         colored_ground_mesh('Verge' + str(key), root, verts, faces, colors, detail)
     print('Ground rebuilt: continuous meadow, blended paths and verges', flush=True)
@@ -769,19 +778,19 @@ def initialize():
     INK = solid('Ink_hair', (.016, .024, .024))
     WHITE = solid('Silver_hair', (.78, .80, .73))
     LIP = solid('Muted_lip', (.29, .12, .10))
-    JADE = solid('Jade_ornament', (.11, .41, .28))
+    JADE = solid('Jade_ornament', srgb('#3fa07a'))
     STEEL = solid('Jian_steel', (.56, .70, .71), .7)
-    TILE = solid('Celadon_tile_edges', (.11, .21, .21))
-    MOUNTAIN = solid('Distant_mist_stone', (.25, .38, .34))
-    FOLIAGE = solid('Bamboo_leaf_green', (.12, .28, .12))
-    GRASS = [solid('Meadow_' + str(i), color) for i, color in enumerate(
-        ((.25, .38, .14), (.27, .40, .15), (.26, .39, .145)))]
-    EARTH = solid('Country_path_ochre', (.43, .32, .17))
-    SOIL = solid('Garden_soil', (.19, .14, .08))
-    WATER = solid('Jade_stream', (.12, .34, .32))
-    FOAM = solid('Water_highlights', (.48, .69, .58))
-    RICE = solid('Rice_shoots', (.43, .57, .16))
-    FRUIT = solid('Persimmon_orange', (.73, .22, .04))
+    TILE = solid('Celadon_tile_edges', srgb('#3a8088'))
+    MOUNTAIN = solid('Distant_mist_stone', srgb('#93b7c2'))
+    FOLIAGE = solid('Bamboo_leaf_green', srgb('#7fb53f'))
+    GRASS = [solid('Meadow_' + str(i), srgb(code)) for i, code in enumerate(
+        ('#8dbd42', '#9cc646', '#a8ce50'))]
+    EARTH = solid('Country_path_ochre', srgb('#c9a26b'))
+    SOIL = solid('Garden_soil', srgb('#a9774a'))
+    WATER = solid('Jade_stream', srgb('#4fb0b4'))
+    FOAM = solid('Water_highlights', srgb('#dff4ee'))
+    RICE = solid('Rice_shoots', srgb('#b4d24e'))
+    FRUIT = solid('Persimmon_orange', srgb('#f58a2c'))
 
 
 def export():

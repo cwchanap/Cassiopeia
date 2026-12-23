@@ -1,15 +1,18 @@
 # Mountain Sect asset pack
 
-Created with Blender 5.2 and the built-in image-generation tool, September 2026.
+Created with Blender 5.2 and the built-in image-generation tool, September 2026. The village
+textures and plain colours were repainted for the cel-shaded anime look in December 2026.
 
-- `material-atlas.png`: original generated color atlas, embedded in the GLB.
+- `material-atlas.png`: 2048×2048 color atlas of 4×4 equal swatches, embedded in the GLB. Built by
+  `../../scripts/build_material_atlas.py` from `material-sheet-original.png`, `roof-tiles-original.png`
+  and `paving-original.png`.
 - `mountain-sect.blend`: editable Blender scene containing only this asset pack.
 - `../../static/models/wuxia/mountain-sect.glb`: runtime bundle with `Player`, `Mentor`,
   `Rival`, and `Village` roots. No external textures or model services are needed at runtime.
 - `../../scripts/build_wuxia_assets.py`: reproducible modelling, UV, and export recipe.
-- `image-prompt.txt`: exact prompt used with the built-in image-generation tool.
-- `ground-grass.png`, `ground-earth.png`: original generated ground textures; the exact
-  built-in image-generation prompts are in `ground-prompts.txt`.
+- `image-prompt.txt`: exact prompts for the three atlas originals, and the swatch order.
+- `ground-grass.png`, `ground-earth.png`: seamless 1024×1024 ground tiles, built by the same script
+  from `ground-grass-original.png` and `ground-earth-original.png`; prompts are in `ground-prompts.txt`.
 - `hud-concept.png`: generated HUD reference using the rendered village screenshot.
 - `../../static/images/wuxia/hud-atlas.png`: generated portrait, technique, and inventory art.
 - `ink-portraits-original.png`, `ink-icons-original.png`, `rice-paper-original.png`: generated ink HUD source sheets and paper; prompts and runtime preparation are in `ink-hud-prompts.txt`.
@@ -37,9 +40,15 @@ worn earth around buildings and fields, small verge plants, fallen leaves, and r
 Ground remains level so the collision layout and exploration controls stay aligned.
 The GLB embeds all three images using JPEG compression; the original PNGs remain editable here.
 
-Rebuild from the repository root with Blender installed:
+The renderer shows textures and plain colours exactly as authored and adds its own shadow tone, so
+paint them as bright as they should look on screen, with no baked light. Untextured colours (leaves,
+hills, water, crops, tile ribs) are sRGB codes in `initialize()` of the build script.
+
+Rebuild from the repository root with Blender installed (the first line needs Pillow and is only
+needed after changing an original texture):
 
 ```sh
+python3 scripts/build_material_atlas.py
 blender --background --factory-startup --python scripts/build_wuxia_assets.py
 ```
 
