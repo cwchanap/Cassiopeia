@@ -523,7 +523,9 @@ def colored_ground_mesh(name, root, verts, faces, colors, mat, uvs=None, tile=No
     return obj
 
 
-# Vertex colours of the small plants, stones and leaves scattered over the ground.
+# Vertex colours of the lawn and of the small plants, stones and leaves scattered over the ground.
+# MEADOW_TINT takes the painted lawn from lime to the softer green of the style target.
+MEADOW_TINT = (.98, .87, 1)
 BLADE_BASE, BLADE_TIP = srgb('#7fb03c'), srgb('#b7d858')
 PEBBLES = (srgb('#a9a4ad'), srgb('#bdb6bd'), srgb('#9a97a5'))
 FALLEN_LEAF = srgb('#d9a441')
@@ -582,7 +584,9 @@ def polished_ground(village_root):
                     verts.append((x, height, z))
                     grove = next(region for region in LAYOUT['regions'] if region['style'] == 'bamboo')
                     tint = max(0, min(1, -ground_distance(x, z, grove) / 4)) if kind == 'Meadow' else 0
-                    colors.append((shade * (1 - tint * .22), shade, shade * (1 - tint * .12), alpha))
+                    red, green, blue = MEADOW_TINT if kind == 'Meadow' else (1, 1, 1)
+                    colors.append((shade * red * (1 - tint * .22), shade * green,
+                                   shade * blue * (1 - tint * .12), alpha))
                     if kind == 'Stone':
                         # Continuous atlas islands over each 1.5 m patch, without sampling adjacent swatches.
                         uvs.append(((ix % 3 + int(corner >= 2)) / 3,
@@ -778,13 +782,13 @@ def initialize():
     INK = solid('Ink_hair', (.016, .024, .024))
     WHITE = solid('Silver_hair', (.78, .80, .73))
     LIP = solid('Muted_lip', (.29, .12, .10))
-    JADE = solid('Jade_ornament', srgb('#3fa07a'))
+    JADE = solid('Jade_ornament', srgb('#4fa05a'))
     STEEL = solid('Jian_steel', (.56, .70, .71), .7)
     TILE = solid('Celadon_tile_edges', srgb('#3a8088'))
     MOUNTAIN = solid('Distant_mist_stone', srgb('#93b7c2'))
     FOLIAGE = solid('Bamboo_leaf_green', srgb('#7fb53f'))
     GRASS = [solid('Meadow_' + str(i), srgb(code)) for i, code in enumerate(
-        ('#8dbd42', '#9cc646', '#a8ce50'))]
+        ('#8fb945', '#9cc048', '#a9c850'))]
     EARTH = solid('Country_path_ochre', srgb('#c9a26b'))
     SOIL = solid('Garden_soil', srgb('#a9774a'))
     WATER = solid('Jade_stream', srgb('#4fb0b4'))
