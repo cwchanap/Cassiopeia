@@ -42,9 +42,16 @@ The simulation does not change. The renderer already receives everything it need
 
 ### Character map
 
-One map, keyed by actor: the squad and enemy ids that `createWuxiaScene` already uses, plus the
-villager ids of the four people who never fight (Elder Shen, Auntie Qin, Old Zhu, Peddler Wei).
-An entry holds the model file and an `unarmed` flag for those four. This ticket adds only `hero`.
+A map from actor to model file, in two tables. People are keyed by the closed ids that already
+exist: `DiscipleId`, plus the villager ids of the four who never fight (Elder Shen, Auntie Qin, Old
+Zhu, Peddler Wei). A wrong id such as `senior_brother_lu` for `lu` then fails the type check.
+Opponent ids are plain strings in the simulation, so their table is checked by a unit test against
+the authored encounters. An entry holds the file and an `unarmed` flag for those four villagers.
+This ticket adds only `hero`.
+
+The scene hands the loader a separate list of targets: today's battle `actors` plus the four
+village-only groups. Those four stay out of `actors`, which also creates battle rings and hides
+everyone who is not fighting.
 
 Lu, Mei, Shi, Lan and Tao already share one actor between the village and battle, so one line
 covers both.
@@ -55,15 +62,24 @@ covers both.
   pack loader hides everything already inside an actor group, and the recoloured clones are copied
   from the old Player body, so loading in parallel would create a race. The cost is a short
   moment with the old body on screen.
-- Each file loads once. Each actor gets its own skeleton and mixer over shared geometry and
-  textures (Three.js `SkeletonUtils.clone`), so two actors with one model animate independently.
+- Each file loads once. Each actor gets its own copy with its own bones and mixer over shared
+  geometry and textures (Three.js `SkeletonUtils.clone`), so two actors with one model animate
+  independently.
+- **Copy first, dress second.** The raw model is copied, given its jian, and only then gets cel
+  materials, outlines, and ink or render order. `SkeletonUtils.clone` makes a new skeleton for every
+  skinned mesh it meets, so copying a dressed model would give the body and its outline separate
+  skeletons and double the bone uploads. Cel materials and outline directions are already cached
+  per source, so dressing each copy costs nothing extra.
+- Character and jian meshes cast and receive shadows. The loader must switch that on, because
+  `GLTFLoader` leaves it off.
 - A character is attached only when everything it needs has loaded: its own file, the animations,
-  and the jian unless it is `unarmed`. If any of them fails, that actor keeps the body it has, a warning is logged, and nothing else is
-  affected.
+  and the jian unless it is `unarmed`. If any of them fails, that actor keeps the body it has, a
+  warning is logged, and nothing else is affected.
 - The canvas gets `data-characters` (`loading`, `ready` or `fallback`) beside today's
   `data-assets`, so tests can wait for the swap.
-- Leaving the page releases geometry, materials, textures, skeletons and mixers once, also when a
-  load finishes after the page is gone.
+- Leaving the page releases geometry, materials, textures, image bitmaps, skeletons and mixers once.
+  That also holds when a load finishes after the page is gone, and when one required file loaded but
+  another failed. Leaving before the village pack settles means character loading never starts.
 
 ### Choosing the clip
 
@@ -93,11 +109,18 @@ Decisions that follow from this:
    changing that timing is out of scope.
 2. **The strike comes from the fighter's equipped external art**, which the battle state already
    holds. All three moves of an art share one motion, so the shown pose needs no move id.
-3. **Rigged actors only get position and heading from the renderer.** Today's lean, squash and
-   tilt per pose stay for the old bodies, because the clips now carry that motion.
+3. **Rigged actors only get position and heading from the renderer.** The clips carry the rest.
+   Height, tilt and scale are written back to neutral every frame, not just skipped, because a
+   character can arrive while its old body is leaning. Old bodies keep today's lean and squash.
 4. **Pausing freezes the animation.** The renderer still runs while paused, so it passes zero time.
 5. **Reduced motion needs no special case.** Battle events already apply instantly there, so
    strike and hit poses never appear and no strike or hit clip plays, as today.
+6. **A change of battle session resets every animator** to its base clip: entering a battle, Begin,
+   Retry and Return. Otherwise a swing would finish in the village. Opening a dialogue is not a
+   reset.
+7. **Only the hero walks, and only in the village.** Walking is read from the change in position, so
+   the first frame after a reset never counts: actors jump between the board and the village there.
+   Deployment always counts as standing still, or placing a disciple would look like walking.
 
 ### Cel look on a skinned body
 
@@ -105,8 +128,10 @@ Decisions that follow from this:
   become skinned meshes bound to the same skeleton, so they follow every pose.
 - The outline shader widens the hull along a precomputed rest-pose direction. That direction must
   be turned by the bones too, or lines get thick and thin as limbs rotate.
-- Skinned meshes skip frustum culling. Their bounds are measured once and would go stale, for
-  example when a body falls. There are at most a dozen on screen.
+- Skinned bodies, their hulls and their ink all skip frustum culling. Their bounds are measured
+  once and would go stale, for example when a body falls. At most a dozen fighters are on screen.
+- A shader mistake does not throw in Three.js. It logs an error and the outline disappears, so the
+  browser journeys must fail on console errors.
 
 ## What HPA-907 must deliver
 
@@ -118,7 +143,10 @@ and `characterAnimator.ts` change.
 - Clips `idle`, `walk`, `dash`, `strike_sword`, `strike_staff`, `strike_palm`, `strike_dart`,
   `guard`, `hit` and `defeated`.
 - A `Weapon_R` node under the right hand. The jian's grip sits at its own origin.
-- Clips play **in place**: the simulation moves the character, so no clip may travel.
+- The model faces +Z, stands about 1.9 m tall and has its feet at ground level.
+- Ordinary lit materials. An unlit export (`KHR_materials_unlit`) would skip the cel look silently.
+- Clips play **in place**: the simulation moves the character, so no clip may end away from where it
+  started, forwards or sideways. `defeated` is the exception, because a fall shifts the hips.
 - `idle`, `walk` and `guard` loop cleanly. `dash`, strikes and `hit` end near the idle stance.
 - A strike lands in the first third of its clip, because damage appears 0.14 s after it starts.
 
