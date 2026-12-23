@@ -1,0 +1,26 @@
+Edit after generation: the RIGHT view is the LEFT view mirrored horizontally (the generated right view had the bamboo on the side panel). Original sheet: other-tries/senior-brother-lu-1.png
+
+Codex CLI: gpt-6-luna, model_reasoning_effort=xhigh, built-in image generation
+
+Reference images (attached in this order):
+tmp/anime-wuxia-concepts/hpa-904/other-tries/layout-template.png
+tmp/anime-wuxia-concepts/hpa-904/refs/cast-senior-brother-lu.png
+tmp/anime-wuxia-concepts/hpa-904/refs/portrait-senior-brother-lu.png
+
+Prompt:
+Character turnaround sheet for a 3D modelling pipeline. Very wide landscape image (2:1), high resolution. Exactly four full-body views of ONE single adult character in one horizontal row, evenly spaced with wide clear gaps, nothing overlapping or crossing into the next view.
+Order from left to right:
+1) FRONT view, facing the viewer straight on.
+2) LEFT SIDE view, a true 90 degree profile: the nose points to the LEFT edge of the image.
+3) BACK view, facing directly away, no face visible.
+4) RIGHT SIDE view, a true 90 degree profile: the nose points to the RIGHT edge of the image.
+The two side views face OPPOSITE ways (view 2 faces left, view 4 faces right).
+All four views: same character, same outfit, same proportions, same height, heads and feet on the same lines, straight-on flat projection with no perspective and no three-quarter angle. Head to toe fully inside the image.
+Pose: relaxed A-pose, both arms straight and angled well away from the body (about 35 to 45 degrees) so plain background shows between each arm, sleeve and the torso in the front and back views; hands open and empty; legs slightly apart; feet flat.
+Character: a tall confident adult man. Long black hair half tied up with a red ribbon, neat short moustache and chin beard. Burgundy long robe with a pale green bamboo-leaf motif, gold trim, wide sleeves, dark sash, black boots.
+Style: bright modern Japanese anime with Chinese wuxia costume. Clean two-tone cel shading with crisp hard-edged shadows, thin dark outlines, tall proportions of about 6.5 to 7 heads high, large expressive anime eyes, hair in a few large sharp solid clumps, bright flat colours, gold trim.
+Rules: plain very light off-white background, completely uniform; even flat light; NO floor shadow, no ground line; no text, no labels, no frame, no panel borders. No sword, no weapons, nothing held, nothing hanging at the hip except cloth, cords and tassels. Hair, ribbons, sleeves and hems are thick simple solid shapes: no thin loose strands, no see-through fabric. Modest clothing.
+Reference images:
+Image 1: an approved sheet of a DIFFERENT character. Copy only its layout (four views in one row, same order and facing directions), spacing, pose, camera, background and rendering style. Do not copy that person, their face, hair, clothes or colours.
+Image 2: the approved design of THIS character in the approved anime style. Keep them recognisably the same person with the same outfit. Ignore its three-quarter pose, its floor shadow and anything worn at the hip or tucked in the sash.
+Image 3: an ink-painted bust of THIS character. Use it only for identity (face, hair, clothes, colours), not for drawing style, paper background or framing. Ignore any item carried or strapped on behind the shoulder or held in the hand.

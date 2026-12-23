@@ -1,0 +1,21 @@
+Codex CLI: gpt-6-luna, model_reasoning_effort=xhigh, built-in image generation
+
+Reference images (attached in this order):
+tmp/anime-wuxia-concepts/hpa-904/other-tries/layout-template.png
+
+Prompt:
+Character turnaround sheet for a 3D modelling pipeline. Very wide landscape image (2:1), high resolution. Exactly four full-body views of ONE single adult character in one horizontal row, evenly spaced with wide clear gaps, nothing overlapping or crossing into the next view.
+Order from left to right:
+1) FRONT view, facing the viewer straight on.
+2) LEFT SIDE view, a true 90 degree profile: the nose points to the LEFT edge of the image.
+3) BACK view, facing directly away, no face visible.
+4) RIGHT SIDE view, a true 90 degree profile: the nose points to the RIGHT edge of the image.
+The two side views face OPPOSITE ways (view 2 faces left, view 4 faces right).
+All four views: same character, same outfit, same proportions, same height, heads and feet on the same lines, straight-on flat projection with no perspective and no three-quarter angle. Head to toe fully inside the image.
+Pose: relaxed A-pose, both arms straight and angled well away from the body (about 35 to 45 degrees) so plain background shows between each arm, sleeve and the torso in the front and back views; hands open and empty; legs slightly apart; feet flat.
+Character: a lean rough outsider, adult. A deep earthy-brown hood with a short shoulder mantle, a tan cloth covering nose and mouth. Earthy brown patched clothes with a knee-length tunic, leather belt, forearm wraps, trousers with shin wraps, worn boots. Nothing on the back.
+Style: bright modern Japanese anime with Chinese wuxia costume. Clean two-tone cel shading with crisp hard-edged shadows, thin dark outlines, tall proportions of about 6.5 to 7 heads high, large expressive anime eyes, hair in a few large sharp solid clumps, bright flat colours, gold trim.
+Rules: plain very light off-white background, completely uniform; even flat light; NO floor shadow, no ground line; no text, no labels, no frame, no panel borders. No sword, no weapons, nothing held, nothing hanging at the hip except cloth, cords and tassels. Hair, ribbons, sleeves and hems are thick simple solid shapes: no thin loose strands, no see-through fabric. Modest clothing.
+Important: Poor, rough, weathered clothes: NO gold trim, NO gold embroidery, NO cloud patterns, NO tassels, no ornaments. A ragged uneven hem and hood edge, a plain leather belt, a few large stitched patches placed the same on the left and right sides.
+Reference images:
+Image 1: an approved sheet of a DIFFERENT character. Copy only its layout (four views in one row, same order and facing directions), spacing, pose, camera, background and rendering style. Do not copy that person, their face, hair, clothes or colours.

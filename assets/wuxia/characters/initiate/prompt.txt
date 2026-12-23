@@ -1,0 +1,23 @@
+Codex CLI: gpt-6-luna, model_reasoning_effort=xhigh, built-in image generation
+
+Reference images (attached in this order):
+tmp/anime-wuxia-concepts/hpa-904/refs/cast-initiate.png
+tmp/anime-wuxia-concepts/hpa-904/refs/portrait-initiate.png
+
+Prompt:
+Character turnaround sheet for a 3D modelling pipeline. Very wide landscape image (2:1), high resolution. Exactly four full-body views of ONE single adult character in one horizontal row, evenly spaced with wide clear gaps, nothing overlapping or crossing into the next view.
+Order from left to right:
+1) FRONT view, facing the viewer straight on.
+2) LEFT SIDE view, a true 90 degree profile: the nose points to the LEFT edge of the image.
+3) BACK view, facing directly away, no face visible.
+4) RIGHT SIDE view, a true 90 degree profile: the nose points to the RIGHT edge of the image.
+The two side views face OPPOSITE ways (view 2 faces left, view 4 faces right).
+All four views: same character, same outfit, same proportions, same height, heads and feet on the same lines, straight-on flat projection with no perspective and no three-quarter angle. Head to toe fully inside the image.
+Pose: relaxed A-pose, both arms straight and angled well away from the body (about 35 to 45 degrees) so plain background shows between each arm, sleeve and the torso in the front and back views; hands open and empty; legs slightly apart; feet flat.
+Character: a young adult man, the new disciple. Black hair in a topknot tied with a jade green ribbon, loose fringe in big clumps. Ivory white layered hanfu robe with gold trim and wide sleeves, blue inner collar, dark sash with a gold clasp and a short red cord tassel, a small green bamboo-leaf motif low on the robe, black boots with gold trim.
+Style: bright modern Japanese anime with Chinese wuxia costume. Clean two-tone cel shading with crisp hard-edged shadows, thin dark outlines, tall proportions of about 6.5 to 7 heads high, large expressive anime eyes, hair in a few large sharp solid clumps, bright flat colours, gold trim.
+Rules: plain very light off-white background, completely uniform; even flat light; NO floor shadow, no ground line; no text, no labels, no frame, no panel borders. No sword, no weapons, nothing held, nothing hanging at the hip except cloth, cords and tassels. Hair, ribbons, sleeves and hems are thick simple solid shapes: no thin loose strands, no see-through fabric. Modest clothing.
+Important: The red knotted shoulder cord sits on the character's RIGHT shoulder only: visible in the front, back and right side views, and completely absent from the LEFT side view. The two side views are not mirror copies of each other.
+Reference images:
+Image 1: the approved design of THIS character in the approved anime style. Keep them recognisably the same person with the same outfit. Ignore its three-quarter pose, its floor shadow and anything worn at the hip or tucked in the sash.
+Image 2: an ink-painted bust of THIS character. Use it only for identity (face, hair, clothes, colours), not for drawing style, paper background or framing. Ignore any item carried or strapped on behind the shoulder or held in the hand.
