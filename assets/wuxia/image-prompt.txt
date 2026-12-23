@@ -1,9 +1,25 @@
-Use case: stylized-concept
-Asset type: actual color texture atlas for a Blender / Three.js wuxia village and character game asset pack.
-Create one square 2048x2048 texture sheet, exact FOUR by FOUR equal square grid of SIXTEEN material swatches. NO margins, NO gaps, NO borders, NO text, NO objects in perspective. Each tile exactly one quarter of the width and height. All swatches are flat orthographic hand-painted surface textures with subtle restrained detail, soft color variation, no directional illumination or cast shadows. Beautiful painterly Chinese martial arts mountain village art.
-Tile order left to right:
-TOP ROW: pale ivory woven robe silk; dark jade-green silk; oxblood burgundy silk; muted antique gold brushed metal.
-SECOND ROW: warm dark walnut wood with vertical grain; weathered blue-green grey overlapping traditional Chinese ceramic roof tiles; warm cream lime plaster with faint aging; grey-green stone masonry with large rectangular blocks.
-THIRD ROW: decorative ivory fabric panel with an elegant subtle jade cloud-scroll border inside its edges and one restrained jade cloud medallion center; decorative jade cloth panel with a muted gold cloud-scroll border and single gold cloud medallion; decorative oxblood cloth panel with antique gold geometric edging and cloud medallion; dark charcoal woven silk.
-BOTTOM ROW: warm vermilion paper lantern surface with fine vertical ribs and gold floral details; weathered teal lattice wooden window centered over a dark recess filling tile; carved walnut double door with warm brass studs filling tile; soft irregular pale grey courtyard paving stones.
-Style: polished hand-painted stylized 3D RPG materials, cohesive jade, ivory, walnut and warm ochre palette. These are UV texture swatches, not illustrations of clothing or houses. Tile boundaries exactly at 25%, 50%, 75%. No labels, no watermark.
+Codex built-in image generation, 2026-12-23. Style reference attached to every run: the "Style target:
+village" picture on HPA-905. The sheet below is the source for every swatch except the roof tiles and
+the courtyard paving, which repeat across large surfaces and so were painted as their own seamless
+squares. scripts/build_material_atlas.py cuts the sheet and assembles material-atlas.png with four
+equal rows and columns.
+
+SHEET (material-sheet-original.png)
+Use case: stylized-concept. Asset type: flat colour texture sheet for a cel-shaded anime game, matching the materials in the attached picture (use it for colour and drawing style only, do not draw its scene).
+One square image, an exact FOUR by FOUR grid of SIXTEEN equal square swatches. Every swatch is exactly one quarter of the width and one quarter of the height, so the cuts are at 25%, 50% and 75% both ways. Swatches touch each other: no margins, no gaps, no frames around swatches, no text, no perspective.
+Left to right:
+ROW 1: warm ivory robe cloth with one or two faint pale-grey cloud outlines; deep jade-green robe cloth with one or two slightly lighter cloud outlines; wine-red robe cloth with one or two slightly lighter cloud outlines; plain warm gold with two or three soft lighter streaks.
+ROW 2: warm red-brown wood, vertical planks, a few thin darker grain lines; turquoise-teal glazed roof tiles in straight horizontal rows; clean warm-white plaster, almost plain, with a few very faint large brush patches; soft grey-lilac cut stone, large rectangular blocks with thin darker joints.
+ROW 3: ivory cloth panel with a thin jade border and one simple jade cloud in the centre; jade-green cloth panel with a thin gold border and one simple gold cloud in the centre; wine-red cloth panel with a thin gold border and one simple gold cloud in the centre; plain dark blue-charcoal cloth.
+ROW 4: bright vermilion lantern paper with thin vertical ribs and a thin gold band near the top and bottom; dark teal wooden lattice window filling its square, over a dark blue-green recess; warm red-brown double door filling its square, simple planks, two small round gold handles; soft grey-lilac square-cut paving slabs with thin joints.
+Style: modern Japanese anime background art, cel look. Large flat areas of clear, bright colour with a few clean painted marks and crisp thin lines. No photo texture, no grain, no noise, no canvas weave, no scratches, no cracks, no stains, no moss. Completely even, unlit colour: no shading, no highlights from a light, no cast shadows, no folds, no vignette, no gradients across a swatch.
+
+ROOF TILES (roof-tiles-original.png)
+Use case: stylized-concept. Asset type: seamless tileable flat colour texture, square, for a cel-shaded anime game. Match the roof tiles in the attached picture for colour and drawing style; do not draw a roof or a building.
+Seen straight on, no perspective: exactly 6 straight horizontal rows of turquoise-teal glazed Chinese roof tiles, 8 equal tiles in each row, every tile lined up in vertical columns with the one below. Each tile is one flat turquoise colour with a gently curved lower edge drawn as one thin dark-teal line, and one short pale-turquoise painted stroke. Two or three slightly different turquoise tones between tiles, spread evenly. The left edge continues into the right edge and the top edge into the bottom edge.
+Large flat areas, crisp thin lines. No photo texture, no grain, no weathering, no stains, no cracks. Even, unlit colour: no shading, no cast shadows, no vignette. No border, no text.
+
+COURTYARD PAVING (paving-original.png)
+Use case: stylized-concept. Asset type: seamless tileable flat colour ground texture, square, for a cel-shaded anime game. Match the courtyard paving in the attached picture for colour and drawing style.
+Seen from directly above, no perspective: square-cut stone slabs in 4 straight horizontal courses, 3 or 4 slabs of slightly different widths in each course, joints staggered between courses. Soft grey-lilac slabs, each one flat colour, in three very close tones, with thin slightly darker grey-lilac joints. A few slabs carry one or two short pale painted strokes. The left edge continues into the right edge and the top edge into the bottom edge.
+Calm and low contrast, because characters stand on it. No photo texture, no grain, no speckles, no cracks, no moss, no grass. Even, unlit colour: no shading, no bevels, no cast shadows, no vignette. No border, no text.
