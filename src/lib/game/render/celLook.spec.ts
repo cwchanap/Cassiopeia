@@ -59,7 +59,8 @@ describe('daylight', () => {
 			sun.target.updateMatrixWorld();
 			sun.shadow.updateMatrices(sun);
 
-			expect(sun.position.clone().sub(sun.target.position).toArray()).toEqual([-12, 36, 20]);
+			const offset = sun.position.clone().sub(sun.target.position);
+			expect(offset.distanceTo(new THREE.Vector3(-12, 36, 20))).toBeLessThan(1e-9);
 			// Ground points at the middle of each 16:9 screen edge, for the 45 degree, 35 degree camera.
 			const right = (viewHeight * 16) / 18 / Math.SQRT2;
 			const down = viewHeight / 2 / Math.sin((35 * Math.PI) / 180) / Math.SQRT2;
@@ -72,6 +73,31 @@ describe('daylight', () => {
 				const point = new THREE.Vector3(target.x + x, 0, target.z + z);
 				const shadow = point.project(sun.shadow.camera);
 				for (const axis of shadow.toArray()) expect(Math.abs(axis)).toBeLessThan(1);
+			}
+		}
+	});
+
+	test('moves in whole shadow texels, so edges stay still while the camera follows', () => {
+		const { sun } = lit();
+		const corner = new THREE.Vector3(3.21, 2.4, -1.37);
+		const texelAt = (x: number, z: number) => {
+			aimSun(sun, { target: { x, z }, viewHeight: 14 });
+			sun.updateMatrixWorld();
+			sun.target.updateMatrixWorld();
+			sun.shadow.updateMatrices(sun);
+			const ndc = corner.clone().project(sun.shadow.camera);
+			return [ndc.x, ndc.y].map((axis) => (axis * sun.shadow.mapSize.x) / 2);
+		};
+
+		const start = texelAt(0, 0);
+		for (const [x, z] of [
+			[0.007, 0.004],
+			[0.35, -0.61],
+			[-2.713, 1.09]
+		]) {
+			for (const [axis, texel] of texelAt(x, z).entries()) {
+				const moved = texel - start[axis];
+				expect(Math.abs(moved - Math.round(moved))).toBeLessThan(1e-3);
 			}
 		}
 	});
@@ -221,6 +247,20 @@ describe('outlines', () => {
 		expect(shader.vertexShader).toContain('attribute vec3 outlineNormal;');
 		expect(shader.vertexShader).toContain('normalMatrix * outlineNormal');
 		expect(shader.uniforms.outlineViewport.value).toEqual(new THREE.Vector2(1280, 720));
+
+		// The shader divides by the viewport, so a collapsed host must not reach it as zero.
+		cel.setViewport(1280, 0);
+		expect(shader.uniforms.outlineViewport.value).toEqual(new THREE.Vector2(1280, 1));
+	});
+
+	test('give geometry without normals its own before widening', () => {
+		const mesh = box();
+		mesh.geometry.deleteAttribute('normal');
+
+		createCelLook().outline(mesh);
+
+		expect(mesh.geometry.getAttribute('normal')).toBeDefined();
+		expect(outlinesOf(mesh)).toHaveLength(1);
 	});
 });
 
