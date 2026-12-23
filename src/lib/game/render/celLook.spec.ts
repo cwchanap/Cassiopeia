@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, test, vi } from 'vitest';
+import { computeWuxiaCameraPose, unprojectToGround } from './camera';
 import { IS_OUTLINE, aimSun, createCelLook } from './celLook';
 
 function outlinesOf(mesh: THREE.Object3D): THREE.Mesh[] {
@@ -49,30 +50,33 @@ describe('daylight', () => {
 		expect(scene.background).toBeInstanceOf(THREE.Color);
 	});
 
-	test('keeps one sun angle and shadows the whole screen at village and battle zoom', () => {
+	test('keeps one sun angle and shadows every screen corner at village and battle zoom', () => {
 		const { sun } = lit();
-		const target = { x: -47, z: -11 };
 
-		for (const viewHeight of [14, 31]) {
-			aimSun(sun, { target, viewHeight });
-			sun.updateMatrixWorld();
-			sun.target.updateMatrixWorld();
-			sun.shadow.updateMatrices(sun);
+		for (const viewport of [
+			{ width: 1600, height: 900 },
+			{ width: 2100, height: 900 }
+		]) {
+			const village = computeWuxiaCameraPose({
+				mode: 'explore',
+				playerPosition: { x: -47, z: -11 },
+				viewport
+			});
+			for (const pose of [village, { ...village, viewHeight: 31 }]) {
+				aimSun(sun, pose);
+				sun.updateMatrixWorld();
+				sun.target.updateMatrixWorld();
+				sun.shadow.updateMatrices(sun);
 
-			const offset = sun.position.clone().sub(sun.target.position);
-			expect(offset.distanceTo(new THREE.Vector3(-12, 36, 20))).toBeLessThan(1e-9);
-			// Ground points at the middle of each 16:9 screen edge, for the 45 degree, 35 degree camera.
-			const right = (viewHeight * 16) / 18 / Math.SQRT2;
-			const down = viewHeight / 2 / Math.sin((35 * Math.PI) / 180) / Math.SQRT2;
-			for (const [x, z] of [
-				[right, -right],
-				[-right, right],
-				[down, down],
-				[-down, -down]
-			]) {
-				const point = new THREE.Vector3(target.x + x, 0, target.z + z);
-				const shadow = point.project(sun.shadow.camera);
-				for (const axis of shadow.toArray()) expect(Math.abs(axis)).toBeLessThan(1);
+				const offset = sun.position.clone().sub(sun.target.position);
+				expect(offset.distanceTo(new THREE.Vector3(-12, 36, 20))).toBeLessThan(1e-9);
+				for (const x of [0, viewport.width]) {
+					for (const y of [0, viewport.height]) {
+						const ground = unprojectToGround({ x, y }, pose, viewport)!;
+						const shadow = new THREE.Vector3(ground.x, 0, ground.z).project(sun.shadow.camera);
+						for (const axis of shadow.toArray()) expect(Math.abs(axis)).toBeLessThan(1);
+					}
+				}
 			}
 		}
 	});
