@@ -14,7 +14,14 @@ const OUTLINE_COLOR = 0x2a2533;
 const OUTLINE_WIDTH = 1.25;
 
 /** Where the sun stands from the camera focus: far enough out for the widest battle view. */
-const SUN_OFFSET = { x: -12, y: 36, z: 20 };
+const SUN_OFFSET = new THREE.Vector3(-12, 36, 20);
+/** The shadow camera's fixed axes, and the way back from world space to them. */
+const SUN_AXES = new THREE.Matrix4().lookAt(
+	SUN_OFFSET,
+	new THREE.Vector3(),
+	THREE.Object3D.DEFAULT_UP
+);
+const TO_SUN_AXES = SUN_AXES.clone().invert();
 /** Half the shadow map's ground span per metre of view height; covers the screen when zoomed out. */
 const SHADOW_SPAN = 1.45;
 
@@ -119,7 +126,7 @@ export function createCelLook(): CelLook {
 			outline(root);
 		},
 		setViewport(width, height) {
-			viewport.value.set(width, height);
+			viewport.value.set(Math.max(width, 1), Math.max(height, 1));
 		},
 		dispose() {
 			for (const toon of converted.values()) toon.dispose();
@@ -130,14 +137,21 @@ export function createCelLook(): CelLook {
 	};
 }
 
-/** Keeps the sun at its fixed angle over the camera's focus, with shadows across the whole view. */
+/**
+ * Keeps the sun at its fixed angle over the camera's focus, with shadows across the whole view.
+ * It moves in whole shadow-map texels: hard edges would crawl while walking if it followed exactly.
+ */
 export function aimSun(
 	sun: THREE.DirectionalLight,
 	{ target, viewHeight }: { target: { x: number; z: number }; viewHeight: number }
 ): void {
-	sun.position.set(target.x + SUN_OFFSET.x, SUN_OFFSET.y, target.z + SUN_OFFSET.z);
-	sun.target.position.set(target.x, 0, target.z);
 	const span = viewHeight * SHADOW_SPAN;
+	const texel = (2 * span) / sun.shadow.mapSize.x;
+	const focus = sun.target.position.set(target.x, 0, target.z).applyMatrix4(TO_SUN_AXES);
+	focus.x = Math.round(focus.x / texel) * texel;
+	focus.y = Math.round(focus.y / texel) * texel;
+	focus.applyMatrix4(SUN_AXES);
+	sun.position.copy(focus).add(SUN_OFFSET);
 	const box = sun.shadow.camera;
 	box.left = box.bottom = -span;
 	box.right = box.top = span;
@@ -197,6 +211,7 @@ if ( length( edge ) > 0.0 ) {
 /** Hull direction per vertex, averaged over coincident points so hard edges do not split the line. */
 function addOutlineNormals(geometry: THREE.BufferGeometry): void {
 	if (geometry.getAttribute('outlineNormal')) return;
+	if (!geometry.getAttribute('normal')) geometry.computeVertexNormals();
 	const position = geometry.getAttribute('position');
 	const normal = geometry.getAttribute('normal');
 	const sums = new Map<string, THREE.Vector3>();
