@@ -93,6 +93,8 @@ const DASH_DRIVER_TIMEOUT = 120_000;
 // The dash driver must stop with enough time for the outer test to report and tear the page down;
 // never let a marker's driver deadline consume the whole first-day budget.
 const DASH_CLEANUP_RESERVE = 30_000;
+// The longest straight walk (spawn to Auntie Qin) takes about 50 steps.
+const WALK_FRAME_BUDGET = 200;
 
 async function expectBagItemCount(page: Page, testId: string, count: number): Promise<void> {
 	const bagItem = page.getByTestId(testId);
@@ -363,6 +365,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 		phaseStarted = now;
 	};
 	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.clock.install();
 	await page.goto('/');
 
 	await Promise.all([
@@ -443,49 +446,40 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 				}),
 			count
 		);
-	const walkFramesToPrompt = async (keys: string[], text: string) => {
-		await expect(async () => {
-			let moveKeys = keys;
-			// A completed quest has no target, so the minimap marker is legitimately absent:
-			// query the DOM immediately instead of waiting for a locator that never resolves.
+	// Walk on a paused clock, one capped 50 ms game step per frame. In real time a slow renderer
+	// delivers key releases many frames late, so the hero overshoots the 1.5 m prompt range and
+	// swings past the villager until the budget runs out.
+	const walkFramesToPrompt = async (fallbackKeys: string[], text: string) => {
+		await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 30_000);
+		let held: string[] = [];
+		const hold = async (next: string[]) => {
+			for (const key of held) if (!next.includes(key)) await page.keyboard.up(key);
+			for (const key of next) if (!held.includes(key)) await page.keyboard.down(key);
+			held = next;
+		};
+		for (let frame = 0; frame < WALK_FRAME_BUDGET; frame++) {
+			if ((await prompt.allInnerTexts())[0] === text) break;
+			// A target beyond the minimap has no marker: query the DOM immediately instead of
+			// waiting for a locator that never resolves.
 			const transform = await page.evaluate(
 				() =>
 					document.querySelector('[data-testid="map-target"]')?.getAttribute('transform') ?? null
 			);
 			const match = transform && /translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(transform);
-			if (match) {
-				const right = Number(match[1]);
-				const down = Number(match[2]);
-				moveKeys = [
-					Math.abs(down) > 4 ? (down > 0 ? 's' : 'w') : null,
-					Math.abs(right) > 4 ? (right > 0 ? 'd' : 'a') : null
-				].filter((key): key is string => key !== null);
-				if (moveKeys.length === 0) {
-					moveKeys = keys;
-				}
-			}
-			for (const key of moveKeys) {
-				await page.keyboard.down(key);
-			}
-			let matched = false;
-			try {
-				for (let frame = 0; frame < 6; frame++) {
-					await renderedFrames(1);
-					if ((await prompt.allInnerTexts().catch(() => []))[0] === text) {
-						matched = true;
-						break;
-					}
-				}
-			} finally {
-				for (const key of moveKeys) {
-					await page.keyboard.up(key);
-				}
-			}
-			// Releases can lag frames on a slow renderer; only accept a match that still stands
-			// after a rendered frame with keys up, otherwise retry toward the live marker.
-			if (matched) await renderedFrames(1);
-			expect(await prompt.allInnerTexts().catch(() => [])).toEqual([text]);
-		}).toPass({ timeout: 120000 });
+			const right = Number(match?.[1] ?? 0);
+			const down = Number(match?.[2] ?? 0);
+			const towardsMarker = [
+				Math.abs(down) > 4 ? (down > 0 ? 's' : 'w') : null,
+				Math.abs(right) > 4 ? (right > 0 ? 'd' : 'a') : null
+			].filter((key): key is string => key !== null);
+			await hold(towardsMarker.length > 0 ? towardsMarker : fallbackKeys);
+			await page.clock.fastForward(50);
+		}
+		await hold([]);
+		// The prompt must still stand once the hero has stopped.
+		await page.clock.fastForward(50);
+		expect(await prompt.allInnerTexts()).toEqual([text]);
+		await page.clock.resume();
 	};
 
 	await walkFramesToPrompt(['w'], 'Press E to speak with Elder Shen');
@@ -539,7 +533,6 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId('bag-toggle')).toBeEnabled();
 	markPhase('elder-dialogue');
 
-	await page.clock.install();
 	await page.reload();
 	await expect(page.getByTestId('game-shell')).toBeVisible();
 	await expect(objectiveChip).toContainText('Dash through the three gate markers in order');
