@@ -113,14 +113,22 @@ Decisions that follow from this:
    Height, tilt and scale are written back to neutral every frame, not just skipped, because a
    character can arrive while its old body is leaning. Old bodies keep today's lean and squash.
 4. **Pausing freezes the animation.** The renderer still runs while paused, so it passes zero time.
-5. **Reduced motion needs no special case.** Battle events already apply instantly there, so
-   strike and hit poses never appear and no strike or hit clip plays, as today.
+5. **Reduced motion needs no special case.** Battle events already apply in a single frame there, so
+   no battle move, strike or hit clip plays, as today. Any test that wants to see one must turn
+   motion on.
 6. **A change of battle session resets every animator** to its base clip: entering a battle, Begin,
    Retry and Return. Otherwise a swing would finish in the village. Opening a dialogue is not a
    reset.
 7. **Only the hero walks, and only in the village.** Walking is read from the change in position, so
    the first frame after a reset never counts: actors jump between the board and the village there.
    Deployment always counts as standing still, or placing a disciple would look like walking.
+8. **A rigged strike turns toward its target, not toward the tactical facing.** Facing only changes
+   when a turn ends, so an east-facing fighter who attacks north would swing 90 degrees off. While
+   an attack waits to play, the scene remembers the direction from the attacker's shown cell to the
+   aimed cell. For a counter it is the direction to the shown cell of the fighter being countered.
+   The body takes that heading when the strike starts and keeps it until the clip ends, is replaced
+   or is reset, then returns to the current facing. The ring, the rules
+   and the old bodies do not change.
 
 ### Cel look on a skinned body
 
@@ -143,6 +151,9 @@ and `characterAnimator.ts` change.
 - Clips `idle`, `walk`, `dash`, `strike_sword`, `strike_staff`, `strike_palm`, `strike_dart`,
   `guard`, `hit` and `defeated`.
 - A `Weapon_R` node under the right hand. The jian's grip sits at its own origin.
+- Every joint has a name, and the names match between the model and the clips. They must stay unique
+  after Three.js cleans them: it turns `Right Hand` into `Right_Hand` and adds a number to a repeat,
+  separately in each file. A clash makes a clip move the wrong bone without any error.
 - The model faces +Z, stands about 1.9 m tall and has its feet at ground level.
 - Ordinary lit materials. An unlit export (`KHR_materials_unlit`) would skip the cel look silently.
 - Clips play **in place**: the simulation moves the character, so no clip may end away from where it

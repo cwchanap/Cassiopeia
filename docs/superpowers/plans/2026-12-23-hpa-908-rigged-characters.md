@@ -16,11 +16,16 @@ Ground rules:
 
 - [ ] Compare the merged files with "What HPA-907 must deliver" in the spec, and read the recipe
       for the shared-or-embedded animation choice. Correct the spec where names differ.
-- [ ] Add an asset test beside `wuxiaAssets.spec.ts`: every clip exists, the hand point exists,
-      every bone a clip moves exists in the Initiate, and the file stays near its 1 MB budget. Also
-      check lit materials that will get an outline, about 1.9 m height with feet at ground level,
-      clip lengths above zero, and no net horizontal root travel except in `defeated`. Later
-      characters join this test through the map.
+- [ ] Add an asset test beside `wuxiaAssets.spec.ts`: every clip exists, the file stays near its
+      1 MB budget, materials are lit and will get an outline, height is about 1.9 m with feet at
+      ground level, clip lengths are above zero, and there is no net horizontal root travel except
+      in `defeated`.
+- [ ] In the same test, check what the clips really move. Load the files with `GLTFLoader`, copy the
+      model as the game does, and require every track to reach its intended joint or the root, not
+      just a node with that name. The hand point must sit under the right hand, and playing part of
+      a clip must move the expected bone. Add a small made-up model with clashing names
+      (`Right_Hand` and `Right Hand`) that this check must reject.
+- [ ] Both checks run over the character map, so each later one-line entry is covered.
 
 ### 2. Cel look and ink on skinned bodies
 
@@ -56,15 +61,20 @@ Ground rules:
 - [ ] Start character loading when the village pack settles. Hide the old body only on success,
       give the hero ink, give the others the actor render order, and set `data-characters`.
 - [ ] Send each visible character its pose, art, movement, dash and frame time, and reset animators
-      when the battle session changes, including to and from none. Write neutral height, tilt and scale for rigged
-      actors.
+      when the battle session changes, including to and from none. Write neutral height, tilt and
+      scale for rigged actors.
+- [ ] Turn a striking or countering rigged body toward its target for the length of the clip, and
+      leave the ring on the tactical facing.
 - [ ] Extend `createWuxiaScene.spec.ts`:
   - pack ready or failed, each with characters ready or failed;
   - `dispose()` before the pack settles starts no character load, and nothing is left afterwards;
   - old bodies unchanged for everyone else, and no battle rings for the four villagers;
   - two actors on one model playing different clips in the same frame;
   - Return and Retry in the middle of a swing, repositioning in deployment, a character arriving
-    while its old body leans, and paused frames.
+    while its old body leans, and paused frames;
+  - a strike to the north by an east-facing fighter: the body points north from the first strike
+    frame until the clip ends, also after the event queue is empty, then east again, while the ring
+    stays east throughout. The same for a counter, and for a swing cut short by a hit or a reset.
 
 ### 6. Journeys, tuning and docs
 
@@ -72,6 +82,10 @@ Ground rules:
       helper that also waits for `data-characters` to settle, so no body swaps in mid-run.
 - [ ] Add the acceptance checks below to the existing journeys, with the failure check as its own
       short test. No new Playwright project or CI job.
+- [ ] The yard and grove journeys run with reduced motion, where battle clips never play. Turn motion
+      on only around the turns that are captured, then back. Share the frame stepping and "wait
+      until not busy" helpers from `battleAudioJourney.ts`, because keys pressed during playback are
+      dropped.
 - [ ] Tune only the length table and the walk rate against the captured frames.
 - [ ] Update the renderer section of `CLAUDE.md`, and `assets/wuxia/README.md` with the one-line
       recipe for the next character.
@@ -84,12 +98,16 @@ desktop Chromium only. Clock stepping, as the current journeys do it, makes the 
 - [ ] **Village** (`wuxia-mvp.e2e.ts`): `data-characters` becomes `ready`. Frames captured while
       standing, walking and dashing show the new Initiate in three clearly different poses, feet
       on the ground, jian in the right hand and no old body showing through.
-- [ ] **Training yard** (`wuxia-mvp.e2e.ts`): the first-day spar still completes. Captured frames
-      show the Initiate's strike, guard and hit. A strike frame taken after the damage number
-      appears still shows the swing.
-- [ ] **Shrine grove** (`recruitment.e2e.ts`): the bandit battle still reaches combat. The
-      journey now also plays one Initiate turn, and its frames show a move and a strike among the
-      recoloured fighters.
+- [ ] **Training yard** (`wuxia-mvp.e2e.ts`): the first-day spar still completes. With motion on,
+      captured frames show the Initiate's strike. One Guard turn shows guard and hit; it belongs in the
+      defeat part of the mouse journey, so the recorded winning moves stay as they are. The first
+      Cloud Sweep is captured twice: when the damage number appears, and on the first frame where
+      the game asks for a facing. By then the pose is already idle, so only a real clip still shows
+      the swing. The northward sweep of the next turn visibly points at Lu.
+- [ ] **Shrine grove** (`recruitment.e2e.ts`): the bandit battle still reaches combat. With motion
+      on, the journey also plays the Initiate's first turn: move to (5,3), wait until the game
+      accepts input, then Piercing Thrust at (5,4), which hits Blade 2. Its frames show the move and
+      the strike among the recoloured fighters.
 - [ ] **Cel look**: a close capture mid-strike has two-tone shading, an even outline around the
       bent arm and a matching ground shadow. With the hero behind a house, the ink silhouette has
       the same pose as the body and no second outline.
