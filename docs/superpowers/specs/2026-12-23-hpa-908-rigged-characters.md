@@ -1,12 +1,11 @@
 # HPA-908 — Rigged characters with real animations in the game (design)
 
-Ticket: [HPA-908](https://linear.app/cwchanap/issue/HPA-908/rigged-characters-with-real-animations-in-the-game).
+Ticket: CASSIO-11 in Plane, moved from Linear [HPA-908](https://linear.app/cwchanap/issue/HPA-908/rigged-characters-with-real-animations-in-the-game).
 Implementation: [plan](../plans/2026-12-23-hpa-908-rigged-characters.md).
-Baseline: `main` at bcd2b54 (HPA-903 cel shading merged).
+Baseline: `main` at 81b6ee1 (HPA-903 cel shading and the HPA-907 Initiate model merged).
 
-**Blocked until HPA-907 lands.** That art ticket makes the Initiate model, the skeleton, the
-animations and the separate jian. No code here can be accepted without those files. The section
-"What HPA-907 must deliver" is the contract between the two tickets.
+**Ready to build.** HPA-907 delivered the Initiate model, the skeleton, the animations and the
+separate jian. The section "What HPA-907 delivered" lists what the code can rely on.
 
 ## Goal and scope
 
@@ -141,28 +140,26 @@ Decisions that follow from this:
 - A shader mistake does not throw in Three.js. It logs an error and the outline disappears, so the
   browser journeys must fail on console errors.
 
-## What HPA-907 must deliver
+## What HPA-907 delivered
 
-Its ticket fixes the folder, format, size and list of motions, but not the names. This design
-assumes the names below. If the merged files differ, only the constants in `characterModels.ts`
-and `characterAnimator.ts` change.
+Checked by loading the merged files the way the game will: every clip track reaches a joint of a
+copied Initiate, and each clip moves the hand. The full recipe is in `assets/wuxia/README.md`.
 
-- `static/models/wuxia/characters/initiate.glb`, `animations.glb` and `jian.glb`.
+- `initiate.glb`, `animations.glb` and `jian.glb` in `static/models/wuxia/characters/`. The clips
+  are **shared by all bodies**, so only that variant gets built.
 - Clips `idle`, `walk`, `dash`, `strike_sword`, `strike_staff`, `strike_palm`, `strike_dart`,
-  `guard`, `hit` and `defeated`.
-- A `Weapon_R` node under the right hand. The jian's grip sits at its own origin.
-- Every joint has a name, and the names match between the model and the clips. They must stay unique
-  after Three.js cleans them: it turns `Right Hand` into `Right_Hand` and adds a number to a repeat,
-  separately in each file. A clash makes a clip move the wrong bone without any error.
-- The model faces +Z, stands about 1.9 m tall and has its feet at ground level.
-- Ordinary lit materials. An unlit export (`KHR_materials_unlit`) would skip the cel look silently.
-- Clips play **in place**: the simulation moves the character, so no clip may end away from where it
-  started, forwards or sideways. `defeated` is the exception, because a fall shifts the hips.
-- `idle`, `walk` and `guard` loop cleanly. `dash`, strikes and `hit` end near the idle stance.
-- A strike lands in the first third of its clip, because damage appears 0.14 s after it starts.
+  `guard`, `hit` and `defeated`. All but `defeated` stay on the spot. Strikes land in the first
+  third, which fits the 0.14 s before damage appears.
+- One lit mesh, 1.9 m tall, feet at ground level, facing +Z, with 79 uniquely named joints.
+- A `Weapon_R` node under `R_Hand`. The jian attaches there without any adjustment.
+- **The `Armature` node's scale is the character's height.** A body that is not 1.9 m tall is scaled
+  there. The renderer resets only the actor group around it, never the model's own nodes.
+- **`walk` is a run** that covers 4.7 m/s at normal speed, so the hero's 4.2 m/s plays it at about
+  0.9 speed. It is the starting value for tuning.
 
-HPA-907 may store the clips inside each character file if sharing looks wrong on other bodies.
-Read its recipe in `assets/wuxia/README.md` first and build **only** the variant it chose.
+Known art limits that this ticket accepts: `strike_palm` hits with the left hand, `strike_dart`
+swings the jian like a throw, the right hand is always a fist, and `defeated` floats by up to about
+10 cm before it settles.
 
 ## Trade-offs
 

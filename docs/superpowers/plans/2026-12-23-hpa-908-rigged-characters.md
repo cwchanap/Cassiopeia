@@ -1,31 +1,30 @@
 # HPA-908 — Rigged characters with real animations in the game (implementation plan)
 
 Design: [specification](../specs/2026-12-23-hpa-908-rigged-characters.md).
-Ticket: [HPA-908](https://linear.app/cwchanap/issue/HPA-908/rigged-characters-with-real-animations-in-the-game).
+Ticket: CASSIO-11 in Plane, moved from Linear [HPA-908](https://linear.app/cwchanap/issue/HPA-908/rigged-characters-with-real-animations-in-the-game).
 One draft PR for the whole ticket.
 
 Ground rules:
 
-- **Do not start before HPA-907 is merged.** Then run `dvc pull` as described in `CLAUDE.md`.
+- HPA-907 is merged. Run `dvc pull` as described in `CLAUDE.md` to get its model files.
 - No simulation, save, timing or HUD changes. A diff under `simulation/` means something went wrong.
 - Every commit leaves `bun run check`, `bun run lint` and the unit tests green.
 
 ## Tasks
 
-### 1. Confirm the art contract
+### 1. Check the clips on a loaded model
 
-- [ ] Compare the merged files with "What HPA-907 must deliver" in the spec, and read the recipe
-      for the shared-or-embedded animation choice. Correct the spec where names differ.
-- [ ] Add an asset test beside `wuxiaAssets.spec.ts`: every clip exists, the file stays near its
-      1 MB budget, materials are lit and will get an outline, height is about 1.9 m with feet at
-      ground level, clip lengths are above zero, and there is no net horizontal root travel except
-      in `defeated`.
-- [ ] In the same test, check what the clips really move. Load the files with `GLTFLoader`, copy the
-      model as the game does, and require every track to reach its intended joint or the root, not
-      just a node with that name. The hand point must sit under the right hand, and playing part of
-      a clip must move the expected bone. Add a small made-up model with clashing names
-      (`Right_Hand` and `Right Hand`) that this check must reject.
-- [ ] Both checks run over the character map, so each later one-line entry is covered.
+HPA-907 already added `characterAssets.spec.ts`, which covers every character file: size, lit
+materials, height, unique joint names, the hand point, the clip list and clips that stay in place.
+It reads the raw files, so one gap is left.
+
+- [ ] Extend that spec to check what the clips really move. Load the files with `GLTFLoader`, copy
+      the model as the game does, and require every track to reach its intended joint or the root,
+      not just a node with that name. Playing part of a clip must move the expected bone. Add a
+      small made-up model with clashing names (`Right_Hand` and `Right Hand`) that this check must
+      reject. It runs over every character file, like the rest of the spec.
+- [ ] Check that every file named in the character map exists, that clip lengths are above zero,
+      and that no character material is on the list that gets no outline.
 
 ### 2. Cel look and ink on skinned bodies
 
@@ -62,7 +61,7 @@ Ground rules:
       give the hero ink, give the others the actor render order, and set `data-characters`.
 - [ ] Send each visible character its pose, art, movement, dash and frame time, and reset animators
       when the battle session changes, including to and from none. Write neutral height, tilt and
-      scale for rigged actors.
+      scale to a rigged actor's group, and leave the model's own `Armature` scale alone.
 - [ ] Turn a striking or countering rigged body toward its target for the length of the clip, and
       leave the ring on the tactical facing.
 - [ ] Extend `createWuxiaScene.spec.ts`:
