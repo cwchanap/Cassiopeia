@@ -28,7 +28,15 @@ import type { Vec2 } from '$lib/game/simulation/types';
 import { driveDash } from '$lib/test-harness/dashDriver';
 import { holdKeys } from '$lib/test-harness/heldKeys';
 import { walkLeg } from '$lib/test-harness/walkLeg';
-import { readPlayerPosition } from './journeyHelpers';
+import {
+	HIDE_WORLD_ANCHORS,
+	drainFrames,
+	paceFrames,
+	pollFrames,
+	readPlayerPosition,
+	waitAssetsSettled,
+	watchPageErrors
+} from './journeyHelpers';
 
 const VIEWPORT = { width: 960, height: 640 };
 const QIN_ANCHOR_HEIGHT = 1.95;
@@ -45,9 +53,14 @@ async function expectCassiopeia(page: Page): Promise<void> {
 	await expect(page).toHaveTitle(/Cassiopeia/);
 }
 
-async function attachHudShot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+async function attachHudShot(
+	page: Page,
+	testInfo: TestInfo,
+	name: string,
+	style?: string
+): Promise<void> {
 	const shotPath = testInfo.outputPath(`${name}.png`);
-	await page.screenshot({ path: shotPath });
+	await page.screenshot({ path: shotPath, style });
 	await testInfo.attach(name, { path: shotPath, contentType: 'image/png' });
 }
 
@@ -364,6 +377,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 		);
 		phaseStarted = now;
 	};
+	const expectNoPageErrors = watchPageErrors(page);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.clock.install();
 	await page.goto('/');
@@ -377,12 +391,10 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 		),
 		expect(page.locator('canvas')).toBeVisible()
 	]);
-	// A slow GLB load on a loaded host can exceed the 5 s assertion default; wait out
-	// 'loading' with a real budget, then require 'ready' so 'fallback' still fails.
-	await expect(page.locator('canvas')).not.toHaveAttribute('data-assets', 'loading', {
-		timeout: 120000
-	});
-	await expect(page.locator('canvas')).toHaveAttribute('data-assets', 'ready');
+	// A slow GLB load on a loaded host can exceed the 5 s assertion default; the shared helper
+	// waits out both loads with a real budget, and a `fallback` of either still fails.
+	await waitAssetsSettled(page);
+	await expect(page.locator('canvas')).toHaveAttribute('data-characters', 'ready');
 	await Promise.all([
 		expect(page.getByTestId('status-cluster')).toContainText('110/110'),
 		expect(page.getByRole('meter', { name: 'Health', exact: true })).toHaveAttribute(
@@ -428,6 +440,21 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await attachHudShot(page, testInfo, 'hud-1-explore');
 
 	markPhase('boot');
+	const qinggongReady = page.locator('.technique', { hasText: 'Qinggong' }).locator('small');
+	// The rigged Initiate on a stepped clock: standing, mid-stride and mid-dash.
+	const village = await paceFrames(page);
+	await attachHudShot(page, testInfo, 'village-1-standing', HIDE_WORLD_ANCHORS);
+	await holdKeys(page.keyboard, ['d'], async () => {
+		for (let frame = 0; frame < 6; frame += 1) await village.advanceFrame(page);
+		await attachHudShot(page, testInfo, 'village-2-walking', HIDE_WORLD_ANCHORS);
+		await holdKeys(page.keyboard, ['Space'], () => village.advanceFrame(page));
+		await drainFrames(page, village);
+		await expect(qinggongReady).not.toHaveText('Ready');
+		await attachHudShot(page, testInfo, 'village-3-dashing', HIDE_WORLD_ANCHORS);
+	});
+	await village.resumeClock();
+	markPhase('village-poses');
+
 	const prompt = page.getByTestId('game-prompt');
 	const renderedFrames = (count: number) =>
 		page.evaluate(
@@ -534,7 +561,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	markPhase('elder-dialogue');
 
 	await page.reload();
-	await expect(page.getByTestId('game-shell')).toBeVisible();
+	await waitAssetsSettled(page);
 	await expect(objectiveChip).toContainText('Dash through the three gate markers in order');
 	await expect(objectiveChip).toContainText('0/3');
 	await expect(prompt).toHaveCount(0);
@@ -560,7 +587,6 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	const dashTickMs = 50;
 	const advanceDashFrame = () => page.clock.fastForward(dashTickMs);
 
-	const qinggongReady = page.locator('.technique', { hasText: 'Qinggong' }).locator('small');
 	let spacePresses = 0;
 	const keyboard = {
 		down: (key: string) => {
@@ -630,7 +656,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	markPhase('dash-markers');
 
 	await page.reload();
-	await expect(page.getByTestId('game-shell')).toBeVisible();
+	await waitAssetsSettled(page);
 	await expect(objectiveChip).toContainText('Fetch medicine from Auntie Qin');
 	await expect(objectiveChip).toContainText('assign a pill to a quick slot');
 	await expect(prompt).toHaveCount(0);
@@ -735,7 +761,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 		);
 	});
 	await page.reload();
-	await expect(page.getByTestId('game-shell')).toBeVisible();
+	await waitAssetsSettled(page);
 	await expect(objectiveChip).toContainText('Speak with Senior Brother Lu and win the spar');
 	await expect(prompt).toHaveCount(0);
 	markPhase('reload-spar');
@@ -798,6 +824,24 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 		await expect(page.getByTestId('battle-turn')).toHaveText('You');
 	};
 
+	// A sweep confirmed with motion on (reduced motion plays no battle clip), captured as the
+	// damage number appears and again on the first frame that asks for a facing. The pose is idle
+	// again by then, so only the clip still shows the swing.
+	const captureSweep = async (name: string) => {
+		const pacer = await paceFrames(page);
+		const damage = page.getByTestId('damage-number');
+		await page.emulateMedia({ reducedMotion: 'no-preference' });
+		await pollFrames(page, pacer, () => damage.count()).toBe(0);
+		await page.keyboard.press('Enter');
+		await pollFrames(page, pacer, () => damage.count()).toBe(1);
+		await expect(battleHud).toHaveAttribute('data-phase', 'busy');
+		await attachHudShot(page, testInfo, `${name}-damage`, HIDE_WORLD_ANCHORS);
+		await pollFrames(page, pacer, () => battleHud.getAttribute('data-phase')).toBe('facing');
+		await attachHudShot(page, testInfo, `${name}-facing`, HIDE_WORLD_ANCHORS);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await pacer.resumeClock();
+	};
+
 	// Task-1 recorded victory line, driven with the real engine and Lu planner.
 	// Turn 1: move (1,3) -> (4,3), Cloud Sweep (5,3), face E.
 	await page.keyboard.press('m');
@@ -819,15 +863,13 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 		'lu'
 	);
 	await expect(page.getByTestId('battle-confirm')).toBeEnabled();
-	await page.keyboard.press('Enter');
-	await expect(battleHud).toHaveAttribute('data-phase', 'facing', { timeout: 30000 });
+	await captureSweep('yard-1-sweep');
 	await endTurn([], 2);
 
-	// Turn 2: Cloud Sweep (4,2), face N.
+	// Turn 2: Cloud Sweep (4,2) north at Lu while still facing east, then face N.
 	await page.keyboard.press('l');
 	await selectAim();
-	await page.keyboard.press('Enter');
-	await expect(battleHud).toHaveAttribute('data-phase', 'facing', { timeout: 30000 });
+	await captureSweep('yard-2-sweep-north');
 	await endTurn(['ArrowUp'], 3);
 
 	// Turn 3: Piercing Thrust (5,3), face E.
@@ -870,14 +912,10 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	]);
 
 	await page.reload();
-	await expect(page.getByTestId('game-shell')).toBeVisible();
-	await expect(page.getByTestId('objective-chip')).toContainText(MEI_ERRAND.objective);
 	// The maroon signature matches the loaded GLB robe — the procedural fallback is
 	// teal-grey, so the probe must wait for assets to be ready like the opening probe.
-	await expect(page.locator('canvas')).not.toHaveAttribute('data-assets', 'loading', {
-		timeout: 120000
-	});
-	await expect(page.locator('canvas')).toHaveAttribute('data-assets', 'ready');
+	await waitAssetsSettled(page);
+	await expect(page.getByTestId('objective-chip')).toContainText(MEI_ERRAND.objective);
 	await renderedFrames(3);
 	await expectActorVisible(page, luPoint, 'maroon');
 	await page.getByTestId('bag-toggle').click();
@@ -967,6 +1005,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	expect(legacyState.v2).not.toBeNull();
 	expect(legacyState.v5).toBeNull();
 	markPhase('v2-ignored');
+	expectNoPageErrors();
 });
 
 test('restores the starter village from an invalid save and fits the HUD', async ({
@@ -1083,15 +1122,15 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 			firstWinsClaimed: []
 		}
 	);
+	const expectNoPageErrors = watchPageErrors(page);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.clock.install();
 	await page.goto('/');
 
 	const prompt = page.getByTestId('game-prompt');
 	await expect(page.getByTestId('objective-chip')).toContainText('win the spar');
-	await expect(page.locator('canvas.wuxia-canvas')).toHaveAttribute('data-assets', 'ready', {
-		timeout: 120_000
-	});
+	await waitAssetsSettled(page);
+	await expect(page.locator('canvas.wuxia-canvas')).toHaveAttribute('data-characters', 'ready');
 	// The paused clock avoids rendering during the round trips between native mouse actions.
 	// Each explicit advancement still runs the real game loop and renderer.
 	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 30_000);
@@ -1398,9 +1437,31 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 		await assertUnchanged(original);
 	};
 
-	// The deterministic defeat line leaves the hero facing east while Lu approaches.
+	// Guards once with motion on, to capture the guard stance and then the hit of Lu's answer.
+	const captureGuardTurn = async () => {
+		const hurt = page.locator('[data-testid="damage-number"].on-squad');
+		await page.emulateMedia({ reducedMotion: 'no-preference' });
+		await click(hud.getByRole('button', { name: /^Guard/ }));
+		await waitWithFrames(() => hud.getAttribute('data-phase')).toBe('facing');
+		await waitWithFrames(() => hurt.count()).toBe(0);
+		await attachHudShot(page, testInfo, 'yard-3-guard', HIDE_WORLD_ANCHORS);
+		await click(confirm);
+		await waitWithFrames(() => hurt.count()).toBe(1);
+		// Two frames on, the 0.35 s hit clip has faded in.
+		await advanceFrame();
+		await advanceFrame();
+		await attachHudShot(page, testInfo, 'yard-4-hit', HIDE_WORLD_ANCHORS);
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+	};
+
+	// The deterministic defeat line leaves the hero facing east while Lu approaches; round three
+	// guards instead of gathering (as the audio journey does) and still ends in defeat.
 	for (let number = 1; number <= 6; number++) {
 		await waitForRound(number);
+		if (number === 3) {
+			await captureGuardTurn();
+			continue;
+		}
 		await click(hud.getByRole('button', { name: /^Gather/ }));
 		await expect(hud).toHaveAttribute('data-phase', 'facing');
 		await click(confirm);
@@ -1631,6 +1692,7 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	await expect(page.getByTestId('battle-plate-lu')).toHaveJSProperty('max', 100);
 	await expect(hud).toHaveAttribute('data-hero-cell', '1,3');
 	await expect(hud).toHaveAttribute('data-selection-mode', 'idle');
+	expectNoPageErrors();
 });
 
 test('bag focus returns to the real pointer opener', async ({ page }) => {
@@ -1673,6 +1735,29 @@ test('reduced-motion bag restores pointer focus after assigning a quick slot', a
 	await expect(page.getByTestId('scene-host')).toBeFocused();
 	await page.reload();
 	await expect(page.getByTestId('quick-slot-3')).toContainText('Qi Pill');
+});
+
+test('keeps the old Initiate walking when its model cannot load', async ({ page }, testInfo) => {
+	test.setTimeout(120_000);
+	const pageErrors: string[] = [];
+	page.on('pageerror', (error) => pageErrors.push(error.message));
+	await page.route('**/models/wuxia/characters/initiate.glb', (route) => route.abort());
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.clock.install();
+	await page.goto('/');
+	await waitAssetsSettled(page);
+	await expect(page.locator('canvas.wuxia-canvas')).toHaveAttribute('data-characters', 'fallback');
+
+	// The camera follows the hero, so the quest marker moving on the minimap is the hero walking.
+	const marker = page.getByTestId('map-target');
+	const atSpawn = await marker.getAttribute('transform');
+	const pacer = await paceFrames(page);
+	await holdKeys(page.keyboard, ['a'], async () => {
+		await pollFrames(page, pacer, () => marker.getAttribute('transform')).not.toBe(atSpawn);
+		for (let frame = 0; frame < 5; frame += 1) await pacer.advanceFrame(page);
+		await attachHudShot(page, testInfo, 'village-fallback-walking');
+	});
+	expect(pageErrors).toEqual([]);
 });
 
 test('place banner probe resolves without waiting when the banner is absent', async ({ page }) => {
