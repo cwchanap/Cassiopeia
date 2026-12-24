@@ -120,6 +120,6 @@ desktop Chromium only. Clock stepping, as the current journeys do it, makes the 
       so a broken outline shader cannot pass unnoticed.
 - [x] **Failure**: with the character request blocked, `data-characters` is `fallback`, the old
       Initiate walks, and the page has no uncaught error. The failed request itself may log.
-- [ ] **Recording**: a short stepped-clock clip of walk, dash, strike, hit and guard is attached to
+- [x] **Recording**: a short stepped-clock clip of walk, dash, strike, hit and guard is attached to
       the PR, not committed, because the media guard rejects tracked video.
 - [x] `bun run check`, `bun run lint`, `bun run test:unit -- --run` and all Playwright projects pass.
