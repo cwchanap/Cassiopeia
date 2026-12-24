@@ -1,0 +1,5 @@
+outs:
+- md5: 41bc8164f18e1f8070f6be680b46c768
+  size: 256064
+  hash: md5
+  path: right.png

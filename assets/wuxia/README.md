@@ -22,6 +22,8 @@ Created with Blender 5.2 and the built-in image-generation tool, September 2026.
   The HUD displays the eight cells with CSS; `hud-prompts.txt` preserves both exact prompts.
 - `../../static/audio/battle/music-battle-loop.mp3`, `music-result-loop.mp3`: 60 s seamless battle and result music loops (ElevenLabs Music); prompts, loop points and loudness are in `battle-music-prompts.txt`.
 - `../../static/audio/battle/*.mp3` (all but the `music-` files): 17 battle sound effects (ElevenLabs Sound Effects v3); prompts, lengths and loudness are in `battle-sfx-prompts.txt`.
+- `characters/`: anime design sheets for the 16 characters, the input for their 3D models; see
+  `characters/README.md` and [Character models](#character-models).
 
 The ivory disciple, jade-robed elder, and burgundy rival have separate arm/leg pivots,
 layered robes, hair, facial features, and accessories. The disciples carry jian swords.
@@ -124,3 +126,124 @@ HUD component/pure tests and the end-to-end visual pass run with:
 bun x vitest run src/lib/hud
 bun x playwright test src/routes/wuxia-mvp.e2e.ts
 ```
+
+## Character models
+
+One rigged model per character, one clip file that every character shares, and the jian:
+
+- `characters/<name>/tripo.glb`: the rigged Tripo Studio export, decompressed (DVC).
+- `characters/initiate/initiate.blend`: the built scene, for looking at (DVC). It is output only:
+  the build overwrites it without reading it (and writes different bytes every time), so changes
+  belong in the script or the export.
+- `../../static/models/wuxia/characters/<name>.glb`, `animations.glb`, `jian.glb`: runtime files
+  (DVC).
+- `../../scripts/build_wuxia_characters.py`: builds all of the above from the exports.
+
+The game does not load these yet. The loader can rely on this:
+
+- Metres, 1.7 to 2.1 m tall (the Initiate is 1.9), feet at the origin, facing +Z. No mesh
+  compression or quantization. A body that is not 1.9 m has a uniform scale on its root `Armature`
+  node, which the clips' hip motion and the weapon inherit; keep it.
+- One mesh, about 10,000 triangles, one JPEG of at most 1024 px, matte (metallic 0, roughness 1,
+  no `KHR_materials_unlit`), under 1 MB per file.
+- A `Weapon_R` node under the `R_Hand` bone. Parent the weapon to it with an identity transform;
+  the jian's grip is at its own origin and its blade runs along +Z.
+- Clips: `idle`, `walk`, `dash`, `strike_sword`, `strike_staff`, `strike_palm`, `strike_dart`,
+  `guard`, `hit`, `defeated`. All but `defeated` stay on the spot and end near the idle stance;
+  `idle`, `walk` and `guard` loop. Strikes land in the first third (the game plays strikes in
+  0.45 s, `hit` in 0.35 s and `dash` in 0.30 s).
+- `walk` is a run: at speed 1 the planted foot covers about 4.7 m/s on a 1.9 m body, so the hero's
+  4.2 m/s plays it at about 0.9. It is Tripo's `run` preset (0.40 to 1.03 s) with the spine and
+  arms held partly to the idle pose, so that the jian stays low. Tripo's `walk` preset covers only
+  1.3 m/s and scurried at 3.2 times its speed.
+- The right hand closes into a fist in the clips (they key the finger joints; the mesh has an open
+  hand), so an unarmed character holds an empty fist too.
+- `celLook.outline()` makes a plain `Mesh` hull, which does not follow a skeleton. A skinned
+  character needs a `SkinnedMesh` hull bound to the same skeleton.
+
+### 1. Tripo Studio
+
+1. `multiview_to_model` from the sheet's front, left, back and right views: family `smart_mesh`,
+   model `Nexus-v2.0-20260801`, texture on, PBR off, delight on, quad off, symmetry off,
+   `face_limit` 10000.
+2. Rig: biped, default `tripo` spec.
+3. Initiate only (it carries the shared clips): retarget the presets `idle`, `run`, `slash`,
+   `box_01`, `hit_to_body_01` and `fall`. Make four more motions with `text_to_motion`, 2 s each,
+   and retarget them too. The prompts, in full (the action names keep the first 63 characters):
+   - `strike_staff`: "A martial artist stands in place gripping a long wooden staff with both
+     hands, swings it down diagonally from above the right shoulder in one fast strike, then returns
+     to a relaxed standing pose."
+   - `guard`: "A kung fu fighter stands in place in a defensive guard stance, feet apart and knees
+     slightly bent, both open hands raised in front of the chest and face, holding the stance while
+     breathing gently."
+   - `strike_dart`: "A person stands in place and immediately throws a small dart forward with a
+     quick flick of the right hand, then returns to a relaxed standing pose."
+   - Not used, because `box_01` reads better as `strike_palm`: "A kung fu fighter stands in place
+     and immediately thrusts the right open palm straight forward in a sharp palm strike at chest
+     height, then returns to a relaxed standing pose."
+4. Export: GLB, texture size 1024, animations baked in.
+
+Tripo's connector does not report the credits used; check the billing page in Tripo Studio.
+
+### 2. Decompress
+
+Tripo exports use meshopt compression, which Blender cannot read:
+
+```sh
+bunx @gltf-transform/cli@4 dequantize export.glb assets/wuxia/characters/<name>/tripo.glb
+```
+
+### 3. Build
+
+Add one entry to `CHARACTERS` in the script (`yaw`, `height`, and `underskirt` for a long robe
+over an underskirt), then build everything, or name the characters to build:
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python scripts/build_wuxia_characters.py
+blender --background --factory-startup --python-exit-code 1 --python scripts/build_wuxia_characters.py -- <name>
+```
+
+The script does the cleanup:
+
+- keeps the skeleton and the skinned mesh (Tripo adds a stray icosphere);
+- turns the character to face +Z, scales it to 1.9 m, stands it over the origin and then scales
+  the `Armature` node to `height`;
+- re-poses it into the Initiate's rest pose with every joint unrotated, so one set of clips fits
+  every body;
+- moves wide-sleeve cloth from the upper arm and hand to the forearm, which otherwise shows as
+  dark patches when the elbow bends;
+- curls the right hand into a fist and adds `BoneRoot` (at the origin) and `Weapon_R`;
+- makes the material matte and stores the texture as JPEG (quality 90);
+- for `underskirt: (low, high)`, takes the mesh pieces lying wholly between those heights (metres
+  on a 1.9 m body) as the underskirt and
+  - gives them the weights of the robe around them (Tripo weighs them to the legs alone, so they
+    punch through the robe in a stride);
+  - repaints their stray texels (Tripo projects the Initiate's ivory robe onto the blue cloth);
+  - paints the boot tops they hide the colour of the boots (Tripo leaves them pale);
+  - gives each open boot a short capped shin, mostly on the calf, that reaches up into the
+    underskirt: there are no legs, so a kicked-back boot would otherwise show its flat cut top;
+- from the Initiate, cuts, loops, eases and centres the clips, holds the upper arms 8 degrees out,
+  turns the wrist where the jian would go through the floor, and writes `animations.glb`;
+- rebuilds `jian.glb` from the shapes of the procedural jian, and saves the `.blend`.
+
+Clip timing and corrections live in `CLIPS` in the script, in seconds. `defeated` is a compromise
+between bodies: its hips are pushed 10 cm down where the fall floats, which still leaves the
+Initiate floating by up to 9 cm for a quarter of a second. The 1.9 m Bandit Chief test body sinks
+6 cm into the floor for one frame and rests about 4 cm sunk.
+
+`animations.glb` holds only rotations and the `BoneRoot` offset (the hip motion), so no body takes
+on another's bone lengths. Because the clips are shared, the other 15 characters need only the
+model and rig from Tripo. This was tested in Three.js on a Bandit Chief body with the Initiate's
+clips. Test in Three.js, not by moving actions between armatures in Blender: Blender applies them
+relative to each rest pose, Three.js sets local rotations directly.
+
+### 4. Checks
+
+```sh
+node scripts/check-assets.mjs preflight
+bun x vitest run src/lib/game/render/characterAssets.spec.ts
+```
+
+The spec covers every character file it finds: budget, size, materials, joint names, `Weapon_R`
+and the clip contract. It cannot see tearing, so look at each clip from a few angles with the jian
+attached, especially sleeves, hems and ribbons against the legs.
