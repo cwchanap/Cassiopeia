@@ -27,7 +27,19 @@ import {
 	type WuxiaViewport
 } from '$lib/game/render/camera';
 import { getBattleInsets } from '$lib/hud/layout';
-import { cellClick, expectCellHit, expectPlacement, readPlayerPosition } from './journeyHelpers';
+import {
+	HIDE_WORLD_ANCHORS,
+	cellClick,
+	drainFrames,
+	expectCellHit,
+	expectPlacement,
+	paceFrames,
+	pollFrames,
+	readPlayerPosition,
+	waitAssetsSettled,
+	watchPageErrors,
+	type FramePacer
+} from './journeyHelpers';
 
 // Test A crosses most of the map at software-WebGL frame pace, so it carries the same 780 s
 // ceiling as the first-day journey. Test B is a short village walk plus one deployment.
@@ -47,9 +59,14 @@ const ARRIVAL_METRES = 1.2;
 const STEER_DEADZONE_METRES = 0.15;
 const STEER_BATCH_FRAMES = 4;
 
-async function attachHudShot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+async function attachHudShot(
+	page: Page,
+	testInfo: TestInfo,
+	name: string,
+	style?: string
+): Promise<void> {
 	const shotPath = testInfo.outputPath(`${name}.png`);
-	await page.screenshot({ path: shotPath });
+	await page.screenshot({ path: shotPath, style });
 	await testInfo.attach(name, { path: shotPath, contentType: 'image/png' });
 }
 
@@ -69,14 +86,10 @@ async function seedV5(page: Page, progress: unknown): Promise<void> {
 const readProgress = (page: Page) =>
 	page.evaluate(() => JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v5') ?? 'null'));
 
-async function boot(page: Page): Promise<void> {
-	await expect(page.getByTestId('game-shell')).toBeVisible();
-	await expect(page.locator('canvas.wuxia-canvas')).not.toHaveAttribute('data-assets', 'loading', {
-		timeout: 120_000
-	});
-	await expect(page.locator('canvas.wuxia-canvas')).toHaveAttribute('data-assets', 'ready');
+async function boot(page: Page): Promise<FramePacer> {
+	await waitAssetsSettled(page);
 	// One animation callback per fast-forward, matching the game's 50 ms dt cap.
-	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 30_000);
+	return paceFrames(page);
 }
 
 const advanceFrame = (page: Page) => page.clock.fastForward(50);
@@ -406,6 +419,7 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 	page
 }, testInfo) => {
 	test.setTimeout(BANDIT_TIMEOUT);
+	const expectNoPageErrors = watchPageErrors(page);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.clock.install();
 	const items = createStarterItemProgress();
@@ -422,7 +436,8 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 	};
 	await seedV5(page, progress);
 	await page.goto('/');
-	await boot(page);
+	const pacer = await boot(page);
+	await expect(page.locator('canvas.wuxia-canvas')).toHaveAttribute('data-characters', 'ready');
 
 	const elder = getVillager('elder_shen');
 	await expect(page.getByTestId('objective-chip')).toContainText(
@@ -579,6 +594,36 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 		60_000
 	).toBe(true);
 	await attachHudShot(page, testInfo, 'bandits-combat');
+
+	// The Initiate acts first. Play that turn with motion on, so its clips run among the
+	// recoloured fighters: move to (5,3), then Piercing Thrust through (5,4) into Blade 2.
+	await expect(battleHud).toHaveAttribute('data-active', 'hero');
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await page.keyboard.press('m');
+	await pollFrames(page, pacer, () => battleHud.getAttribute('data-selection-mode')).toBe('move');
+	for (const key of ['ArrowRight', 'ArrowDown', 'ArrowDown']) await page.keyboard.press(key);
+	await pollFrames(page, pacer, () => battleHud.getAttribute('data-cursor')).toBe('5,3');
+	await page.keyboard.press('Enter');
+	// Two frames into the 0.14 s move the Initiate is still on the way.
+	await drainFrames(page, pacer);
+	await expect(battleHud).toHaveAttribute('data-phase', 'busy');
+	await attachHudShot(page, testInfo, 'bandits-move', HIDE_WORLD_ANCHORS);
+	await pollFrames(page, pacer, () => battleHud.getAttribute('data-phase')).toBe('select');
+	await expect(battleHud).toHaveAttribute('data-hero-cell', '5,3');
+
+	await page.keyboard.press('k');
+	await pollFrames(page, pacer, () => battleHud.getAttribute('data-selection-mode')).toBe('aim');
+	// The only target in reach, so the aim is already on it.
+	await expect(battleHud).toHaveAttribute('data-aim', '5,4');
+	await expect(page.getByTestId('battle-forecast-hit')).toHaveAttribute(
+		'data-target-id',
+		'bandit_blade_2'
+	);
+	await page.keyboard.press('Enter');
+	await pollFrames(page, pacer, () => page.getByTestId('damage-number').count()).toBe(1);
+	await attachHudShot(page, testInfo, 'bandits-strike', HIDE_WORLD_ANCHORS);
+	await pollFrames(page, pacer, () => battleHud.getAttribute('data-phase')).toBe('facing');
+	expectNoPageErrors();
 });
 
 test("tracks Mei's errand in the village and captures her post, the next dart and her dialogue", async ({
