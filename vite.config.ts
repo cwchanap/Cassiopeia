@@ -5,7 +5,9 @@ import { sveltekit } from '@sveltejs/kit/vite';
 
 export default defineConfig({
 	plugins: [tailwindcss(), sveltekit()],
-	optimizeDeps: { include: ['three', 'three/addons/loaders/GLTFLoader.js'] },
+	optimizeDeps: {
+		include: ['three', 'three/addons/loaders/GLTFLoader.js', 'three/addons/utils/SkeletonUtils.js']
+	},
 	test: {
 		expect: { requireAssertions: true },
 		coverage: {

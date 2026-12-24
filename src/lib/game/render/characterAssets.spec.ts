@@ -1,9 +1,10 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { IS_OUTLINE, createCelLook } from './celLook';
+import { OPPONENTS, PEOPLE } from './characterModels';
 
 const CLIPS = [
 	'idle',
@@ -39,6 +40,12 @@ const parentOf = (nodes: Node[], name: string) =>
 
 it('includes the Initiate', () => {
 	expect(CHARACTERS).toContain('initiate');
+});
+
+it('has every file the character map names', () => {
+	const named = [...Object.values(PEOPLE), ...Object.values(OPPONENTS)].map((entry) => entry!.file);
+	expect(named).toContain('initiate');
+	for (const file of named) expect(existsSync(`${DIR}/${file}.glb`), file).toBe(true);
 });
 
 it.each(['animations', 'jian', ...CHARACTERS])('keeps %s.glb matte, plain and small', (name) => {
