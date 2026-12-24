@@ -13,7 +13,8 @@ committed. They include the approved cast concept and portrait crops taken from
 
 ## Before making the 3D models
 
-Nothing has been run through Tripo yet. Where views disagree, follow `front.png`.
+Only the Initiate has been modelled so far; the steps are under "Character models" in
+`../README.md`. Where views disagree, follow `front.png`.
 
 - Most characters are 7 to 8 heads tall, like the approved cast concept. Brother Shi is about 7.4.
 - Ribbon tails fly to one side in front but hang down the middle at the back (Shi, Senior Brother
