@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ExternalArtId } from '$lib/game/simulation/battle';
 import { PLAYER_SPEED } from '$lib/game/simulation/world';
 import { createCharacterAnimator, type CharacterFacts } from './characterAnimator';
@@ -22,7 +22,7 @@ const NAMES = Object.keys(DURATIONS) as Name[];
 const STEP = 0.01;
 
 /** One bone whose x names the playing clip and whose y is how far through it the clip is. */
-function rig() {
+function rig(afterFrame: () => void = () => {}) {
 	const model = new THREE.Group();
 	const bone = new THREE.Object3D();
 	bone.name = 'Hip';
@@ -41,21 +41,31 @@ function rig() {
 		let heading: number | null = null;
 		for (let step = 0; step < Math.round(seconds / STEP); step += 1) {
 			heading = animator.update(facts, STEP);
+			afterFrame();
 		}
 		return heading;
+	};
+	/** The village hero, running at full speed or standing where the last run ended. */
+	const roam = (
+		seconds: number,
+		speed: number,
+		pose: CharacterFacts['pose'],
+		dashCooldown: number
+	) => {
+		for (let step = 0; step < Math.round(seconds / STEP); step += 1) {
+			x.value += speed * STEP;
+			animator.update({ pose, roaming: { position: { x: x.value, z: 0 }, dashCooldown } }, STEP);
+			afterFrame();
+		}
 	};
 	return {
 		animator,
 		hold,
-		/** The village hero, moving every frame at running speed. */
-		walk(seconds: number, pose: CharacterFacts['pose'] = 'idle') {
-			for (let step = 0; step < Math.round(seconds / STEP); step += 1) {
-				x.value += PLAYER_SPEED * STEP;
-				animator.update(
-					{ pose, roaming: { position: { x: x.value, z: 0 }, dashCooldown: 0 } },
-					STEP
-				);
-			}
+		walk(seconds: number, pose: CharacterFacts['pose'] = 'idle', dashCooldown = 0) {
+			roam(seconds, PLAYER_SPEED, pose, dashCooldown);
+		},
+		stand(seconds: number) {
+			roam(seconds, 0, 'idle', 0);
 		},
 		playing: () => NAMES[Math.round(bone.position.x) - 1],
 		progress: () => bone.position.y,
@@ -195,6 +205,68 @@ describe('one-shot clips', () => {
 
 		character.hold({ ...idle, pose: 'defeated' }, 0.15);
 		expect(character.playing()).toBe('defeated');
+	});
+});
+
+describe('blending', () => {
+	it.each([1, 2, 3])('carries a run through a stop of %i frames without a jump', (frames) => {
+		let previous: THREE.Vector3 | null = null;
+		let largest = 0;
+		const character = rig(() => {
+			const { x, y } = character.bone.position;
+			if (previous) largest = Math.max(largest, Math.abs(x - previous.x), Math.abs(y - previous.y));
+			previous = character.bone.position.clone();
+		});
+		character.walk(0.3);
+		previous = character.bone.position.clone();
+		largest = 0;
+
+		character.stand(frames * STEP);
+		character.walk(0.1);
+
+		// A tenth of the way from one clip to the other each frame, and no restart of the run.
+		expect(largest).toBeLessThan(0.11);
+	});
+
+	it('keeps the total weight at one through quick changes', () => {
+		const clipAction = vi.spyOn(THREE.AnimationMixer.prototype, 'clipAction');
+		const character = rig(() => {
+			const actions = new Set(
+				clipAction.mock.results.map((result) => result.value as THREE.AnimationAction)
+			);
+			let total = 0;
+			for (const action of actions) {
+				if (action.isScheduled()) total += action.getEffectiveWeight();
+			}
+			expect(total).toBeCloseTo(1);
+		});
+
+		character.stand(0.2);
+		character.walk(0.03);
+		// A dash just after starting to run.
+		character.walk(0.03, 'idle', 1.2);
+		// A second hit while the first still plays, and another while it fades out.
+		for (const facts of [hit, idle, hit, strike, idle, hit]) character.hold(facts, 0.02);
+		for (const pose of ['defeated', 'guard', 'defeated', 'idle'] as const) {
+			character.hold({ ...idle, pose }, 0.02);
+		}
+		character.hold(idle, 0.5);
+
+		expect(character.playing()).toBe('idle');
+		clipAction.mockRestore();
+	});
+
+	it('starts a one-shot over when it comes back while still fading out', () => {
+		const character = rig();
+		character.hold(idle, 0.2);
+		character.hold(hit, 0.3);
+		character.hold(strike, 0.02);
+
+		character.hold(idle, 0.01);
+		character.hold(hit, 0.2);
+
+		expect(character.playing()).toBe('hit');
+		expect(character.progress()).toBeCloseTo(0.2 / 0.35, 1);
 	});
 });
 
