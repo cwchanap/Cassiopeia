@@ -59,7 +59,12 @@ export function createCharacterAnimator(
 ): CharacterAnimator {
 	const mixer = new THREE.AnimationMixer(model);
 	let current: THREE.AnimationAction | null = null;
+	/** The previous frame's facts, kept as passed: the caller never changes them afterwards. */
 	let last: CharacterFacts | null = null;
+	/** Every action still on screen, with its weight when the current one started. */
+	const weights = new Map<THREE.AnimationAction, number>();
+	/** Progress of the blend into the current action, up to 1. */
+	let blend = 0;
 	/** Seconds left of the running one-shot. */
 	let remaining = 0;
 	let aim: number | null = null;
@@ -68,13 +73,19 @@ export function createCharacterAnimator(
 	/** A `seconds` length makes a one-shot of the clip. */
 	function play(name: ClipName, seconds?: number): void {
 		const clip = THREE.AnimationClip.findByName(clips, name)!;
-		const next = mixer.clipAction(clip).reset();
+		const next = mixer.clipAction(clip);
 		const once = seconds !== undefined || name === 'defeated';
+		const live = weights.has(next);
+		if (!live) next.weight = current ? 0 : 1;
+		// A looped clip that is still fading out carries on instead of starting over.
+		if (!live || once) next.reset();
 		next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
 		next.clampWhenFinished = once;
 		next.timeScale = seconds ? clip.duration / seconds : name === 'walk' ? WALK_RATE : 1;
 		next.play();
-		if (current && current !== next) next.crossFadeFrom(current, FADE, false);
+		// Blend from what is on screen now, which may be the middle of another blend.
+		for (const action of [...weights.keys(), next]) weights.set(action, action.weight);
+		blend = 0;
 		current = next;
 	}
 
@@ -83,7 +94,7 @@ export function createCharacterAnimator(
 			if (deltaTime <= 0 && current) return heading;
 			const before = last;
 			const { roaming } = facts;
-			last = { ...facts, roaming: roaming && { ...roaming, position: { ...roaming.position } } };
+			last = facts;
 			aim = facts.aim ?? aim;
 
 			const defeated = facts.pose === 'defeated';
@@ -113,11 +124,19 @@ export function createCharacterAnimator(
 				if (current?.getClip().name !== base) play(base);
 			}
 			remaining -= deltaTime;
+			blend = Math.min(blend + deltaTime / FADE, 1);
+			for (const [action, from] of weights) {
+				action.weight = THREE.MathUtils.lerp(from, action === current ? 1 : 0, blend);
+				if (action.weight > 0) continue;
+				action.stop();
+				weights.delete(action);
+			}
 			mixer.update(deltaTime);
 			return heading;
 		},
 		reset() {
 			mixer.stopAllAction();
+			weights.clear();
 			current = last = aim = heading = null;
 			remaining = 0;
 		},
