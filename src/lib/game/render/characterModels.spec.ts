@@ -82,9 +82,12 @@ function skinnedMeshes(root: THREE.Object3D): THREE.SkinnedMesh[] {
 	return root.getObjectsByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh[];
 }
 
-async function load(targets: Record<string, THREE.Group>, serve: () => void) {
+async function load(
+	targets: Record<string, THREE.Group>,
+	serve: () => void,
+	onCharacter = vi.fn()
+) {
 	const status = vi.fn();
-	const onCharacter = vi.fn();
 	const cel = createCelLook();
 	const dispose = loadCharacters(new Map(Object.entries(targets)), cel, onCharacter, status);
 	serve();
@@ -212,6 +215,31 @@ describe('loadCharacters', () => {
 		}
 	);
 
+	it.each([
+		['the model has no Weapon_R', true],
+		['the scene cannot take it', false]
+	])('keeps the old body, and still releases the copy, when %s', async (_, noHandPoint) => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const release = vi.spyOn(THREE.Skeleton.prototype, 'dispose');
+		const fixture = createFiles();
+		if (noHandPoint) fixture.files.initiate.scene.getObjectByName('Weapon_R')!.name = 'Palm';
+		const { serve } = mockLoader(fixture.files);
+		const targets = { hero: actor() };
+		const onCharacter = vi.fn(() => {
+			if (!noHandPoint) throw new Error('no clip');
+		});
+
+		const { status, dispose } = await load(targets, serve, onCharacter);
+
+		expect(status).toHaveBeenCalledWith('fallback');
+		expect(targets.hero.children).toHaveLength(1);
+		expect(targets.hero.children[0].visible).toBe(true);
+		expect(warn).toHaveBeenCalledOnce();
+		dispose();
+		expect(release).toHaveBeenCalledOnce();
+		expect(release.mock.contexts[0]).not.toBe(fixture.body.skeleton);
+	});
+
 	it.each([false, true])(
 		'releases every resource once, including a late load: %s',
 		async (late) => {
@@ -221,8 +249,7 @@ describe('loadCharacters', () => {
 				fixture.material,
 				fixture.texture,
 				fixture.blade.geometry,
-				fixture.blade.material as THREE.Material,
-				fixture.body.skeleton
+				fixture.blade.material as THREE.Material
 			].map((resource) => vi.spyOn(resource, 'dispose'));
 			const { serve } = mockLoader(fixture.files);
 			const targets = { hero: actor() };

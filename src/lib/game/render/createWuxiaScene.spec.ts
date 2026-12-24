@@ -2217,6 +2217,10 @@ describe('scene lifecycle', () => {
 			const qin = actorAt(scene, getVillager('auntie_qin').position)!;
 			expect(qin.getObjectByName('Rig')).toBeDefined();
 			expect(playing(qin)).toBe('idle');
+			// Drawn after the ink, like the old body, so a hidden hero never inks over her.
+			for (const mesh of meshesOf(qin.getObjectByName('Rig')!)) {
+				expect(mesh.renderOrder).toBe(PLAYER_RENDER_ORDER);
+			}
 			for (const id of ['lu', 'mei', 'shi', 'lan', 'tao']) {
 				expect(scene.getObjectByName(`actor-${id}`)!.getObjectByName('Rig')).toBeUndefined();
 			}
@@ -2308,6 +2312,8 @@ describe('scene lifecycle', () => {
 			const { handle, scene, hero } = await riggedScene();
 			const state = createInitialGameState();
 			const session = sparFrom(state, true);
+			// Another art than the hero's, so each fighter's own picks the strike.
+			session.battle.fighters.find((fighter) => fighter.id === 'lu')!.externalArtId = 'stone_palm';
 			handle.render(state, 0.02);
 			const lu = scene.getObjectByName('actor-lu')!;
 			const luRing = scene.getObjectByName('battle-lu-ring')!;
@@ -2323,7 +2329,7 @@ describe('scene lifecycle', () => {
 			play(handle, state, session, 7);
 			// One model, two actors, two clips in the same frame.
 			expect(playing(hero)).toBe('hit');
-			expect(playing(lu)).toBe('strike_sword');
+			expect(playing(lu)).toBe('strike_palm');
 			expect(lu.rotation.y).toBeCloseTo(0);
 			handle.dispose();
 		});

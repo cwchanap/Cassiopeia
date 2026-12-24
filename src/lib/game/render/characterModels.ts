@@ -71,28 +71,31 @@ export function loadCharacters(
 		group: THREE.Group,
 		{ file, unarmed }: CharacterModel
 	): Promise<boolean> {
-		let loaded: [GLTF, GLTF, GLTF | null];
 		try {
-			loaded = await Promise.all([load(file), load('animations'), unarmed ? null : load('jian')]);
+			const [character, animations, jian] = await Promise.all([
+				load(file),
+				load('animations'),
+				unarmed ? null : load('jian')
+			]);
+			if (disposed) return false;
+			// Copy the raw model, arm the copy and only then dress it: copying a dressed model would
+			// give its outline hulls skeletons of their own.
+			const model = clone(character.scene);
+			model.traverse((object) => {
+				if (object instanceof THREE.SkinnedMesh) skeletons.add(object.skeleton);
+			});
+			if (jian) model.getObjectByName('Weapon_R')!.add(jian.scene.clone());
+			cel.dress(model);
+			onCharacter(group, model, animations.animations);
+			// Last, so that a failure above leaves the old body as it was.
+			for (const child of group.children) child.visible = false;
+			group.add(model);
+			instances.push(model);
+			return true;
 		} catch (error) {
 			if (!disposed) console.warn(`The ${id} model could not load; keeping the old body.`, error);
 			return false;
 		}
-		if (disposed) return false;
-		const [character, animations, jian] = loaded;
-		// Copy the raw model, arm the copy and only then dress it: copying a dressed model would
-		// give its outline hulls skeletons of their own.
-		const model = clone(character.scene);
-		model.traverse((object) => {
-			if (object instanceof THREE.SkinnedMesh) skeletons.add(object.skeleton);
-		});
-		if (jian) model.getObjectByName('Weapon_R')!.add(jian.scene.clone());
-		cel.dress(model);
-		for (const child of group.children) child.visible = false;
-		group.add(model);
-		instances.push(model);
-		onCharacter(group, model, animations.animations);
-		return true;
 	}
 
 	void Promise.all(
