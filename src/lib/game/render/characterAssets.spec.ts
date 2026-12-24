@@ -34,6 +34,10 @@ function load(name: string) {
 const parentOf = (nodes: Node[], name: string) =>
 	nodes.find((node) => node.children?.some((child) => nodes[child].name === name))?.name;
 
+it('includes the Initiate', () => {
+	expect(CHARACTERS).toContain('initiate');
+});
+
 it.each(['animations', 'jian', ...CHARACTERS])('keeps %s.glb matte, plain and small', (name) => {
 	const { file, gltf } = load(name);
 	expect(gltf.extensionsUsed).toBeUndefined();
