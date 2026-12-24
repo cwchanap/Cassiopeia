@@ -65,7 +65,8 @@ while editing an individual model.
 fallback if loading fails, and releases shared geometries, materials, textures, and image
 bitmaps on teardown, including loads that finish after disposal. The renderer poses the
 limbs from movement and existing combat state. These are articulated low-poly meshes,
-not skinned characters with baked animation clips. On the ready path, Auntie Qin, Old Zhu,
+not skinned characters with baked animation clips; an actor with a model of its own (see
+[Character models](#character-models)) shows that instead. On the ready path, Auntie Qin, Old Zhu,
 and Peddler Wei hide their procedural models and attach clones of the `Mentor` group instead:
 each clone shares the GLB geometry and textures, swaps only the `Handpainted_Wuxia_Atlas`
 material for a per-villager tinted copy, and registers that copy in the scene resource
@@ -139,7 +140,14 @@ One rigged model per character, one clip file that every character shares, and t
   (DVC).
 - `../../scripts/build_wuxia_characters.py`: builds all of the above from the exports.
 
-The game does not load these yet. The loader can rely on this:
+The game loads them (`src/lib/game/render/characterModels.ts`) and plays the clips
+(`characterAnimator.ts`). So far only the Initiate has a model; everyone else keeps the old body.
+
+To add the next character, build `<name>.glb` as below, `dvc add` it, and add one line to `PEOPLE`
+or `OPPONENTS` in `characterModels.ts`: `<id>: { file: '<name>' }`, with `unarmed: true` for someone
+who never fights.
+
+The loader relies on this:
 
 - Metres, 1.7 to 2.1 m tall (the Initiate is 1.9), feet at the origin, facing +Z. No mesh
   compression or quantization. A body that is not 1.9 m has a uniform scale on its root `Armature`
@@ -158,8 +166,8 @@ The game does not load these yet. The loader can rely on this:
   1.3 m/s and scurried at 3.2 times its speed.
 - The right hand closes into a fist in the clips (they key the finger joints; the mesh has an open
   hand), so an unarmed character holds an empty fist too.
-- `celLook.outline()` makes a plain `Mesh` hull, which does not follow a skeleton. A skinned
-  character needs a `SkinnedMesh` hull bound to the same skeleton.
+- A skinned body's outline hull and hidden-player ink are `SkinnedMesh` shells on the same
+  skeleton (`createShell` in `celLook.ts`), so they follow the clips.
 
 ### 1. Tripo Studio
 
