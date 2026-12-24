@@ -23,7 +23,77 @@ import type { Vec2 } from '$lib/game/simulation/types';
  * the battle-audio journey, and the deployment placement click/expect helpers. Moved, not
  * rewritten — the bodies keep their behaviour, and `deploymentPoint` deliberately keeps the
  * stricter out-of-view throw below (the originals differed; squad-practice passes green).
+ * The boot wait, the console/page error check and the frame pacing (moved from
+ * battleAudioJourney.ts) are shared by the journeys too (HPA-908).
  */
+
+/**
+ * Waits for the village pack and then the character models, so no body swaps in after the caller
+ * pauses the clock. `data-characters` may settle as `fallback`; assert `ready` where it matters.
+ */
+export async function waitAssetsSettled(page: Page): Promise<void> {
+	await expect(page.getByTestId('game-shell')).toBeVisible();
+	const canvas = page.locator('canvas.wuxia-canvas');
+	await expect(canvas).not.toHaveAttribute('data-assets', 'loading', { timeout: 120_000 });
+	await expect(canvas).toHaveAttribute('data-assets', 'ready');
+	await expect(canvas).not.toHaveAttribute('data-characters', 'loading', { timeout: 120_000 });
+}
+
+/**
+ * A broken shader only logs in Three.js and the mesh goes missing, so a journey that draws fails
+ * on any console or page error. Call before navigating; call the result at the end.
+ */
+export function watchPageErrors(page: Page): () => void {
+	const errors: string[] = [];
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+	page.on('pageerror', (error) => errors.push(error.message));
+	return () => expect(errors, 'console and page errors').toEqual([]);
+}
+
+/**
+ * Screenshot style for pose captures: name tags, battle plates, the cell tag and prompts sit right
+ * over the character being captured. Damage numbers stay.
+ */
+export const HIDE_WORLD_ANCHORS =
+	'[data-testid="world-anchors"], [data-testid="battle-world-anchors"] { visibility: hidden }';
+
+export type FramePacer = {
+	advanceFrame: (page: Page) => Promise<void>;
+	resumeClock: () => Promise<void>;
+};
+
+/** Freezes the clock and returns a one-rendered-frame stepper for deterministic pacing. */
+export async function paceFrames(page: Page): Promise<FramePacer> {
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 30_000);
+	return {
+		advanceFrame: () => page.clock.fastForward(50),
+		resumeClock: () => page.clock.resume()
+	};
+}
+
+/** Poll helper for values that only move when a rendered game frame advances. */
+export function pollFrames<T>(
+	page: Page,
+	pacer: FramePacer,
+	read: () => Promise<T>,
+	timeout = 30_000
+) {
+	return expect.poll(
+		async () => {
+			await pacer.advanceFrame(page);
+			return read();
+		},
+		{ timeout, intervals: [0] }
+	);
+}
+
+/** Two rendered frames of drain so a duplicate start on a later presentation frame is recorded. */
+export async function drainFrames(page: Page, pacer: FramePacer): Promise<void> {
+	await pacer.advanceFrame(page);
+	await pacer.advanceFrame(page);
+}
 
 /**
  * The active quest target is the quest marker; its live minimap offset (on-map translate or rim

@@ -16,7 +16,13 @@ import { createInitialQuestLines } from '$lib/game/simulation/quest';
 import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import { holdKeys } from '$lib/test-harness/heldKeys';
 import type { BattleIntent } from '$lib/game/simulation/types';
-import { cellClick, expectCellHit, expectPlacement, readDeployment } from './journeyHelpers';
+import {
+	cellClick,
+	expectCellHit,
+	expectPlacement,
+	readDeployment,
+	waitAssetsSettled
+} from './journeyHelpers';
 
 // The one dedicated full-browser five-discipline victory. It seeds a valid v5 completed-quest
 // save only to skip the first-day journey, then deploys, fights and wins through public DOM and
@@ -117,10 +123,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	const result = page.getByTestId('battle-result');
 	await expect(page.getByTestId('game-shell')).toBeVisible();
 	await expect(page.getByTestId('objective-chip')).toContainText('free roam');
-	await expect(page.locator('canvas.wuxia-canvas')).not.toHaveAttribute('data-assets', 'loading', {
-		timeout: 120_000
-	});
-	await expect(page.locator('canvas.wuxia-canvas')).toHaveAttribute('data-assets', 'ready');
+	await waitAssetsSettled(page);
 
 	// Pace real RAF/render frames from here on; every documented wait advances one game frame.
 	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 30_000);
