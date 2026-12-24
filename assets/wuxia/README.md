@@ -199,8 +199,8 @@ Add one entry to `CHARACTERS` in the script (`yaw`, `height`, and `underskirt` f
 over an underskirt), then build everything, or name the characters to build:
 
 ```sh
-blender --background --factory-startup --python scripts/build_wuxia_characters.py
-blender --background --factory-startup --python scripts/build_wuxia_characters.py -- <name>
+blender --background --factory-startup --python-exit-code 1 --python scripts/build_wuxia_characters.py
+blender --background --factory-startup --python-exit-code 1 --python scripts/build_wuxia_characters.py -- <name>
 ```
 
 The script does the cleanup:
