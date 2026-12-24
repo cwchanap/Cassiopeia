@@ -122,4 +122,4 @@ desktop Chromium only. Clock stepping, as the current journeys do it, makes the 
       Initiate walks, and the page has no uncaught error. The failed request itself may log.
 - [ ] **Recording**: a short stepped-clock clip of walk, dash, strike, hit and guard is attached to
       the PR, not committed, because the media guard rejects tracked video.
-- [ ] `bun run check`, `bun run lint`, `bun run test:unit -- --run` and all Playwright projects pass.
+- [x] `bun run check`, `bun run lint`, `bun run test:unit -- --run` and all Playwright projects pass.
