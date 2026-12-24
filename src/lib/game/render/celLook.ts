@@ -32,6 +32,19 @@ export const IS_OUTLINE = 'celOutline';
 const UNOUTLINED =
 	/^(Ground_\w+|Jade_stream|Water_highlights|Garden_soil|Country_path_ochre|Rice_shoots|Distant_mist_stone|Bamboo_leaf_green|Jade_ornament|Muted_lip)$/;
 
+/**
+ * An extra mesh drawn from a source's geometry, to hang on it with an identity transform. A
+ * skinned source needs a shell on the same skeleton, or the shell would stay in the rest pose.
+ */
+export function createShell(source: THREE.Mesh, material: THREE.Material): THREE.Mesh {
+	if (!(source instanceof THREE.SkinnedMesh)) return new THREE.Mesh(source.geometry, material);
+	const shell = new THREE.SkinnedMesh(source.geometry, material);
+	shell.bind(source.skeleton, source.bindMatrix);
+	// Skinned bounds are measured once and go stale as the body moves, so it is never culled.
+	shell.frustumCulled = false;
+	return shell;
+}
+
 export type CelLook = {
 	/** Daylight, sky and renderer output for a scene; returns the shadow-casting sun. */
 	light(renderer: THREE.WebGLRenderer, scene: THREE.Scene): THREE.DirectionalLight;
@@ -97,7 +110,7 @@ export function createCelLook(): CelLook {
 		for (const source of sources) {
 			addOutlineNormals(source.geometry);
 			// An inverted hull: the same geometry, back faces only, widened by the vertex shader.
-			const hull = new THREE.Mesh(source.geometry, outlineMaterial);
+			const hull = createShell(source, outlineMaterial);
 			hull.userData[IS_OUTLINE] = true;
 			hull.renderOrder = source.renderOrder;
 			source.add(hull);
@@ -198,8 +211,13 @@ uniform vec2 outlineViewport;`
 			.replace(
 				'#include <project_vertex>',
 				`#include <project_vertex>
+// The hull direction is authored at rest, so the bones must turn it with the surface it hugs.
+vec3 widen = outlineNormal;
+#ifdef USE_SKINNING
+	widen = mat3( skinMatrix ) * widen;
+#endif
 // Widen along the projected normal, in screen pixels, so zoom does not change the line.
-vec2 edge = ( projectionMatrix * vec4( normalMatrix * outlineNormal, 0.0 ) ).xy * outlineViewport;
+vec2 edge = ( projectionMatrix * vec4( normalMatrix * widen, 0.0 ) ).xy * outlineViewport;
 if ( length( edge ) > 0.0 ) {
 	gl_Position.xy += normalize( edge ) * ${(2 * OUTLINE_WIDTH).toFixed(2)} / outlineViewport * gl_Position.w;
 }`

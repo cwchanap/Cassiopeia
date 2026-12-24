@@ -128,6 +128,71 @@ describe('setMeshRenderOrder', () => {
 	});
 });
 
+/** A two-bone arm: the lower half follows the shoulder, the upper half the elbow. */
+function skinnedArm() {
+	const geometry = new THREE.BoxGeometry(0.2, 2, 0.2, 1, 2, 1).translate(0, 1, 0);
+	const position = geometry.getAttribute('position');
+	const bones = new Uint16Array(position.count * 4);
+	const weights = new Float32Array(position.count * 4);
+	for (let vertex = 0; vertex < position.count; vertex += 1) {
+		bones[vertex * 4] = position.getY(vertex) > 1 ? 1 : 0;
+		weights[vertex * 4] = 1;
+	}
+	geometry.setAttribute('skinIndex', new THREE.BufferAttribute(bones, 4));
+	geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
+	const shoulder = new THREE.Bone();
+	const elbow = new THREE.Bone();
+	elbow.position.y = 1;
+	shoulder.add(elbow);
+	const mesh = new THREE.SkinnedMesh(geometry, new THREE.MeshStandardMaterial());
+	// Off the origin, so the bind matrix matters.
+	mesh.position.x = 0.5;
+	const root = new THREE.Group();
+	root.add(mesh, shoulder);
+	root.updateMatrixWorld(true);
+	mesh.bind(new THREE.Skeleton([shoulder, elbow]));
+	const top = Array.from({ length: position.count }, (_, vertex) => vertex).find(
+		(vertex) => position.getY(vertex) === 2
+	)!;
+	return { root, mesh, elbow, top };
+}
+
+describe('a skinned source', () => {
+	test('gets one unculled hull and ink that bend with its own skeleton', () => {
+		const { root, mesh, elbow, top } = skinnedArm();
+		const cel = createCelLook();
+		const inkMaterial = createInkMaterial();
+
+		cel.outline(root);
+		cel.outline(root);
+		addInkSilhouette(root, inkMaterial);
+		addInkSilhouette(root, inkMaterial);
+
+		expect(mesh.children).toHaveLength(2);
+		const shells = mesh.children as THREE.SkinnedMesh[];
+		expect(shells.map((shell) => shell.userData[IS_OUTLINE] ?? shell.userData[IS_INK])).toEqual([
+			true,
+			true
+		]);
+		const vertexAt = (target: THREE.SkinnedMesh) =>
+			target.getVertexPosition(top, new THREE.Vector3()).applyMatrix4(target.matrixWorld);
+		root.updateMatrixWorld(true);
+		const rest = vertexAt(mesh);
+		elbow.rotation.z = Math.PI / 2;
+		root.updateMatrixWorld(true);
+		mesh.skeleton.update();
+
+		expect(vertexAt(mesh).distanceTo(rest)).toBeGreaterThan(0.5);
+		for (const shell of shells) {
+			expect(shell).toBeInstanceOf(THREE.SkinnedMesh);
+			expect(shell.skeleton).toBe(mesh.skeleton);
+			expect(shell.bindMatrix.equals(mesh.bindMatrix)).toBe(true);
+			expect(shell.frustumCulled).toBe(false);
+			expect(vertexAt(shell).distanceTo(vertexAt(mesh))).toBeLessThan(1e-6);
+		}
+	});
+});
+
 describe('createInkMaterial', () => {
 	test('is opaque unlit ink drawn only where the world is nearer', () => {
 		const ink = createInkMaterial();
