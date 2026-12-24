@@ -4,6 +4,7 @@ import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { createInitialQuestLines } from '$lib/game/simulation/quest';
 import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import { holdKeys } from '$lib/test-harness/heldKeys';
+import { waitAssetsSettled } from './journeyHelpers';
 
 // A DOM-only village flow, but every frame still renders software WebGL; keep the budget generous.
 const TEST_TIMEOUT = 600_000;
@@ -77,10 +78,7 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 	const externalCard = page.getByTestId('arts-external-card');
 	await expect(page.getByTestId('game-shell')).toBeVisible();
 	await expect(page.getByTestId('objective-chip')).toContainText('free roam');
-	await expect(page.locator('canvas.wuxia-canvas')).not.toHaveAttribute('data-assets', 'loading', {
-		timeout: 120_000
-	});
-	await expect(page.locator('canvas.wuxia-canvas')).toHaveAttribute('data-assets', 'ready');
+	await waitAssetsSettled(page);
 
 	// Pace real RAF/render frames from here on; every documented wait advances one game frame.
 	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 30_000);
@@ -287,10 +285,7 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 	await page.reload();
 	await expect(page.getByTestId('game-shell')).toBeVisible();
 	await expect(page.getByTestId('objective-chip')).toContainText('free roam');
-	await expect(page.locator('canvas.wuxia-canvas')).not.toHaveAttribute('data-assets', 'loading', {
-		timeout: 120_000
-	});
-	await expect(page.locator('canvas.wuxia-canvas')).toHaveAttribute('data-assets', 'ready');
+	await waitAssetsSettled(page);
 
 	// The one-shot fixture did not reapply: the reloaded save still carries the game's own
 	// learning and consumed manual rather than the seed's empty learned list and one copy.

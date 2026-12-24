@@ -8,7 +8,14 @@ import {
 	type Cell
 } from '$lib/game/simulation/battle';
 import { holdKeys } from '$lib/test-harness/heldKeys';
-import { deploymentPoint } from './journeyHelpers';
+import {
+	deploymentPoint,
+	drainFrames,
+	paceFrames,
+	pollFrames,
+	waitAssetsSettled,
+	type FramePacer
+} from './journeyHelpers';
 import {
 	assertBattleLoopDecoded as assertBattleLoopDecodedNow,
 	assertExactlyOnce as assertExactlyOnceInPage,
@@ -42,53 +49,7 @@ import {
  */
 
 export const VIEWPORT = { width: 960, height: 640 };
-export const BOOT_TIMEOUT = 120_000;
-export const CUE_TIMEOUT = 30_000;
 export const ROUND_TIMEOUT = 120_000;
-
-export type FramePacer = {
-	advanceFrame: (page: Page) => Promise<void>;
-	resumeClock: () => Promise<void>;
-};
-
-/** Freezes the clock and returns a one-rendered-frame stepper for deterministic pacing. */
-export async function paceFrames(page: Page): Promise<FramePacer> {
-	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 30_000);
-	return {
-		advanceFrame: () => page.clock.fastForward(50),
-		resumeClock: () => page.clock.resume()
-	};
-}
-
-/** Poll helper for values that only move when a rendered game frame advances. */
-export function pollFrames<T>(
-	page: Page,
-	pacer: FramePacer,
-	read: () => Promise<T>,
-	timeout = CUE_TIMEOUT
-) {
-	return expect.poll(
-		async () => {
-			await pacer.advanceFrame(page);
-			return read();
-		},
-		{ timeout, intervals: [0] }
-	);
-}
-
-/** Two rendered frames of drain so a duplicate start on a later presentation frame is recorded. */
-export async function drainFrames(page: Page, pacer: FramePacer): Promise<void> {
-	await pacer.advanceFrame(page);
-	await pacer.advanceFrame(page);
-}
-
-export async function waitAssetsReady(page: Page): Promise<void> {
-	await expect(page.getByTestId('game-shell')).toBeVisible();
-	await expect(page.locator('canvas.wuxia-canvas')).not.toHaveAttribute('data-assets', 'loading', {
-		timeout: BOOT_TIMEOUT
-	});
-	await expect(page.locator('canvas.wuxia-canvas')).toHaveAttribute('data-assets', 'ready');
-}
 
 /** Walks the initiate from the spawn to Senior Brother Lu through held real movement keys. */
 export async function walkToLu(page: Page, pacer: FramePacer): Promise<void> {
@@ -310,7 +271,7 @@ export async function runSparVictoryJourney(page: Page): Promise<void> {
 	await installProbe(page);
 	await seedProgress(page, sparProgress());
 	await page.goto('/');
-	await waitAssetsReady(page);
+	await waitAssetsSettled(page);
 
 	// Before any trusted input nothing may have created a context or a source.
 	const idleProbe = await readProbe(page);
@@ -460,7 +421,7 @@ export async function runSparDefeatRetryJourney(page: Page): Promise<void> {
 	await installProbe(page);
 	await seedProgress(page, sparProgress());
 	await page.goto('/');
-	await waitAssetsReady(page);
+	await waitAssetsSettled(page);
 	const pacer = await paceFrames(page);
 	await openSpar(page, pacer);
 	// The gather below is the first effect trigger; every one-shot must be decoded by now so a
@@ -606,7 +567,7 @@ export async function runSquadPracticeJourney(page: Page): Promise<void> {
 		.slice(0, companionIndex + 1)
 		.filter((fighterId) => sideOf(fighterId) === 'squad').length;
 	await page.goto('/');
-	await waitAssetsReady(page);
+	await waitAssetsSettled(page);
 	const pacer = await paceFrames(page);
 	await openDeployment(page, pacer);
 	const deployment = page.getByTestId('deployment-hud');
@@ -807,7 +768,7 @@ export async function runPausePanelJourney(page: Page): Promise<void> {
 	await installProbe(page);
 	await seedProgress(page, squadProgress());
 	await page.goto('/');
-	await waitAssetsReady(page);
+	await waitAssetsSettled(page);
 	let pacer = await paceFrames(page);
 	const panel = page.getByTestId('pause-panel');
 	const mute = page.getByTestId('audio-mute');
@@ -840,7 +801,7 @@ export async function runPausePanelJourney(page: Page): Promise<void> {
 	// Reload: muted + 50% persisted; a fresh unlock applies the persisted mute immediately.
 	await pacer.resumeClock();
 	await page.reload();
-	await waitAssetsReady(page);
+	await waitAssetsSettled(page);
 	pacer = await paceFrames(page);
 	await page.keyboard.press('Escape');
 	await pacer.advanceFrame(page);
