@@ -249,7 +249,11 @@ describe('outlines', () => {
 		cel.setViewport(1280, 720);
 
 		expect(shader.vertexShader).toContain('attribute vec3 outlineNormal;');
-		expect(shader.vertexShader).toContain('normalMatrix * outlineNormal');
+		expect(shader.vertexShader).toContain('normalMatrix * widen');
+		// A skinned hull's widening direction is turned by the bones, after the skinning chunks.
+		expect(shader.vertexShader).toMatch(
+			/#ifdef USE_SKINNING\s+widen = mat3\( skinMatrix \) \* widen;\s+#endif/
+		);
 		expect(shader.uniforms.outlineViewport.value).toEqual(new THREE.Vector2(1280, 720));
 
 		// The shader divides by the viewport, so a collapsed host must not reach it as zero.

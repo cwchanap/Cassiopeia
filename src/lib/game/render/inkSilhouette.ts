@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { IS_OUTLINE } from './celLook';
+import { IS_OUTLINE, createShell } from './celLook';
 
 /** Opaque world geometry uses the default order; ink sits between it and the actors. */
 export const INK_RENDER_ORDER = 1;
@@ -27,8 +27,9 @@ export function createInkMaterial(): THREE.MeshBasicMaterial {
 }
 
 /**
- * Attach one ink child to every player mesh. The child shares geometry and an identity transform,
- * so it follows the source's animation and visibility. Draws only where world geometry is nearer.
+ * Attach one ink child to every player mesh. The child shares geometry and an identity transform
+ * (and a skinned source's skeleton), so it follows the source's animation and visibility. Draws
+ * only where world geometry is nearer.
  */
 export function addInkSilhouette(root: THREE.Object3D, inkMaterial: THREE.Material): void {
 	const sources: THREE.Mesh[] = [];
@@ -40,7 +41,7 @@ export function addInkSilhouette(root: THREE.Object3D, inkMaterial: THREE.Materi
 	});
 
 	for (const source of sources) {
-		const ink = new THREE.Mesh(source.geometry, inkMaterial);
+		const ink = createShell(source, inkMaterial);
 		ink.userData[IS_INK] = true;
 		ink.renderOrder = INK_RENDER_ORDER;
 		ink.castShadow = false;
