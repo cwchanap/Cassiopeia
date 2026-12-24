@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { base } from '$app/paths';
 import type { CelLook } from './celLook';
+import { collectGpuResources } from './gpuResources';
 
 export type AssetTargets = Record<'Player' | 'Mentor' | 'Rival' | 'Village', THREE.Group>;
 
@@ -18,39 +19,19 @@ export function loadWuxiaAssets(
 	void new GLTFLoader()
 		.loadAsync(`${base}/models/wuxia/mountain-sect.glb`)
 		.then(({ scene }) => {
-			const geometries = new Set<THREE.BufferGeometry>();
-			const materials = new Set<THREE.Material>();
-			const textures = new Set<THREE.Texture>();
 			scene.traverse((object) => {
 				if (!(object instanceof THREE.Mesh)) return;
 				// Ground blends receive shadows without casting opaque patches onto lower layers.
 				object.castShadow = !object.name.startsWith('Ground_');
 				object.receiveShadow = true;
-				geometries.add(object.geometry);
 				for (const material of [object.material].flat()) {
 					if (material.name === 'Ground_Earth') object.renderOrder = 1;
 					if (material.name === 'Ground_Stone') object.renderOrder = 2;
-					materials.add(material);
-					for (const value of Object.values(material)) {
-						if (value instanceof THREE.Texture) {
-							value.anisotropy = 4;
-							textures.add(value);
-						}
-					}
 				}
 			});
-			release = () => {
-				for (const geometry of geometries) geometry.dispose();
-				for (const material of materials) material.dispose();
-				const bitmaps = new Set<ImageBitmap>();
-				for (const texture of textures) {
-					texture.dispose();
-					if (typeof ImageBitmap !== 'undefined' && texture.image instanceof ImageBitmap) {
-						bitmaps.add(texture.image);
-					}
-				}
-				for (const bitmap of bitmaps) bitmap.close();
-			};
+			const resources = collectGpuResources(scene);
+			for (const texture of resources.textures) texture.anisotropy = 4;
+			release = resources.release;
 			if (disposed) {
 				release();
 				return;
