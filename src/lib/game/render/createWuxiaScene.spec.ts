@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as THREE from 'three';
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { createInitialGameState } from '$lib/game/simulation/state';
-import type { DashEffect } from '$lib/game/simulation/types';
+import type {
+	BattleIntent,
+	BattleSession,
+	DashEffect,
+	GameState
+} from '$lib/game/simulation/types';
 import {
 	BAMBOO_SHRINE_GROVE_BOARD,
 	BAMBOO_SHRINE_GROVE_TERRAIN,
@@ -36,6 +42,7 @@ import {
 	SHRINE_BELL
 } from '$lib/game/simulation/villageContent';
 import { IS_OUTLINE, createCelLook, type CelLook } from './celLook';
+import { PEOPLE } from './characterModels';
 import { IS_INK, PLAYER_RENDER_ORDER } from './inkSilhouette';
 import {
 	BATTLE_HEAD_ANCHOR_HEIGHT,
@@ -401,9 +408,12 @@ describe('scene lifecycle', () => {
 		vi.stubGlobal('window', { devicePixelRatio: 1 });
 		loaderMock.loadWuxiaAssets.mockReset();
 		rendererMocks.instances.length = 0;
+		// Character files stay in flight unless a test serves them.
+		vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockReturnValue(new Promise(() => {}));
 	});
 
 	afterEach(() => {
+		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
 	});
 
@@ -1962,5 +1972,410 @@ describe('scene lifecycle', () => {
 		allVisible(false);
 
 		handle.dispose();
+	});
+
+	describe('rigged characters', () => {
+		const CLIPS = [
+			'idle',
+			'walk',
+			'dash',
+			'strike_sword',
+			'strike_staff',
+			'strike_palm',
+			'strike_dart',
+			'guard',
+			'hit',
+			'defeated'
+		];
+		const EAST = Math.PI / 2;
+		const NORTH = Math.PI;
+		const CLOUD_SWEEP: BattleIntent[] = [
+			{ type: 'selectMove', slot: 'finisher' },
+			{ type: 'confirm' }
+		];
+		const people = { ...PEOPLE };
+
+		afterEach(() => {
+			for (const id of Object.keys(PEOPLE) as (keyof typeof PEOPLE)[]) delete PEOPLE[id];
+			Object.assign(PEOPLE, people);
+		});
+
+		/** Stand-ins for the character files. Each clip holds the hip at its own x. */
+		function serveCharacters(missing: string[] = []) {
+			const geometry = new THREE.BoxGeometry();
+			const count = geometry.getAttribute('position').count;
+			geometry.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(count * 4), 4));
+			geometry.setAttribute(
+				'skinWeight',
+				new THREE.BufferAttribute(new Float32Array(count * 4), 4)
+			);
+			const armature = new THREE.Group();
+			armature.name = 'Armature';
+			armature.scale.setScalar(0.9);
+			const hip = new THREE.Bone();
+			hip.name = 'Hip';
+			const weapon = new THREE.Bone();
+			weapon.name = 'Weapon_R';
+			hip.add(weapon);
+			const body = new THREE.SkinnedMesh(geometry, new THREE.MeshStandardMaterial());
+			armature.add(body, hip);
+			const rig = new THREE.Group();
+			rig.name = 'Rig';
+			rig.add(armature);
+			rig.updateMatrixWorld(true);
+			body.bind(new THREE.Skeleton([hip, weapon]));
+			const jian = new THREE.Group();
+			jian.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()));
+			const clips = CLIPS.map(
+				(name, index) =>
+					new THREE.AnimationClip(name, 1, [
+						new THREE.VectorKeyframeTrack(
+							'Hip.position',
+							[0, 1],
+							[index + 1, 0, 0, index + 1, 0, 0]
+						)
+					])
+			);
+			const files = {
+				initiate: { scene: rig, animations: [] },
+				animations: { scene: new THREE.Group(), animations: clips },
+				jian: { scene: jian, animations: [] }
+			};
+			let arrive!: () => void;
+			const arrived = new Promise<void>((resolve) => (arrive = resolve));
+			const loadAsync = vi
+				.spyOn(GLTFLoader.prototype, 'loadAsync')
+				.mockImplementation(async (url) => {
+					await arrived;
+					const name = url.split('/').at(-1)!.replace('.glb', '') as keyof typeof files;
+					if (missing.includes(name)) throw new Error('404');
+					return files[name] as unknown as GLTF;
+				});
+			return { loadAsync, arrive, geometry };
+		}
+
+		function dataset() {
+			return rendererMocks.instances.at(-1)!.domElement.dataset;
+		}
+
+		async function settled() {
+			await vi.waitFor(() => expect(dataset().characters).not.toBe('loading'));
+		}
+
+		/** A scene whose pack is ready and whose characters have arrived. */
+		async function riggedScene() {
+			const assets = mockAssetPack();
+			const characters = serveCharacters();
+			const created = createScene();
+			assets.ready();
+			characters.arrive();
+			await settled();
+			const hero = created.scene.getObjectByName('actor-hero') as THREE.Group;
+			return { ...created, characters, hero };
+		}
+
+		const playing = (actor: THREE.Object3D) =>
+			CLIPS[Math.round(actor.getObjectByName('Hip')!.position.x) - 1];
+
+		/** The first-day spar with the hero one cell south of Lu, still facing east. */
+		function sparFrom(state: GameState, luGuards = false): BattleSession {
+			const battle = createBattle(
+				createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items)
+			).state;
+			battle.fighters.find((fighter) => fighter.id === 'hero')!.cell = { x: 5, z: 4 };
+			battle.fighters.find((fighter) => fighter.id === 'lu')!.guarding = luGuards;
+			const session = createBattleSession(battle, 'first_day_spar');
+			state.mode = { kind: 'battle', session };
+			return session;
+		}
+
+		/** Live frames: the simulation, then the renderer. */
+		function play(
+			handle: ReturnType<typeof createScene>['handle'],
+			state: GameState,
+			session: BattleSession,
+			frames: number,
+			intents: BattleIntent[] = []
+		) {
+			for (let frame = 0; frame < frames; frame += 1) {
+				stepBattleSession(session, intents, 0.02, false, state.items.quickSlots);
+				handle.render(state, 0.02);
+				intents = [];
+			}
+		}
+
+		function playUntil(
+			handle: ReturnType<typeof createScene>['handle'],
+			state: GameState,
+			session: BattleSession,
+			done: () => boolean
+		) {
+			for (let frame = 0; frame < 100 && !done(); frame += 1) play(handle, state, session, 1);
+			expect(done()).toBe(true);
+		}
+
+		/** Sweeps north and stops on the first frame of the strike. */
+		async function midSwing() {
+			const rigged = await riggedScene();
+			const state = createInitialGameState();
+			const session = sparFrom(state);
+			rigged.handle.render(state, 0.02);
+			play(rigged.handle, state, session, 1, CLOUD_SWEEP);
+			playUntil(rigged.handle, state, session, () => session.shown.fighters.hero.pose === 'strike');
+			play(rigged.handle, state, session, 7);
+			expect(playing(rigged.hero)).toBe('strike_sword');
+			expect(rigged.hero.rotation.y).toBeCloseTo(NORTH);
+			return { ...rigged, state, session };
+		}
+
+		test.each([
+			['ready', true],
+			['ready', false],
+			['fallback', true],
+			['fallback', false]
+		] as const)(
+			'loads characters once the village pack is %s, swapping only on success: %s',
+			async (pack, succeeds) => {
+				vi.spyOn(console, 'warn').mockImplementation(() => {});
+				const assets = mockAssetPack();
+				let settlePack = assets.ready;
+				if (pack === 'fallback') {
+					loaderMock.loadWuxiaAssets.mockImplementation(
+						(_targets: AssetTargets, _cel: CelLook, onStatus: (status: 'fallback') => void) => {
+							settlePack = () => onStatus('fallback');
+							return () => {};
+						}
+					);
+				}
+				const characters = serveCharacters(succeeds ? [] : ['animations']);
+				const { handle, scene } = createScene();
+				const hero = scene.getObjectByName('actor-hero')!;
+				expect(dataset().characters).toBe('loading');
+				expect(characters.loadAsync).not.toHaveBeenCalled();
+
+				settlePack();
+				expect(characters.loadAsync).toHaveBeenCalled();
+				characters.arrive();
+				await settled();
+				handle.render(createInitialGameState(), 1 / 60);
+
+				expect(dataset().assets).toBe(pack);
+				expect(dataset().characters).toBe(succeeds ? 'ready' : 'fallback');
+				const rig = hero.getObjectByName('Rig');
+				// What the pack left on show: its own hero, or the procedural body when it failed.
+				const oldBody =
+					pack === 'ready'
+						? [hero.getObjectByName('Player')!]
+						: hero.children.filter((child) => child !== rig);
+				expect(oldBody.length).toBeGreaterThan(0);
+				expect(oldBody.map((child) => child.visible)).toEqual(oldBody.map(() => !succeeds));
+				expect(rig !== undefined).toBe(succeeds);
+				if (rig) {
+					const inked = meshesOf(rig).filter((mesh) => mesh.userData[IS_INK]);
+					// Body and jian, the body's ink skinned with it.
+					expect(inked).toHaveLength(2);
+					expect(inked.filter((mesh) => mesh instanceof THREE.SkinnedMesh)).toHaveLength(1);
+					for (const mesh of meshesOf(rig)) {
+						if (!mesh.userData[IS_INK]) expect(mesh.renderOrder).toBe(PLAYER_RENDER_ORDER);
+					}
+					expect(playing(hero)).toBe('idle');
+				}
+				handle.dispose();
+			}
+		);
+
+		test('starts no character load after dispose and leaves nothing behind', () => {
+			const assets = mockAssetPack();
+			const characters = serveCharacters();
+			const { handle, scene } = createScene();
+			const hero = scene.getObjectByName('actor-hero')!;
+
+			handle.dispose();
+			assets.ready();
+
+			expect(characters.loadAsync).not.toHaveBeenCalled();
+			expect(hero.getObjectByName('Rig')).toBeUndefined();
+		});
+
+		test('releases the character files once on dispose', async () => {
+			const { handle, hero, characters } = await riggedScene();
+			const release = vi.spyOn(characters.geometry, 'dispose');
+
+			handle.dispose();
+			handle.dispose();
+
+			expect(release).toHaveBeenCalledOnce();
+			expect(hero.getObjectByName('Rig')).toBeUndefined();
+		});
+
+		test('changes nobody else, and gives the villagers no battle ring', async () => {
+			PEOPLE.auntie_qin = { file: 'initiate', unarmed: true };
+			const { handle, scene } = await riggedScene();
+			const state = createInitialGameState();
+			handle.render(state, 1 / 60);
+
+			const qin = actorAt(scene, getVillager('auntie_qin').position)!;
+			expect(qin.getObjectByName('Rig')).toBeDefined();
+			expect(playing(qin)).toBe('idle');
+			for (const id of ['lu', 'mei', 'shi', 'lan', 'tao']) {
+				expect(scene.getObjectByName(`actor-${id}`)!.getObjectByName('Rig')).toBeUndefined();
+			}
+			expect(
+				actorAt(scene, getVillager('old_zhu').position)!.getObjectByName('Mentor')!.visible
+			).toBe(true);
+
+			state.mode = { kind: 'battle', session: practiceCombatSession(state) };
+			handle.render(state, 1 / 60);
+
+			expect(qin.visible).toBe(false);
+			for (const id of ['elder_shen', 'auntie_qin', 'old_zhu', 'peddler_wei']) {
+				expect(scene.getObjectByName(`battle-${id}-ring`)).toBeUndefined();
+			}
+			handle.dispose();
+		});
+
+		test('walks and dashes the hero in the village, but not on the first frame back', async () => {
+			const { handle, hero } = await riggedScene();
+			const state = createInitialGameState();
+			const step = (seconds: number, move = true) => {
+				for (let time = 0; time < seconds; time += 0.02) {
+					if (move) state.player.position = { x: state.player.position.x + 0.084, z: 0 };
+					handle.render(state, 0.02);
+				}
+			};
+
+			step(0.3);
+			expect(playing(hero)).toBe('walk');
+			step(0.3, false);
+			expect(playing(hero)).toBe('idle');
+			state.player.dashCooldown = 1.2;
+			step(0.2, false);
+			expect(playing(hero)).toBe('dash');
+
+			state.mode = { kind: 'battle', session: practiceCombatSession(state) };
+			handle.render(state, 0.02);
+			state.mode = { kind: 'explore' };
+			state.player.dashCooldown = 0;
+			step(0.02);
+			expect(playing(hero)).toBe('idle');
+			handle.dispose();
+		});
+
+		test('freezes the animation while paused', async () => {
+			const { handle, hero, state, session } = await midSwing();
+			const pose = () => [hero.getObjectByName('Hip')!.position.x, hero.rotation.y];
+			const before = pose();
+
+			state.paused = true;
+			play(handle, state, session, 1);
+			handle.render(state, 2);
+
+			expect(pose()).toEqual(before);
+			handle.dispose();
+		});
+
+		test('turns a strike to its target until the clip ends, while the ring stays', async () => {
+			const { handle, scene, hero } = await riggedScene();
+			const state = createInitialGameState();
+			const session = sparFrom(state);
+			handle.render(state, 0.02);
+			const ring = scene.getObjectByName('battle-hero-ring')!;
+			play(handle, state, session, 1, CLOUD_SWEEP);
+			while (session.shown.fighters.hero.pose !== 'strike') {
+				expect(hero.rotation.y).toBeCloseTo(EAST);
+				play(handle, state, session, 1);
+			}
+
+			let framesAfterDrain = 0;
+			// The first strike frame and the 0.45 s of the clip.
+			for (let frame = 0; frame < 23; frame += 1) {
+				expect(hero.rotation.y, `frame ${frame}`).toBeCloseTo(NORTH);
+				expect(ring.rotation.y).toBeCloseTo(EAST);
+				if (session.pending.length === 0) framesAfterDrain += 1;
+				play(handle, state, session, 1);
+			}
+			expect(framesAfterDrain).toBeGreaterThan(0);
+			play(handle, state, session, 1);
+			expect(hero.rotation.y).toBeCloseTo(EAST);
+			expect(ring.rotation.y).toBeCloseTo(EAST);
+			expect([hero.position.y, hero.rotation.x, hero.rotation.z]).toEqual([0, 0, 0]);
+			expect(hero.scale.toArray()).toEqual([1, 1, 1]);
+			handle.dispose();
+		});
+
+		test('turns a counter to the attacker, and a hit cuts the swing it interrupts', async () => {
+			PEOPLE.lu = { file: 'initiate' };
+			const { handle, scene, hero } = await riggedScene();
+			const state = createInitialGameState();
+			const session = sparFrom(state, true);
+			handle.render(state, 0.02);
+			const lu = scene.getObjectByName('actor-lu')!;
+			const luRing = scene.getObjectByName('battle-lu-ring')!;
+			play(handle, state, session, 1, CLOUD_SWEEP);
+
+			playUntil(handle, state, session, () => session.shown.fighters.lu.pose === 'strike');
+			expect(lu.rotation.y).toBeCloseTo(0);
+			expect(luRing.rotation.y).toBeCloseTo(-EAST);
+			expect(hero.rotation.y).toBeCloseTo(NORTH);
+
+			playUntil(handle, state, session, () => session.shown.fighters.hero.pose === 'hit');
+			expect(hero.rotation.y).toBeCloseTo(EAST);
+			play(handle, state, session, 7);
+			// One model, two actors, two clips in the same frame.
+			expect(playing(hero)).toBe('hit');
+			expect(playing(lu)).toBe('strike_sword');
+			expect(lu.rotation.y).toBeCloseTo(0);
+			handle.dispose();
+		});
+
+		test.each(['return', 'retry'] as const)('drops a swing cut short by %s', async (leave) => {
+			const { handle, hero, state } = await midSwing();
+
+			if (leave === 'return') state.mode = { kind: 'explore' };
+			else sparFrom(state);
+			handle.render(state, 0.02);
+
+			expect(playing(hero)).toBe('idle');
+			expect(hero.rotation.y).toBeCloseTo(leave === 'return' ? state.player.heading : EAST);
+			handle.dispose();
+		});
+
+		test('stands still while deployment moves a fighter', async () => {
+			const { handle, hero } = await riggedScene();
+			const state = createInitialGameState();
+			const session = createDeploymentSession('practice_spar');
+			state.mode = { kind: 'battle', session };
+			handle.render(state, 0.02);
+			const before = hero.position.clone();
+
+			session.placements.hero = { x: 2, z: 2 };
+			for (let frame = 0; frame < 10; frame += 1) handle.render(state, 0.02);
+
+			expect(hero.position.equals(before)).toBe(false);
+			expect(playing(hero)).toBe('idle');
+			handle.dispose();
+		});
+
+		test('stands a character upright when it arrives while the old body leans', async () => {
+			const assets = mockAssetPack();
+			const characters = serveCharacters();
+			const { handle, scene } = createScene();
+			assets.ready();
+			const state = createInitialGameState();
+			const session = sparFrom(state);
+			session.shown.fighters.hero.pose = 'hit';
+			handle.render(state, 0.02);
+			const hero = scene.getObjectByName('actor-hero')!;
+			expect(hero.rotation.z).not.toBe(0);
+
+			characters.arrive();
+			await settled();
+			handle.render(state, 0.02);
+
+			expect([hero.position.y, hero.rotation.x, hero.rotation.z]).toEqual([0, 0, 0]);
+			expect(hero.scale.toArray()).toEqual([1, 1, 1]);
+			expect(hero.getObjectByName('Armature')!.scale.x).toBe(0.9);
+			handle.dispose();
+		});
 	});
 });

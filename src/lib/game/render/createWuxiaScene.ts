@@ -43,6 +43,12 @@ import {
 } from './camera';
 import { IS_OUTLINE, aimSun, createCelLook, type CelLook } from './celLook';
 import {
+	createCharacterAnimator,
+	type CharacterAnimator,
+	type CharacterFacts
+} from './characterAnimator';
+import { loadCharacters } from './characterModels';
+import {
 	IS_INK,
 	PLAYER_RENDER_ORDER,
 	addInkSilhouette,
@@ -107,6 +113,9 @@ const FACING_HEADINGS: Record<Facing, number> = {
 	S: 0,
 	W: -Math.PI / 2
 };
+
+/** Everything there is to say about a character who is only standing somewhere. */
+const STANDING: CharacterFacts = { pose: 'idle' };
 
 export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions = {}): WuxiaScene {
 	const cel = createCelLook();
@@ -208,7 +217,21 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 	}
 	const darts = createPracticeDarts(resources);
 	for (const dart of darts) scene.add(dart);
+	// The four villagers who never fight stay out of `actors`, which gets rings and battle hiding.
+	const characterTargets = new Map([
+		...actors,
+		['elder_shen', mentor],
+		['auntie_qin', qin],
+		['old_zhu', zhu],
+		['peddler_wei', wei]
+	]);
+	/** Animators of the actor groups that have their own model. */
+	const rigs = new Map<THREE.Group, CharacterAnimator>();
+	let disposeCharacters = () => {};
+	let renderedSession: object | null = null;
+	let animationTime = 0;
 	renderer.domElement.dataset.assets = 'loading';
+	renderer.domElement.dataset.characters = 'loading';
 	const disposeAssets = loadWuxiaAssets(
 		{ Player: player, Rival: rival, Mentor: mentor, Village: village },
 		cel,
@@ -223,8 +246,45 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 					setMeshRenderOrder(actor, PLAYER_RENDER_ORDER);
 				}
 			}
+			// Only now: the pack hides what an actor holds, and the clones copy the old hero.
+			startCharacters();
 		}
 	);
+
+	function startCharacters(): void {
+		if (disposed) return;
+		disposeCharacters = loadCharacters(
+			characterTargets,
+			cel,
+			(group, model, clips) => {
+				if (group === player) addInkSilhouette(model, inkMaterial);
+				else setMeshRenderOrder(model, PLAYER_RENDER_ORDER);
+				rigs.set(group, createCharacterAnimator(model, clips));
+			},
+			(status) => {
+				renderer.domElement.dataset.characters = status;
+			}
+		);
+	}
+
+	/** Old bodies are posed by code. A rigged one is only placed and turned; its clips do the rest. */
+	function placeFighter(
+		group: THREE.Group,
+		position: Vec2,
+		heading: number,
+		facts: CharacterFacts,
+		elapsed?: number
+	): void {
+		const rig = rigs.get(group);
+		if (!rig) {
+			applyFighter(group, position, heading, facts.pose, elapsed, facts.moving);
+			return;
+		}
+		const strikeHeading = rig.update(facts, animationTime);
+		group.position.set(position.x, 0, position.z);
+		group.rotation.set(0, strikeHeading ?? heading, 0);
+		group.scale.set(1, 1, 1);
+	}
 
 	function attachGlbClones(): void {
 		const mentorModel = mentor.getObjectByName('Mentor');
@@ -268,6 +328,11 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 		const inBattle = battleSession !== null;
 		const phase: BattlePhase | null = battleSession?.phase ?? null;
 		let activePosition: Vec2 | null = null;
+		if (battleSession !== renderedSession) {
+			for (const rig of rigs.values()) rig.reset();
+			renderedSession = battleSession;
+		}
+		animationTime = snapshot.paused ? 0 : deltaTime;
 
 		mentor.visible = !inBattle;
 		qin.visible = !inBattle;
@@ -369,26 +434,27 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 	function renderVillage(snapshot: GameState): void {
 		player.visible = true;
 		rival.visible = true;
-		applyFighter(
+		const { position, heading, dashCooldown } = snapshot.player;
+		placeFighter(
 			player,
-			snapshot.player.position,
-			snapshot.player.heading,
-			'idle',
+			position,
+			heading,
+			{ pose: 'idle', roaming: { position, dashCooldown } },
 			snapshot.elapsed
 		);
 		const lu = getVillager('senior_brother_lu');
-		applyFighter(rival, lu.position, lu.heading, 'idle');
-		applyFighter(mentor, elderShen.position, elderShen.heading, 'idle');
-		applyFighter(qin, auntieQin.position, auntieQin.heading, 'idle');
-		applyFighter(zhu, oldZhu.position, oldZhu.heading, 'idle');
-		applyFighter(wei, peddlerWei.position, peddlerWei.heading, 'idle');
+		placeFighter(rival, lu.position, lu.heading, STANDING);
+		placeFighter(mentor, elderShen.position, elderShen.heading, STANDING);
+		placeFighter(qin, auntieQin.position, auntieQin.heading, STANDING);
+		placeFighter(zhu, oldZhu.position, oldZhu.heading, STANDING);
+		placeFighter(wei, peddlerWei.position, peddlerWei.heading, STANDING);
 		// Disciple villagers share their battle actor, exactly like Lu does.
 		for (const villager of VILLAGERS) {
 			if (!villager.discipleId) continue;
 			const actor = actors.get(villager.discipleId);
 			if (!actor) continue;
 			actor.visible = true;
-			applyFighter(actor, villager.position, villager.heading, 'idle');
+			placeFighter(actor, villager.position, villager.heading, STANDING);
 		}
 		syncEffects(snapshot.effects, effects, resources, scene);
 	}
@@ -401,7 +467,7 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 			if (!actor) continue;
 			const position = sectTrainingYardCellCentre(cell, board);
 			actor.visible = true;
-			applyFighter(actor, position, FACING_HEADINGS.E, 'idle', snapshot.elapsed);
+			placeFighter(actor, position, FACING_HEADINGS.E, STANDING, snapshot.elapsed);
 			showRing(
 				discipleId,
 				position,
@@ -417,7 +483,7 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 			if (!actor) continue;
 			const position = sectTrainingYardCellCentre(enemy.cell, board);
 			actor.visible = true;
-			applyFighter(actor, position, FACING_HEADINGS[enemy.facing], 'idle', snapshot.elapsed);
+			placeFighter(actor, position, FACING_HEADINGS[enemy.facing], STANDING, snapshot.elapsed);
 			showRing(enemy.id, position, enemy.facing, true, battleOverlay.ringMaterials.enemy);
 		}
 		const jade = battleOverlay.jade.get(session.encounterId);
@@ -441,13 +507,18 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 			const position = battleShownPosition(session, fighter.id);
 			if (fighter.id === shownActiveId) activePosition = position;
 			actor.visible = true;
-			applyFighter(
+			placeFighter(
 				actor,
 				position,
 				FACING_HEADINGS[shown.facing],
-				shown.pose,
-				snapshot.elapsed,
-				movingActorId === fighter.id
+				{
+					pose: shown.pose,
+					art: fighter.externalArtId,
+					health: shown.health,
+					moving: movingActorId === fighter.id,
+					aim: waitingAttackHeading(session, fighter.id)
+				},
+				snapshot.elapsed
 			);
 			const facing =
 				fighter.side === 'squad' &&
@@ -506,6 +577,10 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 	function dispose(): void {
 		if (disposed) return;
 		disposed = true;
+		for (const rig of rigs.values()) rig.dispose();
+		rigs.clear();
+		// Both loaders take their models out again, before the traversal below disposes the rest.
+		disposeCharacters();
 		for (const clone of glbClones) clone.removeFromParent();
 		disposeAssets();
 		battleOverlay.path.dispose();
@@ -1285,6 +1360,21 @@ function applyFighter(
 	group.position.set(position.x, poseData.y, position.z);
 	group.rotation.set(poseData.pitch, heading + poseData.yawOffset, poseData.roll);
 	group.scale.set(1 + poseData.widthScale, 1 + poseData.heightScale, 1 + poseData.depthScale);
+}
+
+/**
+ * World heading from a fighter to the target of its attack or counter that still waits to play.
+ * Tactical facing only changes when a turn ends, so the swing is aimed by this instead.
+ */
+function waitingAttackHeading(session: BattleSession, actorId: string): number | undefined {
+	const event = session.pending[0];
+	if (event?.type !== 'attacked' && event?.type !== 'countered') return undefined;
+	if (event.actorId !== actorId) return undefined;
+	const { fighters } = session.shown;
+	const from = fighters[actorId].cell;
+	const to = event.type === 'attacked' ? event.aim : fighters[event.targetId].cell;
+	// Board cells share the world's axes, so the cell offset is the world direction.
+	return Math.atan2(to.x - from.x, to.z - from.z);
 }
 
 export function createShrineBell(resources: SceneResources): THREE.Group {
