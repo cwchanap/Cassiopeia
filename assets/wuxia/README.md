@@ -22,6 +22,8 @@ Created with Blender 5.2 and the built-in image-generation tool, September 2026.
   The HUD displays the eight cells with CSS; `hud-prompts.txt` preserves both exact prompts.
 - `../../static/audio/battle/music-battle-loop.mp3`, `music-result-loop.mp3`: 60 s seamless battle and result music loops (ElevenLabs Music); prompts, loop points and loudness are in `battle-music-prompts.txt`.
 - `../../static/audio/battle/*.mp3` (all but the `music-` files): 17 battle sound effects (ElevenLabs Sound Effects v3); prompts, lengths and loudness are in `battle-sfx-prompts.txt`.
+- `characters/`: anime design sheets for the 16 characters, the input for their 3D models; see
+  `characters/README.md`.
 
 The ivory disciple, jade-robed elder, and burgundy rival have separate arm/leg pivots,
 layered robes, hair, facial features, and accessories. The disciples carry jian swords.
