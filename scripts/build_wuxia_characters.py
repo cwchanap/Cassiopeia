@@ -189,7 +189,10 @@ def rebuild(armature, mesh, config, reference, underskirt):
     """Re-pose, turn, scale and ground the mesh, then give it a rig with unrotated joints."""
     joints = hierarchy(armature)
     positions = joint_positions(armature)
-    turns, moved = align(joints, positions, reference)
+    # The reference pose must face as this export does: config['yaw'] is only applied below.
+    facing = Matrix.Rotation(math.radians(CHARACTERS[REFERENCE]['yaw'] - config['yaw']), 3, 'Z')
+    turns, moved = align(joints, positions,
+                         {name: facing @ point for name, point in reference.items()})
     free_sleeves(mesh, positions)
     if underskirt:
         follow_robe(mesh, underskirt)
@@ -362,9 +365,10 @@ def repaint(mesh, underskirt, tops):
         pixels[stray, :3] = main
         painted += int(stray.sum())
     for top, shaft in tops:
-        cover = texels(top)
-        pixels[cover, :3] = np.median(pixels[texels(shaft)][:, :3], axis=0)
-        painted += int(cover.sum())
+        cover, below = texels(top), texels(shaft)
+        if below.any():  # the median of nothing is NaN: leave such a top as it is
+            pixels[cover, :3] = np.median(pixels[below][:, :3], axis=0)
+            painted += int(cover.sum())
     image.pixels.foreach_set(pixels.ravel())
     image.pack()
     print('repainted texels', painted)
@@ -483,9 +487,12 @@ def keep_blade_up(rotations, offset, joints, rest):
         at[name] = at[parent] + world[parent] @ (rest[name] - rest[parent]) if parent else offset
     blade = world['R_Hand'] @ GRIP @ Vector((0, -1, 0))
     lowest = min(1, (.03 - at['Weapon_R'].z) / .96)  # the tip is .96 m from the grip
-    if blade.z < lowest:
+    pitch = max(-1, min(1, blade.z))  # rounding can put a unit vector's z just past 1
+    if pitch < lowest:
         axis = blade.cross(Vector((0, 0, 1))).normalized()
-        swing = Quaternion(axis, math.asin(lowest) - math.asin(blade.z))
+        if not axis.length:  # straight down has no side to turn about: swing forward
+            axis = Vector((-1, 0, 0))
+        swing = Quaternion(axis, math.asin(lowest) - math.asin(pitch))
         rotations['R_Hand'] = world['R_Forearm'].inverted() @ swing @ world['R_Hand']
 
 

@@ -20,7 +20,7 @@ const CHARACTERS = readdirSync(DIR)
 	.filter((file) => file.endsWith('.glb') && !['animations.glb', 'jian.glb'].includes(file))
 	.map((file) => file.slice(0, -4));
 
-type Node = { name: string; children?: number[]; translation?: number[] };
+type Node = { name: string; children?: number[]; translation?: number[]; rotation?: number[] };
 type Channel = { sampler: number; target: { node: number; path: string } };
 type Clip = { name: string; channels: Channel[]; samplers: { output: number }[] };
 
@@ -58,12 +58,20 @@ it.each(CHARACTERS)('builds %s to budget: about 1.9 m on its feet, facing +Z', (
 	expect(bounds.max[1]).toBeLessThan(2.11);
 	const nodes: Node[] = gltf.nodes;
 	expect(nodes.find((node) => node.name === 'R_ToeBase')!.translation![2]).toBeGreaterThan(0.05);
+	// Joints rest unrotated (quaternion w = 1), all but the weapon point, which the build turns.
+	for (const joint of gltf.skins[0].joints as number[]) {
+		const { name: jointName, rotation } = nodes[joint];
+		if (jointName !== 'Weapon_R') expect(rotation?.[3] ?? 1, jointName).toBeCloseTo(1, 6);
+	}
 
 	expect(gltf.images).toHaveLength(1);
 	const view = gltf.bufferViews[gltf.images[0].bufferView];
-	const jpeg = bin.subarray(view.byteOffset, view.byteOffset + view.byteLength);
-	const frame = jpeg.indexOf(Buffer.from([0xff, 0xc0])); // baseline start-of-frame
-	expect(frame).toBeGreaterThan(0);
+	const start = view.byteOffset ?? 0;
+	const jpeg = bin.subarray(start, start + view.byteLength);
+	// Walk the marker segments after start-of-image to the baseline or progressive start-of-frame.
+	let frame = 2;
+	while (![0xc0, 0xc2].includes(jpeg[frame + 1])) frame += 2 + jpeg.readUInt16BE(frame + 2);
+	expect(jpeg[frame]).toBe(0xff);
 	expect(jpeg.readUInt16BE(frame + 5)).toBeLessThanOrEqual(1024);
 	expect(jpeg.readUInt16BE(frame + 7)).toBeLessThanOrEqual(1024);
 });
@@ -85,11 +93,12 @@ it.each(CHARACTERS)('binds the shared clips to %s and plays them in place', (nam
 		const width = { VEC3: 3, VEC4: 4 }[accessor.type as 'VEC3' | 'VEC4'];
 		return Array.from({ length: accessor.count }, (_, key) =>
 			Array.from({ length: width }, (_, i) =>
-				bin.readFloatLE(view.byteOffset + (key * width + i) * 4)
+				bin.readFloatLE((view.byteOffset ?? 0) + (key * width + i) * 4)
 			)
 		);
 	};
 	for (const clip of gltf.animations as Clip[]) {
+		expect(clip.channels.map((channel) => channel.target.path)).toContain('rotation');
 		for (const { sampler, target } of clip.channels) {
 			const joint = nodes[target.node].name;
 			expect(joints).toContain(joint);
