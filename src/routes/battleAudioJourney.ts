@@ -45,7 +45,7 @@ import {
  * `window.__battleAudio.checks.*` assertions both sides execute — plus `sparProgress`/
  * `squadProgress` + `seedInitScript` as the exact v5 seeds, with the checks invoked through
  * `evaluate_script`. Real-time pacing is inherent to the MCP pass (it drives the live browser
- * frame by frame); the Playwright runners use the `paceFrames` fake-clock pacer below.
+ * frame by frame); the Playwright runners use the `paceFrames` fake-clock pacer from journeyHelpers.
  */
 
 export const VIEWPORT = { width: 960, height: 640 };

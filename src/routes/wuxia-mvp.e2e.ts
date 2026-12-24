@@ -1748,7 +1748,8 @@ test('keeps the old Initiate walking when its model cannot load', async ({ page 
 	await waitAssetsSettled(page);
 	await expect(page.locator('canvas.wuxia-canvas')).toHaveAttribute('data-characters', 'fallback');
 
-	// The camera follows the hero, so the quest marker moving on the minimap is the hero walking.
+	// The marker moving shows that the game still plays; characterModels.spec.ts and the capture
+	// show that the old body stays visible.
 	const marker = page.getByTestId('map-target');
 	const atSpawn = await marker.getAttribute('transform');
 	const pacer = await paceFrames(page);
@@ -1782,12 +1783,9 @@ test('announces the Jadebank Market arrival banner via the z = 0 bridge route', 
 	await expect(page.getByTestId('game-shell')).toBeVisible();
 	await expectCassiopeia(page);
 	await expect(page.getByTestId('mini-map')).toBeVisible();
-	// Wait out the one-time GLB swap before measuring movement; walking during the fallback-to-
-	// loaded transition otherwise spends part of the budget on a loading hitch.
-	await expect(page.locator('canvas')).not.toHaveAttribute('data-assets', 'loading', {
-		timeout: JADE_READY_TIMEOUT
-	});
-	await expect(page.locator('canvas')).toHaveAttribute('data-assets', 'ready');
+	// Wait out both GLB swaps before measuring movement; walking during the fallback-to-loaded
+	// transition otherwise spends part of the budget on a loading hitch.
+	await waitAssetsSettled(page);
 
 	// One DOM read keeps the rim bearing and metre label from different movement frames.
 	const readPlayerPosition = (): Promise<Vec2 | null> =>
