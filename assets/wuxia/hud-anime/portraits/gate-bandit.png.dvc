@@ -1,0 +1,5 @@
+outs:
+- md5: e4f0a2a12800f05d80ffc5b7b7f5645d
+  size: 1161856
+  hash: md5
+  path: gate-bandit.png
