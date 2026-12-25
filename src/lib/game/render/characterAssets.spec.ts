@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { IS_OUTLINE, createCelLook } from './celLook';
 import { OPPONENTS, PEOPLE } from './characterModels';
 
@@ -142,6 +142,10 @@ beforeAll(() => {
 	vi.stubGlobal('ProgressEvent', class extends Event {});
 	vi.stubGlobal('self', globalThis);
 	vi.stubGlobal('createImageBitmap', async () => ({ width: 1, height: 1, close() {} }));
+});
+
+afterAll(() => {
+	vi.unstubAllGlobals();
 });
 
 function parse(name: string) {

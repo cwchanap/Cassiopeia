@@ -158,39 +158,45 @@ function skinnedArm() {
 }
 
 describe('a skinned source', () => {
-	test('gets one unculled hull and ink that bend with its own skeleton', () => {
-		const { root, mesh, elbow, top } = skinnedArm();
-		const cel = createCelLook();
-		const inkMaterial = createInkMaterial();
+	test.each([THREE.AttachedBindMode, THREE.DetachedBindMode])(
+		'gets one unculled hull and ink that bend with its own skeleton (%s)',
+		(bindMode) => {
+			const { root, mesh, elbow, top } = skinnedArm();
+			mesh.bindMode = bindMode;
+			// Away from where it was bound, which is where the two modes differ.
+			mesh.position.x += 1;
+			const cel = createCelLook();
+			const inkMaterial = createInkMaterial();
 
-		cel.outline(root);
-		cel.outline(root);
-		addInkSilhouette(root, inkMaterial);
-		addInkSilhouette(root, inkMaterial);
+			cel.outline(root);
+			cel.outline(root);
+			addInkSilhouette(root, inkMaterial);
+			addInkSilhouette(root, inkMaterial);
 
-		expect(mesh.children).toHaveLength(2);
-		const shells = mesh.children as THREE.SkinnedMesh[];
-		expect(shells.map((shell) => shell.userData[IS_OUTLINE] ?? shell.userData[IS_INK])).toEqual([
-			true,
-			true
-		]);
-		const vertexAt = (target: THREE.SkinnedMesh) =>
-			target.getVertexPosition(top, new THREE.Vector3()).applyMatrix4(target.matrixWorld);
-		root.updateMatrixWorld(true);
-		const rest = vertexAt(mesh);
-		elbow.rotation.z = Math.PI / 2;
-		root.updateMatrixWorld(true);
-		mesh.skeleton.update();
+			expect(mesh.children).toHaveLength(2);
+			const shells = mesh.children as THREE.SkinnedMesh[];
+			expect(shells.map((shell) => shell.userData[IS_OUTLINE] ?? shell.userData[IS_INK])).toEqual([
+				true,
+				true
+			]);
+			const vertexAt = (target: THREE.SkinnedMesh) =>
+				target.getVertexPosition(top, new THREE.Vector3()).applyMatrix4(target.matrixWorld);
+			root.updateMatrixWorld(true);
+			const rest = vertexAt(mesh);
+			elbow.rotation.z = Math.PI / 2;
+			root.updateMatrixWorld(true);
+			mesh.skeleton.update();
 
-		expect(vertexAt(mesh).distanceTo(rest)).toBeGreaterThan(0.5);
-		for (const shell of shells) {
-			expect(shell).toBeInstanceOf(THREE.SkinnedMesh);
-			expect(shell.skeleton).toBe(mesh.skeleton);
-			expect(shell.bindMatrix.equals(mesh.bindMatrix)).toBe(true);
-			expect(shell.frustumCulled).toBe(false);
-			expect(vertexAt(shell).distanceTo(vertexAt(mesh))).toBeLessThan(1e-6);
+			expect(vertexAt(mesh).distanceTo(rest)).toBeGreaterThan(0.5);
+			for (const shell of shells) {
+				expect(shell).toBeInstanceOf(THREE.SkinnedMesh);
+				expect(shell.skeleton).toBe(mesh.skeleton);
+				expect(shell.bindMatrix.equals(mesh.bindMatrix)).toBe(true);
+				expect(shell.frustumCulled).toBe(false);
+				expect(vertexAt(shell).distanceTo(vertexAt(mesh))).toBeLessThan(1e-6);
+			}
 		}
-	});
+	);
 });
 
 describe('createInkMaterial', () => {
