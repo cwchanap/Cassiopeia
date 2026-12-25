@@ -1,0 +1,5 @@
+outs:
+- md5: b53fbc8411cb517be8dddcc20b9eccb9
+  size: 834234
+  hash: md5
+  path: manual.png

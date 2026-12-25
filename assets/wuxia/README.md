@@ -11,13 +11,14 @@ Created with Blender 5.2 and the built-in image-generation tool, September 2026.
 - `ground-grass.png`, `ground-earth.png`: original generated ground textures; the exact
   built-in image-generation prompts are in `ground-prompts.txt`.
 - `hud-concept.png`: generated HUD reference using the rendered village screenshot.
-- `../../static/images/wuxia/hud-atlas.png`: generated portrait, technique, and inventory art.
-- `ink-portraits-original.png`, `ink-icons-original.png`, `rice-paper-original.png`: generated ink HUD source sheets and paper; prompts and runtime preparation are in `ink-hud-prompts.txt`.
+- `../../static/images/wuxia/hud-atlas.png`: 4×2 combined HUD atlas (cell 0: Initiate portrait; cells 1–7: village icons 0–6 in order).
+- `hud-anime/portraits/*.png`, `hud-anime/icons/*.png`: 30 anime cel-shaded 1024×1024 originals (15 bust portraits and 15 icons, DVC-tracked) used to build all five runtime HUD atlases (`ink-portraits.png`, `ink-portraits-battle.png`, `ink-icons.png`, `ink-icons-battle.png`, `hud-atlas.png`). Exact prompts and cell order live in `anime-hud-prompts.txt`; `../../scripts/build_battle_art_atlases.py` rebuilds all five 2048×1024 sheets deterministically with no legacy overrides (blank cell 7 filled with `#F1E8D5`).
+- `ink-portraits-original.png`, `ink-icons-original.png`, `rice-paper-original.png`: prior ink HUD source sheets (`ink-hud-prompts.txt`) and the active rice-paper tile source.
 - `../../static/images/wuxia/ink-portraits.png`: 4×2 portrait atlas. Cells 0–5: Initiate, Elder Shen, Senior Brother Lu, Auntie Qin, Old Zhu, Peddler Wei; 6: Bandit Chief; 7 is blank.
-- `../../static/images/wuxia/ink-portraits-battle.png`: 4×2 battle portrait atlas. Cells 0–7: Junior Sister Mei, Brother Shi, Sister Lan, Brother Tao, Sparring Disciple, Senior Disciple, Dart Thrower, Gate Bandit.
+- `../../static/images/wuxia/ink-portraits-battle.png`: 4×2 battle portrait atlas. Cells 0–7: Junior Sister Mei, Brother Shi, Sister Lan (unarmed), Brother Tao (spear), Sparring Disciple, Senior Disciple, Dart Thrower, Gate Bandit (`bandit-blade` sheet).
 - `../../static/images/wuxia/ink-icons-battle.png`: 4×2 martial art icon atlas. Cells 0–7: Stone Palm, Monk Staff, Willow Darts, Sect Breathing Method, Iron Body, Flowing Cloud Steps, Manual, Guard. Sect Sword Form reuses the sword in `hud-atlas.png`.
-- `ink-portraits-battle-original.png`, `ink-portrait-bandit-chief-original.png`, `ink-icons-battle-original.png`, `ink-icon-monk-staff-original.png`: generated sources for the three files above (the staff replaces cell 1 of the icon sheet); prompts and cell order are in `battle-art-prompts.txt`, and `../../scripts/build_battle_art_atlases.py` rebuilds the runtime atlases (pasting the Monk Staff into cell 1 of `ink-icons-battle.png` and the Bandit Chief into cell 6 of `ink-portraits.png`).
-- `../../static/images/wuxia/ink-icons.png`: 4×2 icon atlas. Cells 0–6: Qinggong, Strike, Qi burst, healing pill, qi pill, bag, training robe; 7 is blank. The existing HUD atlas combines Initiate and these seven icons in its original order.
+- `ink-portraits-battle-original.png`, `ink-portrait-bandit-chief-original.png`, `ink-icons-battle-original.png`, `ink-icon-monk-staff-original.png`: prior HPA-1312 ink-wash battle sources kept for history (`battle-art-prompts.txt`); superseded by `hud-anime/` and `anime-hud-prompts.txt`.
+- `../../static/images/wuxia/ink-icons.png`: 4×2 icon atlas. Cells 0–6: Qinggong, Strike, Qi burst, healing pill, qi pill, bag, training robe; 7 is blank.
 - `../../static/images/wuxia/rice-paper.png`: seamless 1024×1024 rice-paper tile for scroll and dialogue panels.
   The HUD displays the eight cells with CSS; `hud-prompts.txt` preserves both exact prompts.
 - `../../static/audio/battle/music-battle-loop.mp3`, `music-result-loop.mp3`: 60 s seamless battle and result music loops (ElevenLabs Music); prompts, loop points and loudness are in `battle-music-prompts.txt`.

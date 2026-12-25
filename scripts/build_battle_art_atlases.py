@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Prepare the HPA-1312 battle art atlases from the generated originals.
+"""Build the CASSIO-9 anime cel-shaded HUD atlases from the 30 generated originals.
 
 Run from the repository root: python3 scripts/build_battle_art_atlases.py
 
-- assets/wuxia/ink-portraits-battle-original.png -> static/images/wuxia/ink-portraits-battle.png
-- assets/wuxia/ink-icons-battle-original.png     -> static/images/wuxia/ink-icons-battle.png
-  Both sheets are resized to 2048x1024, the same 4 x 2 grid of 512 px cells as ink-portraits.png.
-- assets/wuxia/ink-icon-monk-staff-original.png is resized to one 512 px cell and pasted into
-  cell 1 of ink-icons-battle.png, replacing the first sheet's staff, which read as a sword in the
-  HUD circle.
-- assets/wuxia/ink-portrait-bandit-chief-original.png is resized to one 512 px cell and pasted
-  into cell 6 of static/images/wuxia/ink-portraits.png. The script edits that atlas in place and
-  only ever overwrites cell 6, so running it twice gives the same file.
+Inputs (1024x1024 RGB PNGs, flat #F1E8D5 cream background, DVC-tracked):
+- assets/wuxia/hud-anime/portraits/<name>.png (15 bust portraits)
+- assets/wuxia/hud-anime/icons/<name>.png     (15 icons)
 
-The prompts and the cell order are in assets/wuxia/battle-art-prompts.txt.
+Outputs (2048x1024 RGB PNGs, 4 x 2 grid of 512 px cells, unchanged file names & cell order):
+- static/images/wuxia/ink-portraits.png        (cells 0-6, cell 7 plain cream)
+- static/images/wuxia/ink-portraits-battle.png (cells 0-7)
+- static/images/wuxia/ink-icons.png            (cells 0-6, cell 7 plain cream)
+- static/images/wuxia/ink-icons-battle.png     (cells 0-7)
+- static/images/wuxia/hud-atlas.png            (cell 0 Initiate portrait, cells 1-7 village icons)
+
+Exact prompts and cell order live in assets/wuxia/anime-hud-prompts.txt.
 """
 
 from pathlib import Path
@@ -21,44 +22,96 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-ASSETS = ROOT / "assets" / "wuxia"
+ANIME = ROOT / "assets" / "wuxia" / "hud-anime"
+PORTRAITS = ANIME / "portraits"
+ICONS = ANIME / "icons"
 OUT = ROOT / "static" / "images" / "wuxia"
 
 CELL = 512
 COLUMNS = 4
-SHEET_SIZE = (CELL * COLUMNS, CELL * 2)
-BANDIT_CHIEF_CELL = 6
-MONK_STAFF_CELL = 1
+ROWS = 2
+SHEET_SIZE = (CELL * COLUMNS, CELL * ROWS)
+BLANK_BG = (0xF1, 0xE8, 0xD5)
+
+VILLAGE_PORTRAITS: tuple[Path | None, ...] = (
+    PORTRAITS / "initiate.png",
+    PORTRAITS / "elder-shen.png",
+    PORTRAITS / "senior-brother-lu.png",
+    PORTRAITS / "auntie-qin.png",
+    PORTRAITS / "old-zhu.png",
+    PORTRAITS / "peddler-wei.png",
+    PORTRAITS / "bandit-chief.png",
+    None,
+)
+
+BATTLE_PORTRAITS: tuple[Path | None, ...] = (
+    PORTRAITS / "mei.png",
+    PORTRAITS / "shi.png",
+    PORTRAITS / "lan.png",
+    PORTRAITS / "tao.png",
+    PORTRAITS / "sparring-disciple.png",
+    PORTRAITS / "senior-disciple.png",
+    PORTRAITS / "dart-thrower.png",
+    PORTRAITS / "gate-bandit.png",
+)
+
+VILLAGE_ICONS: tuple[Path | None, ...] = (
+    ICONS / "qinggong.png",
+    ICONS / "strike.png",
+    ICONS / "qi-burst.png",
+    ICONS / "healing-pill.png",
+    ICONS / "qi-pill.png",
+    ICONS / "bag.png",
+    ICONS / "training-robe.png",
+    None,
+)
+
+BATTLE_ICONS: tuple[Path | None, ...] = (
+    ICONS / "stone-palm.png",
+    ICONS / "monk-staff.png",
+    ICONS / "willow-darts.png",
+    ICONS / "sect-breathing.png",
+    ICONS / "iron-body.png",
+    ICONS / "flowing-cloud-steps.png",
+    ICONS / "manual.png",
+    ICONS / "guard.png",
+)
+
+HUD_ATLAS: tuple[Path | None, ...] = (
+    PORTRAITS / "initiate.png",
+    *VILLAGE_ICONS[:7],
+)
 
 
-def resized(path: Path, size: tuple[int, int]) -> Image.Image:
+def load_cell(path: Path) -> Image.Image:
+    if not path.is_file():
+        raise SystemExit(f"Missing source asset: {path}")
     with Image.open(path) as source:
-        return source.convert("RGB").resize(size, Image.LANCZOS)
+        return source.convert("RGB").resize((CELL, CELL), Image.Resampling.LANCZOS)
 
 
-def paste_cell(sheet: Image.Image, original: Path, index: int) -> None:
-    """Resize one single-image original to a cell and paste it over cell `index` of the sheet."""
-    cell = resized(original, (CELL, CELL))
-    sheet.paste(cell, ((index % COLUMNS) * CELL, (index // COLUMNS) * CELL))
+def build_sheet(cells: tuple[Path | None, ...]) -> Image.Image:
+    if len(cells) != COLUMNS * ROWS:
+        raise SystemExit(f"Expected {COLUMNS * ROWS} cells, got {len(cells)}")
+    sheet = Image.new("RGB", SHEET_SIZE, BLANK_BG)
+    for index, path in enumerate(cells):
+        if path is None:
+            continue
+        sheet.paste(load_cell(path), ((index % COLUMNS) * CELL, (index // COLUMNS) * CELL))
+    return sheet
 
 
 def main() -> None:
-    resized(ASSETS / "ink-portraits-battle-original.png", SHEET_SIZE).save(
-        OUT / "ink-portraits-battle.png", optimize=True
+    OUT.mkdir(parents=True, exist_ok=True)
+    outputs: tuple[tuple[str, tuple[Path | None, ...]], ...] = (
+        ("ink-portraits.png", VILLAGE_PORTRAITS),
+        ("ink-portraits-battle.png", BATTLE_PORTRAITS),
+        ("ink-icons.png", VILLAGE_ICONS),
+        ("ink-icons-battle.png", BATTLE_ICONS),
+        ("hud-atlas.png", HUD_ATLAS),
     )
-
-    icons = resized(ASSETS / "ink-icons-battle-original.png", SHEET_SIZE)
-    paste_cell(icons, ASSETS / "ink-icon-monk-staff-original.png", MONK_STAFF_CELL)
-    icons.save(OUT / "ink-icons-battle.png", optimize=True)
-
-    village_path = OUT / "ink-portraits.png"
-    # Load fully and close the file before saving over it in place.
-    with Image.open(village_path) as source:
-        village = source.convert("RGB")
-    if village.size != SHEET_SIZE:
-        raise SystemExit(f"{village_path} is {village.size}, expected {SHEET_SIZE}")
-    paste_cell(village, ASSETS / "ink-portrait-bandit-chief-original.png", BANDIT_CHIEF_CELL)
-    village.save(village_path, optimize=True)
+    for filename, cells in outputs:
+        build_sheet(cells).save(OUT / filename, format="PNG", optimize=True)
 
 
 if __name__ == "__main__":
