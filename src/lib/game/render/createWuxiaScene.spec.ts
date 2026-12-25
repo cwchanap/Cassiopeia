@@ -2307,6 +2307,26 @@ describe('scene lifecycle', () => {
 			handle.dispose();
 		});
 
+		test('keeps the current facing for an attack aimed at its own cell', async () => {
+			const { handle, hero } = await riggedScene();
+			const state = createInitialGameState();
+			const session = sparFrom(state);
+			handle.render(state, 0.02);
+			play(handle, state, session, 1, CLOUD_SWEEP);
+			const [attack] = session.pending;
+			if (attack.type !== 'attacked') throw new Error('the sweep should wait to play');
+			attack.aim = { ...session.shown.fighters.hero.cell };
+			// The frame above already saw the real aim, and leaving the battle forgets it.
+			handle.render({ ...state, mode: { kind: 'explore' } }, 0.02);
+
+			playUntil(handle, state, session, () => session.shown.fighters.hero.pose === 'strike');
+			expect(hero.rotation.y).toBeCloseTo(EAST);
+			play(handle, state, session, 7);
+			expect(playing(hero)).toBe('strike_sword');
+			expect(hero.rotation.y).toBeCloseTo(EAST);
+			handle.dispose();
+		});
+
 		test('turns a counter to the attacker, and a hit cuts the swing it interrupts', async () => {
 			PEOPLE.lu = { file: 'initiate' };
 			const { handle, scene, hero } = await riggedScene();

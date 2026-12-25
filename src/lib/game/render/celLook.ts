@@ -39,6 +39,7 @@ const UNOUTLINED =
 export function createShell(source: THREE.Mesh, material: THREE.Material): THREE.Mesh {
 	if (!(source instanceof THREE.SkinnedMesh)) return new THREE.Mesh(source.geometry, material);
 	const shell = new THREE.SkinnedMesh(source.geometry, material);
+	shell.bindMode = source.bindMode;
 	shell.bind(source.skeleton, source.bindMatrix);
 	// Skinned bounds are measured once and go stale as the body moves, so it is never culled.
 	shell.frustumCulled = false;

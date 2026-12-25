@@ -246,7 +246,7 @@ export function createWuxiaScene(host: HTMLElement, options: WuxiaSceneOptions =
 					setMeshRenderOrder(actor, PLAYER_RENDER_ORDER);
 				}
 			}
-			// Only now: the pack hides what an actor holds, and the clones copy the old hero.
+			// Only now: the pack hides what an actor holds, and the clones copy the old bodies.
 			startCharacters();
 		}
 	);
@@ -1373,6 +1373,8 @@ function waitingAttackHeading(session: BattleSession, actorId: string): number |
 	const { fighters } = session.shown;
 	const from = fighters[actorId].cell;
 	const to = event.type === 'attacked' ? event.aim : fighters[event.targetId].cell;
+	// An attack on the fighter's own cell has no direction, so it keeps the current facing.
+	if (to.x === from.x && to.z === from.z) return undefined;
 	// Board cells share the world's axes, so the cell offset is the world direction.
 	return Math.atan2(to.x - from.x, to.z - from.z);
 }
