@@ -106,11 +106,12 @@ describe('BattleResultScroll', () => {
 			const reward = result.querySelector('[data-testid="battle-result-reward"]')!;
 			const manualArt = reward.querySelector<HTMLElement>('.item-art');
 			expect(manualArt?.dataset.atlas).toBe('battle');
-			expect(parseFloat(manualArt!.style.backgroundPosition)).toBeCloseTo(
+			expect(parseFloat(getComputedStyle(manualArt!).backgroundPosition)).toBeCloseTo(
 				parseFloat(atlasBackgroundPosition(BATTLE_ICON_CELLS.manual)),
 				3
 			);
-			expect(manualArt!.style.backgroundPosition.endsWith('100%')).toBe(true);
+			expect(getComputedStyle(manualArt!).backgroundPositionY).toBe('25%');
+			expect(getComputedStyle(manualArt!).backgroundSize).toBe('400% 500%');
 			expect(getComputedStyle(manualArt!).backgroundImage).toContain('ink-icons-battle.png');
 			expect(reward.querySelector('.item-medallion')).toBeNull();
 			expect(reward.querySelector('[data-testid="battle-result-new-art"]')?.textContent).toBe(

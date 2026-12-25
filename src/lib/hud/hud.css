@@ -151,6 +151,9 @@
 .hud-layer .item-art[data-atlas='battle'],
 .hud-layer .move-art[data-atlas='battle'] {
 	background-image: url('/images/wuxia/ink-icons-battle.png');
+	background-size: 400% 500%;
+	/* Background positions span the four intervals between five rows. */
+	--atlas-row-step: 25%;
 }
 
 /* Compact north-facing move diagram; the caption carries the accessible description. */

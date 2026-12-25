@@ -66,11 +66,11 @@ describe('BattleActionBar', () => {
 				);
 				expect(art).not.toBeNull();
 				expect(art!.closest('.move-circle')?.getAttribute('aria-hidden')).toBe('true');
-				expect(parseFloat(art!.style.backgroundPosition)).toBeCloseTo(
+				expect(parseFloat(getComputedStyle(art!).backgroundPosition)).toBeCloseTo(
 					parseFloat(atlasBackgroundPosition(MOVE_ART[moveId]!.index)),
 					3
 				);
-				expect(art!.style.backgroundPosition.endsWith('0%')).toBe(true);
+				expect(getComputedStyle(art!).backgroundPositionY).toBe('0%');
 				expect(getComputedStyle(art!).backgroundImage).toContain('hud-atlas.png');
 				const key = getComputedStyle(art!.parentElement!.querySelector('.move-key')!);
 				const qi = getComputedStyle(art!.parentElement!.querySelector('.move-qi')!);
@@ -494,7 +494,7 @@ describe('BattleActionBar', () => {
 					`[data-testid="battle-move-${slot}"] .move-art`
 				);
 				expect(art?.dataset.atlas).toBe('battle');
-				expect(parseFloat(art!.style.backgroundPosition)).toBeCloseTo(
+				expect(parseFloat(getComputedStyle(art!).backgroundPosition)).toBeCloseTo(
 					parseFloat(atlasBackgroundPosition(MOVE_ART[moveId]!.index)),
 					3
 				);

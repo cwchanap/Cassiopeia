@@ -94,7 +94,7 @@ describe('DialogueScroll', () => {
 
 		const portrait = container.querySelector<HTMLElement>('[data-testid="dialogue-portrait"]')!;
 		expect(portrait).toHaveClass('portrait');
-		expect(portrait.style.backgroundPosition).toBe('33.3333% 0%');
+		expect(getComputedStyle(portrait).backgroundPosition).toBe('33.3333% 0%');
 		expect(container.querySelector('.speaker-title')?.textContent?.trim()).toBe('沈长老');
 		expect(container.querySelector('.speaker-title')?.getAttribute('aria-hidden')).toBe('true');
 
@@ -109,7 +109,7 @@ describe('DialogueScroll', () => {
 		});
 
 		const moved = container.querySelector<HTMLElement>('[data-testid="dialogue-portrait"]')!;
-		expect(moved.style.backgroundPosition).toBe('33.3333% 100%');
+		expect(getComputedStyle(moved).backgroundPosition).toBe('33.3333% 100%');
 		expect(container.querySelector('.speaker-title')?.textContent?.trim()).toBe('对话');
 	});
 
@@ -127,7 +127,7 @@ describe('DialogueScroll', () => {
 		});
 
 		const portrait = container.querySelector<HTMLElement>('[data-testid="dialogue-portrait"]')!;
-		expect(portrait.style.backgroundPosition).toBe('66.6667% 0%');
+		expect(getComputedStyle(portrait).backgroundPosition).toBe('66.6667% 0%');
 		expect(container.querySelector('.speaker-title')?.textContent?.trim()).toBe('陆师兄');
 		await expect.element(page.getByTestId('game-prompt')).toHaveTextContent(`${lu.name}:`);
 	});

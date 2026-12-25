@@ -19,15 +19,16 @@ Village icons (static/images/wuxia/ink-icons.png, 4 x 2 cells of 512 px):
   0 Qinggong             1 Strike             2 Qi Burst            3 Healing Pill
   4 Qi Pill              5 Bag                6 Training Robe       7 (blank #F1E8D5)
 
-Battle icons (static/images/wuxia/ink-icons-battle.png, 4 x 2 cells of 512 px):
+Battle icons (static/images/wuxia/ink-icons-battle.png, 4 x 5 cells of 512 px):
   0 Stone Palm           1 Monk Staff         2 Willow Darts        3 Sect Breathing Method
   4 Iron Body            5 Flowing Cloud Steps 6 Manual             7 Guard
+  Cells 8–16 are the CASSIO-32 ink icons (see battle-art-prompts.txt). Cells 17–19 are blank.
 
 Combined HUD atlas (static/images/wuxia/hud-atlas.png, 4 x 2 cells of 512 px):
   0 Initiate portrait, 1-7 village icon cells 0-6 in order.
 
 Runtime preparation: run `python3 scripts/build_battle_art_atlases.py` from the repository root.
-It reads the 30 1024x1024 PNGs under assets/wuxia/hud-anime/{portraits,icons}/ and writes all five 2048x1024 PNGs deterministically with no legacy overrides.
+It reads the 30 1024x1024 PNGs under assets/wuxia/hud-anime/{portraits,icons}/ and the CASSIO-32 source sheet. The battle icon atlas is 2048x2560 and the other four are 2048x1024.
 
 ## initiate (village cell 0)
 - Output: `assets/wuxia/hud-anime/portraits/initiate.png` (from `portrait_initiate_1798181961874.jpg`)
