@@ -1,6 +1,6 @@
 HPA-1312 battle portraits and martial art icons.
 Prompts are copied verbatim from the generation run, so a later pass can reproduce or extend them.
-Style reference for every prompt: static/images/wuxia/ink-portraits.png and ink-icons.png.
+Style reference for HPA-1312: static/images/wuxia/ink-portraits.png and ink-icons.png.
 Palette: paper #ece2cc, ink #1b1815, cinnabar #a82c22, jade #4fa58f.
 
 Robe colours that are not cinnabar or jade (pale rose, slate blue, ochre, plum) are painted as
@@ -34,9 +34,13 @@ Icon, Monk Staff (composited into cell 1 of static/images/wuxia/ink-icons-battle
   the first sheet's staff read as a grey sword-like rod in the HUD circle, so cell 1 is redone as
   one single square image, then resized to a 512 px cell. See "Icon: Monk Staff, redo" below.
 
-Icons, battle atlas (static/images/wuxia/ink-icons-battle.png, 4 x 2 cells of 512 px):
+Icons, battle atlas (static/images/wuxia/ink-icons-battle.png, 4 x 5 cells of 512 px):
   0 Stone Palm           1 Monk Staff         2 Willow Darts        3 Sect Breathing Method
   4 Iron Body            5 Flowing Cloud Steps 6 Manual (秘籍)       7 Guard (守)
+  8 Pool at the Bend     9 Chest Centre      10 Jumping Round      11 Gate of Muteness
+ 12 Twin Swords as One  13 Willow Shadow, Falling Star
+ 14 Mountain and Stone  15 Twin Swallows     16 Feint East, Strike West
+ 17–19 blank
   Sect Sword Form reuses the existing sword icon (hud-atlas.png cell 2), so it has no cell here.
 
 === Portraits: battle atlas ===
@@ -54,3 +58,30 @@ Use case: stylized-concept. Asset type: game HUD icon sprite atlas. Chinese ink 
 === Icon: Monk Staff, redo (replaces cell 1 of the battle icon atlas) ===
 
 Use case: stylized-concept. Asset type: game HUD icon. Chinese ink wash on aged rice paper #ece2cc, matching the existing wuxia ink icons: bold brush strokes, soft washes, black ink #1b1815 with only cinnabar #a82c22 and jade #4fa58f accents. Square image, one bold, centered symbol safely inside the frame, readable inside a 36 px circle. Monk Staff: a plain thick brown wooden staff with clearly visible wood grain and knots, no metal parts and no caps, bound with a cinnabar red cord at the grip. Draw it standing near-vertical, slightly tilted, with a few ink swoosh lines showing a short spinning arc, so its silhouette is a tall upright pole and never a diagonal blade. No letters, numbers, frames or UI.
+
+=== CASSIO-32: sealed points and combination strikes (cells 8–16) ===
+
+Codex built-in image generation with assets/wuxia/ink-icons-battle-original.png attached.
+The final 1254 x 1254 output is ink-icons-seals-and-strikes-original.png. The build script reads
+the 3 x 3 source left to right, top to bottom, and appends the icons at 512 px each.
+
+Paint a NEW SQUARE 1:1 sprite sheet, exactly THREE columns and THREE rows of equal square tiles, nine different icons total. The attached old 4x2 sheet is ONLY a reference for brushwork, colors and background, do not duplicate its layout or subjects. A unified set for the same wuxia RPG. Match that lively hand-painted Chinese brush and ink on warm buff aged rice paper, heavy dark sepia-black tapered outlines, broken dry brush edges and translucent grey wash shadows, ivory highlights, restrained jade green and cinnabar accents. Continuous flat gently mottled warm paper edge to edge. Absolutely no grid lines, no panels, NO borders, NO circles around the icons, no UI, no calligraphy, no numbers, no words, no signature. Every symbol stands alone at the precise center of its square, with clear paper at the edges. Arrange centers at 1/6, 1/2, 5/6 of width and height. Fill each tile boldly but keep the subject within its central 86% diameter for a round crop.
+
+The first four are very simple close-up acupressure illustrations from a martial arts manual. Strong readable masses, few lines. Each has ONE prominent solid bright cinnabar red round painted dot the size of one sixth of the tile width, with a narrow pale edge so it pops even at 26px. No other red marks on these four.
+TOP LEFT: A lone bent muscular arm in side view, raised fist on left, forearm down to elbow at bottom center, upper arm rising to rolled sleeve at right. Red dot directly ON the outside of the elbow at the bend.
+TOP CENTER: Front view of a martial artist's broad upper torso only, cropped below chin, light robe with dark overlapping V lapels. Red dot exactly in the middle of the chest over sternum, below the collarbones.
+TOP RIGHT: Side closeup from sash to knees only, a bent leg stepping forward in loose kung fu trousers, strong bent thigh silhouette. Red dot ON the outer hip joint, just below the sash, well above the knee.
+MIDDLE LEFT: Back view of a man's head with black hair tied in high topknot and ears, pale neck and dark robe collar below. Red dot centered on the nape, below the hairline and above the collar.
+
+The other five are dynamic martial technique symbols with NO red dots. Sweeping rhythmic gestures. Must be distinct and readable at 60px.
+MIDDLE CENTER: Exactly two straight Chinese jian swords crossed in a bold symmetrical X, tips up, dark wrapped grips down, one shared sweeping jade brush arc across both blades.
+MIDDLE RIGHT: Two small steel throwing darts with cinnabar wrapped handles and a few slender jade willow leaves hurtling diagonally past a single bright sword blade. Crisp graphic silhouette.
+BOTTOM LEFT: A thick brown wooden staff with a red cord slamming diagonally down from upper left onto a large jagged ink-wash boulder. White impact, small flying rock chips and curved ringing lines radiating from the strike.
+BOTTOM CENTER: Exactly two black swallows in flight with pointed wings and long forked tails circling one another, one above and one below, amid a curling jade cloud, a beautiful yin-yang movement.
+BOTTOM RIGHT: Two opposing horizontal calligraphic brush arrows, the upper arrow pointing right in faint diluted grey wash and the lower arrow pointing left in very bold black ink with energetic ragged dry brush tails. Two clear arrowheads. No other marks.
+
+=== CASSIO-32: final edit using the first pass above as the reference ===
+
+Edit this exact 3 by 3 game sprite sheet for legibility. Preserve the square layout, all nine subjects in these same positions, the brush painting, the warm buff rice paper texture and palette. Make two specific changes.
+1. The four small cinnabar dots marking the elbow, chest, hip and nape are much too small. DOUBLE their DIAMETER so they are bold, bright, solid vermilion red disks, each one as large as an EAR in the nape illustration, about 16% of its tile's width, with a fine ivory keyline. Centered at those same precise anatomical points. Only one dot per anatomical icon, no other dots.
+2. Shrink each painting slightly about its own tile center with more blank rice paper on all sides. In particular shrink the crossed swords and the darts-and-blade by 20 percent to make both tips and pommels visible when the corners are cropped. Keep the crossed jian blades suitably broad with black ink edges. Keep all the gestures and details. No frames, no drawn circles around icons, no grid, no text. Perfectly aligned 3x3 square sheet.

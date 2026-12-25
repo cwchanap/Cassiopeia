@@ -11,18 +11,17 @@ function pngSize(path: string): { width: number; height: number } {
 	return { width: header.readUInt32BE(16), height: header.readUInt32BE(20) };
 }
 
-const CELLS_PER_SHEET = 8;
+const CELLS_PER_SMALL_SHEET = 8;
 
 describe('battle portrait and icon atlas mapping', () => {
-	it('ships every sheet as a 4 x 2 grid of 512 px cells', () => {
-		for (const sheet of [
-			'ink-portraits.png',
-			'ink-portraits-battle.png',
-			'ink-icons-battle.png',
-			'hud-atlas.png'
-		]) {
+	it('ships four columns of 512 px cells, with five rows for the battle icons', () => {
+		for (const sheet of ['ink-portraits.png', 'ink-portraits-battle.png', 'hud-atlas.png']) {
 			expect(pngSize(`static/images/wuxia/${sheet}`), sheet).toEqual({ width: 2048, height: 1024 });
 		}
+		expect(pngSize('static/images/wuxia/ink-icons-battle.png')).toEqual({
+			width: 2048,
+			height: 2560
+		});
 	});
 
 	it('gives every disciple and every authored encounter fighter a portrait', () => {
@@ -63,9 +62,9 @@ describe('battle portrait and icon atlas mapping', () => {
 			.map(([, cell]: [string, PortraitCell]) => `${cell.atlas}:${cell.index}`);
 		expect(new Set(cells).size).toBe(cells.length);
 		for (const cell of Object.values(BATTLE_PORTRAITS)) {
-			expect(Number.isInteger(cell.index) && cell.index >= 0 && cell.index < CELLS_PER_SHEET).toBe(
-				true
-			);
+			expect(
+				Number.isInteger(cell.index) && cell.index >= 0 && cell.index < CELLS_PER_SMALL_SHEET
+			).toBe(true);
 		}
 		// Cell 6 of the village sheet holds the painted Bandit Chief and maps to bandit_chief.
 		expect(BATTLE_PORTRAITS.bandit_chief).toEqual({ atlas: 'village', index: 6 });
@@ -78,9 +77,11 @@ describe('battle portrait and icon atlas mapping', () => {
 			...Object.values(ITEM_ART).flatMap((art) => (art.kind === 'atlas' ? [art] : []))
 		];
 		for (const cell of iconCells) {
-			expect(Number.isInteger(cell.index) && cell.index >= 0 && cell.index < CELLS_PER_SHEET).toBe(
-				true
-			);
+			expect(
+				Number.isInteger(cell.index) &&
+					cell.index >= 0 &&
+					cell.index < (cell.atlas === 'battle' ? 17 : CELLS_PER_SMALL_SHEET)
+			).toBe(true);
 		}
 	});
 

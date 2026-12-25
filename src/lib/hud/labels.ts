@@ -24,7 +24,7 @@ export const REGION_TITLES: Record<string, string> = {
 };
 
 /**
- * Every atlas is a 4 x 2 grid of equal square cells. A portrait cell names its sheet:
+ * Every portrait atlas is a 4 x 2 grid of equal square cells. A portrait cell names its sheet:
  * 'village' is ink-portraits.png and 'battle' is ink-portraits-battle.png; hud.css maps the
  * sheet to its image through the `data-atlas` attribute on the drawing element.
  */
@@ -47,7 +47,7 @@ export const VILLAGER_PORTRAITS: Record<VillagerId, PortraitCell> = {
 };
 
 export function atlasBackgroundPosition(index: number): string {
-	return `${((index % 4) * 100) / 3}% ${index < 4 ? 0 : 100}%`;
+	return `${((index % 4) * 100) / 3}% calc(${Math.floor(index / 4)} * var(--atlas-row-step, 100%))`;
 }
 
 /**

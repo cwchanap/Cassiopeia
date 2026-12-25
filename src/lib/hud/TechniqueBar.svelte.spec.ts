@@ -111,11 +111,11 @@ describe('TechniqueBar', () => {
 			expect((atlas as HTMLElement).dataset.atlas).toBe('hud');
 			const manual = host.querySelector<HTMLElement>('[data-testid="quick-slot-2"] .item-art');
 			expect(manual?.dataset.atlas).toBe('battle');
-			expect(parseFloat(manual!.style.backgroundPosition)).toBeCloseTo(
+			expect(parseFloat(getComputedStyle(manual!).backgroundPosition)).toBeCloseTo(
 				parseFloat(atlasBackgroundPosition(BATTLE_ICON_CELLS.manual)),
 				3
 			);
-			expect(manual!.style.backgroundPosition.endsWith('100%')).toBe(true);
+			expect(getComputedStyle(manual!).backgroundPositionY).toBe('25%');
 			expect(host.querySelector('[data-testid="quick-slot-2"] .item-medallion')).toBeNull();
 			expect(host.querySelector('[data-testid="quick-slot-3"] .empty-mark')?.textContent).toBe('◇');
 		} finally {
