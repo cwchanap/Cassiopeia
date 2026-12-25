@@ -81,6 +81,16 @@ const standing = (dashCooldown = 0): CharacterFacts => ({
 	roaming: { position: { x: 0, z: 0 }, dashCooldown }
 });
 
+describe('clips', () => {
+	it.each(NAMES)('refuses clips without %s up front', (missing) => {
+		const clips = NAMES.filter((name) => name !== missing).map(
+			(name) => new THREE.AnimationClip(name, 1, [])
+		);
+
+		expect(() => createCharacterAnimator(new THREE.Group(), clips)).toThrow(missing);
+	});
+});
+
 describe('base clip', () => {
 	it('idles, guards and walks, in the order defeated, walk, guard, idle', () => {
 		const character = rig();

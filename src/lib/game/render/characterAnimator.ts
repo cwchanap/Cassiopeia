@@ -16,14 +16,16 @@ const STRIKES = {
 	willow_darts: 'strike_dart'
 } as const satisfies Record<ExternalArtId, string>;
 
-type ClipName =
-	| 'idle'
-	| 'walk'
-	| 'guard'
-	| 'defeated'
-	| 'dash'
-	| 'hit'
-	| (typeof STRIKES)[ExternalArtId];
+const CLIPS = [
+	'idle',
+	'walk',
+	'guard',
+	'defeated',
+	'dash',
+	'hit',
+	...Object.values(STRIKES)
+] as const;
+type ClipName = (typeof CLIPS)[number];
 
 /** What the scene knows about one character in one frame. */
 export type CharacterFacts = {
@@ -51,12 +53,16 @@ export type CharacterAnimator = {
 /**
  * Chooses the clip for one character. A looped or held base clip follows the current state, and a
  * one-shot starts when something begins and plays to its end over it, because battle poses are
- * gone long before a swing is.
+ * gone long before a swing is. Throws without the full set of clips, so that the loader keeps the
+ * old body instead of the game stopping on the first missing one.
  */
 export function createCharacterAnimator(
 	model: THREE.Object3D,
 	clips: THREE.AnimationClip[]
 ): CharacterAnimator {
+	for (const name of CLIPS) {
+		if (!THREE.AnimationClip.findByName(clips, name)) throw new Error(`No ${name} clip.`);
+	}
 	const mixer = new THREE.AnimationMixer(model);
 	let current: THREE.AnimationAction | null = null;
 	/** The previous frame's facts, kept as passed: the caller never changes them afterwards. */
