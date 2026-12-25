@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { ENCOUNTERS } from '$lib/game/simulation/battle';
 import { IS_OUTLINE, createCelLook } from './celLook';
+import { createCharacterAnimator } from './characterAnimator';
 import { OPPONENTS, PEOPLE, loadCharacters } from './characterModels';
 
 vi.mock('$app/paths', () => ({ base: '' }));
@@ -217,7 +218,7 @@ describe('loadCharacters', () => {
 
 	it.each([
 		['the model has no Weapon_R', true],
-		['the scene cannot take it', false]
+		['the shared clips are incomplete', false]
 	])('keeps the old body, and still releases the copy, when %s', async (_, noHandPoint) => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const release = vi.spyOn(THREE.Skeleton.prototype, 'dispose');
@@ -225,8 +226,9 @@ describe('loadCharacters', () => {
 		if (noHandPoint) fixture.files.initiate.scene.getObjectByName('Weapon_R')!.name = 'Palm';
 		const { serve } = mockLoader(fixture.files);
 		const targets = { hero: actor() };
-		const onCharacter = vi.fn(() => {
-			if (!noHandPoint) throw new Error('no clip');
+		// The stand-in file holds only `idle`, which the real animator has to refuse up front.
+		const onCharacter = vi.fn((_group, model, clips) => {
+			createCharacterAnimator(model, clips);
 		});
 
 		const { status, dispose } = await load(targets, serve, onCharacter);
