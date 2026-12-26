@@ -158,7 +158,7 @@ export const VILLAGERS: VillagerContent[] = [
 		heading: Math.PI * 0.75,
 		questLines: [],
 		ambientLines: [
-			'Stone Palm is not about strength. It is about where you stand when the strength arrives.',
+			'The staff is not about strength. It is about where you stand when the strength arrives.',
 			'Come at me properly, initiate — the yard keeps the score, not the bruises.'
 		]
 	},

@@ -13,6 +13,7 @@ import {
 } from './battle';
 import { equipArt } from './arts';
 import { createInitialGameState, toHudSnapshot } from './state';
+import { VILLAGERS } from './villageContent';
 
 function fullSect() {
 	const state = createInitialGameState();
@@ -109,5 +110,19 @@ describe('weapon disciplines', () => {
 			['sect_sword_form', 'sword', { discipleId: 'hero', name: 'Initiate' }],
 			['stone_palm', 'palm', { discipleId: 'lan', name: 'Sister Lan' }]
 		]);
+	});
+
+	it('has every disciple in the village talk only about arts they can use', () => {
+		const foreignArts = VILLAGERS.flatMap(({ discipleId, ambientLines }) =>
+			discipleId
+				? externalArtIds
+						.filter((artId) => !canUseArt(discipleId, artId))
+						.map((artId) => EXTERNAL_ARTS[artId].name)
+						.filter((name) => ambientLines.some((line) => line.includes(name)))
+						.map((name) => `${discipleId}: ${name}`)
+				: []
+		);
+
+		expect(foreignArts).toEqual([]);
 	});
 });
