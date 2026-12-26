@@ -36,7 +36,7 @@ jobs:
       - name: Install Chromium
         run: bun x playwright install --with-deps chromium
       - name: Restore DVC assets
-        uses: cwchanap/phoenix/.github/actions/restore-dvc-assets@d4d045a60a7250cad44ce99cbf7cff142cd6119c
+        uses: ./.github/actions/restore-dvc-assets
         with:
           gdrive_credentials_data: ${{ secrets.GDRIVE_CREDENTIALS_DATA }}
       - name: Run Playwright tests
@@ -70,7 +70,7 @@ jobs:
       - name: Install Chromium
         run: bun x playwright install --with-deps chromium
       - name: Restore DVC assets
-        uses: cwchanap/phoenix/.github/actions/restore-dvc-assets@d4d045a60a7250cad44ce99cbf7cff142cd6119c
+        uses: ./.github/actions/restore-dvc-assets
         with:
           gdrive_credentials_data: ${{ secrets.GDRIVE_CREDENTIALS_DATA }}
       - name: Run Playwright squad practice journey
@@ -105,7 +105,7 @@ jobs:
       - name: Install Chromium
         run: bun x playwright install --with-deps chromium
       - name: Restore DVC assets
-        uses: cwchanap/phoenix/.github/actions/restore-dvc-assets@d4d045a60a7250cad44ce99cbf7cff142cd6119c
+        uses: ./.github/actions/restore-dvc-assets
         with:
           gdrive_credentials_data: ${{ secrets.GDRIVE_CREDENTIALS_DATA }}
       - name: Run Playwright arts scroll journey
@@ -139,7 +139,7 @@ jobs:
       - name: Install Chromium
         run: bun x playwright install --with-deps chromium
       - name: Restore DVC assets
-        uses: cwchanap/phoenix/.github/actions/restore-dvc-assets@d4d045a60a7250cad44ce99cbf7cff142cd6119c
+        uses: ./.github/actions/restore-dvc-assets
         with:
           gdrive_credentials_data: ${{ secrets.GDRIVE_CREDENTIALS_DATA }}
       - name: Run Playwright battle audio journeys
@@ -174,7 +174,7 @@ jobs:
       - name: Install Chromium
         run: bun x playwright install --with-deps chromium
       - name: Restore DVC assets
-        uses: cwchanap/phoenix/.github/actions/restore-dvc-assets@d4d045a60a7250cad44ce99cbf7cff142cd6119c
+        uses: ./.github/actions/restore-dvc-assets
         with:
           gdrive_credentials_data: ${{ secrets.GDRIVE_CREDENTIALS_DATA }}
       - name: Run Playwright recruitment journeys
