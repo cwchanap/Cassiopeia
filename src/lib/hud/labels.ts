@@ -46,6 +46,10 @@ export const VILLAGER_PORTRAITS: Record<VillagerId, PortraitCell> = {
 	brother_tao: battlePortrait(3)
 };
 
+/**
+ * Returns the background position for a four-column atlas cell. Multi-row sheets define
+ * `--atlas-row-step` beside `background-size` in hud.css; two-row sheets use the 100% fallback.
+ */
 export function atlasBackgroundPosition(index: number): string {
 	return `${((index % 4) * 100) / 3}% calc(${Math.floor(index / 4)} * var(--atlas-row-step, 100%))`;
 }

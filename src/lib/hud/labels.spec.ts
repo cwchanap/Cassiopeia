@@ -12,6 +12,7 @@ function pngSize(path: string): { width: number; height: number } {
 }
 
 const CELLS_PER_SMALL_SHEET = 8;
+const PAINTED_BATTLE_ICON_CELLS = 17;
 
 describe('battle portrait and icon atlas mapping', () => {
 	it('ships four columns of 512 px cells, with five rows for the battle icons', () => {
@@ -80,7 +81,7 @@ describe('battle portrait and icon atlas mapping', () => {
 			expect(
 				Number.isInteger(cell.index) &&
 					cell.index >= 0 &&
-					cell.index < (cell.atlas === 'battle' ? 17 : CELLS_PER_SMALL_SHEET)
+					cell.index < (cell.atlas === 'battle' ? PAINTED_BATTLE_ICON_CELLS : CELLS_PER_SMALL_SHEET)
 			).toBe(true);
 		}
 	});
