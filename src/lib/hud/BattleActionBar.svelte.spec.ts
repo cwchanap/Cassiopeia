@@ -506,6 +506,27 @@ describe('BattleActionBar', () => {
 		}
 	});
 
+	it.each([
+		[8, '50%'],
+		[12, '75%'],
+		[16, '100%']
+	] as const)('positions battle icon cell %i at the start of its row', (index, y) => {
+		const host = createHudHost(1180, 720);
+		try {
+			const art = document.createElement('span');
+			art.className = 'move-art';
+			art.dataset.atlas = 'battle';
+			art.style.backgroundPosition = atlasBackgroundPosition(index);
+			host.append(art);
+
+			const style = getComputedStyle(art);
+			expect(style.backgroundSize).toBe('400% 500%');
+			expect(style.backgroundPosition).toBe(`0% ${y}`);
+		} finally {
+			host.remove();
+		}
+	});
+
 	it('omits the move art for a move with no atlas mapping', async () => {
 		const battle = createBattleHud();
 		const moves = battle.moves.map((move, index) =>
