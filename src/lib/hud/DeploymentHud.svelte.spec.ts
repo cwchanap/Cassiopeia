@@ -157,11 +157,11 @@ describe('DeploymentHud', () => {
 			expect(cards).toHaveLength(6);
 			const arts: Record<DiscipleId, string[]> = {
 				hero: ['Sect Sword Form', 'Sect Breathing Method'],
-				lu: ['Sect Sword Form', 'Iron Body'],
+				lu: ['Flowing Water Sabre', 'Iron Body'],
 				mei: ['Willow Darts', 'Flowing Cloud Steps'],
 				shi: ['Monk Staff', 'Iron Body'],
-				lan: ['Sect Sword Form', 'Flowing Cloud Steps'],
-				tao: ['Willow Darts', 'Sect Breathing Method']
+				lan: ['Cotton Palm', 'Flowing Cloud Steps'],
+				tao: ['Vanguard Spear', 'Sect Breathing Method']
 			};
 			for (const [id, names] of Object.entries(arts) as [DiscipleId, string[]][]) {
 				for (const name of names) {

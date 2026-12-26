@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { battleLayout } from './layout';
 import { createBattleHud, createBattleHudWithForecast, createHudHost } from './battleFixture';
+import type { MoveId } from '$lib/game/simulation/battle';
 import { MOVE_ART, atlasBackgroundPosition } from './labels';
 import BattleActionBar from './BattleActionBar.svelte';
 import './hud.css';
@@ -18,6 +19,12 @@ function renderBar(overrides: Partial<ReturnType<typeof createBattleHud>> = {}) 
 		props: { battle, isPaused: false, onIntent, onPause, onPointerActivate }
 	});
 	return { battle, host, view, onIntent, onPause, onPointerActivate };
+}
+
+function atlasIndex(moveId: MoveId): number {
+	const art = MOVE_ART[moveId];
+	if (art?.kind !== 'atlas') throw new Error(`${moveId} has no painted icon`);
+	return art.index;
 }
 
 describe('BattleActionBar', () => {
@@ -67,7 +74,7 @@ describe('BattleActionBar', () => {
 				expect(art).not.toBeNull();
 				expect(art!.closest('.move-circle')?.getAttribute('aria-hidden')).toBe('true');
 				expect(parseFloat(getComputedStyle(art!).backgroundPosition)).toBeCloseTo(
-					parseFloat(atlasBackgroundPosition(MOVE_ART[moveId]!.index)),
+					parseFloat(atlasBackgroundPosition(atlasIndex(moveId))),
 					3
 				);
 				expect(getComputedStyle(art!).backgroundPositionY).toBe('0%');
@@ -495,7 +502,7 @@ describe('BattleActionBar', () => {
 				);
 				expect(art?.dataset.atlas).toBe('battle');
 				expect(parseFloat(getComputedStyle(art!).backgroundPosition)).toBeCloseTo(
-					parseFloat(atlasBackgroundPosition(MOVE_ART[moveId]!.index)),
+					parseFloat(atlasBackgroundPosition(atlasIndex(moveId))),
 					3
 				);
 				expect(getComputedStyle(art!).backgroundImage).toContain('ink-icons-battle.png');
@@ -523,6 +530,31 @@ describe('BattleActionBar', () => {
 			expect(style.backgroundSize).toBe('400% 500%');
 			expect(style.backgroundPosition).toBe(`0% ${y}`);
 		} finally {
+			host.remove();
+		}
+	});
+
+	it('draws a Hanzi medallion for the moves of an art with no painted icon', async () => {
+		const battle = createBattleHud();
+		const moveIds = ['drawn_blade', 'silk_winding', 'break_the_ranks'] as const;
+		const moves = battle.moves.map((move, index) => ({ ...move, moveId: moveIds[index] }));
+		const host = createHudHost(1180, 720);
+		const view = render(BattleActionBar, {
+			target: host,
+			props: {
+				battle: { ...battle, moves },
+				isPaused: false,
+				onIntent: () => {},
+				onPause: () => {}
+			}
+		});
+		try {
+			expect(
+				[...host.querySelectorAll('.move-circle .item-medallion')].map((art) => art.textContent)
+			).toEqual(['刀', '绵', '枪']);
+			expect(host.querySelector('.move-circle .move-art')).toBeNull();
+		} finally {
+			await view.unmount();
 			host.remove();
 		}
 	});

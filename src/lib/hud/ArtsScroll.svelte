@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import type { DiscipleId } from '$lib/game/simulation/battle';
+	import type { DiscipleId, WeaponId } from '$lib/game/simulation/battle';
 	import type {
 		ArtId,
 		HudArtsExternalEntry,
@@ -10,12 +10,11 @@
 		HudArtsSnapshot
 	} from '$lib/game/simulation/types';
 	import {
-		BATTLE_HANZI_LABELS,
+		ART_ICON,
 		BATTLE_PORTRAITS,
-		HUD_HANZI_LABELS,
+		WEAPON_LABELS,
 		atlasBackgroundPosition,
-		battleFallbackHanzi,
-		ART_ICON
+		battleFallbackHanzi
 	} from './labels';
 	import MoveDiagram from './MoveDiagram.svelte';
 
@@ -57,6 +56,12 @@
 					null)
 			: null
 	);
+	const weaponArts = $derived(
+		arts.library.external.filter((entry) => entry.weaponId === card?.weaponId)
+	);
+	const otherArts = $derived(
+		arts.library.external.filter((entry) => entry.weaponId !== card?.weaponId)
+	);
 	const candidateId = $derived(candidateExternal?.artId ?? candidateInternal?.artId ?? null);
 
 	function selectDisciple(discipleId: DiscipleId): void {
@@ -83,10 +88,18 @@
 		}
 	}
 
-	function practitionersLabel(entry: HudArtsExternalEntry | HudArtsInternalEntry): string {
+	function practitionersLabel(entry: HudArtsInternalEntry): string {
 		return entry.practitioners.length > 0
 			? `Practised by ${entry.practitioners.map((person) => person.name).join(', ')}`
 			: 'No one currently practises it';
+	}
+
+	function userLabel(entry: HudArtsExternalEntry): string {
+		return `${WEAPON_LABELS[entry.weaponId].name}, for ${entry.user.name}`;
+	}
+
+	function equippedLabel(artId: ArtId): string {
+		return artId === card?.externalArtId || artId === card?.internalArtId ? 'Equipped' : 'Select';
 	}
 
 	function slotLabel(slot: HudArtsMoveCard['slot']): string {
@@ -185,24 +198,45 @@
 	</dl>
 {/snippet}
 
-{#snippet libraryRow(entry: HudArtsExternalEntry | HudArtsInternalEntry, category: ArtCategory)}
+{#snippet weaponBadge(weaponId: WeaponId)}
+	<span class="weapon-badge hanzi" aria-hidden="true">{WEAPON_LABELS[weaponId].hanzi}</span>
+{/snippet}
+
+{#snippet libraryRow(
+	entry: HudArtsExternalEntry | HudArtsInternalEntry,
+	category: ArtCategory,
+	status: string,
+	otherWeapon = false
+)}
+	{@const icon = ART_ICON[entry.artId]}
 	<li>
 		<button
 			type="button"
-			class={['library-row', { selected: candidateId === entry.artId }]}
+			class={[
+				'library-row',
+				{
+					selected: candidateId === entry.artId,
+					equipped: status === 'Equipped',
+					'other-weapon': otherWeapon
+				}
+			]}
 			data-testid={`arts-library-${entry.artId}`}
 			data-category={category}
 			aria-pressed={candidateId === entry.artId}
 			aria-controls="arts-preview"
 			onclick={() => selectArt(entry.artId)}
 		>
-			<span class="medallion category-medallion art-medallion" aria-hidden="true">
-				<span
-					class="item-art"
-					data-testid={`arts-icon-${entry.artId}`}
-					data-atlas={ART_ICON[entry.artId].atlas}
-					style:background-position={atlasBackgroundPosition(ART_ICON[entry.artId].index)}
-				></span>
+			<span class="medallion art-medallion" aria-hidden="true">
+				{#if icon.kind === 'atlas'}
+					<span
+						class="item-art"
+						data-testid={`arts-icon-${entry.artId}`}
+						data-atlas={icon.atlas}
+						style:background-position={atlasBackgroundPosition(icon.index)}
+					></span>
+				{:else}
+					<span class="item-medallion" data-testid={`arts-icon-${entry.artId}`}>{icon.hanzi}</span>
+				{/if}
 			</span>
 			<span class="library-copy">
 				<span class="library-name"
@@ -211,10 +245,7 @@
 							data-testid={`arts-new-${entry.artId}`}>New</span
 						>{/if}</span
 				>
-				<span class="library-description">{entry.description}</span>
-				<span class="library-practitioners" data-testid={`arts-practitioners-${entry.artId}`}
-					>{practitionersLabel(entry)}</span
-				>
+				<span class="library-status">{status}</span>
 			</span>
 		</button>
 	</li>
@@ -248,9 +279,10 @@
 								{@render portrait(entry.discipleId)}
 								<span class="disciple-copy">
 									<strong>{entry.name}</strong>
+									<span class="disciple-weapon">{WEAPON_LABELS[entry.weaponId].name}</span>
 									<span>{entry.externalArtName}</span>
-									<span>{entry.internalArtName}</span>
 								</span>
+								{@render weaponBadge(entry.weaponId)}
 							</button>
 						</li>
 					{/each}
@@ -259,8 +291,14 @@
 
 			<section class="column sheet" aria-labelledby="arts-sheet-title" data-testid="arts-sheet">
 				<div class="sheet-head">
-					<h3 id="arts-sheet-title">{card.name}</h3>
-					<span>Next battle</span>
+					{@render weaponBadge(card.weaponId)}
+					<div>
+						<h3 id="arts-sheet-title">{card.name}</h3>
+						<p class="sheet-weapon" data-testid="arts-weapon">
+							Weapon: {WEAPON_LABELS[card.weaponId].name}
+						</p>
+					</div>
+					<span class="sheet-note">Next battle</span>
 				</div>
 				{@render coreStats(card.sheet)}
 
@@ -312,11 +350,15 @@
 					{#if candidateExternal}
 						<h4>{candidateExternal.name}</h4>
 						<p class="candidate-description">{candidateExternal.description}</p>
-						<p class="practitioners">{practitionersLabel(candidateExternal)}</p>
+						<p class="practitioners">{userLabel(candidateExternal)}</p>
 						{@render moveList(candidateExternal.moves, `${candidateExternal.name} candidate moves`)}
-						<button type="button" class="equip" data-testid="arts-equip" onclick={equip}>
-							Equip {candidateExternal.name}
-						</button>
+						{#if candidateExternal.weaponId === card.weaponId}
+							<button type="button" class="equip" data-testid="arts-equip" onclick={equip}>
+								Equip {candidateExternal.name}
+							</button>
+						{:else}
+							<p class="other-weapon-note">Only {candidateExternal.user.name} can use this art.</p>
+						{/if}
 					{:else if candidateInternal && candidateSheet}
 						<h4>{candidateInternal.name}</h4>
 						<p class="candidate-description">{candidateInternal.description}</p>
@@ -336,29 +378,37 @@
 
 			<section class="column library" aria-label="Sect library">
 				<span class="eyebrow">Sect library</span>
-				{#if libraryFilter !== 'internal' && arts.library.external.length > 0}
-					<h3 class="library-group-title">
-						<span class="medallion category-medallion hanzi" aria-hidden="true"
-							>{BATTLE_HANZI_LABELS.arts}</span
-						>External arts
-					</h3>
-					<ul class="library-list">
-						{#each arts.library.external as entry (entry.artId)}
-							{@render libraryRow(entry, 'external')}
-						{/each}
-					</ul>
+				{#if libraryFilter !== 'internal'}
+					<section class="library-group">
+						<h3 class="library-group-title">
+							{WEAPON_LABELS[card.weaponId].name} arts, for {card.name}
+						</h3>
+						<ul class="library-list">
+							{#each weaponArts as entry (entry.artId)}
+								{@render libraryRow(entry, 'external', equippedLabel(entry.artId))}
+							{/each}
+						</ul>
+					</section>
 				{/if}
-				{#if libraryFilter !== 'external' && arts.library.internal.length > 0}
-					<h3 class="library-group-title">
-						<span class="medallion category-medallion hanzi" aria-hidden="true"
-							>{HUD_HANZI_LABELS.qi}</span
-						>Internal arts
-					</h3>
-					<ul class="library-list">
-						{#each arts.library.internal as entry (entry.artId)}
-							{@render libraryRow(entry, 'internal')}
-						{/each}
-					</ul>
+				{#if libraryFilter !== 'external'}
+					<section class="library-group">
+						<h3 class="library-group-title">Internal arts, for everyone</h3>
+						<ul class="library-list">
+							{#each arts.library.internal as entry (entry.artId)}
+								{@render libraryRow(entry, 'internal', equippedLabel(entry.artId))}
+							{/each}
+						</ul>
+					</section>
+				{/if}
+				{#if libraryFilter !== 'internal' && otherArts.length > 0}
+					<section class="library-group">
+						<h3 class="library-group-title other">Arts of other weapons</h3>
+						<ul class="library-list">
+							{#each otherArts as entry (entry.artId)}
+								{@render libraryRow(entry, 'external', userLabel(entry), true)}
+							{/each}
+						</ul>
+					</section>
 				{/if}
 			</section>
 		</div>
@@ -421,7 +471,7 @@
 	}
 	.arts-columns {
 		display: grid;
-		grid-template-columns: 190px minmax(0, 1fr) 280px;
+		grid-template-columns: 212px minmax(0, 1fr) 280px;
 		gap: 16px;
 		min-height: 0;
 		overflow: hidden;
@@ -513,17 +563,46 @@
 		gap: 10px;
 		padding-right: 2px;
 	}
+	.weapon-badge {
+		display: grid;
+		place-items: center;
+		flex: 0 0 auto;
+		width: 26px;
+		height: 26px;
+		margin-left: auto;
+		border-radius: 50%;
+		background: var(--ink-soft);
+		color: var(--paper);
+		font-size: 15px;
+		line-height: 1;
+	}
+	.disciple-row.selected .weapon-badge,
+	.sheet-head .weapon-badge {
+		background: var(--cinnabar);
+	}
 	.sheet-head {
 		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 8px;
+		align-items: center;
+		gap: 10px;
+	}
+	.sheet-head .weapon-badge {
+		width: 38px;
+		height: 38px;
+		margin-left: 0;
+		font-size: 22px;
+	}
+	.sheet-weapon {
+		margin: 1px 0 0;
+		color: var(--ink-soft);
+		font-size: 11px;
+		line-height: 1.2;
 	}
 	.sheet-head h3 {
 		margin: 0;
 		font: 600 22px/1.1 var(--font-latin);
 	}
-	.sheet-head span {
+	.sheet-note {
+		margin-left: auto;
 		color: var(--cinnabar);
 		font-size: 9px;
 		letter-spacing: 0.16em;
@@ -653,6 +732,10 @@
 		font-size: 10px;
 		line-height: 1.3;
 	}
+	.other-weapon-note {
+		margin: 0;
+		font: 600 13px/1.3 var(--font-latin);
+	}
 	.preview-hint {
 		margin: 0;
 		color: var(--ink-soft);
@@ -668,26 +751,26 @@
 		background: var(--cinnabar);
 		color: var(--paper);
 	}
+	.library-group {
+		margin-top: 12px;
+	}
 	.library-group-title {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		margin: 10px 0 0;
+		margin: 0;
 		color: var(--cinnabar);
 		font-size: 9px;
 		font-weight: 400;
-		letter-spacing: 0.16em;
+		letter-spacing: 0.14em;
 		text-transform: uppercase;
 	}
-	.category-medallion {
-		display: grid;
-		place-items: center;
+	.library-group-title.other {
+		color: var(--ink-soft);
+	}
+	.art-medallion {
+		display: block;
 		flex: 0 0 auto;
-		width: 36px;
-		height: 36px;
-		color: var(--gold);
-		font-size: 12px;
-		line-height: 1;
+		width: 30px;
+		height: 30px;
+		font-size: 17px;
 	}
 	.art-medallion .item-art {
 		display: block;
@@ -695,16 +778,15 @@
 		height: 100%;
 		border-radius: 50%;
 	}
-	.library-group-title .category-medallion {
-		width: 24px;
-		height: 24px;
-		font-size: 9px;
+	.art-medallion .item-medallion {
+		color: var(--gold);
 	}
 	.library-row {
 		display: flex;
+		align-items: center;
 		gap: 8px;
 		width: 100%;
-		padding: 7px;
+		padding: 6px 8px;
 		border: 1px solid color-mix(in srgb, var(--wood) 26%, transparent);
 		border-radius: 4px;
 		background: rgb(255 255 255 / 18%);
@@ -712,15 +794,31 @@
 		text-align: left;
 		cursor: pointer;
 	}
+	.library-row.equipped {
+		background: color-mix(in srgb, var(--cinnabar) 9%, transparent);
+	}
 	.library-row:hover,
 	.library-row.selected {
 		border-color: var(--cinnabar);
-		background: color-mix(in srgb, var(--cinnabar) 7%, transparent);
 	}
 	.library-copy {
-		display: grid;
-		gap: 2px;
+		display: flex;
+		flex: 1 1 auto;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 8px;
 		min-width: 0;
+	}
+	.other-weapon .library-copy {
+		display: grid;
+		justify-content: start;
+		gap: 1px;
+	}
+	.other-weapon .art-medallion {
+		opacity: 0.5;
+	}
+	.other-weapon .library-name {
+		color: var(--ink-soft);
 	}
 	.library-name {
 		font: 600 13px/1.2 var(--font-latin);
@@ -737,17 +835,14 @@
 		text-transform: uppercase;
 		white-space: nowrap;
 	}
-	.library-description {
+	.library-status {
 		color: var(--ink-soft);
 		font-size: 10px;
 		line-height: 1.3;
-		overflow-wrap: anywhere;
 	}
-	.library-practitioners {
+	.equipped .library-status {
 		color: color-mix(in srgb, var(--qi) 62%, var(--ink));
-		font-size: 9px;
-		line-height: 1.3;
-		overflow-wrap: anywhere;
+		font-weight: 600;
 	}
 	/* Below the three-column reference width, stack the columns and let the mount scroll. */
 	@media (max-width: 900px) {

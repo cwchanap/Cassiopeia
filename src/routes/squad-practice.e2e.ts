@@ -644,7 +644,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	await expect(result).toBeVisible();
 	await expect(result).toHaveAttribute('data-outcome', 'victory');
 	await expect(result).toContainText('Victory');
-	await expect(page.locator('.result-rounds')).toHaveText('6 rounds');
+	await expect(page.locator('.result-rounds')).toHaveText('4 rounds');
 	// The actual first-win grant, projected from the session result: the manual's catalog name and
 	// description with the New art badge (stone_palm is not known), and no quest advancement.
 	const rewardRow = page.getByTestId('battle-result-reward');

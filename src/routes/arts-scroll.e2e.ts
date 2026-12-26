@@ -4,7 +4,7 @@ import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { createInitialQuestLines } from '$lib/game/simulation/quest';
 import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import { holdKeys } from '$lib/test-harness/heldKeys';
-import { waitAssetsSettled } from './journeyHelpers';
+import { cellClick, waitAssetsSettled } from './journeyHelpers';
 
 // A DOM-only village flow, but every frame still renders software WebGL; keep the budget generous.
 const TEST_TIMEOUT = 600_000;
@@ -53,7 +53,7 @@ function readProgress(page: Page) {
 
 test.use({ viewport: VIEWPORT });
 
-test('reads the practice manual, previews, equips, and persists Stone Palm across a reload', async ({
+test('reads the practice manual, equips Stone Palm on Lan alone, and persists it across a reload', async ({
 	page
 }, testInfo) => {
 	test.setTimeout(TEST_TIMEOUT);
@@ -192,11 +192,22 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 	await expect(page.getByTestId('arts-new-stone_palm')).toHaveCount(0);
 	await expect(preview).toHaveAttribute('data-art-id', 'stone_palm');
 	await expect(preview).toContainText('Stone Palm');
-	await expect(page.getByTestId('arts-equip')).toHaveText('Equip Stone Palm');
-	await expect(page.getByTestId('arts-practitioners-stone_palm')).toHaveText(
-		'No one currently practises it'
-	);
+	await expect(stoneRow).toContainText('Palm, for Sister Lan');
 	await expect(externalCard).toHaveAttribute('data-art-id', 'sect_sword_form');
+	// The hero carries a sword: a palm art can be read here but never equipped.
+	await expect(preview).toContainText('Only Sister Lan can use this art.');
+	await expect(page.getByTestId('arts-equip')).toHaveCount(0);
+
+	// Lan's own sheet offers the same art, which is no longer New.
+	await page.getByTestId('arts-disciple-lan').click();
+	await advanceFrame();
+	await expect(page.getByTestId('arts-weapon')).toHaveText('Weapon: Palm');
+	await expect(externalCard).toHaveAttribute('data-art-id', 'cotton_palm');
+	await expect(stoneRow).toContainText('Select');
+	await stoneRow.click();
+	await advanceFrame();
+	await expect(page.getByTestId('arts-equip')).toHaveText('Equip Stone Palm');
+	await expect(externalCard).toHaveAttribute('data-art-id', 'cotton_palm');
 
 	// The ordinary selection itself reveals the preview and its Equip fully inside the
 	// visible sheet — partial intersection is not enough.
@@ -235,7 +246,7 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 	await expect(preview).toHaveAttribute('data-art-id', 'stone_palm');
 	await expectInsideSheet('arts-preview');
 	await expectInsideSheet('arts-equip');
-	await expect(externalCard).toHaveAttribute('data-art-id', 'sect_sword_form');
+	await expect(externalCard).toHaveAttribute('data-art-id', 'cotton_palm');
 
 	// Behind the scroll: held movement stays out, and the bag shortcut is refused rather than
 	// opening a second overlay.
@@ -255,9 +266,7 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 	await advanceFrame();
 	await expect(externalCard).toHaveAttribute('data-art-id', 'stone_palm');
 	await expect(externalCard).toContainText('Stone Palm');
-	await expect(page.getByTestId('arts-practitioners-stone_palm')).toHaveText(
-		'Practised by Initiate'
-	);
+	await expect(stoneRow).toContainText('Equipped');
 
 	await page.keyboard.press('Escape');
 	await advanceFrame();
@@ -277,7 +286,7 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 	expect(earned?.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 	expect(earned?.roster).toEqual(
 		progress.roster.map((entry) =>
-			entry.discipleId === 'hero' ? { ...entry, externalArtId: 'stone_palm' } : entry
+			entry.discipleId === 'lan' ? { ...entry, externalArtId: 'stone_palm' } : entry
 		)
 	);
 
@@ -294,15 +303,14 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 	expect(reloaded?.learnedArtIds).toEqual(['stone_palm']);
 
 	// The reloaded library is derived from the learned arts and the saved loadout; Stone Palm
-	// stays inspected, and its practitioners reflect the hero's new external art.
+	// stays inspected and equipped on Lan.
 	await page.getByTestId('arts-toggle').click();
 	await expect(arts).toBeVisible({ timeout: 30_000 });
 	await expect(page.getByTestId('arts-library-stone_palm')).toBeVisible();
 	await expect(page.getByTestId('arts-new-stone_palm')).toHaveCount(0);
+	await page.getByTestId('arts-disciple-lan').click();
 	await expect(page.getByTestId('arts-external-card')).toHaveAttribute('data-art-id', 'stone_palm');
-	await expect(page.getByTestId('arts-practitioners-stone_palm')).toHaveText(
-		'Practised by Initiate'
-	);
+	await expect(page.getByTestId('arts-library-stone_palm')).toContainText('Equipped');
 
 	// A real progress change after reload rewrites the save from the loaded state. Inspecting a
 	// still-unseen known art triggers that write, so a claim lost in memory would persist empty.
@@ -330,7 +338,7 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 	expect(rewritten?.questLines).toEqual(progress.questLines);
 	expect(rewritten?.roster).toEqual(
 		progress.roster.map((entry) =>
-			entry.discipleId === 'hero' ? { ...entry, externalArtId: 'stone_palm' } : entry
+			entry.discipleId === 'lan' ? { ...entry, externalArtId: 'stone_palm' } : entry
 		)
 	);
 	await page.keyboard.press('Escape');
@@ -375,18 +383,34 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 	await advanceFrame();
 	await advanceFrame();
 	await expect(deployment).toBeVisible();
-	// The saved loadout reaches the deployment card: the hero now fields Stone Palm.
-	await expect(page.getByTestId('deployment-card-hero')).toContainText('Stone Palm');
-	await expect(page.getByTestId('deployment-card-hero')).not.toContainText('Sect Sword Form');
-	await expect(page.getByTestId('deployment-count')).toContainText('1 / 5');
+	// The saved loadout reaches the deployment card: Lan now fields Stone Palm.
+	await expect(page.getByTestId('deployment-card-lan')).toContainText('Stone Palm');
+	await expect(page.getByTestId('deployment-card-lan')).not.toContainText('Cotton Palm');
+	await page.getByTestId('deployment-select-lan').click();
+	await advanceFrame();
+	await cellClick(page, advanceFrame, { x: 2, z: 3 });
+	await expect(page.getByTestId('deployment-count')).toContainText('2 / 5');
 
-	// Begin with the hero alone: the action bar carries all three Stone Palm moves and costs.
+	// The hero guards first; on Lan's turn the bar carries all three Stone Palm moves and costs.
 	await page.getByTestId('deployment-begin').click();
 	await advanceFrame();
 	await advanceFrame();
 	await expect(battleHud).toBeVisible();
 	await expect(deployment).toHaveCount(0);
 	await page.getByTestId('scene-host').focus();
+	await expect(battleHud).toHaveAttribute('data-active', 'hero');
+	await page.keyboard.press('g');
+	await advanceFrame();
+	await page.keyboard.press('Enter');
+	await expect
+		.poll(
+			async () => {
+				await advanceFrame();
+				return battleHud.getAttribute('data-active');
+			},
+			{ timeout: 60_000, intervals: [0] }
+		)
+		.toBe('lan');
 	await expect(page.getByTestId('battle-controls')).toContainText('Stone Palm');
 	const basicMove = page.getByTestId('battle-move-basic');
 	const techniqueMove = page.getByTestId('battle-move-technique');
@@ -408,13 +432,12 @@ test('reads the practice manual, previews, equips, and persists Stone Palm acros
 	await page.keyboard.press('m');
 	await page.keyboard.press('ArrowRight');
 	await page.keyboard.press('ArrowRight');
-	await page.keyboard.press('ArrowRight');
 	await page.keyboard.press('Enter');
 	await expect
 		.poll(
 			async () => {
 				await advanceFrame();
-				return battleHud.getAttribute('data-hero-cell');
+				return battleHud.getAttribute('data-active-cell');
 			},
 			{ timeout: 60_000, intervals: [0] }
 		)

@@ -18,7 +18,8 @@ import type {
 	MoveTargeting,
 	ReachableCell,
 	RosterEntry,
-	Terrain
+	Terrain,
+	WeaponId
 } from './battle';
 import type { MoveDiagram } from './moveDiagrams';
 import type { QuestLineId } from './villageContent';
@@ -574,6 +575,7 @@ export type HudArtsMoveCard = {
 	baseDamage: number;
 	targeting: MoveTargeting;
 	ignoreGuard: boolean;
+	qiDrain: number;
 	description: string;
 	diagram: MoveDiagram;
 };
@@ -588,8 +590,9 @@ export type HudArtsExternalEntry = {
 	name: string;
 	description: string;
 	isNew: boolean;
-	/** Joined disciples currently fielding this art, in roster order. */
-	practitioners: HudArtsPractitioner[];
+	weaponId: WeaponId;
+	/** The one disciple who can use this art, joined or not. */
+	user: HudArtsPractitioner;
 	moves: HudArtsMoveCard[];
 };
 
@@ -620,6 +623,7 @@ export type HudArtsCard = {
 	discipleId: DiscipleId;
 	name: string;
 	shortName: string;
+	weaponId: WeaponId;
 	externalArtId: ExternalArtId;
 	externalArtName: string;
 	internalArtId: InternalArtId;

@@ -65,7 +65,7 @@ function guardCounterEvents(): { state: BattleState; events: BattleEvent[] } {
 	const result = applyBattleCommand(state, {
 		type: 'useMove',
 		actorId: 'lu',
-		moveId: 'sword_cut',
+		moveId: 'drawn_blade',
 		aim: { x: 2, z: 3 }
 	});
 	if (!result.accepted) throw new Error(`Lu's strike was rejected: ${result.reason}`);
@@ -180,12 +180,21 @@ describe('cueFor', () => {
 		expect(cueFor(attacked('sword_cut'), battle)).toBe('sword-cut');
 		expect(cueFor(attacked('cloud_sweep'), battle)).toBe('sword-cut');
 		expect(cueFor(attacked('piercing_thrust'), battle)).toBe('sword-thrust');
+		expect(cueFor(attacked('drawn_blade'), battle)).toBe('sword-cut');
+		expect(cueFor(attacked('cut_the_stream'), battle)).toBe('sword-cut');
+		expect(cueFor(attacked('cross_the_river'), battle)).toBe('sword-thrust');
 		expect(cueFor(attacked('palm_strike'), battle)).toBe('palm-strike');
 		expect(cueFor(attacked('mountain_palm'), battle)).toBe('palm-strike');
 		expect(cueFor(attacked('stone_breaker'), battle)).toBe('palm-strike');
+		expect(cueFor(attacked('brushing_willow'), battle)).toBe('palm-strike');
+		expect(cueFor(attacked('silk_winding'), battle)).toBe('palm-strike');
+		expect(cueFor(attacked('melting_snow'), battle)).toBe('palm-strike');
 		expect(cueFor(attacked('staff_sweep'), battle)).toBe('staff-sweep');
 		expect(cueFor(attacked('crossing_staff'), battle)).toBe('staff-sweep');
 		expect(cueFor(attacked('whirling_staff'), battle)).toBe('staff-sweep');
+		expect(cueFor(attacked('lift_the_curtain'), battle)).toBe('staff-sweep');
+		expect(cueFor(attacked('long_drive'), battle)).toBe('staff-sweep');
+		expect(cueFor(attacked('break_the_ranks'), battle)).toBe('staff-sweep');
 		expect(cueFor(attacked('dart_toss'), battle)).toBe('dart-throw');
 		expect(cueFor(attacked('twin_darts'), battle)).toBe('dart-throw');
 		expect(cueFor(attacked('falling_willow'), battle)).toBe('dart-throw');
@@ -204,7 +213,9 @@ describe('cueFor', () => {
 			passivePercent: 100,
 			attackPercent: 100,
 			healthBefore: 100,
-			healthAfter: 90
+			healthAfter: 90,
+			qiBefore: 100,
+			qiAfter: 100
 		});
 		const plain = cueBattle([
 			fighter('hero', 'squad', { x: 2, z: 3 }),
@@ -255,7 +266,7 @@ describe('cueFor', () => {
 		const result = applyBattleCommand(state, {
 			type: 'useMove',
 			actorId: 'lu',
-			moveId: 'sword_cut',
+			moveId: 'drawn_blade',
 			aim: { x: 3, z: 2 }
 		});
 		if (!result.accepted) throw new Error(`Lu's strike was rejected: ${result.reason}`);

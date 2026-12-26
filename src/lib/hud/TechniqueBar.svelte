@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { GameModeKind, HudQuickSlot, ItemId } from '$lib/game/simulation/types';
 	import { BATTLE_HANZI_LABELS, HUD_HANZI_LABELS, atlasBackgroundPosition } from './labels';
-	import type { ItemArt } from './labels';
+	import type { IconArt } from './labels';
 
 	let {
 		mode,
@@ -18,7 +18,7 @@
 		dashCooldown: number;
 		dashCooldownMax: number;
 		quickSlots: HudQuickSlot[];
-		itemArt: Record<ItemId, ItemArt>;
+		itemArt: Record<ItemId, IconArt>;
 		onToggleBag: () => void;
 		onToggleArts: () => void;
 	} = $props();
@@ -32,7 +32,7 @@
 	}
 </script>
 
-{#snippet art(descriptor: ItemArt)}
+{#snippet art(descriptor: IconArt)}
 	{#if descriptor.kind === 'atlas'}
 		<span
 			class="item-art"
@@ -49,7 +49,7 @@
 	label: string,
 	hanzi: string,
 	key: string,
-	descriptor: ItemArt,
+	descriptor: IconArt,
 	status: string,
 	available: boolean,
 	cooling: boolean,

@@ -970,7 +970,7 @@ describe('the recorded victory line', () => {
 		expect(session.battle.outcome).toBe('victory');
 		expect(session.battle.round).toBe(5);
 		expect(session.shown.fighters.lu.health).toBe(0);
-		expect(session.shown.fighters.hero.health).toBe(24);
+		expect(session.shown.fighters.hero.health).toBe(23);
 		expect(session.shown.bag).toEqual({ lesser_healing_pill: 3, lesser_qi_pill: 2 });
 		expect(session.result).toEqual({
 			outcome: 'victory',

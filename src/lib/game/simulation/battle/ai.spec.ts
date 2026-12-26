@@ -50,8 +50,9 @@ function placement(id: string, cell: Cell, options: PlacementOptions = {}): Figh
 	};
 }
 
+/** Lu's stats with the sect sword: these rules tests read against sword moves on both sides. */
 function luTemplate(overrides: Partial<FighterTemplate> = {}): Partial<FighterTemplate> {
-	return { ...SENIOR_BROTHER_LU_TEMPLATE, ...overrides };
+	return { ...SENIOR_BROTHER_LU_TEMPLATE, externalArtId: 'sect_sword_form', ...overrides };
 }
 
 function setup(fighters: FighterSetup[], overrides: Partial<BattleSetup> = {}): BattleSetup {

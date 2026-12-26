@@ -18,6 +18,7 @@ import {
 	sectTrainingYardCellCentre,
 	SECT_TRAINING_YARD_BOARD
 } from '$lib/game/simulation/battle';
+import { joinDisciple } from '$lib/game/simulation/battle';
 import { createBattleSession } from '$lib/game/simulation/battleSession';
 import { createDeploymentSession } from '$lib/game/simulation/deployment';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
@@ -229,7 +230,8 @@ describe('game runtime frame ordering', () => {
 		const runtime = createRuntime();
 		runtimeMocks.stepGame.mockImplementationOnce((state: GameState) => {
 			state.learnedArtIds.push('stone_palm');
-			expect(equipArt(state, 'hero', 'stone_palm').accepted).toBe(true);
+			state.roster = joinDisciple(state.roster, 'lan');
+			expect(equipArt(state, 'lan', 'stone_palm').accepted).toBe(true);
 			expect(inspectArt(state, 'stone_palm').accepted).toBe(true);
 		});
 
@@ -239,9 +241,9 @@ describe('game runtime frame ordering', () => {
 		const saved = runtimeMocks.saveGameProgress.mock.calls[0][0] as GameProgress;
 		expect(saved.learnedArtIds).toEqual(['stone_palm']);
 		expect(saved.seenArtIds).toEqual(['sect_sword_form', 'sect_breathing', 'stone_palm']);
-		expect(saved.roster.find((entry) => entry.discipleId === 'hero')).toMatchObject({
+		expect(saved.roster.find((entry) => entry.discipleId === 'lan')).toMatchObject({
 			externalArtId: 'stone_palm',
-			internalArtId: 'sect_breathing'
+			internalArtId: 'flowing_cloud_steps'
 		});
 
 		const reloaded = actualSave.loadGameProgress(storage);

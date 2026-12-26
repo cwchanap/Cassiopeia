@@ -107,7 +107,9 @@
 						onclick={(event) => send(event, { type: 'selectMove', slot: move.slot })}
 					>
 						<span class="move-circle medallion" aria-hidden="true">
-							{#if moveArt !== undefined}
+							{#if moveArt?.kind === 'hanzi'}
+								<span class="item-medallion">{moveArt.hanzi}</span>
+							{:else if moveArt}
 								<span
 									class="move-art"
 									data-atlas={moveArt.atlas}
@@ -339,6 +341,7 @@
 		height: calc(var(--battle-actions-height, 132px) * 0.45);
 		overflow: hidden;
 		color: var(--paper);
+		font-size: 26px;
 	}
 	.move-art {
 		position: absolute;

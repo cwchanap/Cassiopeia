@@ -27,9 +27,12 @@ import type { Cell, ExternalArtId, MoveId, MoveTargeting } from './types';
 
 const EXTERNAL_ART_IDS: ExternalArtId[] = [
 	'sect_sword_form',
-	'stone_palm',
+	'flowing_water_sabre',
+	'willow_darts',
 	'monk_staff',
-	'willow_darts'
+	'stone_palm',
+	'cotton_palm',
+	'vanguard_spear'
 ];
 
 type ExpectedMove = {
@@ -38,6 +41,7 @@ type ExpectedMove = {
 	qiCost: number;
 	targeting: MoveTargeting;
 	ignoreGuard: boolean;
+	qiDrain: number;
 };
 
 const EXPECTED_MOVES: Record<MoveId, ExpectedMove> = {
@@ -46,84 +50,168 @@ const EXPECTED_MOVES: Record<MoveId, ExpectedMove> = {
 		baseDamage: 12,
 		qiCost: 0,
 		targeting: { shape: 'single', range: 1 },
-		ignoreGuard: false
+		ignoreGuard: false,
+		qiDrain: 0
 	},
 	piercing_thrust: {
 		name: 'Piercing Thrust',
 		baseDamage: 17,
 		qiCost: 25,
 		targeting: { shape: 'line', length: 2 },
-		ignoreGuard: false
+		ignoreGuard: false,
+		qiDrain: 0
 	},
 	cloud_sweep: {
 		name: 'Cloud Sweep',
 		baseDamage: 24,
 		qiCost: 45,
 		targeting: { shape: 'arc' },
-		ignoreGuard: false
+		ignoreGuard: false,
+		qiDrain: 0
 	},
 	palm_strike: {
 		name: 'Palm Strike',
 		baseDamage: 15,
 		qiCost: 0,
 		targeting: { shape: 'single', range: 1 },
-		ignoreGuard: false
+		ignoreGuard: false,
+		qiDrain: 0
 	},
 	mountain_palm: {
 		name: 'Iron Palm',
 		baseDamage: 23,
 		qiCost: 12,
 		targeting: { shape: 'single', range: 1 },
-		ignoreGuard: false
+		ignoreGuard: false,
+		qiDrain: 0
 	},
 	stone_breaker: {
 		name: 'Stone Breaker',
 		baseDamage: 36,
 		qiCost: 35,
 		targeting: { shape: 'single', range: 1 },
-		ignoreGuard: true
+		ignoreGuard: true,
+		qiDrain: 0
 	},
 	staff_sweep: {
 		name: 'Staff Sweep',
 		baseDamage: 9,
 		qiCost: 0,
 		targeting: { shape: 'arc' },
-		ignoreGuard: false
+		ignoreGuard: false,
+		qiDrain: 0
 	},
 	crossing_staff: {
 		name: 'Crossing Staff',
 		baseDamage: 14,
 		qiCost: 25,
 		targeting: { shape: 'arc' },
-		ignoreGuard: false
+		ignoreGuard: false,
+		qiDrain: 0
 	},
 	whirling_staff: {
 		name: 'Whirling Staff',
 		baseDamage: 21,
 		qiCost: 45,
 		targeting: { shape: 'arc' },
-		ignoreGuard: false
+		ignoreGuard: false,
+		qiDrain: 0
 	},
 	dart_toss: {
 		name: 'Dart Toss',
 		baseDamage: 7,
 		qiCost: 0,
 		targeting: { shape: 'single', range: 3 },
-		ignoreGuard: false
+		ignoreGuard: false,
+		qiDrain: 0
 	},
 	twin_darts: {
 		name: 'Twin Darts',
 		baseDamage: 12,
 		qiCost: 20,
 		targeting: { shape: 'single', range: 4 },
-		ignoreGuard: false
+		ignoreGuard: false,
+		qiDrain: 0
 	},
 	falling_willow: {
 		name: 'Falling Willow',
 		baseDamage: 20,
 		qiCost: 40,
 		targeting: { shape: 'single', range: 4 },
-		ignoreGuard: false
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	drawn_blade: {
+		name: 'Drawn Blade',
+		baseDamage: 12,
+		qiCost: 0,
+		targeting: { shape: 'single', range: 1 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	cut_the_stream: {
+		name: 'Cut the Stream',
+		baseDamage: 15,
+		qiCost: 22,
+		targeting: { shape: 'arc' },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	cross_the_river: {
+		name: 'Cross the River',
+		baseDamage: 26,
+		qiCost: 45,
+		targeting: { shape: 'line', length: 2 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	brushing_willow: {
+		name: 'Brushing Willow',
+		baseDamage: 11,
+		qiCost: 0,
+		targeting: { shape: 'single', range: 1 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	silk_winding: {
+		name: 'Silk Winding',
+		baseDamage: 15,
+		qiCost: 20,
+		targeting: { shape: 'single', range: 1 },
+		ignoreGuard: false,
+		qiDrain: 20
+	},
+	melting_snow: {
+		name: 'Melting Snow',
+		baseDamage: 22,
+		qiCost: 45,
+		targeting: { shape: 'arc' },
+		ignoreGuard: false,
+		qiDrain: 20
+	},
+	lift_the_curtain: {
+		name: 'Lift the Curtain',
+		baseDamage: 8,
+		qiCost: 0,
+		targeting: { shape: 'line', length: 2 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	long_drive: {
+		name: 'Long Drive',
+		baseDamage: 13,
+		qiCost: 25,
+		targeting: { shape: 'line', length: 3 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	break_the_ranks: {
+		name: 'Break the Ranks',
+		baseDamage: 20,
+		qiCost: 45,
+		targeting: { shape: 'line', length: 4 },
+		ignoreGuard: false,
+		qiDrain: 0
 	}
 };
 
@@ -253,7 +341,7 @@ describe('starter fighter templates', () => {
 			maxHealth: 100,
 			power: 9,
 			agility: 10,
-			externalArtId: 'sect_sword_form',
+			externalArtId: 'flowing_water_sabre',
 			internalArtId: 'sect_breathing'
 		});
 	});

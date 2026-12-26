@@ -6,13 +6,15 @@ import { ENCOUNTERS } from '$lib/game/simulation/battle';
 import { QUEST_LINES, QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import worldLayout from '$lib/game/world-layout.json';
 import {
+	ART_ICON,
 	BATTLE_FIGHTER_FALLBACK_HANZI,
 	BATTLE_HANZI_LABELS,
 	DEPLOYMENT_HANZI_LABELS,
 	HUD_HANZI_LABELS,
 	ITEM_ART,
 	REGION_TITLES,
-	VILLAGER_TITLES
+	VILLAGER_TITLES,
+	WEAPON_LABELS
 } from './labels';
 
 const FONTS_DIR = resolve(import.meta.dirname, '../../../static/fonts/wuxia');
@@ -95,6 +97,18 @@ describe('wuxia hanzi font subset', () => {
 				.flatMap((itemArt) => cjkChars(itemArt.hanzi))
 		];
 		expect(needed).toContain(HUD_HANZI_LABELS.manual);
+		for (const ch of needed) {
+			expect(manifest, `manifest missing ${ch}`).toContain(ch);
+			expect(coverage.has(ch), `subset font missing ${ch}`).toBe(true);
+		}
+	});
+
+	it('covers every weapon badge and art Hanzi medallion', () => {
+		const needed = [
+			...Object.values(WEAPON_LABELS).map((weapon) => weapon.hanzi),
+			...Object.values(ART_ICON).flatMap((art) => (art.kind === 'hanzi' ? [art.hanzi] : []))
+		];
+		expect([...new Set(needed)].sort()).toEqual([...'剑刀暗棍掌枪绵'].sort());
 		for (const ch of needed) {
 			expect(manifest, `manifest missing ${ch}`).toContain(ch);
 			expect(coverage.has(ch), `subset font missing ${ch}`).toBe(true);

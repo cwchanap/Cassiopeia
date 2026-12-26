@@ -54,7 +54,17 @@ export type BattleMap = {
 	terrain: Terrain[][];
 };
 
-export type ExternalArtId = 'sect_sword_form' | 'stone_palm' | 'monk_staff' | 'willow_darts';
+/** The six weapon disciplines. A disciple keeps one for good and only learns its external arts. */
+export type WeaponId = 'sword' | 'sabre' | 'hidden_weapons' | 'staff' | 'palm' | 'spear';
+
+export type ExternalArtId =
+	| 'sect_sword_form'
+	| 'flowing_water_sabre'
+	| 'willow_darts'
+	| 'monk_staff'
+	| 'stone_palm'
+	| 'cotton_palm'
+	| 'vanguard_spear';
 
 export type InternalArtId =
 	| 'sect_breathing'
@@ -66,15 +76,24 @@ export type MoveId =
 	| 'sword_cut'
 	| 'piercing_thrust'
 	| 'cloud_sweep'
-	| 'palm_strike'
-	| 'mountain_palm'
-	| 'stone_breaker'
+	| 'drawn_blade'
+	| 'cut_the_stream'
+	| 'cross_the_river'
+	| 'dart_toss'
+	| 'twin_darts'
+	| 'falling_willow'
 	| 'staff_sweep'
 	| 'crossing_staff'
 	| 'whirling_staff'
-	| 'dart_toss'
-	| 'twin_darts'
-	| 'falling_willow';
+	| 'palm_strike'
+	| 'mountain_palm'
+	| 'stone_breaker'
+	| 'brushing_willow'
+	| 'silk_winding'
+	| 'melting_snow'
+	| 'lift_the_curtain'
+	| 'long_drive'
+	| 'break_the_ranks';
 
 export type MoveSlot = 'basic' | 'technique' | 'finisher';
 
@@ -91,11 +110,14 @@ export type MoveDefinition = {
 	readonly qiCost: number;
 	readonly targeting: MoveTargeting;
 	readonly ignoreGuard: boolean;
+	/** Qi each target hit loses, Guard or not; nobody gains it. */
+	readonly qiDrain: number;
 };
 
 export type ExternalArtDefinition = {
 	readonly id: ExternalArtId;
 	readonly name: string;
+	readonly weaponId: WeaponId;
 	readonly moves: Readonly<Record<MoveSlot, MoveId>>;
 };
 
@@ -251,6 +273,9 @@ export type BattleEvent =
 			attackPercent: number;
 			healthBefore: number;
 			healthAfter: number;
+			/** The target's qi around this hit; equal unless the move drains. */
+			qiBefore: number;
+			qiAfter: number;
 	  }
 	| { type: 'guarded'; actorId: string }
 	| { type: 'qiGathered'; actorId: string; qiBefore: number; qiAfter: number }
@@ -292,6 +317,8 @@ export type BattleForecastHit = {
 	attackPercent: number;
 	healthBefore: number;
 	healthAfter: number;
+	qiBefore: number;
+	qiAfter: number;
 	defeated: boolean;
 };
 

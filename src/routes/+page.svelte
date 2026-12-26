@@ -23,7 +23,7 @@
 		ITEM_ART,
 		atlasBackgroundPosition
 	} from '$lib/hud/labels';
-	import type { ItemArt } from '$lib/hud/labels';
+	import type { IconArt } from '$lib/hud/labels';
 	import Vitals from '$lib/hud/Vitals.svelte';
 	import TechniqueBar from '$lib/hud/TechniqueBar.svelte';
 	import BattleHud from '$lib/hud/BattleHud.svelte';
@@ -345,7 +345,7 @@
 	/>
 </svelte:head>
 
-{#snippet art(descriptor: ItemArt)}
+{#snippet art(descriptor: IconArt)}
 	{#if descriptor.kind === 'atlas'}
 		<span
 			class="item-art"
