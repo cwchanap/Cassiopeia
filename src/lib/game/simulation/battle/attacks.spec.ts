@@ -1166,7 +1166,8 @@ describe('every authored move through the data path', () => {
 				heroCell: { x: 1, z: 1 },
 				hero: { externalArtId },
 				luCell: { x: 2, z: 1 },
-				luFacing: 'W'
+				luFacing: 'W',
+				terrain: ['......', '......', '......']
 			})
 		);
 
@@ -1186,7 +1187,8 @@ describe('every authored move through the data path', () => {
 					? [
 							{ x: 2, z: 1 },
 							{ x: 3, z: 1 },
-							{ x: 4, z: 1 }
+							{ x: 4, z: 1 },
+							{ x: 5, z: 1 }
 						].slice(0, move.targeting.length)
 					: [{ x: 2, z: 1 }];
 

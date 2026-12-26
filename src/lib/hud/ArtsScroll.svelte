@@ -98,8 +98,12 @@
 		return `${WEAPON_LABELS[entry.weaponId].name}, for ${entry.user.name}`;
 	}
 
+	function isEquipped(artId: ArtId): boolean {
+		return artId === card?.externalArtId || artId === card?.internalArtId;
+	}
+
 	function equippedLabel(artId: ArtId): string {
-		return artId === card?.externalArtId || artId === card?.internalArtId ? 'Equipped' : 'Select';
+		return isEquipped(artId) ? 'Equipped' : 'Select';
 	}
 
 	function slotLabel(slot: HudArtsMoveCard['slot']): string {
@@ -216,7 +220,7 @@
 				'library-row',
 				{
 					selected: candidateId === entry.artId,
-					equipped: status === 'Equipped',
+					equipped: isEquipped(entry.artId),
 					'other-weapon': otherWeapon
 				}
 			]}
