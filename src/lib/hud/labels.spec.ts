@@ -2,7 +2,14 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { EXTERNAL_ARTS, MOVES } from '$lib/game/simulation/battle/content';
 import { DISCIPLES, ENCOUNTERS } from '$lib/game/simulation/battle/squadContent';
-import { ART_ICON, BATTLE_ICON_CELLS, BATTLE_PORTRAITS, ITEM_ART, MOVE_ART } from './labels';
+import {
+	ART_ICON,
+	BATTLE_ICON_CELLS,
+	BATTLE_PORTRAITS,
+	ITEM_ART,
+	MOVE_ART,
+	WEAPON_LABELS
+} from './labels';
 import type { IconCell, PortraitCell } from './labels';
 
 /** Width and height from a PNG's IHDR chunk. */
@@ -75,8 +82,8 @@ describe('battle portrait and icon atlas mapping', () => {
 		const iconCells: IconCell[] = [
 			...Object.values(ART_ICON),
 			...Object.values(MOVE_ART),
-			...Object.values(ITEM_ART).flatMap((art) => (art.kind === 'atlas' ? [art] : []))
-		];
+			...Object.values(ITEM_ART)
+		].flatMap((art) => (art.kind === 'atlas' ? [art] : []));
 		for (const cell of iconCells) {
 			expect(
 				Number.isInteger(cell.index) &&
@@ -88,12 +95,30 @@ describe('battle portrait and icon atlas mapping', () => {
 
 	it('keeps the eight painted battle icons distinct and in the authored order', () => {
 		expect(Object.values(BATTLE_ICON_CELLS)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
-		expect(ART_ICON.sect_sword_form).toEqual({ atlas: 'hud', index: 2 });
+		expect(ART_ICON.sect_sword_form).toEqual({ kind: 'atlas', atlas: 'hud', index: 2 });
 		expect(ITEM_ART.manual_stone_palm).toEqual({
 			kind: 'atlas',
 			atlas: 'battle',
 			index: BATTLE_ICON_CELLS.manual
 		});
+	});
+
+	it('gives the arts with no painted icon their own Hanzi medallion', () => {
+		expect(ART_ICON.flowing_water_sabre).toEqual({ kind: 'hanzi', hanzi: '刀' });
+		expect(ART_ICON.cotton_palm).toEqual({ kind: 'hanzi', hanzi: '绵' });
+		expect(ART_ICON.vanguard_spear).toEqual({ kind: 'hanzi', hanzi: '枪' });
+	});
+
+	it('labels the weapon of every disciple with its own name and glyph', () => {
+		const labels = Object.values(DISCIPLES).map(({ weaponId }) => WEAPON_LABELS[weaponId]);
+		expect(labels.map(({ name, hanzi }) => `${hanzi} ${name}`)).toEqual([
+			'剑 Sword',
+			'刀 Sabre',
+			'暗 Hidden weapons',
+			'棍 Staff',
+			'掌 Palm',
+			'枪 Spear'
+		]);
 	});
 
 	it("draws today's authored moves: sword moves keep their cells, other arts use their art icon", () => {

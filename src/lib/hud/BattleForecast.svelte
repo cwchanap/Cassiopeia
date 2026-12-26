@@ -77,6 +77,9 @@
 						{#if hit.calculated !== hit.applied}
 							<span class="calculated">{hit.calculated} raw</span>
 						{/if}
+						{#if hit.qiAfter !== hit.qiBefore && !hit.defeated}
+							<span class="drain">Qi {hit.qiBefore} → {hit.qiAfter}</span>
+						{/if}
 					</div>
 					<div class="mods">
 						{#each modifiers(hit) as modifier (modifier)}
@@ -225,6 +228,10 @@
 	}
 	.calculated {
 		color: color-mix(in srgb, var(--ink-soft) 70%, transparent);
+	}
+	.drain {
+		color: color-mix(in srgb, var(--qi) 62%, var(--ink));
+		font-weight: 600;
 	}
 	.defeated {
 		color: var(--cinnabar);

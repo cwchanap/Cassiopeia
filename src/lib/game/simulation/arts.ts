@@ -1,5 +1,5 @@
 import { EXTERNAL_ARTS, INTERNAL_ARTS, MOVES } from './battle/content';
-import { DISCIPLES, projectAllySheet } from './battle/squadContent';
+import { canUseArt, DISCIPLES, projectAllySheet } from './battle/squadContent';
 import type { DiscipleId, RosterEntry } from './battle/squadContent';
 import type {
 	ExternalArtDefinition,
@@ -107,6 +107,7 @@ export function createHudArtsSnapshot(
 			discipleId: entry.discipleId,
 			name: disciple.name,
 			shortName: disciple.shortName,
+			weaponId: disciple.weaponId,
 			externalArtId: entry.externalArtId,
 			externalArtName: EXTERNAL_ARTS[entry.externalArtId].name,
 			internalArtId: entry.internalArtId,
@@ -133,7 +134,8 @@ export function createHudArtsSnapshot(
 				name: art.name,
 				description: ART_DESCRIPTIONS[art.id],
 				isNew: isNewArt(art.id, known, seenArtIds),
-				practitioners: practitionersFor(roster, 'external', art.id),
+				weaponId: art.weaponId,
+				user: userOf(art.id),
 				moves: MOVE_SLOTS.map((slot) => moveCard(slot, art.moves[slot]))
 			});
 		} else if (hasOwn(INTERNAL_ARTS, artId)) {
@@ -143,7 +145,7 @@ export function createHudArtsSnapshot(
 				name: art.name,
 				description: ART_DESCRIPTIONS[art.id],
 				isNew: isNewArt(art.id, known, seenArtIds),
-				practitioners: practitionersFor(roster, 'internal', art.id),
+				practitioners: practitionersFor(roster, art.id),
 				passive: passiveOf(art)
 			});
 		}
@@ -157,9 +159,12 @@ const MOVE_SLOTS: readonly MoveSlot[] = ['basic', 'technique', 'finisher'];
 /** Authored scroll copy; combat behavior stays in the engine definitions. */
 const ART_DESCRIPTIONS: Readonly<Record<ArtId, string>> = {
 	sect_sword_form: 'Balanced jian forms: measured cuts, precise thrusts and a sweeping finish.',
-	stone_palm: 'Iron palm strikes that trade reach for crushing force and break through Guard.',
-	monk_staff: 'Long staff sweeps that control a wide arc and end in a whirling blow.',
+	flowing_water_sabre: 'Flowing cuts that sweep the front and end in one heavy blow along a line.',
 	willow_darts: 'Thrown darts that strike from range and finish with a falling volley.',
+	monk_staff: 'Long staff sweeps that control a wide arc and end in a whirling blow.',
+	stone_palm: 'Iron palm strikes that trade reach for crushing force and break through Guard.',
+	cotton_palm: 'Soft palms that drain the qi of every foe they hit.',
+	vanguard_spear: 'Long thrusts that run through a whole line of foes.',
 	sect_breathing: 'Foundational breathing that deepens the qi pool and gathers steadily.',
 	iron_body: 'Hardened breath that softens blows, trading qi capacity for resilience.',
 	flowing_cloud_steps: 'Lightfoot breathing that quickens the feet and adds one step of movement.',
@@ -183,12 +188,17 @@ function passiveOf(art: InternalArtDefinition): HudArtsPassive {
 
 function practitionersFor(
 	roster: readonly RosterEntry[],
-	slot: 'external' | 'internal',
-	artId: ArtId
+	artId: InternalArtId
 ): HudArtsPractitioner[] {
 	return roster
-		.filter((entry) => (slot === 'external' ? entry.externalArtId : entry.internalArtId) === artId)
+		.filter((entry) => entry.internalArtId === artId)
 		.map((entry) => ({ discipleId: entry.discipleId, name: DISCIPLES[entry.discipleId].name }));
+}
+
+/** Every weapon belongs to exactly one disciple, so every external art has exactly one user. */
+function userOf(artId: ExternalArtId): HudArtsPractitioner {
+	const { id, name } = Object.values(DISCIPLES).find((disciple) => canUseArt(disciple.id, artId))!;
+	return { discipleId: id, name };
 }
 
 function moveCard(slot: MoveSlot, moveId: MoveId): HudArtsMoveCard {
@@ -201,6 +211,7 @@ function moveCard(slot: MoveSlot, moveId: MoveId): HudArtsMoveCard {
 		baseDamage: move.baseDamage,
 		targeting: move.targeting,
 		ignoreGuard: move.ignoreGuard,
+		qiDrain: move.qiDrain,
 		description: describeMove(move),
 		diagram: MOVE_DIAGRAMS[moveId]
 	};
@@ -210,7 +221,8 @@ function describeMove(move: MoveDefinition): string {
 	const cost = move.qiCost === 0 ? 'no qi' : `${move.qiCost} qi`;
 	const guard = move.ignoreGuard ? 'ignores Guard' : 'Guard applies';
 	const damage = `${move.baseDamage} base damage, actual varies with combat modifiers`;
-	return `${targetingText(move.targeting)}; ${damage}; ${cost}; ${guard}`;
+	const drain = move.qiDrain === 0 ? '' : `; drains ${move.qiDrain} qi from each target`;
+	return `${targetingText(move.targeting)}; ${damage}; ${cost}; ${guard}${drain}`;
 }
 
 function targetingText(targeting: MoveTargeting): string {
@@ -255,7 +267,8 @@ export function readManual(progress: ArtsProgress, itemId: ItemId): ArtsCommandR
 
 /**
  * Equips a known art into its matching slot of a joined disciple, preserving the other slot.
- * The same art is a harmless no-op; unknown arts, unlearned arts and non-members are rejected.
+ * The same art is a harmless no-op; unknown arts, unlearned arts, external arts of another weapon
+ * and non-members are rejected.
  */
 export function equipArt(
 	progress: ArtsProgress,
@@ -274,6 +287,10 @@ export function equipArt(
 
 	if (!knownArts(progress.roster, progress.learnedArtIds).has(artId)) {
 		return reject(`The sect has not learned ${found.definition.name}`);
+	}
+
+	if (found.category === 'external' && !canUseArt(discipleId, found.definition.id)) {
+		return reject(`Only ${userOf(found.definition.id).name} can use ${found.definition.name}`);
 	}
 
 	const entry = progress.roster[index];

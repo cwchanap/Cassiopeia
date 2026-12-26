@@ -239,7 +239,7 @@ function playJourney(jsonRoundTrip: boolean): Transcript {
 
 	// Round 1 — Lu: close to the hero, strike the Guard, and eat the front counter.
 	commit({ type: 'move', actorId: 'lu', cell: { x: 4, z: 1 } });
-	const luStrike = attack('lu', 'sword_cut', { x: 3, z: 1 });
+	const luStrike = attack('lu', 'drawn_blade', { x: 3, z: 1 });
 	expect(luStrike.forecast.hits).toHaveLength(1);
 	expect(luStrike.forecast.hits[0]).toMatchObject({
 		targetId: 'hero',
@@ -296,7 +296,7 @@ function playJourney(jsonRoundTrip: boolean): Transcript {
 	const flankStep = allyRoutes.find((entry) => sameCell(entry.cell, { x: 4, z: 2 }));
 	expect(flankStep?.cost).toBe(2);
 	commit({ type: 'move', actorId: 'ally', cell: { x: 4, z: 2 } });
-	const allyStrike = attack('ally', 'sword_cut', { x: 4, z: 1 });
+	const allyStrike = attack('ally', 'drawn_blade', { x: 4, z: 1 });
 	expect(allyStrike.forecast.hits[0]).toMatchObject({
 		targetId: 'lu',
 		facingPercent: 125,
@@ -309,7 +309,7 @@ function playJourney(jsonRoundTrip: boolean): Transcript {
 	]);
 
 	// Round 2 — Lu: hit the ally in the front.
-	const luHitsAlly = attack('lu', 'sword_cut', { x: 4, z: 2 });
+	const luHitsAlly = attack('lu', 'drawn_blade', { x: 4, z: 2 });
 	expect(luHitsAlly.forecast.hits[0]).toMatchObject({ targetId: 'ally', facingPercent: 100 });
 	expect(fighter(state, 'ally').health).toBe(luHitsAlly.forecast.hits[0].healthAfter);
 	endTurn('lu', 'W');
@@ -335,7 +335,7 @@ function playJourney(jsonRoundTrip: boolean): Transcript {
 	endTurn('hero', 'E');
 
 	// Round 3 — ally: another side strike.
-	const allyStrikeAgain = attack('ally', 'sword_cut', { x: 4, z: 1 });
+	const allyStrikeAgain = attack('ally', 'drawn_blade', { x: 4, z: 1 });
 	expect(allyStrikeAgain.forecast.hits[0].targetId).toBe('lu');
 	endTurn('ally', 'N');
 
@@ -398,7 +398,7 @@ function playJourney(jsonRoundTrip: boolean): Transcript {
 
 	// Round 4 — Lu: Guard is gone at turn start; strike the ally again.
 	expect(fighter(state, 'lu').guarding, 'Guard expires at the guarder turn start').toBe(false);
-	const luHitsAllyAgain = attack('lu', 'sword_cut', { x: 4, z: 2 });
+	const luHitsAllyAgain = attack('lu', 'drawn_blade', { x: 4, z: 2 });
 	expect(luHitsAllyAgain.forecast.hits[0]).toMatchObject({
 		targetId: 'ally',
 		facingPercent: 100
@@ -422,7 +422,7 @@ function playJourney(jsonRoundTrip: boolean): Transcript {
 	endTurn('hero', 'E');
 
 	// Round 5 — ally: front strike as Lu faces south.
-	const allyFinalStrike = attack('ally', 'sword_cut', { x: 4, z: 1 });
+	const allyFinalStrike = attack('ally', 'drawn_blade', { x: 4, z: 1 });
 	expect(allyFinalStrike.forecast.hits[0]).toMatchObject({
 		targetId: 'lu',
 		facingPercent: 100
@@ -430,7 +430,7 @@ function playJourney(jsonRoundTrip: boolean): Transcript {
 	endTurn('ally', 'N');
 
 	// Round 5 — Lu: one more front strike on the hero.
-	const luFinalStrike = attack('lu', 'sword_cut', { x: 3, z: 1 });
+	const luFinalStrike = attack('lu', 'drawn_blade', { x: 3, z: 1 });
 	expect(luFinalStrike.forecast.hits[0]).toMatchObject({
 		targetId: 'hero',
 		facingPercent: 100
@@ -520,7 +520,9 @@ function expectAttackMirrorsForecast(
 			passivePercent: hit.passivePercent,
 			attackPercent: hit.attackPercent,
 			healthBefore: hit.healthBefore,
-			healthAfter: hit.healthAfter
+			healthAfter: hit.healthAfter,
+			qiBefore: hit.qiBefore,
+			qiAfter: hit.qiAfter
 		});
 		expect(hit.applied).toBe(Math.min(hit.calculated, hit.healthBefore));
 		expect(hit.healthAfter).toBe(hit.healthBefore - hit.applied);

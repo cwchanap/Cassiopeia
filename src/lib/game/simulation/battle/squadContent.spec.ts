@@ -118,7 +118,7 @@ const EXPECTED_DISCIPLES: Array<{
 			maxHealth: 100,
 			power: 9,
 			agility: 10,
-			externalArtId: 'sect_sword_form',
+			externalArtId: 'flowing_water_sabre',
 			internalArtId: 'iron_body'
 		}
 	},
@@ -154,7 +154,7 @@ const EXPECTED_DISCIPLES: Array<{
 			maxHealth: 90,
 			power: 10,
 			agility: 16,
-			externalArtId: 'sect_sword_form',
+			externalArtId: 'cotton_palm',
 			internalArtId: 'flowing_cloud_steps'
 		}
 	},
@@ -166,7 +166,7 @@ const EXPECTED_DISCIPLES: Array<{
 			maxHealth: 85,
 			power: 9,
 			agility: 14,
-			externalArtId: 'willow_darts',
+			externalArtId: 'vanguard_spear',
 			internalArtId: 'sect_breathing'
 		}
 	}

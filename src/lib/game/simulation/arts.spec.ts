@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cloneRoster, ENCOUNTERS, FULL_ROSTER } from './battle';
+import { cloneRoster, ENCOUNTERS, FULL_ROSTER, joinDisciple } from './battle';
 import { equipArt, inspectArt, isNewArt, knownArts, readManual } from './arts';
 import { grantItem } from './items';
 import { createInitialGameState } from './state';
@@ -25,8 +25,11 @@ describe('arts progression', () => {
 
 		expect([...known]).toEqual([
 			'sect_sword_form',
-			'monk_staff',
+			'flowing_water_sabre',
 			'willow_darts',
+			'monk_staff',
+			'cotton_palm',
+			'vanguard_spear',
 			'sect_breathing',
 			'iron_body',
 			'flowing_cloud_steps'
@@ -61,8 +64,11 @@ describe('arts progression', () => {
 		expect(known.filter((artId) => artId === 'sect_sword_form')).toHaveLength(1);
 		expect(known).toEqual([
 			'sect_sword_form',
-			'monk_staff',
+			'flowing_water_sabre',
 			'willow_darts',
+			'monk_staff',
+			'cotton_palm',
+			'vanguard_spear',
 			'sect_breathing',
 			'iron_body',
 			'flowing_cloud_steps'
@@ -78,13 +84,15 @@ describe('arts progression', () => {
 		const state = createInitialGameState();
 		state.learnedArtIds = ['stone_palm', 'iron_body'];
 		state.roster = [
-			{ discipleId: 'hero', externalArtId: 'stone_palm', internalArtId: 'iron_body' }
+			{ discipleId: 'hero', externalArtId: 'sect_sword_form', internalArtId: 'iron_body' },
+			{ discipleId: 'lan', externalArtId: 'stone_palm', internalArtId: 'iron_body' }
 		];
 
 		const known = knownArts(state.roster, state.learnedArtIds);
 
-		// Hero starting arts stay known though both slots now field learned arts.
-		expect(known.has('sect_sword_form')).toBe(true);
+		// Starting arts stay known though Lan's slots both field learned arts.
+		expect(known.has('cotton_palm')).toBe(true);
+		expect(known.has('flowing_cloud_steps')).toBe(true);
 		expect(known.has('sect_breathing')).toBe(true);
 		expect(known.has('stone_palm')).toBe(true);
 		expect(known.has('iron_body')).toBe(true);
@@ -137,10 +145,12 @@ describe('arts progression', () => {
 	it('equips into exactly the matching slot and preserves the other', () => {
 		const state = createInitialGameState();
 		state.learnedArtIds.push('stone_palm');
+		state.roster = joinDisciple(state.roster, 'lan');
 
-		expect(equipArt(state, 'hero', 'stone_palm').accepted).toBe(true);
+		expect(equipArt(state, 'lan', 'stone_palm').accepted).toBe(true);
 		expect(state.roster).toEqual([
-			{ discipleId: 'hero', externalArtId: 'stone_palm', internalArtId: 'sect_breathing' }
+			{ discipleId: 'hero', externalArtId: 'sect_sword_form', internalArtId: 'sect_breathing' },
+			{ discipleId: 'lan', externalArtId: 'stone_palm', internalArtId: 'flowing_cloud_steps' }
 		]);
 
 		state.roster = cloneRoster(FULL_ROSTER);
@@ -169,11 +179,12 @@ describe('arts progression', () => {
 		const state = createInitialGameState();
 		// Save v4 rejects this inconsistent roster; the command contract still requires knowledge.
 		state.roster = [
-			{ discipleId: 'hero', externalArtId: 'stone_palm', internalArtId: 'sect_breathing' }
+			{ discipleId: 'hero', externalArtId: 'sect_sword_form', internalArtId: 'sect_breathing' },
+			{ discipleId: 'lan', externalArtId: 'stone_palm', internalArtId: 'flowing_cloud_steps' }
 		];
 		const before = structuredClone(state.roster);
 
-		expect(equipArt(state, 'hero', 'stone_palm').accepted).toBe(false);
+		expect(equipArt(state, 'lan', 'stone_palm').accepted).toBe(false);
 		expect(state.roster).toEqual(before);
 	});
 

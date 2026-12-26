@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { GameModeKind, HudQuickSlot } from '$lib/game/simulation/types';
 import { BATTLE_ICON_CELLS, HUD_HANZI_LABELS, ITEM_ART, atlasBackgroundPosition } from './labels';
-import type { ItemArt } from './labels';
+import type { IconArt } from './labels';
 import TechniqueBar from './TechniqueBar.svelte';
 import './hud.css';
 
@@ -16,7 +16,7 @@ const quickSlots: HudQuickSlot[] = [
 function renderBar(
 	mode: GameModeKind = 'explore',
 	isPaused = false,
-	itemArt: Record<string, ItemArt> = ITEM_ART
+	itemArt: Record<string, IconArt> = ITEM_ART
 ) {
 	const host = document.createElement('div');
 	host.className = 'hud-layer';

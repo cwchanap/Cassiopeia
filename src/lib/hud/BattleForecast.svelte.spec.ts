@@ -103,6 +103,35 @@ describe('BattleForecast', () => {
 		}
 	});
 
+	it('shows the qi a hit drains, and says nothing when a hit drains none', async () => {
+		const hud = createBattleHudWithForecast();
+		const hit = { ...hud.forecast!.hits[0], healthAfter: 40, defeated: false };
+		const combat = {
+			...hud,
+			forecast: {
+				...hud.forecast!,
+				hits: [
+					{ ...hit, qiBefore: 55, qiAfter: 35 },
+					{ ...hit, qiBefore: 8, qiAfter: 0 },
+					{ ...hit, qiBefore: 55, qiAfter: 55 },
+					{ ...hit, qiBefore: 55, qiAfter: 35, healthAfter: 0, defeated: true }
+				]
+			}
+		};
+		const host = createHudHost(1180, 720);
+		const view = render(BattleForecast, { target: host, props: { battle: combat } });
+		try {
+			const drains = [
+				...host.querySelectorAll<HTMLElement>('[data-testid="battle-forecast-hit"]')
+			].map((row) => row.querySelector('.drain')?.textContent);
+			// A defeated target's qi no longer matters, so its row stays about the defeat.
+			expect(drains).toEqual(['Qi 55 → 35', 'Qi 8 → 0', undefined, undefined]);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('shows no card for an empty, invalid, canceled or busy aim', async () => {
 		const base = createHudHost(1180, 720);
 		const hud = toHudSnapshot(

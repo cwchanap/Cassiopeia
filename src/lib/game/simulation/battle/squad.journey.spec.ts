@@ -184,7 +184,7 @@ describe('five-discipline practice journey (stepGame + real BattleIntents)', () 
 			outcome: 'victory',
 			rewards: [{ itemId: 'manual_stone_palm', count: 1 }],
 			questAdvanced: false,
-			rounds: 6
+			rounds: 4
 		});
 		expect(fighter(state, 'hero').health).toBeGreaterThan(0);
 		for (const enemy of won.battle.fighters.filter((entry) => entry.side === 'enemy')) {

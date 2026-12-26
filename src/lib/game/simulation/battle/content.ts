@@ -97,7 +97,8 @@ export const MOVES: Readonly<Record<MoveId, MoveDefinition>> = deepFreeze<
 		baseDamage: 12,
 		qiCost: 0,
 		targeting: { shape: 'single', range: 1 },
-		ignoreGuard: false
+		ignoreGuard: false,
+		qiDrain: 0
 	},
 	piercing_thrust: {
 		id: 'piercing_thrust',
@@ -106,7 +107,8 @@ export const MOVES: Readonly<Record<MoveId, MoveDefinition>> = deepFreeze<
 		baseDamage: 17,
 		qiCost: 25,
 		targeting: { shape: 'line', length: 2 },
-		ignoreGuard: false
+		ignoreGuard: false,
+		qiDrain: 0
 	},
 	cloud_sweep: {
 		id: 'cloud_sweep',
@@ -115,61 +117,38 @@ export const MOVES: Readonly<Record<MoveId, MoveDefinition>> = deepFreeze<
 		baseDamage: 24,
 		qiCost: 45,
 		targeting: { shape: 'arc' },
-		ignoreGuard: false
+		ignoreGuard: false,
+		qiDrain: 0
 	},
-	palm_strike: {
-		id: 'palm_strike',
-		name: 'Palm Strike',
-		externalArtId: 'stone_palm',
+	drawn_blade: {
+		id: 'drawn_blade',
+		name: 'Drawn Blade',
+		externalArtId: 'flowing_water_sabre',
+		baseDamage: 12,
+		qiCost: 0,
+		targeting: { shape: 'single', range: 1 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	cut_the_stream: {
+		id: 'cut_the_stream',
+		name: 'Cut the Stream',
+		externalArtId: 'flowing_water_sabre',
 		baseDamage: 15,
-		qiCost: 0,
-		targeting: { shape: 'single', range: 1 },
-		ignoreGuard: false
-	},
-	mountain_palm: {
-		id: 'mountain_palm',
-		name: 'Iron Palm',
-		externalArtId: 'stone_palm',
-		baseDamage: 23,
-		qiCost: 12,
-		targeting: { shape: 'single', range: 1 },
-		ignoreGuard: false
-	},
-	stone_breaker: {
-		id: 'stone_breaker',
-		name: 'Stone Breaker',
-		externalArtId: 'stone_palm',
-		baseDamage: 36,
-		qiCost: 35,
-		targeting: { shape: 'single', range: 1 },
-		ignoreGuard: true
-	},
-	staff_sweep: {
-		id: 'staff_sweep',
-		name: 'Staff Sweep',
-		externalArtId: 'monk_staff',
-		baseDamage: 9,
-		qiCost: 0,
+		qiCost: 22,
 		targeting: { shape: 'arc' },
-		ignoreGuard: false
+		ignoreGuard: false,
+		qiDrain: 0
 	},
-	crossing_staff: {
-		id: 'crossing_staff',
-		name: 'Crossing Staff',
-		externalArtId: 'monk_staff',
-		baseDamage: 14,
-		qiCost: 25,
-		targeting: { shape: 'arc' },
-		ignoreGuard: false
-	},
-	whirling_staff: {
-		id: 'whirling_staff',
-		name: 'Whirling Staff',
-		externalArtId: 'monk_staff',
-		baseDamage: 21,
+	cross_the_river: {
+		id: 'cross_the_river',
+		name: 'Cross the River',
+		externalArtId: 'flowing_water_sabre',
+		baseDamage: 26,
 		qiCost: 45,
-		targeting: { shape: 'arc' },
-		ignoreGuard: false
+		targeting: { shape: 'line', length: 2 },
+		ignoreGuard: false,
+		qiDrain: 0
 	},
 	dart_toss: {
 		id: 'dart_toss',
@@ -178,7 +157,8 @@ export const MOVES: Readonly<Record<MoveId, MoveDefinition>> = deepFreeze<
 		baseDamage: 7,
 		qiCost: 0,
 		targeting: { shape: 'single', range: 3 },
-		ignoreGuard: false
+		ignoreGuard: false,
+		qiDrain: 0
 	},
 	twin_darts: {
 		id: 'twin_darts',
@@ -187,7 +167,8 @@ export const MOVES: Readonly<Record<MoveId, MoveDefinition>> = deepFreeze<
 		baseDamage: 12,
 		qiCost: 20,
 		targeting: { shape: 'single', range: 4 },
-		ignoreGuard: false
+		ignoreGuard: false,
+		qiDrain: 0
 	},
 	falling_willow: {
 		id: 'falling_willow',
@@ -196,7 +177,128 @@ export const MOVES: Readonly<Record<MoveId, MoveDefinition>> = deepFreeze<
 		baseDamage: 20,
 		qiCost: 40,
 		targeting: { shape: 'single', range: 4 },
-		ignoreGuard: false
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	staff_sweep: {
+		id: 'staff_sweep',
+		name: 'Staff Sweep',
+		externalArtId: 'monk_staff',
+		baseDamage: 9,
+		qiCost: 0,
+		targeting: { shape: 'arc' },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	crossing_staff: {
+		id: 'crossing_staff',
+		name: 'Crossing Staff',
+		externalArtId: 'monk_staff',
+		baseDamage: 14,
+		qiCost: 25,
+		targeting: { shape: 'arc' },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	whirling_staff: {
+		id: 'whirling_staff',
+		name: 'Whirling Staff',
+		externalArtId: 'monk_staff',
+		baseDamage: 21,
+		qiCost: 45,
+		targeting: { shape: 'arc' },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	palm_strike: {
+		id: 'palm_strike',
+		name: 'Palm Strike',
+		externalArtId: 'stone_palm',
+		baseDamage: 15,
+		qiCost: 0,
+		targeting: { shape: 'single', range: 1 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	mountain_palm: {
+		id: 'mountain_palm',
+		name: 'Iron Palm',
+		externalArtId: 'stone_palm',
+		baseDamage: 23,
+		qiCost: 12,
+		targeting: { shape: 'single', range: 1 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	stone_breaker: {
+		id: 'stone_breaker',
+		name: 'Stone Breaker',
+		externalArtId: 'stone_palm',
+		baseDamage: 36,
+		qiCost: 35,
+		targeting: { shape: 'single', range: 1 },
+		ignoreGuard: true,
+		qiDrain: 0
+	},
+	brushing_willow: {
+		id: 'brushing_willow',
+		name: 'Brushing Willow',
+		externalArtId: 'cotton_palm',
+		baseDamage: 11,
+		qiCost: 0,
+		targeting: { shape: 'single', range: 1 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	silk_winding: {
+		id: 'silk_winding',
+		name: 'Silk Winding',
+		externalArtId: 'cotton_palm',
+		baseDamage: 15,
+		qiCost: 20,
+		targeting: { shape: 'single', range: 1 },
+		ignoreGuard: false,
+		qiDrain: 20
+	},
+	melting_snow: {
+		id: 'melting_snow',
+		name: 'Melting Snow',
+		externalArtId: 'cotton_palm',
+		baseDamage: 22,
+		qiCost: 45,
+		targeting: { shape: 'arc' },
+		ignoreGuard: false,
+		qiDrain: 20
+	},
+	lift_the_curtain: {
+		id: 'lift_the_curtain',
+		name: 'Lift the Curtain',
+		externalArtId: 'vanguard_spear',
+		baseDamage: 8,
+		qiCost: 0,
+		targeting: { shape: 'line', length: 2 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	long_drive: {
+		id: 'long_drive',
+		name: 'Long Drive',
+		externalArtId: 'vanguard_spear',
+		baseDamage: 13,
+		qiCost: 25,
+		targeting: { shape: 'line', length: 3 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	break_the_ranks: {
+		id: 'break_the_ranks',
+		name: 'Break the Ranks',
+		externalArtId: 'vanguard_spear',
+		baseDamage: 20,
+		qiCost: 45,
+		targeting: { shape: 'line', length: 4 },
+		ignoreGuard: false,
+		qiDrain: 0
 	}
 });
 
@@ -206,22 +308,44 @@ export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition
 	sect_sword_form: {
 		id: 'sect_sword_form',
 		name: 'Sect Sword Form',
+		weaponId: 'sword',
 		moves: { basic: 'sword_cut', technique: 'piercing_thrust', finisher: 'cloud_sweep' }
 	},
-	stone_palm: {
-		id: 'stone_palm',
-		name: 'Stone Palm',
-		moves: { basic: 'palm_strike', technique: 'mountain_palm', finisher: 'stone_breaker' }
-	},
-	monk_staff: {
-		id: 'monk_staff',
-		name: 'Monk Staff',
-		moves: { basic: 'staff_sweep', technique: 'crossing_staff', finisher: 'whirling_staff' }
+	flowing_water_sabre: {
+		id: 'flowing_water_sabre',
+		name: 'Flowing Water Sabre',
+		weaponId: 'sabre',
+		moves: { basic: 'drawn_blade', technique: 'cut_the_stream', finisher: 'cross_the_river' }
 	},
 	willow_darts: {
 		id: 'willow_darts',
 		name: 'Willow Darts',
+		weaponId: 'hidden_weapons',
 		moves: { basic: 'dart_toss', technique: 'twin_darts', finisher: 'falling_willow' }
+	},
+	monk_staff: {
+		id: 'monk_staff',
+		name: 'Monk Staff',
+		weaponId: 'staff',
+		moves: { basic: 'staff_sweep', technique: 'crossing_staff', finisher: 'whirling_staff' }
+	},
+	stone_palm: {
+		id: 'stone_palm',
+		name: 'Stone Palm',
+		weaponId: 'palm',
+		moves: { basic: 'palm_strike', technique: 'mountain_palm', finisher: 'stone_breaker' }
+	},
+	cotton_palm: {
+		id: 'cotton_palm',
+		name: 'Cotton Palm',
+		weaponId: 'palm',
+		moves: { basic: 'brushing_willow', technique: 'silk_winding', finisher: 'melting_snow' }
+	},
+	vanguard_spear: {
+		id: 'vanguard_spear',
+		name: 'Vanguard Spear',
+		weaponId: 'spear',
+		moves: { basic: 'lift_the_curtain', technique: 'long_drive', finisher: 'break_the_ranks' }
 	}
 });
 
@@ -278,7 +402,7 @@ export const SENIOR_BROTHER_LU_TEMPLATE: FighterTemplate = deepFreeze({
 	maxHealth: 100,
 	power: 9,
 	agility: 10,
-	externalArtId: 'sect_sword_form',
+	externalArtId: 'flowing_water_sabre',
 	internalArtId: 'sect_breathing'
 });
 

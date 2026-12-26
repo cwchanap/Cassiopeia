@@ -183,6 +183,8 @@ function expectForecastToMirror(
 			attackPercent: event.attackPercent,
 			healthBefore: event.healthBefore,
 			healthAfter: event.healthAfter,
+			qiBefore: event.qiBefore,
+			qiAfter: event.qiAfter,
 			defeated: event.healthAfter === 0
 		});
 	}
@@ -225,6 +227,8 @@ describe('single-hit projection', () => {
 					attackPercent: 100,
 					healthBefore: 100,
 					healthAfter: 88,
+					qiBefore: 100,
+					qiAfter: 100,
 					defeated: false
 				}
 			],
@@ -384,7 +388,7 @@ describe('area projection', () => {
 			{
 				sourceId: 'lu',
 				targetId: 'hero',
-				moveId: 'sword_cut',
+				moveId: 'drawn_blade',
 				calculated: 5,
 				applied: 5,
 				facingPercent: 100,
@@ -394,6 +398,8 @@ describe('area projection', () => {
 				attackPercent: 50,
 				healthBefore: 100,
 				healthAfter: 95,
+				qiBefore: 55,
+				qiAfter: 55,
 				defeated: false
 			}
 		]);
@@ -433,6 +439,8 @@ describe('lethal projections', () => {
 				attackPercent: 100,
 				healthBefore: 12,
 				healthAfter: 0,
+				qiBefore: 100,
+				qiAfter: 100,
 				defeated: true
 			}
 		]);
@@ -474,6 +482,8 @@ describe('lethal projections', () => {
 				attackPercent: 100,
 				healthBefore: 100,
 				healthAfter: 92,
+				qiBefore: 100,
+				qiAfter: 100,
 				defeated: false
 			}
 		]);
@@ -481,7 +491,7 @@ describe('lethal projections', () => {
 			{
 				sourceId: 'lu',
 				targetId: 'hero',
-				moveId: 'sword_cut',
+				moveId: 'drawn_blade',
 				calculated: 5,
 				applied: 5,
 				facingPercent: 100,
@@ -491,6 +501,8 @@ describe('lethal projections', () => {
 				attackPercent: 50,
 				healthBefore: 5,
 				healthAfter: 0,
+				qiBefore: 75,
+				qiAfter: 75,
 				defeated: true
 			}
 		]);
@@ -562,6 +574,8 @@ describe('lethal projections', () => {
 			applied: 5,
 			healthBefore: 5,
 			healthAfter: 0,
+			qiBefore: 75,
+			qiAfter: 75,
 			defeated: true
 		});
 

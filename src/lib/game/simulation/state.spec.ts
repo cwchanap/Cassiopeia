@@ -581,7 +581,12 @@ describe('wuxia simulation state', () => {
 		expect(state.seenArtIds).toEqual(seenBefore);
 
 		const known = knownArts(state.roster, state.learnedArtIds);
-		expect([...known]).toEqual(['sect_sword_form', 'sect_breathing', 'iron_body']);
+		expect([...known]).toEqual([
+			'sect_sword_form',
+			'flowing_water_sabre',
+			'sect_breathing',
+			'iron_body'
+		]);
 		expect(known.has('monk_staff')).toBe(false);
 		expect(isNewArt('iron_body', known, state.seenArtIds)).toBe(true);
 		expect(isNewArt('sect_sword_form', known, state.seenArtIds)).toBe(false);
@@ -591,18 +596,18 @@ describe('wuxia simulation state', () => {
 		const state = atSpar();
 		enterSpar(state);
 
-		// The spar captured the catalog hero at setup; the persistent entries field learned and
+		// The spar captured the catalog hero at setup; the persistent entries field learned,
 		// non-default arts by the time the victory finalizes.
-		state.learnedArtIds.push('willow_darts');
+		state.learnedArtIds.push('still_lake_method');
 		state.roster = [
-			{ discipleId: 'hero', externalArtId: 'willow_darts', internalArtId: 'sect_breathing' },
-			{ discipleId: 'lu', externalArtId: 'willow_darts', internalArtId: 'iron_body' }
+			{ discipleId: 'hero', externalArtId: 'sect_sword_form', internalArtId: 'still_lake_method' },
+			{ discipleId: 'lu', externalArtId: 'flowing_water_sabre', internalArtId: 'still_lake_method' }
 		];
 		winSpar(state);
 
 		expect(state.roster).toEqual([
-			{ discipleId: 'hero', externalArtId: 'willow_darts', internalArtId: 'sect_breathing' },
-			{ discipleId: 'lu', externalArtId: 'willow_darts', internalArtId: 'iron_body' }
+			{ discipleId: 'hero', externalArtId: 'sect_sword_form', internalArtId: 'still_lake_method' },
+			{ discipleId: 'lu', externalArtId: 'flowing_water_sabre', internalArtId: 'still_lake_method' }
 		]);
 	});
 
@@ -646,7 +651,7 @@ describe('wuxia simulation state', () => {
 		const session = battleState(state);
 		expect(session.battle.outcome).toBe('victory');
 		expect(session.battle.round).toBe(5);
-		expect(session.shown.fighters.hero.health).toBe(24);
+		expect(session.shown.fighters.hero.health).toBe(23);
 		expect(session.shown.fighters.lu.health).toBe(0);
 		expect(session.result?.outcome).toBe('victory');
 		expect(session.result?.rewards).toEqual([{ itemId: 'reinforced_training_robe', count: 1 }]);
@@ -656,7 +661,7 @@ describe('wuxia simulation state', () => {
 		expect(toHudSnapshot(state).battle?.remainingFoes).toBe(0);
 		// The result scroll suppresses the board panels, so final HP lives at the snapshot boundary.
 		expect(toHudSnapshot(state).battle?.fighters.hero).toMatchObject({
-			health: 24,
+			health: 23,
 			maxHealth: 110
 		});
 		expect(toHudSnapshot(state).battle?.fighters.lu).toMatchObject({ health: 0, maxHealth: 100 });
@@ -3803,8 +3808,9 @@ describe('village overlay state machine', () => {
 		expect(state.seenArtIds).toContain('stone_palm');
 		expect(state.itemFeedback).toBe('Inspected Stone Palm');
 
-		stepGame(state, idleInput, 0, [{ type: 'equipArt', discipleId: 'hero', artId: 'stone_palm' }]);
-		expect(state.roster.find((entry) => entry.discipleId === 'hero')?.externalArtId).toBe(
+		state.roster = joinDisciple(state.roster, 'lan');
+		stepGame(state, idleInput, 0, [{ type: 'equipArt', discipleId: 'lan', artId: 'stone_palm' }]);
+		expect(state.roster.find((entry) => entry.discipleId === 'lan')?.externalArtId).toBe(
 			'stone_palm'
 		);
 		expect(state.itemFeedback).toBe('Equipped Stone Palm');

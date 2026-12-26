@@ -373,15 +373,15 @@ describe('quest line unlocks', () => {
 
 		const three = lineState(complete, [
 			{ discipleId: 'hero', externalArtId: 'sect_sword_form', internalArtId: 'sect_breathing' },
-			{ discipleId: 'lu', externalArtId: 'monk_staff', internalArtId: 'iron_body' },
+			{ discipleId: 'lu', externalArtId: 'flowing_water_sabre', internalArtId: 'iron_body' },
 			{ discipleId: 'mei', externalArtId: 'willow_darts', internalArtId: 'flowing_cloud_steps' },
-			{ discipleId: 'shi', externalArtId: 'stone_palm', internalArtId: 'iron_body' }
+			{ discipleId: 'shi', externalArtId: 'monk_staff', internalArtId: 'iron_body' }
 		]);
 		expect(isQuestLineOpen(bandits, three)).toBe(false);
 
 		const four = lineState(complete, [
 			...cloneRoster(three.roster),
-			{ discipleId: 'lan', externalArtId: 'sect_sword_form', internalArtId: 'sect_breathing' }
+			{ discipleId: 'lan', externalArtId: 'cotton_palm', internalArtId: 'sect_breathing' }
 		]);
 		expect(isQuestLineOpen(bandits, four)).toBe(true);
 	});
@@ -390,10 +390,10 @@ describe('quest line unlocks', () => {
 		const bandits = QUEST_LINES[4];
 		const state = lineState({ stepIndex: 0, stepProgress: 0 }, [
 			{ discipleId: 'hero', externalArtId: 'sect_sword_form', internalArtId: 'sect_breathing' },
-			{ discipleId: 'lu', externalArtId: 'monk_staff', internalArtId: 'iron_body' },
+			{ discipleId: 'lu', externalArtId: 'flowing_water_sabre', internalArtId: 'iron_body' },
 			{ discipleId: 'mei', externalArtId: 'willow_darts', internalArtId: 'flowing_cloud_steps' },
-			{ discipleId: 'shi', externalArtId: 'stone_palm', internalArtId: 'iron_body' },
-			{ discipleId: 'lan', externalArtId: 'sect_sword_form', internalArtId: 'sect_breathing' }
+			{ discipleId: 'shi', externalArtId: 'monk_staff', internalArtId: 'iron_body' },
+			{ discipleId: 'lan', externalArtId: 'cotton_palm', internalArtId: 'sect_breathing' }
 		]);
 
 		expect(isQuestLineOpen(bandits, state)).toBe(false);
@@ -548,11 +548,11 @@ describe('trackedQuest', () => {
 	it('returns null when the first day is done and every line is closed', () => {
 		const state = lineState({ stepIndex: QUEST_STEPS.length, stepProgress: 0 }, [
 			{ discipleId: 'hero', externalArtId: 'sect_sword_form', internalArtId: 'sect_breathing' },
-			{ discipleId: 'lu', externalArtId: 'monk_staff', internalArtId: 'iron_body' },
+			{ discipleId: 'lu', externalArtId: 'flowing_water_sabre', internalArtId: 'iron_body' },
 			{ discipleId: 'mei', externalArtId: 'willow_darts', internalArtId: 'flowing_cloud_steps' },
-			{ discipleId: 'shi', externalArtId: 'stone_palm', internalArtId: 'iron_body' },
-			{ discipleId: 'lan', externalArtId: 'sect_sword_form', internalArtId: 'sect_breathing' },
-			{ discipleId: 'tao', externalArtId: 'willow_darts', internalArtId: 'flowing_cloud_steps' }
+			{ discipleId: 'shi', externalArtId: 'monk_staff', internalArtId: 'iron_body' },
+			{ discipleId: 'lan', externalArtId: 'cotton_palm', internalArtId: 'sect_breathing' },
+			{ discipleId: 'tao', externalArtId: 'vanguard_spear', internalArtId: 'flowing_cloud_steps' }
 		]);
 		state.questLines = {
 			...createInitialQuestLines(),

@@ -536,6 +536,8 @@ function forecastHit(
 		attackPercent: event.attackPercent,
 		healthBefore: event.healthBefore,
 		healthAfter: event.healthAfter,
+		qiBefore: event.qiBefore,
+		qiAfter: event.qiAfter,
 		defeated: event.healthAfter === 0
 	};
 }
@@ -729,7 +731,8 @@ function resolveAttack(
 		resolveHit(state, events, actor, defender, {
 			baseDamage: move.baseDamage,
 			attackPercent: 100,
-			ignoreGuard: move.ignoreGuard
+			ignoreGuard: move.ignoreGuard,
+			qiDrain: move.qiDrain
 		});
 	}
 
@@ -754,6 +757,7 @@ function resolveAttack(
 				baseDamage: basic.baseDamage,
 				attackPercent: COUNTER_ATTACK_PERCENT,
 				ignoreGuard: false,
+				qiDrain: basic.qiDrain,
 				facingPercent: FRONT_FACING_PERCENT
 			});
 			if (finishIfTerminal(state, events)) {
@@ -776,6 +780,7 @@ type HitOptions = {
 	baseDamage: number;
 	attackPercent: number;
 	ignoreGuard: boolean;
+	qiDrain: number;
 	/** Counters always read as front, whatever the recipient's stored facing is. */
 	facingPercent?: number;
 };
@@ -804,6 +809,8 @@ function resolveHit(
 	const healthBefore = target.health;
 	const applied = Math.min(calculated, healthBefore);
 	target.health = healthBefore - applied;
+	const qiBefore = target.qi;
+	target.qi = Math.max(0, qiBefore - options.qiDrain);
 	events.push({
 		type: 'damaged',
 		sourceId: source.id,
@@ -816,7 +823,9 @@ function resolveHit(
 		passivePercent,
 		attackPercent: options.attackPercent,
 		healthBefore,
-		healthAfter: target.health
+		healthAfter: target.health,
+		qiBefore,
+		qiAfter: target.qi
 	});
 	if (target.health === 0) {
 		events.push({ type: 'defeated', fighterId: target.id });

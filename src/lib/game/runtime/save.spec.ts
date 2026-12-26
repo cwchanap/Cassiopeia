@@ -107,7 +107,7 @@ describe('game progress save adapter', () => {
 		const items = createStarterItemProgress();
 		items.inventory.lesser_healing_pill = 9;
 		const roster = cloneRoster(FULL_ROSTER);
-		roster[1] = { ...roster[1], externalArtId: 'willow_darts' };
+		roster[4] = { ...roster[4], externalArtId: 'stone_palm' };
 		const learnedArtIds: ArtId[] = ['stone_palm'];
 		const seenArtIds: ArtId[] = ['stone_palm', 'sect_sword_form'];
 		// A mid-errand line and a completed line both have to survive verbatim.
@@ -234,10 +234,10 @@ describe('game progress save adapter', () => {
 				quest: { stepIndex: 1, stepProgress: 0 },
 				questLines: freshQuestLines(),
 				roster: [
-					{ discipleId: 'lu', externalArtId: 'sect_sword_form', internalArtId: 'iron_body' },
-					{ discipleId: 'hero', externalArtId: 'willow_darts', internalArtId: 'sect_breathing' }
+					{ discipleId: 'lan', externalArtId: 'stone_palm', internalArtId: 'iron_body' },
+					{ discipleId: 'hero', externalArtId: 'sect_sword_form', internalArtId: 'iron_body' }
 				],
-				learnedArtIds: ['willow_darts'],
+				learnedArtIds: ['stone_palm', 'iron_body'],
 				seenArtIds: [],
 				firstWinsClaimed: []
 			})
@@ -251,10 +251,10 @@ describe('game progress save adapter', () => {
 		expect(progress.quest).toEqual({ stepIndex: 1, stepProgress: 0 });
 		// Saved arts survive, and entries come back in catalog order regardless of save order.
 		expect(progress.roster).toEqual([
-			{ discipleId: 'hero', externalArtId: 'willow_darts', internalArtId: 'sect_breathing' },
-			{ discipleId: 'lu', externalArtId: 'sect_sword_form', internalArtId: 'iron_body' }
+			{ discipleId: 'hero', externalArtId: 'sect_sword_form', internalArtId: 'iron_body' },
+			{ discipleId: 'lan', externalArtId: 'stone_palm', internalArtId: 'iron_body' }
 		]);
-		expect(progress.learnedArtIds).toEqual(['willow_darts']);
+		expect(progress.learnedArtIds).toEqual(['stone_palm', 'iron_body']);
 	});
 
 	it('restores a completed quest with the full roster', () => {
@@ -297,7 +297,7 @@ describe('game progress save adapter', () => {
 			)
 		});
 
-		expect(loadGameProgress(storage).seenArtIds).toEqual(['monk_staff', 'willow_darts']);
+		expect(loadGameProgress(storage).seenArtIds).toEqual(['willow_darts', 'monk_staff']);
 	});
 
 	it('accepts a claimed first-day spar even though it has no first-win rewards', () => {
@@ -328,7 +328,8 @@ describe('game progress save adapter', () => {
 	it('rejects a roster whose equipped art is absent from the derived library', () => {
 		const unknownEquip = validSave({
 			roster: [
-				{ discipleId: 'hero', externalArtId: 'willow_darts', internalArtId: 'sect_breathing' }
+				{ discipleId: 'hero', externalArtId: 'sect_sword_form', internalArtId: 'sect_breathing' },
+				{ discipleId: 'lan', externalArtId: 'stone_palm', internalArtId: 'flowing_cloud_steps' }
 			]
 		});
 		expectFreshStart(
@@ -337,15 +338,16 @@ describe('game progress save adapter', () => {
 
 		const learnedEquip = validSave({
 			roster: [
-				{ discipleId: 'hero', externalArtId: 'willow_darts', internalArtId: 'sect_breathing' }
+				{ discipleId: 'hero', externalArtId: 'sect_sword_form', internalArtId: 'sect_breathing' },
+				{ discipleId: 'lan', externalArtId: 'stone_palm', internalArtId: 'flowing_cloud_steps' }
 			],
-			learnedArtIds: ['willow_darts']
+			learnedArtIds: ['stone_palm']
 		});
 		const progress = loadGameProgress(
 			createMemoryStorage({ [GAME_SAVE_KEY]: JSON.stringify(learnedEquip) })
 		);
-		expect(progress.roster[0].externalArtId).toBe('willow_darts');
-		expect(progress.learnedArtIds).toEqual(['willow_darts']);
+		expect(progress.roster[1].externalArtId).toBe('stone_palm');
+		expect(progress.learnedArtIds).toEqual(['stone_palm']);
 	});
 
 	it('ignores the v4 save key without migrating it', () => {

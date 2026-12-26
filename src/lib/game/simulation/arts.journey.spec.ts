@@ -78,15 +78,11 @@ function cursor(dx: number, dz: number): BattleIntent {
 }
 
 function moveTo(state: GameState, x: number, z: number): BattleIntent[] {
-	const hero = fighter(state, combat(state).battle.heroId);
+	const { cell } = fighter(state, getTurnOrder(combat(state).battle).activeId!);
 	return [
 		{ type: 'moveMode' },
-		...Array.from({ length: Math.abs(x - hero.cell.x) }, () =>
-			cursor(Math.sign(x - hero.cell.x), 0)
-		),
-		...Array.from({ length: Math.abs(z - hero.cell.z) }, () =>
-			cursor(0, Math.sign(z - hero.cell.z))
-		),
+		...Array.from({ length: Math.abs(x - cell.x) }, () => cursor(Math.sign(x - cell.x), 0)),
+		...Array.from({ length: Math.abs(z - cell.z) }, () => cursor(0, Math.sign(z - cell.z))),
 		{ type: 'confirm' }
 	];
 }
@@ -244,7 +240,7 @@ function eventsOfType<T extends BattleEvent['type']>(
 }
 
 describe('arts manual journey (award to use, replay, defeat and reload)', () => {
-	it('grants once, learns and equips Stone Palm, fights with it, loses without a second grant and survives reload', () => {
+	it('grants once, learns Stone Palm, lets only Lan equip it and fight with it, loses without a second grant and survives reload', () => {
 		const state = firstDayState();
 		expect(state.roster).toEqual(cloneRoster(DEFAULT_HERO_ROSTER));
 		expect([...knownArts(state.roster, state.learnedArtIds)]).toEqual([
@@ -319,26 +315,38 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 		expect(state.learnedArtIds).toEqual(['stone_palm']);
 		expect(state.seenArtIds).toContain('stone_palm');
 
-		// Equip the learned art into the hero's external slot.
+		// Only Lan fights with her palms, so the hero is refused and Lan's external slot takes it.
 		send(state, [{ type: 'return' }]);
-		expect(equipArt(state, 'hero', 'stone_palm')).toMatchObject({
+		expect(equipArt(state, 'hero', 'stone_palm')).toEqual({
+			accepted: false,
+			message: 'Only Sister Lan can use Stone Palm'
+		});
+		expect(equipArt(state, 'lan', 'stone_palm')).toMatchObject({
 			accepted: true,
 			message: 'Equipped Stone Palm'
 		});
-		expect(state.roster.find((entry) => entry.discipleId === 'hero')).toMatchObject({
+		expect(state.roster.find((entry) => entry.discipleId === 'lan')).toMatchObject({
 			externalArtId: 'stone_palm'
 		});
 
-		// Award-to-use: the deployed hero card and action bar show the equipped art and costs.
+		// Award-to-use: Lan's deployment card and action bar show the equipped art and costs.
 		enterPractice(state);
-		const heroCard = toHudSnapshot(state).deployment?.roster.find(
-			(card) => card.discipleId === 'hero'
+		const lanCard = toHudSnapshot(state).deployment?.roster.find(
+			(card) => card.discipleId === 'lan'
 		);
-		expect(heroCard).toMatchObject({
+		expect(lanCard).toMatchObject({
 			externalArtId: 'stone_palm',
 			externalArtName: 'Stone Palm'
 		});
+		send(state, [
+			{ type: 'selectDisciple', discipleId: 'lan' },
+			{ type: 'clickCell', cell: { x: 2, z: 3 } }
+		]);
 		send(state, [{ type: 'beginBattle' }]);
+		waitForActor(state, 1, 'hero');
+		send(state, [{ type: 'guard' }]);
+		send(state, [{ type: 'confirm' }]);
+		waitForActor(state, 1, 'lan');
 		expect(toHudSnapshot(state).battle?.moves.map((move) => [move.name, move.qiCost])).toEqual([
 			['Palm Strike', 0],
 			['Iron Palm', 12],
@@ -348,13 +356,13 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 		// Step next to the middle palm and land the free Palm Strike; the presentation drains.
 		const target = fighter(state, 'practice_palm_2');
 		const healthBefore = target.health;
-		const qiBefore = fighter(state, 'hero').qi;
+		const qiBefore = fighter(state, 'lan').qi;
 		send(state, moveTo(state, 4, 3));
-		expect(fighter(state, 'hero').cell).toEqual({ x: 4, z: 3 });
+		expect(fighter(state, 'lan').cell).toEqual({ x: 4, z: 3 });
 		send(state, [{ type: 'selectMove', slot: 'basic' }, { type: 'confirm' }]);
 		drain(state);
 		expect(fighter(state, 'practice_palm_2').health).toBeLessThan(healthBefore);
-		expect(fighter(state, 'hero').qi).toBe(qiBefore);
+		expect(fighter(state, 'lan').qi).toBe(qiBefore);
 		expect(combat(state).shown.fighters.practice_palm_2.health).toBe(
 			fighter(state, 'practice_palm_2').health
 		);
@@ -366,7 +374,7 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 			const session = combat(state);
 			if (session.pending.length > 0) {
 				stepGame(state, idleInput, frame);
-			} else if (getTurnOrder(session.battle).activeId !== 'hero') {
+			} else if (!['hero', 'lan'].includes(getTurnOrder(session.battle).activeId ?? '')) {
 				stepGame(state, idleInput, frame);
 			} else if (session.selection.mode === 'facing') {
 				stepGame(state, battleInput([{ type: 'confirm' }]), frame);
@@ -383,7 +391,7 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 		expect(state.firstWinsClaimed).toEqual(['practice_spar']);
 		expect(state.learnedArtIds).toEqual(['stone_palm']);
 		expect(state.seenArtIds).toContain('stone_palm');
-		expect(state.roster.find((entry) => entry.discipleId === 'hero')).toMatchObject({
+		expect(state.roster.find((entry) => entry.discipleId === 'lan')).toMatchObject({
 			externalArtId: 'stone_palm'
 		});
 
@@ -399,7 +407,7 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 		expect(progress.seenArtIds).toContain('stone_palm');
 		expect(progress.firstWinsClaimed).toEqual(['practice_spar']);
 		expect(progress.items.inventory.manual_stone_palm).toBeUndefined();
-		expect(progress.roster.find((entry) => entry.discipleId === 'hero')).toMatchObject({
+		expect(progress.roster.find((entry) => entry.discipleId === 'lan')).toMatchObject({
 			externalArtId: 'stone_palm'
 		});
 
@@ -419,16 +427,16 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 		expect(reloadedKnown.has('stone_palm')).toBe(true);
 		expect(isNewArt('stone_palm', reloadedKnown, reloaded.seenArtIds)).toBe(false);
 
-		// The reloaded, equipped hero spends real qi on Iron Palm and Stone Breaker bypasses Guard.
+		// The reloaded Lan spends real qi on Iron Palm and Stone Breaker bypasses Guard.
 		const template = allyTemplate(
-			reloaded.roster.find((entry) => entry.discipleId === 'hero')!,
+			reloaded.roster.find((entry) => entry.discipleId === 'lan')!,
 			reloaded.items
 		);
 		expect(template.externalArtId).toBe('stone_palm');
 		const setup: BattleSetup = {
 			terrain: ['.....', '.....', '.....', '.....', '.....'],
 			fighters: [
-				{ id: 'hero', side: 'squad', template, cell: { x: 0, z: 0 }, facing: 'E' },
+				{ id: 'lan', side: 'squad', template, cell: { x: 0, z: 0 }, facing: 'E' },
 				{
 					id: 'rival',
 					side: 'enemy',
@@ -437,42 +445,42 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 					facing: 'W'
 				}
 			],
-			heroId: 'hero'
+			heroId: 'lan'
 		};
 		let duel = createBattle(setup).state;
 
 		// The rival guards on its own turn; a normal Iron Palm is halved by Guard.
-		duel = apply(duel, { type: 'guard', actorId: 'hero' }).state;
-		duel = apply(duel, { type: 'endTurn', actorId: 'hero', facing: 'E' }).state;
+		duel = apply(duel, { type: 'guard', actorId: 'lan' }).state;
+		duel = apply(duel, { type: 'endTurn', actorId: 'lan', facing: 'E' }).state;
 		expect(getTurnOrder(duel).activeId).toBe('rival');
 		duel = apply(duel, { type: 'guard', actorId: 'rival' }).state;
 		expect(fighterOf(duel, 'rival').guarding).toBe(true);
 		duel = apply(duel, { type: 'endTurn', actorId: 'rival', facing: 'W' }).state;
-		expect(getTurnOrder(duel).activeId).toBe('hero');
+		expect(getTurnOrder(duel).activeId).toBe('lan');
 
-		const ironQi = fighterOf(duel, 'hero').qi;
+		const ironQi = fighterOf(duel, 'lan').qi;
 		const iron = apply(duel, {
 			type: 'useMove',
-			actorId: 'hero',
+			actorId: 'lan',
 			moveId: 'mountain_palm',
 			aim: { x: 1, z: 0 }
 		});
 		duel = iron.state;
 		const [ironHit] = eventsOfType(iron.events, 'damaged');
 		expect(ironHit).toMatchObject({ targetId: 'rival', guardPercent: 50 });
-		expect(fighterOf(duel, 'hero').qi).toBe(ironQi - MOVES.mountain_palm.qiCost);
+		expect(fighterOf(duel, 'lan').qi).toBe(ironQi - MOVES.mountain_palm.qiCost);
 
 		// The rival re-guards; Stone Breaker bypasses Guard's reduction and its counter.
-		duel = apply(duel, { type: 'endTurn', actorId: 'hero', facing: 'E' }).state;
+		duel = apply(duel, { type: 'endTurn', actorId: 'lan', facing: 'E' }).state;
 		duel = apply(duel, { type: 'guard', actorId: 'rival' }).state;
 		duel = apply(duel, { type: 'endTurn', actorId: 'rival', facing: 'W' }).state;
 		expect(fighterOf(duel, 'rival').guarding).toBe(true);
 		expect(MOVES.stone_breaker).toMatchObject({ qiCost: 35, ignoreGuard: true });
 
-		const breakerQi = fighterOf(duel, 'hero').qi;
+		const breakerQi = fighterOf(duel, 'lan').qi;
 		const breaker = apply(duel, {
 			type: 'useMove',
-			actorId: 'hero',
+			actorId: 'lan',
 			moveId: 'stone_breaker',
 			aim: { x: 1, z: 0 }
 		});
@@ -481,7 +489,7 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 		expect(breakerHit).toMatchObject({ targetId: 'rival', guardPercent: 100 });
 		expect(breakerHit.calculated).toBeGreaterThan(ironHit.calculated);
 		expect(eventsOfType(breaker.events, 'countered')).toEqual([]);
-		expect(fighterOf(duel, 'hero').qi).toBe(breakerQi - MOVES.stone_breaker.qiCost);
+		expect(fighterOf(duel, 'lan').qi).toBe(breakerQi - MOVES.stone_breaker.qiCost);
 		expect(fighterOf(duel, 'rival').health).toBe(200 - ironHit.applied - breakerHit.applied);
 		expect(duel.outcome).toBe('ongoing');
 	}, 30000);

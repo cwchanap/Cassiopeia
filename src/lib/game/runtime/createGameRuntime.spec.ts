@@ -225,7 +225,7 @@ describe('game runtime progress persistence', () => {
 
 	it('loads the saved roster, library, seen arts and claims and writes them with changed progress', () => {
 		const roster = cloneRoster(FULL_ROSTER);
-		roster[1] = { ...roster[1], externalArtId: 'willow_darts' };
+		roster[4] = { ...roster[4], externalArtId: 'stone_palm' };
 		const learnedArtIds: GameProgress['learnedArtIds'] = ['stone_palm'];
 		const seenArtIds: GameProgress['seenArtIds'] = ['sect_sword_form', 'stone_palm'];
 		const firstWinsClaimed: GameProgress['firstWinsClaimed'] = ['practice_spar'];

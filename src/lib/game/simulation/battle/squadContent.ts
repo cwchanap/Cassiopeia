@@ -20,7 +20,8 @@ import type {
 	Facing,
 	FighterSetup,
 	FighterTemplate,
-	InternalArtId
+	InternalArtId,
+	WeaponId
 } from './types';
 
 /** Closed identities for the six playable disciples; the catalog is keyed by the same union. */
@@ -41,6 +42,8 @@ export type Disciple = {
 	readonly shortName: string;
 	/** Procedural actor / model tint used when the disciple has no authored model. */
 	readonly tint: number;
+	/** Lifelong discipline: the only external arts this disciple can use are of this weapon. */
+	readonly weaponId: WeaponId;
 	readonly template: FighterTemplate;
 };
 
@@ -101,6 +104,7 @@ export const DISCIPLES: Readonly<Record<DiscipleId, Disciple>> = deepFreeze({
 		name: 'Initiate',
 		shortName: 'You',
 		tint: 0xf4eee4,
+		weaponId: 'sword',
 		template: SECT_HERO_TEMPLATE
 	},
 	lu: {
@@ -108,11 +112,12 @@ export const DISCIPLES: Readonly<Record<DiscipleId, Disciple>> = deepFreeze({
 		name: 'Senior Brother Lu',
 		shortName: 'Lu',
 		tint: 0x33413b,
+		weaponId: 'sabre',
 		template: {
 			maxHealth: 100,
 			power: 9,
 			agility: 10,
-			externalArtId: 'sect_sword_form',
+			externalArtId: 'flowing_water_sabre',
 			internalArtId: 'iron_body'
 		}
 	},
@@ -121,6 +126,7 @@ export const DISCIPLES: Readonly<Record<DiscipleId, Disciple>> = deepFreeze({
 		name: 'Junior Sister Mei',
 		shortName: 'Mei',
 		tint: 0x7a5560,
+		weaponId: 'hidden_weapons',
 		template: {
 			maxHealth: 80,
 			power: 9,
@@ -134,6 +140,7 @@ export const DISCIPLES: Readonly<Record<DiscipleId, Disciple>> = deepFreeze({
 		name: 'Brother Shi',
 		shortName: 'Shi',
 		tint: 0x6e5f49,
+		weaponId: 'staff',
 		template: {
 			maxHealth: 115,
 			power: 10,
@@ -147,11 +154,12 @@ export const DISCIPLES: Readonly<Record<DiscipleId, Disciple>> = deepFreeze({
 		name: 'Sister Lan',
 		shortName: 'Lan',
 		tint: 0x54617a,
+		weaponId: 'palm',
 		template: {
 			maxHealth: 90,
 			power: 10,
 			agility: 16,
-			externalArtId: 'sect_sword_form',
+			externalArtId: 'cotton_palm',
 			internalArtId: 'flowing_cloud_steps'
 		}
 	},
@@ -160,15 +168,21 @@ export const DISCIPLES: Readonly<Record<DiscipleId, Disciple>> = deepFreeze({
 		name: 'Brother Tao',
 		shortName: 'Tao',
 		tint: 0x6a796c,
+		weaponId: 'spear',
 		template: {
 			maxHealth: 85,
 			power: 9,
 			agility: 14,
-			externalArtId: 'willow_darts',
+			externalArtId: 'vanguard_spear',
 			internalArtId: 'sect_breathing'
 		}
 	}
 });
+
+/** The one rule for who can use an external art; equipping and saved rosters both ask it. */
+export function canUseArt(discipleId: DiscipleId, artId: ExternalArtId): boolean {
+	return DISCIPLES[discipleId].weaponId === EXTERNAL_ARTS[artId].weaponId;
+}
 
 /** A fresh save starts with only the hero; quest completion adds the other catalog entries. */
 export const DEFAULT_HERO_ROSTER: readonly RosterEntry[] = deepFreeze([
@@ -235,7 +249,8 @@ function copyRoster(roster: readonly RosterEntry[]): RosterEntry[] {
 
 /**
  * Save-boundary parser: known unique disciple IDs in catalog order, known arts in their own
- * category, and the hero always present. Any violation rejects the whole roster.
+ * category, external arts of the disciple's own weapon, and the hero always present. Any violation
+ * rejects the whole roster.
  */
 export function parseRoster(raw: unknown): RosterEntry[] | null {
 	if (!Array.isArray(raw) || raw.length === 0) {
@@ -252,6 +267,7 @@ export function parseRoster(raw: unknown): RosterEntry[] | null {
 			!isDiscipleId(discipleId) ||
 			!isExternalArtId(externalArtId) ||
 			!isInternalArtId(internalArtId) ||
+			!canUseArt(discipleId, externalArtId) ||
 			parsed.has(discipleId)
 		) {
 			return null;

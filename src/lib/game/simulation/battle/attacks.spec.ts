@@ -37,8 +37,9 @@ function placement(id: string, cell: Cell, options: PlacementOptions = {}): Figh
 	};
 }
 
+/** Lu's stats with the sect sword: these rules tests read against sword moves on both sides. */
 function luTemplate(overrides: Partial<FighterTemplate> = {}): Partial<FighterTemplate> {
-	return { ...SENIOR_BROTHER_LU_TEMPLATE, ...overrides };
+	return { ...SENIOR_BROTHER_LU_TEMPLATE, externalArtId: 'sect_sword_form', ...overrides };
 }
 
 function setup(fighters: FighterSetup[], overrides: Partial<BattleSetup> = {}): BattleSetup {
@@ -1140,7 +1141,7 @@ describe('getMoveTargets', () => {
 	});
 });
 
-describe('all twelve starter moves through the data path', () => {
+describe('every authored move through the data path', () => {
 	const cases = (Object.keys(EXTERNAL_ARTS) as ExternalArtId[]).flatMap((externalArtId) =>
 		(Object.keys(EXTERNAL_ARTS[externalArtId].moves) as MoveSlot[]).map(
 			(slot) =>
@@ -1184,8 +1185,9 @@ describe('all twelve starter moves through the data path', () => {
 				: move.targeting.shape === 'line'
 					? [
 							{ x: 2, z: 1 },
-							{ x: 3, z: 1 }
-						]
+							{ x: 3, z: 1 },
+							{ x: 4, z: 1 }
+						].slice(0, move.targeting.length)
 					: [{ x: 2, z: 1 }];
 
 		expect(attacked).toMatchObject({

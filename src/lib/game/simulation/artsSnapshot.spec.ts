@@ -58,8 +58,11 @@ describe('hud arts snapshot', () => {
 
 		expect(library.external.map((entry) => entry.artId)).toEqual([
 			'sect_sword_form',
+			'flowing_water_sabre',
+			'willow_darts',
 			'monk_staff',
-			'willow_darts'
+			'cotton_palm',
+			'vanguard_spear'
 		]);
 		expect(library.internal.map((entry) => entry.artId)).toEqual([
 			'sect_breathing',
@@ -70,18 +73,13 @@ describe('hud arts snapshot', () => {
 		const sword = library.external[0];
 		expect(sword.isNew).toBe(false);
 		expect(sword.description).toBeTruthy();
-		expect(sword.practitioners).toEqual([
-			{ discipleId: 'hero', name: 'Initiate' },
-			{ discipleId: 'lu', name: 'Senior Brother Lu' },
-			{ discipleId: 'lan', name: 'Sister Lan' }
-		]);
+		expect(sword.weaponId).toBe('sword');
+		expect(sword.user).toEqual({ discipleId: 'hero', name: 'Initiate' });
 
 		const willow = library.external[2];
 		expect(willow.isNew).toBe(true);
-		expect(willow.practitioners).toEqual([
-			{ discipleId: 'mei', name: 'Junior Sister Mei' },
-			{ discipleId: 'tao', name: 'Brother Tao' }
-		]);
+		expect(willow.weaponId).toBe('hidden_weapons');
+		expect(willow.user).toEqual({ discipleId: 'mei', name: 'Junior Sister Mei' });
 		expect(willow.moves.map((move) => move.moveId)).toEqual([
 			EXTERNAL_ARTS.willow_darts.moves.basic,
 			EXTERNAL_ARTS.willow_darts.moves.technique,
@@ -99,6 +97,10 @@ describe('hud arts snapshot', () => {
 		const iron = library.internal[1];
 		expect(iron.isNew).toBe(true);
 		expect(iron.description).toBeTruthy();
+		expect(iron.practitioners).toEqual([
+			{ discipleId: 'lu', name: 'Senior Brother Lu' },
+			{ discipleId: 'shi', name: 'Brother Shi' }
+		]);
 		expect(iron.passive).toEqual({
 			maxQi: 70,
 			qiRegen: 8,
@@ -110,21 +112,22 @@ describe('hud arts snapshot', () => {
 
 	it('selects move cards by external art without changing any sheet', () => {
 		const state = fullRosterState();
-		const heroBefore = toHudSnapshot(state).arts!.roster[0];
+		state.learnedArtIds.push('stone_palm');
+		const lanBefore = toHudSnapshot(state).arts!.roster[4];
 
-		state.roster[0] = { ...state.roster[0], externalArtId: 'willow_darts' };
+		state.roster[4] = { ...state.roster[4], externalArtId: 'stone_palm' };
 		const after = toHudSnapshot(state).arts!;
-		const heroAfter = after.roster[0];
+		const lanAfter = after.roster[4];
 
-		expect(heroAfter.externalArtName).toBe('Willow Darts');
-		expect(heroAfter.sheet).toEqual(heroBefore.sheet);
-		expect(heroAfter.internalSheets).toEqual(heroBefore.internalSheets);
+		expect(lanAfter.externalArtName).toBe('Stone Palm');
+		expect(lanAfter.sheet).toEqual(lanBefore.sheet);
+		expect(lanAfter.internalSheets).toEqual(lanBefore.internalSheets);
 
-		const willow = after.library.external.find((entry) => entry.artId === 'willow_darts')!;
-		expect(willow.moves.map((move) => move.moveId)).toEqual([
-			EXTERNAL_ARTS.willow_darts.moves.basic,
-			EXTERNAL_ARTS.willow_darts.moves.technique,
-			EXTERNAL_ARTS.willow_darts.moves.finisher
+		const palm = after.library.external.find((entry) => entry.artId === 'stone_palm')!;
+		expect(palm.moves.map((move) => move.moveId)).toEqual([
+			EXTERNAL_ARTS.stone_palm.moves.basic,
+			EXTERNAL_ARTS.stone_palm.moves.technique,
+			EXTERNAL_ARTS.stone_palm.moves.finisher
 		]);
 	});
 
@@ -194,13 +197,13 @@ describe('hud arts snapshot', () => {
 		expect(Object.isFrozen(arts.roster)).toBe(true);
 		expect(Object.isFrozen(arts.roster[0].sheet)).toBe(true);
 		expect(Object.isFrozen(arts.library.external)).toBe(true);
-		expect(Object.isFrozen(arts.library.external[0].practitioners)).toBe(true);
+		expect(Object.isFrozen(arts.library.internal[0].practitioners)).toBe(true);
 		expect(Object.isFrozen(arts.library.internal[0].passive)).toBe(true);
 		expect(() => {
 			arts.roster[0].name = 'Changed';
 		}).toThrow(TypeError);
 		expect(() => {
-			arts.library.external[0].practitioners.push({ discipleId: 'tao', name: 'Changed' });
+			arts.library.internal[0].practitioners.push({ discipleId: 'tao', name: 'Changed' });
 		}).toThrow(TypeError);
 
 		expect(state.roster).toEqual(rosterBefore);

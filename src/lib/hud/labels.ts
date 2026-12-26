@@ -1,4 +1,4 @@
-import type { BattleSide, MoveId } from '$lib/game/simulation/battle';
+import type { BattleSide, MoveId, WeaponId } from '$lib/game/simulation/battle';
 import type { ArtId, ItemId, VillagerId } from '$lib/game/simulation/types';
 
 export const HUD_HANZI_LABELS = {
@@ -145,31 +145,45 @@ export const BATTLE_ICON_CELLS = {
 
 const battleIcon = (index: number): IconCell => ({ atlas: 'battle', index });
 
-/** One icon per art, drawn on the arts scroll library rows. */
-export const ART_ICON: Record<ArtId, IconCell> = {
-	sect_sword_form: hudIcon(2),
-	stone_palm: battleIcon(BATTLE_ICON_CELLS.stonePalm),
-	monk_staff: battleIcon(BATTLE_ICON_CELLS.monkStaff),
-	willow_darts: battleIcon(BATTLE_ICON_CELLS.willowDarts),
-	sect_breathing: battleIcon(BATTLE_ICON_CELLS.sectBreathing),
-	iron_body: battleIcon(BATTLE_ICON_CELLS.ironBody),
-	flowing_cloud_steps: battleIcon(BATTLE_ICON_CELLS.flowingCloudSteps),
-	// Still Lake Method has no painted cell yet; it reuses the Sect Breathing medallion.
-	still_lake_method: battleIcon(BATTLE_ICON_CELLS.sectBreathing)
-};
-
-/** One item icon: an icon cell or an explicit Hanzi medallion for items that have no art yet. */
-export type ItemArt =
+/** One item, art or move icon: a painted cell, or a Hanzi medallion where nothing is painted yet. */
+export type IconArt =
 	| ({ readonly kind: 'atlas' } & IconCell)
 	| { readonly kind: 'hanzi'; readonly hanzi: string };
 
-const atlasArt = (cell: IconCell): ItemArt => ({ kind: 'atlas', ...cell });
+const atlasArt = (cell: IconCell): IconArt => ({ kind: 'atlas', ...cell });
+const hanziArt = (hanzi: string): IconArt => ({ kind: 'hanzi', hanzi });
+
+/** Weapon name and badge glyph, shown on roster rows and the disciple sheet. */
+export const WEAPON_LABELS: Record<WeaponId, { readonly name: string; readonly hanzi: string }> = {
+	sword: { name: 'Sword', hanzi: '剑' },
+	sabre: { name: 'Sabre', hanzi: '刀' },
+	hidden_weapons: { name: 'Hidden weapons', hanzi: '暗' },
+	staff: { name: 'Staff', hanzi: '棍' },
+	palm: { name: 'Palm', hanzi: '掌' },
+	spear: { name: 'Spear', hanzi: '枪' }
+};
+
+/** One icon per art, drawn on the arts scroll library rows. */
+export const ART_ICON: Record<ArtId, IconArt> = {
+	sect_sword_form: atlasArt(hudIcon(2)),
+	flowing_water_sabre: hanziArt('刀'),
+	willow_darts: atlasArt(battleIcon(BATTLE_ICON_CELLS.willowDarts)),
+	monk_staff: atlasArt(battleIcon(BATTLE_ICON_CELLS.monkStaff)),
+	stone_palm: atlasArt(battleIcon(BATTLE_ICON_CELLS.stonePalm)),
+	cotton_palm: hanziArt('绵'),
+	vanguard_spear: hanziArt('枪'),
+	sect_breathing: atlasArt(battleIcon(BATTLE_ICON_CELLS.sectBreathing)),
+	iron_body: atlasArt(battleIcon(BATTLE_ICON_CELLS.ironBody)),
+	flowing_cloud_steps: atlasArt(battleIcon(BATTLE_ICON_CELLS.flowingCloudSteps)),
+	// Still Lake Method has no painted cell yet; it reuses the Sect Breathing medallion.
+	still_lake_method: atlasArt(battleIcon(BATTLE_ICON_CELLS.sectBreathing))
+};
 
 /**
  * Exhaustive item art, shared by the village bag, quick slots and the battle result scroll.
  * An item without a painted icon draws a Hanzi medallion instead of borrowing wrong art.
  */
-export const ITEM_ART: Record<ItemId, ItemArt> = {
+export const ITEM_ART: Record<ItemId, IconArt> = {
 	lesser_healing_pill: atlasArt(hudIcon(4)),
 	lesser_qi_pill: atlasArt(hudIcon(5)),
 	training_sword: atlasArt(hudIcon(2)),
@@ -178,7 +192,7 @@ export const ITEM_ART: Record<ItemId, ItemArt> = {
 	reinforced_training_robe: atlasArt(hudIcon(7)),
 	jade_breathing_charm: atlasArt(hudIcon(3)),
 	manual_stone_palm: atlasArt(battleIcon(BATTLE_ICON_CELLS.manual)),
-	jade_coin: { kind: 'hanzi', hanzi: '玉' },
+	jade_coin: hanziArt('玉'),
 	manual_still_lake: atlasArt(battleIcon(BATTLE_ICON_CELLS.manual))
 };
 
@@ -187,17 +201,26 @@ export const ITEM_ART: Record<ItemId, ItemArt> = {
  * 1 motion trail for Piercing Thrust, 3 qi burst for Cloud Sweep); the other arts draw one icon
  * for all three of their moves. A future move without an entry draws no icon rather than wrong art.
  */
-export const MOVE_ART: Partial<Record<MoveId, IconCell>> = {
-	sword_cut: hudIcon(2),
-	piercing_thrust: hudIcon(1),
-	cloud_sweep: hudIcon(3),
-	palm_strike: ART_ICON.stone_palm,
-	mountain_palm: ART_ICON.stone_palm,
-	stone_breaker: ART_ICON.stone_palm,
+export const MOVE_ART: Partial<Record<MoveId, IconArt>> = {
+	sword_cut: atlasArt(hudIcon(2)),
+	piercing_thrust: atlasArt(hudIcon(1)),
+	cloud_sweep: atlasArt(hudIcon(3)),
+	drawn_blade: ART_ICON.flowing_water_sabre,
+	cut_the_stream: ART_ICON.flowing_water_sabre,
+	cross_the_river: ART_ICON.flowing_water_sabre,
+	dart_toss: ART_ICON.willow_darts,
+	twin_darts: ART_ICON.willow_darts,
+	falling_willow: ART_ICON.willow_darts,
 	staff_sweep: ART_ICON.monk_staff,
 	crossing_staff: ART_ICON.monk_staff,
 	whirling_staff: ART_ICON.monk_staff,
-	dart_toss: ART_ICON.willow_darts,
-	twin_darts: ART_ICON.willow_darts,
-	falling_willow: ART_ICON.willow_darts
+	palm_strike: ART_ICON.stone_palm,
+	mountain_palm: ART_ICON.stone_palm,
+	stone_breaker: ART_ICON.stone_palm,
+	brushing_willow: ART_ICON.cotton_palm,
+	silk_winding: ART_ICON.cotton_palm,
+	melting_snow: ART_ICON.cotton_palm,
+	lift_the_curtain: ART_ICON.vanguard_spear,
+	long_drive: ART_ICON.vanguard_spear,
+	break_the_ranks: ART_ICON.vanguard_spear
 };

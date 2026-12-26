@@ -167,7 +167,7 @@ describe('first-day spar encounter', () => {
 		expect(first.state.outcome).toBe('victory');
 		expect(first.heroCommandsUsed).toBe(WIN_HERO_COMMANDS.length);
 		expect(fighter(first.state, 'hero')).toMatchObject({
-			health: 24,
+			health: 23,
 			qi: 0,
 			cell: { x: 4, z: 3 },
 			facing: 'N'
