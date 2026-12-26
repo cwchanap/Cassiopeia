@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/locale.svelte';
+	import type { Message } from '$lib/i18n/message';
 	import {
 		BATTLE_HEAD_ANCHOR_HEIGHT,
 		projectWorldToScreen,
@@ -32,7 +34,7 @@
 		frame?: WuxiaProjectionFrame | null;
 		isPaused: boolean;
 		/** Rejection feedback replaces the prompt in the same slot so the two never overlap. */
-		feedback?: string | null;
+		feedback?: Message | null;
 		onIntent: (intent: BattleIntent) => void;
 		/** Focus the board host so arrows/WASD/Enter reach the placement cursor. */
 		onSceneFocus: () => void;
@@ -170,7 +172,7 @@
 
 <section
 	class="deployment-hud"
-	aria-label="Squad deployment"
+	aria-label={t('Squad deployment')}
 	data-testid="deployment-hud"
 	data-count={deployment.count}
 	data-selected={deployment.selectedDiscipleId ?? ''}
@@ -178,23 +180,33 @@
 	data-paused={isPaused}
 >
 	<header class="banner ink-panel" data-testid="deployment-banner">
-		<span class="banner-hanzi hanzi" aria-hidden="true">{DEPLOYMENT_HANZI_LABELS.deployment}</span>
+		<span class="banner-hanzi hanzi" aria-hidden="true"
+			>{t(DEPLOYMENT_HANZI_LABELS.deployment)}</span
+		>
 		<div class="banner-copy">
-			<strong>{deployment.name}</strong>
-			<span>Deployment · Place up to {deployment.maxCount} on jade cells</span>
+			<strong>{t(deployment.name)}</strong>
+			<span
+				>{t('Deployment · Place up to {count} on jade cells', { count: deployment.maxCount })}</span
+			>
 		</div>
 	</header>
 
-	<aside class="opponents paper-panel" data-testid="deployment-opponents" aria-label="Opponents">
-		<span class="eyebrow">Opponents · {deployment.enemies.length}</span>
+	<aside
+		class="opponents paper-panel"
+		data-testid="deployment-opponents"
+		aria-label={t('Opponents')}
+	>
+		<span class="eyebrow">{t('Opponents')} · {deployment.enemies.length}</span>
 		<ul>
 			{#each opponents as group (group.key)}
 				<li data-testid="deployment-opponent-group">
 					<span class="group-count">{group.count}×</span>
 					<span class="group-copy">
-						<strong>{group.name}</strong>
+						<strong>{t(group.name)}</strong>
 						<span
-							>{archetypeLabel(group.archetype)} · {group.externalArtName} · {group.internalArtName}</span
+							>{t(archetypeLabel(group.archetype))} · {t(group.externalArtName)} · {t(
+								group.internalArtName
+							)}</span
 						>
 					</span>
 				</li>
@@ -207,7 +219,7 @@
 			class="enemy-bars"
 			data-testid="deployment-opponent-bars"
 			role="group"
-			aria-label="Opponent starting health"
+			aria-label={t('Opponent starting health')}
 		>
 			{#each enemyBars as bar (bar.enemy.id)}
 				<span
@@ -222,11 +234,13 @@
 					aria-valuenow={bar.enemy.maxHealth}
 					style:left={`${bar.screen.x}px`}
 					style:top={`${bar.screen.y + bar.offsetY}px`}
-					aria-label={`${bar.enemy.name} starting health ${bar.enemy.maxHealth} of ${
-						bar.enemy.maxHealth
-					}`}
+					aria-label={t('{name} starting health {health} of {max}', {
+						name: bar.enemy.name,
+						health: bar.enemy.maxHealth,
+						max: bar.enemy.maxHealth
+					})}
 				>
-					<span class="enemy-short" aria-hidden="true">{bar.enemy.shortName}</span>
+					<span class="enemy-short" aria-hidden="true">{t(bar.enemy.shortName)}</span>
 					<span class="enemy-track" aria-hidden="true"><span class="enemy-fill"></span></span>
 				</span>
 			{/each}
@@ -239,14 +253,14 @@
 		data-rejected={Boolean(feedback)}
 		role={feedback ? 'alert' : 'status'}
 	>
-		{feedback ?? deployment.prompt}
+		{t(feedback ?? deployment.prompt)}
 	</p>
 
-	<footer class="tray ink-panel" data-testid="deployment-tray" aria-label="Squad roster">
+	<footer class="tray ink-panel" data-testid="deployment-tray" aria-label={t('Squad roster')}>
 		<ol class="roster">
 			{#each deployment.roster as card (card.discipleId)}
 				{@const portrait = BATTLE_PORTRAITS[card.discipleId]}
-				{@const state = cardState(card)}
+				{@const state = t(cardState(card))}
 				<li
 					class={['card', { selected: card.selected, placed: card.placed }]}
 					data-testid={`deployment-card-${card.discipleId}`}
@@ -259,7 +273,9 @@
 						type="button"
 						class="card-select"
 						data-testid={`deployment-select-${card.discipleId}`}
-						aria-label={`${card.name}, ${state}, ${card.externalArtName}, ${card.internalArtName}`}
+						aria-label={[card.name, state, card.externalArtName, card.internalArtName]
+							.map((part) => t(part))
+							.join(t(', '))}
 						aria-pressed={card.selected}
 						disabled={isPaused || !card.canSelect}
 						onclick={() => select(card)}
@@ -272,13 +288,15 @@
 									style:background-position={atlasBackgroundPosition(portrait.index)}
 								></span>
 							{:else}
-								<span class="fallback hanzi">{battleFallbackHanzi(card.discipleId, 'squad')}</span>
+								<span class="fallback hanzi"
+									>{t(battleFallbackHanzi(card.discipleId, 'squad'))}</span
+								>
 							{/if}
 						</span>
 						<span class="card-copy">
-							<strong>{card.name}</strong>
-							<span class="art">{card.externalArtName}</span>
-							<span class="art">{card.internalArtName}</span>
+							<strong>{t(card.name)}</strong>
+							<span class="art">{t(card.externalArtName)}</span>
+							<span class="art">{t(card.internalArtName)}</span>
 						</span>
 					</button>
 					<div class="card-foot">
@@ -288,10 +306,10 @@
 								type="button"
 								class="reserve"
 								data-testid={`deployment-reserve-${card.discipleId}`}
-								aria-label={`Reserve ${card.name}`}
+								aria-label={t('Reserve {name}', { name: card.name })}
 								disabled={isPaused || !card.canReserve}
 								onclick={() => onIntent({ type: 'reserveDisciple', discipleId: card.discipleId })}
-								>Reserve</button
+								>{t('Reserve')}</button
 							>
 						{/if}
 					</div>
@@ -301,29 +319,30 @@
 
 		<div class="actions">
 			<span class="count" data-testid="deployment-count"
-				><strong>{deployment.count}</strong> / {deployment.maxCount} <span>fighters</span></span
+				><strong>{deployment.count}</strong> / {deployment.maxCount}
+				<span>{t('fighters')}</span></span
 			>
 			<button
 				type="button"
 				class="begin"
 				data-testid="deployment-begin"
-				aria-label="Begin battle"
+				aria-label={t('Begin battle')}
 				disabled={isPaused || !deployment.beginEnabled}
-				onclick={() => onIntent({ type: 'beginBattle' })}>Begin battle</button
+				onclick={() => onIntent({ type: 'beginBattle' })}>{t('Begin battle')}</button
 			>
 			<button
 				type="button"
 				data-testid="deployment-cancel"
-				aria-label="Cancel placement"
+				aria-label={t('Cancel placement')}
 				disabled={isPaused || !deployment.cancelEnabled}
-				onclick={() => onIntent({ type: 'cancel' })}>Cancel</button
+				onclick={() => onIntent({ type: 'cancel' })}>{t('Cancel')}</button
 			>
 			<button
 				type="button"
 				data-testid="deployment-return"
-				aria-label="Return to the village"
+				aria-label={t('Return to the village')}
 				disabled={isPaused}
-				onclick={() => onIntent({ type: 'return' })}>Return</button
+				onclick={() => onIntent({ type: 'return' })}>{t('Return')}</button
 			>
 		</div>
 	</footer>

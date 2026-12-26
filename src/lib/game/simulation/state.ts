@@ -1,3 +1,4 @@
+import { msg, type Message } from '$lib/i18n/message';
 import {
 	DEFAULT_HERO_ROSTER,
 	DISCIPLES,
@@ -789,9 +790,9 @@ function battlePrompt(
 	battle: BattleSession['battle'],
 	error: string | null,
 	moveEnabled: boolean
-): string {
+): Message {
 	// Concise lines fit the narrow feedback channel between the lower panels at 960 x 640.
-	if (error) return `${error.split(':')[0]} · R retry · Enter return`;
+	if (error) return msg('{error} · R retry · Enter return', { error: error.split(':')[0] });
 	if (phase === 'result') return 'The battle is over.';
 	if (phase === 'busy') return 'Resolving the turn… Esc pauses';
 	if (selection.mode === 'facing') {
@@ -913,7 +914,7 @@ function handleInteract(state: GameState, input: InputSnapshot): void {
 			targetId: PRACTICE_DART.id
 		});
 		if (advanced && collect) {
-			setItemFeedback(state, `Picked up a practice dart (${collect.picked}/${collect.total})`);
+			setItemFeedback(state, msg('Picked up a practice dart ({picked}/{total})', collect));
 		}
 		return;
 	}
@@ -948,7 +949,7 @@ function finishDialogue(state: GameState, villagerId: VillagerId): void {
 				state.quest = advanceQuest(state.quest, { type: 'dialogueComplete', villagerId });
 				if (step.grant && stepProgressBefore === 0 && state.quest.stepProgress === 1) {
 					grantItem(state.items, step.grant.itemId, step.grant.count);
-					setItemFeedback(state, `Received ${formatReward(step.grant)}`);
+					setItemFeedback(state, msg('Received {reward}', { reward: formatReward(step.grant)! }));
 				}
 				break;
 			}
@@ -969,7 +970,7 @@ function finishDialogue(state: GameState, villagerId: VillagerId): void {
 				villagerId
 			});
 			if (joinedName) {
-				setItemFeedback(state, `${joinedName} joined the squad`);
+				setItemFeedback(state, msg('{name} joined the squad', { name: joinedName }));
 			}
 		} else if (lineStep.step.kind === 'battle') {
 			beginEncounter(state, lineStep.step.encounterId!);
@@ -1039,7 +1040,7 @@ function finalizeBattleIfNeeded(state: GameState): void {
 			encounterId: session.encounterId
 		});
 		state.roster = joinDisciple(state.roster, 'lu');
-		setItemFeedback(state, `Won: ${formatReward(reward)}`);
+		setItemFeedback(state, msg('Won: {reward}', { reward: formatReward(reward)! }));
 	}
 
 	// Errand victories join their disciple; a join records the name on the result instead of a
@@ -1072,7 +1073,7 @@ function pauseBattle(state: GameState): void {
 	updatePrompt(state);
 }
 
-function setItemFeedback(state: GameState, feedback: string | null, isRejection = false): void {
+function setItemFeedback(state: GameState, feedback: Message | null, isRejection = false): void {
 	state.itemFeedback = feedback;
 	state.itemFeedbackRemaining = feedback ? ITEM_FEEDBACK_DURATION : 0;
 	state.itemFeedbackIsRejection = feedback !== null && isRejection;
@@ -1178,13 +1179,16 @@ function toggleOverlay(state: GameState, overlay: GameOverlay): boolean {
 	if (state.overlay !== null) {
 		setItemFeedback(
 			state,
-			`Cannot open the ${text.name} while the ${OVERLAY_TEXT[state.overlay].name} is open`,
+			msg('Cannot open the {name} while the {other} is open', {
+				name: text.name,
+				other: OVERLAY_TEXT[state.overlay].name
+			}),
 			true
 		);
 		return false;
 	}
 	if (state.paused || state.mode.kind !== 'explore') {
-		setItemFeedback(state, `Cannot open the ${text.name} right now`, true);
+		setItemFeedback(state, msg('Cannot open the {name} right now', { name: text.name }), true);
 		return false;
 	}
 	state.overlay = overlay;
@@ -1263,7 +1267,9 @@ function updatePrompt(state: GameState): void {
 
 	if (state.mode.kind === 'dialogue') {
 		const dialogue = activeDialogueLine(state);
-		state.prompt = dialogue ? `${dialogue.speaker}: ${dialogue.line} (E)` : null;
+		state.prompt = dialogue
+			? msg('{speaker}: {line} (E)', { speaker: dialogue.speaker, line: dialogue.line })
+			: null;
 		return;
 	}
 
@@ -1281,7 +1287,7 @@ function updatePrompt(state: GameState): void {
 				? 'Press E to ring the shrine bell'
 				: target.id === PRACTICE_DART.id
 					? 'Press E to pick up the practice dart'
-					: `Press E to speak with ${getVillager(target.id).name}`;
+					: msg('Press E to speak with {name}', { name: getVillager(target.id).name });
 		return;
 	}
 
@@ -1298,7 +1304,9 @@ function updatePrompt(state: GameState): void {
 	}
 
 	const reward = formatReward(state.items.lastReward);
-	state.prompt = reward ? `Victory. Won: ${reward}` : 'The village is yours to explore.';
+	state.prompt = reward
+		? msg('Victory. Won: {reward}', { reward })
+		: 'The village is yours to explore.';
 }
 
 function addEffect(state: GameState, position: Vec2): void {

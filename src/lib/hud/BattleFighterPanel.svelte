@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/locale.svelte';
 	import type { HudBattle } from '$lib/game/simulation/types';
 	import {
 		BATTLE_HANZI_LABELS,
@@ -30,7 +31,7 @@
 	data-testid="battle-fighter-panel"
 	data-fighter={fighter.id}
 	data-side={fighter.side}
-	aria-label={`${fighter.name} status`}
+	aria-label={t('{name} status', { name: fighter.name })}
 >
 	<div
 		class={['portrait-frame', { 'fallback-frame': portrait === undefined }]}
@@ -45,56 +46,57 @@
 				style:background-position={atlasBackgroundPosition(portrait.index)}
 			></span>
 		{:else}
-			<span class="fallback hanzi" aria-hidden="true">{fallback}</span>
+			<span class="fallback hanzi" aria-hidden="true">{t(fallback)}</span>
 		{/if}
 	</div>
 
 	<div class="sheet">
 		<span class="eyebrow">
-			{fighter.side === 'squad' ? 'Active disciple' : 'Opponent'} · Facing {fighter.facing}{fighter.guarding
-				? ' · Guarding'
-				: ''}
+			{t(fighter.side === 'squad' ? 'Active disciple' : 'Opponent')} · {t('Facing {facing}', {
+				facing: fighter.facing
+			})}{fighter.guarding ? ` · ${t('Guarding')}` : ''}
 		</span>
-		<strong class="name">{fighter.name}</strong>
+		<strong class="name">{t(fighter.name)}</strong>
 		<p class="arts">
-			<span class="hanzi-small" aria-hidden="true">{BATTLE_HANZI_LABELS.arts}</span>
-			{fighter.externalArtName}
+			<span class="hanzi-small en-only" aria-hidden="true">{BATTLE_HANZI_LABELS.arts}</span>
+			{t(fighter.externalArtName)}
 			<span class="sep" aria-hidden="true">·</span>
-			<span class="hanzi-small" aria-hidden="true">{BATTLE_HANZI_LABELS.qi}</span>
-			{fighter.internalArtName}
+			<span class="hanzi-small en-only" aria-hidden="true">{BATTLE_HANZI_LABELS.qi}</span>
+			{t(fighter.internalArtName)}
 		</p>
 
 		<div class="resource health">
-			<span class="resource-label hanzi-small" aria-hidden="true">{BATTLE_HANZI_LABELS.health}</span
+			<span class="resource-label hanzi-small" aria-hidden="true"
+				>{t(BATTLE_HANZI_LABELS.health)}</span
 			>
 			<div class="brush-bar" aria-hidden="true">
 				<span class="fill health-fill" style:width={`${healthPercent}%`}></span>
 			</div>
-			<span class="sr-only">Health</span>
+			<span class="sr-only">{t('Health')}</span>
 			<strong class="value" data-testid="battle-active-health"
 				>{fighter.health}/{fighter.maxHealth}</strong
 			>
 		</div>
 		<div class="resource qi">
-			<span class="resource-label hanzi-small" aria-hidden="true">{BATTLE_HANZI_LABELS.qi}</span>
+			<span class="resource-label hanzi-small" aria-hidden="true">{t(BATTLE_HANZI_LABELS.qi)}</span>
 			<div class="brush-bar" aria-hidden="true">
 				<span class="fill qi-fill" style:width={`${qiPercent}%`}></span>
 			</div>
-			<span class="sr-only">Qi</span>
+			<span class="sr-only">{t('Qi')}</span>
 			<strong class="value" data-testid="battle-active-qi">{fighter.qi}/{fighter.maxQi}</strong>
 		</div>
 
 		<dl class="stats" data-testid="battle-active-stats">
 			<div>
-				<dt>Power</dt>
+				<dt>{t('Power')}</dt>
 				<dd>{fighter.power}</dd>
 			</div>
 			<div>
-				<dt>Agility</dt>
+				<dt>{t('Agility')}</dt>
 				<dd>{fighter.agility}</dd>
 			</div>
 			<div>
-				<dt>Move</dt>
+				<dt>{t('Move')}</dt>
 				<dd>{fighter.moveBudget}</dd>
 			</div>
 		</dl>

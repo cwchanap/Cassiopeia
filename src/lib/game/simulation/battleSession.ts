@@ -1,3 +1,4 @@
+import { msg, type Message } from '$lib/i18n/message';
 import {
 	DISCIPLES,
 	ENCOUNTERS,
@@ -54,16 +55,16 @@ export type BattleSelectionIntent =
 export type BattleSelectResult = {
 	selection: BattleSelection;
 	command: BattleCommand | null;
-	rejection: string | null;
+	rejection: Message | null;
 };
 
 export type BattleSessionSignal =
-	| { type: 'feedback'; message: string }
+	| { type: 'feedback'; message: Message }
 	| { type: 'retry' }
 	| { type: 'return' }
 	| null;
 
-type ResolvedIntent = { ok: true; intent: BattleSelectionIntent } | { ok: false; message: string };
+type ResolvedIntent = { ok: true; intent: BattleSelectionIntent } | { ok: false; message: Message };
 
 type CombatIntent = Exclude<
 	BattleIntent,
@@ -362,13 +363,20 @@ export function selectBattle(
 		case 'usePill': {
 			if (battle.hasActed) return rejected(selection, 'You have already acted this turn');
 			const count = battle.squadBag[intent.pillId] ?? 0;
-			if (count < 1) return rejected(selection, `No ${ITEM_CATALOG[intent.pillId].name} left`);
+			if (count < 1)
+				return rejected(
+					selection,
+					msg('No {item} left', { item: ITEM_CATALOG[intent.pillId].name })
+				);
 			const effect = ITEM_CATALOG[intent.pillId].consumable;
 			if (effect) {
 				const current = effect.resource === 'health' ? actor.health : actor.qi;
 				const maximum = effect.resource === 'health' ? actor.maxHealth : actor.maxQi;
 				if (current >= maximum) {
-					return rejected(selection, `${effect.resource === 'health' ? 'Health' : 'Qi'} is full`);
+					return rejected(
+						selection,
+						effect.resource === 'health' ? 'Health is full' : 'Qi is full'
+					);
 				}
 			}
 			return {
@@ -486,7 +494,7 @@ function stepBattleSessionFrame(
 		session.selection = idleSelection(session.battle);
 	}
 
-	let feedback: string | null = null;
+	let feedback: Message | null = null;
 	for (const intent of intents) {
 		if (intent.type === 'retry' || intent.type === 'return') continue;
 		// Deployment-only intents never reach the combat reducer.
@@ -554,9 +562,12 @@ export function cancelBattleSelection(session: BattleModeSession): boolean {
 function resolveIntent(intent: CombatIntent, quickSlots: QuickSlotLoadout): ResolvedIntent {
 	if (intent.type !== 'useQuickSlot') return { ok: true, intent };
 	const itemId = quickSlots[intent.slot];
-	if (!itemId) return { ok: false, message: `Slot ${intent.slot} is empty` };
+	if (!itemId) return { ok: false, message: msg('Slot {slot} is empty', { slot: intent.slot }) };
 	if (!isBattlePill(itemId)) {
-		return { ok: false, message: `${ITEM_CATALOG[itemId].name} is not a battle pill` };
+		return {
+			ok: false,
+			message: msg('{item} is not a battle pill', { item: ITEM_CATALOG[itemId].name })
+		};
 	}
 	return { ok: true, intent: { type: 'usePill', pillId: itemId } };
 }
@@ -584,7 +595,7 @@ function issueAiCommand(session: BattleSession): string | null {
 	}
 }
 
-/** Concise display label for AI diagnostics and prompts; identity follows the fighter's side. */
+/** Concise label for AI diagnostics, which stay English, and prompts; identity follows the fighter's side. */
 function battleFighterLabel(session: BattleSession, fighterId: string): string {
 	const fighter = session.battle.fighters.find((entry) => entry.id === fighterId);
 	const catalog =
@@ -905,6 +916,6 @@ function ageEffects(session: BattleSession, dt: number): void {
 	session.effects = session.effects.filter((effect) => effect.age < BATTLE_EFFECT_DURATION);
 }
 
-function rejected(selection: BattleSelection, rejection: string): BattleSelectResult {
+function rejected(selection: BattleSelection, rejection: Message): BattleSelectResult {
 	return { selection, command: null, rejection };
 }

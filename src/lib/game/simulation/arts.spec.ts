@@ -1,3 +1,4 @@
+import { msg } from '$lib/i18n/message';
 import { describe, expect, it } from 'vitest';
 import { cloneRoster, ENCOUNTERS, FULL_ROSTER, joinDisciple } from './battle';
 import { equipArt, inspectArt, isNewArt, knownArts, readManual } from './arts';
@@ -170,7 +171,7 @@ describe('arts progression', () => {
 		expect(equipArt(state, 'hero', 'stone_palm').accepted).toBe(false);
 		expect(equipArt(state, 'lu', 'sect_sword_form')).toEqual({
 			accepted: false,
-			message: 'Senior Brother Lu has not joined the sect'
+			message: msg('{name} has not joined the sect', { name: 'Senior Brother Lu' })
 		});
 		expect(state.roster).toEqual(before);
 	});

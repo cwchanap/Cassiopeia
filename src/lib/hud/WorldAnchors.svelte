@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/locale.svelte';
+	import type { Message } from '$lib/i18n/message';
 	import {
 		projectWorldToScreen,
 		type WuxiaCameraPoint,
@@ -25,7 +27,7 @@
 		villagers: HudVillager[];
 		target: HudQuestTarget | null;
 		interact: HudInteractTarget | null;
-		prompt: string | null;
+		prompt: Message | null;
 	} = $props();
 
 	function project(point: Vec2, height: number): WuxiaScreenPoint | null {
@@ -141,7 +143,7 @@
 			data-testid="world-anchor"
 			data-villager-id={villager.id}
 			style:left={`${screen!.x}px`}
-			style:top={`${screen!.y}px`}>{villager.name}</span
+			style:top={`${screen!.y}px`}>{t(villager.name)}</span
 		>
 	{/each}
 	{#if questMarker}
@@ -159,7 +161,7 @@
 			data-testid="game-prompt"
 			role="status"
 			style:left={`${promptAnchor.screen.x}px`}
-			style:top={`${promptAnchor.screen.y}px`}>{promptAnchor.prompt}</span
+			style:top={`${promptAnchor.screen.y}px`}>{t(promptAnchor.prompt)}</span
 		>
 	{/if}
 </div>

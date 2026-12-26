@@ -1,3 +1,4 @@
+import { detectLocale, isLocale, type Locale } from '$lib/i18n/translate';
 import { CATALOG_ART_IDS, knownArts } from '$lib/game/simulation/arts';
 import { cloneItemProgress, parseItemProgress } from '$lib/game/simulation/items';
 import {
@@ -68,6 +69,30 @@ export function saveAudioSettings(settings: AudioSettings, storage?: Storage): b
 				volume: clampVolume(settings.volume)
 			})
 		);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+export const LOCALE_KEY = 'cassiopeia.locale.v1';
+
+/** The player's saved language, or the browser's when nothing valid is stored. */
+export function loadLocale(languages: readonly string[], storage?: Storage): Locale {
+	try {
+		const saved = (storage ?? getDefaultStorage()).getItem(LOCALE_KEY);
+		if (isLocale(saved)) {
+			return saved;
+		}
+	} catch {
+		// Unavailable storage falls through to the browser language.
+	}
+	return detectLocale(languages);
+}
+
+export function saveLocale(locale: Locale, storage?: Storage): boolean {
+	try {
+		(storage ?? getDefaultStorage()).setItem(LOCALE_KEY, locale);
 		return true;
 	} catch {
 		return false;

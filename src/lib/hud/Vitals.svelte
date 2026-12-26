@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/locale.svelte';
 	import { HUD_HANZI_LABELS } from './labels';
 
 	let {
@@ -9,25 +10,26 @@
 	}: { health: number; maxHealth: number; qi: number; maxQi: number } = $props();
 </script>
 
-<section class="vitals ink-panel" data-testid="status-cluster" aria-label="Player status">
+<section class="vitals ink-panel" data-testid="status-cluster" aria-label={t('Player status')}>
 	<div class="portrait-wrap">
 		<div class="portrait" aria-hidden="true"></div>
-		<span class="rank-seal hanzi" aria-hidden="true">{HUD_HANZI_LABELS.rankSeal}</span>
+		<span class="rank-seal hanzi" aria-hidden="true">{t(HUD_HANZI_LABELS.rankSeal)}</span>
 	</div>
 	<div class="bars">
-		<span class="eyebrow">Mountain sect</span>
-		<strong class="player-name">Initiate</strong>
+		<span class="eyebrow">{t('Mountain sect')}</span>
+		<strong class="player-name">{t('Initiate')}</strong>
 		<div class="resource health">
-			<span class="resource-label hanzi-small" aria-hidden="true">{HUD_HANZI_LABELS.health}</span>
+			<span class="resource-label hanzi-small" aria-hidden="true">{t(HUD_HANZI_LABELS.health)}</span
+			>
 			<div class="brush-bar">
-				<meter aria-label="Health" min="0" max={maxHealth} value={health}></meter>
+				<meter aria-label={t('Health')} min="0" max={maxHealth} value={health}></meter>
 			</div>
 			<strong>{health}/{maxHealth}</strong>
 		</div>
 		<div class="resource qi">
-			<span class="resource-label hanzi-small" aria-hidden="true">{HUD_HANZI_LABELS.qi}</span>
+			<span class="resource-label hanzi-small" aria-hidden="true">{t(HUD_HANZI_LABELS.qi)}</span>
 			<div class="brush-bar">
-				<meter aria-label="Qi" min="0" max={maxQi} value={qi}></meter>
+				<meter aria-label={t('Qi')} min="0" max={maxQi} value={qi}></meter>
 			</div>
 			<strong>{qi}/{maxQi}</strong>
 		</div>

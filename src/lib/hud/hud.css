@@ -14,6 +14,25 @@
 	font-display: swap;
 }
 
+/*
+ * Traditional Chinese and Japanese each ship one subset of just the glyphs in the catalog
+ * (scripts/build_wuxia_fonts.py). Of ASCII they hold only the digits, so they lead the stack and
+ * Cormorant still draws Latin text. size-adjust keeps dense glyphs legible at the HUD's small sizes.
+ */
+@font-face {
+	font-family: 'LXGW WenKai TC';
+	src: url('/fonts/wuxia/LXGWWenKaiTC-zh.woff2') format('woff2');
+	font-display: swap;
+	size-adjust: 116%;
+}
+
+@font-face {
+	font-family: 'Klee One';
+	src: url('/fonts/wuxia/KleeOne-ja.woff2') format('woff2');
+	font-display: swap;
+	size-adjust: 114%;
+}
+
 .hud-layer {
 	--paper: #ece2cc;
 	--paper-deep: #d9cbaa;
@@ -31,6 +50,26 @@
 	--font-latin-cjk: 'Cormorant Garamond', 'Songti SC', STSong, SimSun, 'Ma Shan Zheng', serif;
 	font-family: var(--font-latin);
 	color: var(--ink);
+}
+
+.hud-layer:lang(zh) {
+	--font-latin: 'LXGW WenKai TC', 'Cormorant Garamond', 'PingFang TC', 'Microsoft JhengHei', serif;
+}
+
+.hud-layer:lang(ja) {
+	--font-latin: 'Klee One', 'Cormorant Garamond', 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+	word-break: auto-phrase;
+}
+
+.hud-layer:is(:lang(zh), :lang(ja)) {
+	--font-hanzi: var(--font-latin);
+	--font-cjk-small: var(--font-latin);
+	--font-latin-cjk: var(--font-latin);
+}
+
+/* A hanzi accent beside an English label would only repeat a Chinese or Japanese one. */
+.hud-layer:is(:lang(zh), :lang(ja)) .en-only {
+	display: none;
 }
 
 .hud-layer .hanzi {

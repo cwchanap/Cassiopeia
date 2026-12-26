@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/locale.svelte';
 	import type { HudOpenQuest, HudQuestStep, MarkerProgress } from '$lib/game/simulation/types';
 	import type { QuestScrollMode } from './layout';
 
@@ -21,11 +22,11 @@
 	} = $props();
 
 	const summary = $derived(
-		`${quest ? `${quest.title} · ` : ''}${objective}${
+		`${quest ? `${t(quest.title)} · ` : ''}${t(objective)}${
 			markerProgress ? ` · ${markerProgress.current}/${markerProgress.total}` : ''
 		}`
 	);
-	const titleParts = $derived(quest?.title.match(/^(\S+)\s+(.+)$/));
+	const titleParts = $derived(quest && t(quest.title).match(/^(\S+)\s+(.+)$/));
 	const duelSuffix = $derived(
 		quest?.chainId === 'first_day' && quest.stepIndex === quest.stepCount - 1
 	);
@@ -40,7 +41,7 @@
 			? ' with the rival'
 			: ''}
 	{:else}
-		{quest?.title ?? objective}
+		{t(quest?.title ?? objective)}
 	{/if}
 {/snippet}
 
@@ -48,16 +49,16 @@
 	class="objective-chip quest-scroll paper-panel"
 	class:collapsed={variant === 'line'}
 	data-testid="objective-chip"
-	aria-label="Current objective"
+	aria-label={t('Current objective')}
 >
 	<div class="scroll-content" aria-live="polite">
-		<span class="sr-only">{modeLabel}</span>
+		<span class="sr-only">{t(modeLabel)}</span>
 		{#if variant === 'full'}
-			{#if quest}<span class="chain-title">{quest.chainTitle}</span>{/if}
-			{#if region}<span class="region-name">{region}</span>{/if}
+			{#if quest}<span class="chain-title">{t(quest.chainTitle)}</span>{/if}
+			{#if region}<span class="region-name">{t(region)}</span>{/if}
 			{#if quest}<strong>{@render title()}</strong>{/if}
 			<p class="instruction">
-				{objective}{markerProgress ? ` · ${markerProgress.current}/${markerProgress.total}` : ''}
+				{t(objective)}{markerProgress ? ` · ${markerProgress.current}/${markerProgress.total}` : ''}
 			</p>
 			{#if quest}
 				<div class="step-progress">
@@ -72,15 +73,20 @@
 							>
 						{/each}
 					</div>
-					<span class="step-count">Step {quest.stepIndex + 1} of {quest.stepCount}</span>
+					<span class="step-count"
+						>{t('Step {step} of {count}', {
+							step: quest.stepIndex + 1,
+							count: quest.stepCount
+						})}</span
+					>
 				</div>
 			{/if}
 			{#if openQuests.length > 0}
 				<div class="open-quests" data-testid="open-quests">
-					<span class="open-quests-title">Also open</span>
+					<span class="open-quests-title">{t('Also open')}</span>
 					<ul>
 						{#each openQuests as entry (entry.chainId)}
-							<li>{entry.chainTitle}</li>
+							<li>{t(entry.chainTitle)}</li>
 						{/each}
 					</ul>
 				</div>
@@ -98,10 +104,15 @@
 				</button>
 			</strong>
 			<span id="duel-objective" class="objective-detail" class:pinned={detailPinned} role="tooltip"
-				>{objective}</span
+				>{t(objective)}</span
 			>
 			{#if quest}
-				<span class="step-count">Step {quest.stepIndex + 1} of {quest.stepCount}</span>
+				<span class="step-count"
+					>{t('Step {step} of {count}', {
+						step: quest.stepIndex + 1,
+						count: quest.stepCount
+					})}</span
+				>
 			{/if}
 		{/if}
 	</div>

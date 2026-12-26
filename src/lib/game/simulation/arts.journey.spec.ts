@@ -1,3 +1,4 @@
+import { msg } from '$lib/i18n/message';
 import { describe, expect, it } from 'vitest';
 import { loadGameProgress, progressOf, saveGameProgress } from '$lib/game/runtime/save';
 import { equipArt, inspectArt, isNewArt, knownArts, readManual } from './arts';
@@ -289,7 +290,7 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 		send(state, [{ type: 'return' }]);
 		expect(readManual(state, 'manual_stone_palm')).toMatchObject({
 			accepted: true,
-			message: 'Learned Stone Palm'
+			message: msg('Learned {art}', { art: 'Stone Palm' })
 		});
 		expect(state.items.inventory.manual_stone_palm).toBeUndefined();
 		expect(state.learnedArtIds).toEqual(['stone_palm']);
@@ -319,11 +320,11 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 		send(state, [{ type: 'return' }]);
 		expect(equipArt(state, 'hero', 'stone_palm')).toEqual({
 			accepted: false,
-			message: 'Only Sister Lan can use Stone Palm'
+			message: msg('Only {name} can use {art}', { name: 'Sister Lan', art: 'Stone Palm' })
 		});
 		expect(equipArt(state, 'lan', 'stone_palm')).toMatchObject({
 			accepted: true,
-			message: 'Equipped Stone Palm'
+			message: msg('Equipped {item}', { item: 'Stone Palm' })
 		});
 		expect(state.roster.find((entry) => entry.discipleId === 'lan')).toMatchObject({
 			externalArtId: 'stone_palm'

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/locale.svelte';
+	import type { Message } from '$lib/i18n/message';
 	import { formatReward } from '$lib/game/simulation/items';
 	import type { BattleIntent, HudBattle } from '$lib/game/simulation/types';
 	import type { Attachment } from 'svelte/attachments';
@@ -14,7 +16,7 @@
 	}: {
 		battle: HudBattle;
 		isPaused: boolean;
-		feedback?: string | null;
+		feedback?: Message | null;
 		onIntent: (intent: BattleIntent) => void;
 		onPause: () => void;
 		onPointerActivate?: () => void;
@@ -121,16 +123,18 @@
 		data-outcome={result.outcome}
 		role="dialog"
 		aria-modal="true"
-		aria-label={result.outcome === 'victory' ? 'Battle victory' : 'Battle defeat'}
+		aria-label={t(result.outcome === 'victory' ? 'Battle victory' : 'Battle defeat')}
 		tabindex="-1"
 		{@attach manageResultFocus}
 	>
 		{#if result.outcome === 'victory'}
 			<!-- Deliberate deferred parity gap: 败 is not in the licensed subset, so no seal. -->
-			<span class="result-seal hanzi" aria-hidden="true">{BATTLE_HANZI_LABELS.victory}</span>
+			<span class="result-seal hanzi" aria-hidden="true">{t(BATTLE_HANZI_LABELS.victory)}</span>
 		{/if}
-		<strong class="result-title">{result.outcome === 'victory' ? 'Victory' : 'Defeat'}</strong>
-		<span class="result-rounds">{result.rounds} {result.rounds === 1 ? 'round' : 'rounds'}</span>
+		<strong class="result-title">{t(result.outcome === 'victory' ? 'Victory' : 'Defeat')}</strong>
+		<span class="result-rounds"
+			>{t(result.rounds === 1 ? '{count} round' : '{count} rounds', { count: result.rounds })}</span
+		>
 
 		{#each result.rewards as reward, index (index)}
 			{@const rewardArt = ITEM_ART[reward.itemId]}
@@ -140,37 +144,39 @@
 							class="item-art"
 							data-atlas={rewardArt.atlas}
 							style:background-position={atlasBackgroundPosition(rewardArt.index)}
-						></span>{:else}<span class="item-medallion">{rewardArt.hanzi}</span>{/if}</span
+						></span>{:else}<span class="item-medallion">{t(rewardArt.hanzi)}</span>{/if}</span
 				>
 				<span class="reward-copy">
 					<span class="reward-heading">
-						<span>{formatReward(reward)}</span>
+						<span>{t(formatReward(reward)!)}</span>
 						{#if reward.kind === 'manual' && reward.isNewArt}
-							<span class="reward-new" data-testid="battle-result-new-art">New art</span>
+							<span class="reward-new" data-testid="battle-result-new-art">{t('New art')}</span>
 						{/if}
 					</span>
 					{#if reward.kind === 'manual'}
-						<span class="reward-description">{reward.description}</span>
+						<span class="reward-description">{t(reward.description)}</span>
 					{/if}
 				</span>
 			</div>
 		{/each}
 		{#if result.questAdvanced}
 			<span class="result-quest" data-testid="battle-result-quest">
-				Objective complete
+				{t('Objective complete')}
 				{#if result.joinedName}
 					<span class="result-join" data-testid="battle-result-join"
-						>· {result.joinedName} joined the squad</span
+						>· {t('{name} joined the squad', { name: result.joinedName })}</span
 					>
 				{/if}
 			</span>
 		{/if}
 		{#if feedback}
-			<p class="result-feedback" data-testid="battle-result-feedback" role="status">{feedback}</p>
+			<p class="result-feedback" data-testid="battle-result-feedback" role="status">
+				{t(feedback)}
+			</p>
 		{/if}
 
 		{#if isPaused}
-			<span class="result-paused" data-testid="battle-result-paused">Paused</span>
+			<span class="result-paused" data-testid="battle-result-paused">{t('Paused')}</span>
 		{/if}
 
 		<div class="result-actions">
@@ -179,21 +185,22 @@
 				class="primary"
 				data-testid="battle-return"
 				disabled={isPaused}
-				onclick={() => send({ type: 'return' })}>Return (Enter)</button
+				onclick={() => send({ type: 'return' })}>{t('Return (Enter)')}</button
 			>
 			<button
 				type="button"
 				data-testid="battle-retry"
 				disabled={isPaused}
 				onclick={() => send({ type: 'retry' })}
-				>{result.outcome === 'victory' ? battle.replayLabel : battle.retryLabel} (R)</button
+				>{t(result.outcome === 'victory' ? battle.replayLabel : battle.retryLabel)} (R)</button
 			>
 			<button
 				type="button"
 				class="pause"
 				data-testid="battle-pause"
-				aria-label={isPaused ? 'Resume (Esc)' : 'Pause (Esc)'}
-				onclick={() => onPause()}><kbd>Esc</kbd><span>{isPaused ? 'Resume' : 'Pause'}</span></button
+				aria-label={t(isPaused ? 'Resume (Esc)' : 'Pause (Esc)')}
+				onclick={() => onPause()}
+				><kbd>Esc</kbd><span>{t(isPaused ? 'Resume' : 'Pause')}</span></button
 			>
 		</div>
 	</div>
@@ -345,7 +352,14 @@
 		color: var(--ink-soft);
 	}
 	.result-actions .pause {
+		display: inline-flex;
+		gap: 6px;
+		align-items: baseline;
+		font-family: var(--font-latin);
 		font-size: 11px;
+	}
+	.pause kbd {
+		font-family: inherit;
 	}
 	button:disabled {
 		color: var(--ink-soft);

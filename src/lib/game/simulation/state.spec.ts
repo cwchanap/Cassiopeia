@@ -1,3 +1,4 @@
+import { english } from '$lib/i18n/testing';
 import { describe, expect, it } from 'vitest';
 import { createInitialGameState, ITEM_FEEDBACK_DURATION, stepGame, toHudSnapshot } from './state';
 import { createStarterItemProgress, grantItem, ITEM_CATALOG } from './items';
@@ -313,11 +314,11 @@ describe('wuxia simulation state', () => {
 
 		const state = createInitialGameState();
 		expect(state.interactTarget).toBeNull();
-		expect(state.prompt).toBe(QUEST_STEPS[0].instruction);
+		expect(english(state.prompt)).toBe(QUEST_STEPS[0].instruction);
 
 		stepGame(state, idleInput, frame);
 		expect(toHudSnapshot(state).interactTarget).toBeNull();
-		expect(toHudSnapshot(state).prompt).toBe(QUEST_STEPS[0].instruction);
+		expect(english(toHudSnapshot(state).prompt)).toBe(QUEST_STEPS[0].instruction);
 	});
 
 	it('exposes an interact target only while exploring', () => {
@@ -353,7 +354,7 @@ describe('wuxia simulation state', () => {
 
 		stepGame(state, { ...idleInput, interact: true }, frame);
 		expect(state.mode).toEqual({ kind: 'dialogue', villagerId: 'elder_shen', lineIndex: 0 });
-		expect(state.prompt).toBe(`${elder.name}: ${elder.questLines[0]} (E)`);
+		expect(english(state.prompt)).toBe(`${elder.name}: ${elder.questLines[0]} (E)`);
 		expect(state.quest.stepIndex).toBe(0);
 
 		for (let index = 1; index < elder.questLines.length; index++) {
@@ -363,7 +364,7 @@ describe('wuxia simulation state', () => {
 				villagerId: 'elder_shen',
 				lineIndex: index
 			});
-			expect(state.prompt).toBe(`${elder.name}: ${elder.questLines[index]} (E)`);
+			expect(english(state.prompt)).toBe(`${elder.name}: ${elder.questLines[index]} (E)`);
 			expect(state.quest.stepIndex).toBe(0);
 		}
 
@@ -379,7 +380,7 @@ describe('wuxia simulation state', () => {
 
 		stepGame(state, { ...idleInput, interact: true }, frame);
 		expect(state.mode).toEqual({ kind: 'dialogue', villagerId: 'senior_brother_lu', lineIndex: 0 });
-		expect(state.prompt).toBe(`${lu.name}: ${lu.ambientLines[0]} (E)`);
+		expect(english(state.prompt)).toBe(`${lu.name}: ${lu.ambientLines[0]} (E)`);
 
 		finishDialogue(state, lu.ambientLines.length);
 		expect(state.mode).toEqual({ kind: 'explore' });
@@ -395,7 +396,7 @@ describe('wuxia simulation state', () => {
 
 			stepGame(state, { ...idleInput, interact: true }, frame);
 			expect(state.mode).toEqual({ kind: 'dialogue', villagerId: 'peddler_wei', lineIndex: 0 });
-			expect(state.prompt).toBe(`${wei.name}: ${wei.ambientLines[0]} (E)`);
+			expect(english(state.prompt)).toBe(`${wei.name}: ${wei.ambientLines[0]} (E)`);
 
 			finishDialogue(state, wei.ambientLines.length);
 			expect(state.mode).toEqual({ kind: 'explore' });
@@ -420,7 +421,7 @@ describe('wuxia simulation state', () => {
 		stepGame(state, { ...idleInput, pause: true }, frame);
 		expect(state.paused).toBe(true);
 		expect(state.mode.kind).toBe('dialogue');
-		expect(state.prompt).toBe('Paused');
+		expect(english(state.prompt)).toBe('Paused');
 
 		stepGame(state, { ...idleInput, interact: true }, frame);
 		expect(state.mode).toEqual({ kind: 'dialogue', villagerId: 'elder_shen', lineIndex: 0 });
@@ -439,7 +440,7 @@ describe('wuxia simulation state', () => {
 
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
 		expect(state.overlay).toBeNull();
-		expect(state.itemFeedback).toBe('Cannot open the bag right now');
+		expect(english(state.itemFeedback)).toBe('Cannot open the bag right now');
 		expect(toHudSnapshot(state).inventory.feedbackIsRejection).toBe(true);
 		stepGame(state, idleInput, 0, [{ type: 'toggleInventory' }]);
 		expect(state.overlay).toBeNull();
@@ -456,7 +457,7 @@ describe('wuxia simulation state', () => {
 
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
 		expect(state.overlay).toBeNull();
-		expect(state.itemFeedback).toBe('Cannot open the bag right now');
+		expect(english(state.itemFeedback)).toBe('Cannot open the bag right now');
 		expect(toHudSnapshot(state).inventory.feedbackIsRejection).toBe(true);
 		stepGame(state, idleInput, 0, [{ type: 'toggleInventory' }]);
 		expect(state.overlay).toBeNull();
@@ -667,7 +668,7 @@ describe('wuxia simulation state', () => {
 		expect(toHudSnapshot(state).battle?.fighters.lu).toMatchObject({ health: 0, maxHealth: 100 });
 		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 		expect(state.roster).toEqual(heroLuRoster());
-		expect(state.itemFeedback).toMatch(/^Won: /);
+		expect(english(state.itemFeedback)).toMatch(/^Won: /);
 		expect(state.items.inventory.lesser_healing_pill).toBe(
 			itemsBefore.inventory.lesser_healing_pill
 		);
@@ -686,11 +687,11 @@ describe('wuxia simulation state', () => {
 		stepGame(state, { ...idleInput, pause: true }, frame);
 		advance(state, ITEM_FEEDBACK_DURATION + frame);
 		expect(toHudSnapshot(state).damageNumbers).toEqual(damageAtPause);
-		expect(state.itemFeedback).toMatch(/^Won: /);
+		expect(english(state.itemFeedback)).toMatch(/^Won: /);
 		stepGame(state, { ...idleInput, pause: true }, frame);
 		advance(state, ITEM_FEEDBACK_DURATION + frame);
 		expect(toHudSnapshot(state).damageNumbers).toEqual([]);
-		expect(state.itemFeedback).toBeNull();
+		expect(english(state.itemFeedback)).toBeNull();
 		expect(session.result?.rewards).toEqual([rewardItem]);
 
 		stepGame(state, battleInput([{ type: 'return' }]), frame);
@@ -782,7 +783,7 @@ describe('wuxia simulation state', () => {
 		expect(deployment.encounterId).toBe('practice_spar');
 		expect(deployment.placements).toEqual({ hero: { x: 1, z: 3 } });
 		expect(deployment.selectedDiscipleId).toBeNull();
-		expect(state.itemFeedback).toBe('Deployment reopened');
+		expect(english(state.itemFeedback)).toBe('Deployment reopened');
 	});
 
 	it('replays a solo win solo without rejoining or rewarding the roster again', () => {
@@ -825,7 +826,7 @@ describe('wuxia simulation state', () => {
 			villagerId: 'senior_brother_lu',
 			lineIndex: 0
 		});
-		expect(state.prompt).toBe(`${lu.name}: ${lu.practiceLines![0]} (E)`);
+		expect(english(state.prompt)).toBe(`${lu.name}: ${lu.practiceLines![0]} (E)`);
 		finishDialogue(state, lu.practiceLines!.length);
 
 		expect(state.mode.kind).toBe('battle');
@@ -1014,7 +1015,7 @@ describe('wuxia simulation state', () => {
 		expect(session.battle).toBe(battle);
 		expect(session.pending).toEqual([]);
 		advance(state, ITEM_FEEDBACK_DURATION + frame);
-		expect(toHudSnapshot(state).inventory.feedback).toBeNull();
+		expect(english(toHudSnapshot(state).inventory.feedback)).toBeNull();
 	});
 
 	it('never activates a pill from exploration quick-slot keys', () => {
@@ -1026,7 +1027,7 @@ describe('wuxia simulation state', () => {
 
 		expect(state.player.health).toBe(40);
 		expect(state.items.inventory).toEqual(itemsBefore.inventory);
-		expect(state.itemFeedback).toBeNull();
+		expect(english(state.itemFeedback)).toBeNull();
 	});
 
 	it('gates HUD loadout commands while the spar owns the items', () => {
@@ -1041,11 +1042,11 @@ describe('wuxia simulation state', () => {
 
 		expect(state.items.equipment).toEqual(itemsBefore.equipment);
 		expect(state.items.quickSlots).toEqual(itemsBefore.quickSlots);
-		expect(state.itemFeedback).toBe('Cannot assign quick slots right now');
+		expect(english(state.itemFeedback)).toBe('Cannot assign quick slots right now');
 
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
 		expect(state.overlay).toBeNull();
-		expect(state.itemFeedback).toBe('Cannot open the bag right now');
+		expect(english(state.itemFeedback)).toBe('Cannot open the bag right now');
 	});
 
 	it('applies exact Escape precedence: resume, close bag, cancel selection, then pause', () => {
@@ -1329,23 +1330,23 @@ describe('wuxia simulation state', () => {
 		const state = createInitialGameState();
 
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
-		expect(state.itemFeedback).toBe('Bag opened');
+		expect(english(state.itemFeedback)).toBe('Bag opened');
 		advance(state, ITEM_FEEDBACK_DURATION + 1);
-		expect(state.itemFeedback).toBe('Bag opened');
+		expect(english(state.itemFeedback)).toBe('Bag opened');
 
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
-		expect(state.itemFeedback).toBe('Bag closed');
+		expect(english(state.itemFeedback)).toBe('Bag closed');
 
 		stepGame(state, { ...idleInput, pause: true }, frame);
 		advance(state, ITEM_FEEDBACK_DURATION + 1);
-		expect(state.itemFeedback).toBe('Bag closed');
+		expect(english(state.itemFeedback)).toBe('Bag closed');
 
 		stepGame(state, { ...idleInput, pause: true }, frame);
 		advance(state, ITEM_FEEDBACK_DURATION - 0.5);
-		expect(state.itemFeedback).toBe('Bag closed');
+		expect(english(state.itemFeedback)).toBe('Bag closed');
 
 		advance(state, 0.6);
-		expect(state.itemFeedback).toBeNull();
+		expect(english(state.itemFeedback)).toBeNull();
 	});
 
 	it('starts from equipment-derived exploration stats and reads the charm as a preview only', () => {
@@ -1387,7 +1388,7 @@ describe('wuxia simulation state', () => {
 
 		stepGame(state, idleInput, 0, [{ type: 'equipItem', itemId: 'tempered_practice_sword' }]);
 		expect(state.items.equipment.weapon).toBe('tempered_practice_sword');
-		expect(state.itemFeedback).toBe('Equipped Tempered Practice Sword');
+		expect(english(state.itemFeedback)).toBe('Equipped Tempered Practice Sword');
 
 		stepGame(state, idleInput, 0, [
 			{ type: 'assignQuickSlot', slot: 3, itemId: 'lesser_healing_pill' }
@@ -1406,7 +1407,7 @@ describe('wuxia simulation state', () => {
 
 		expect(state.paused).toBe(true);
 		expect(state.items.equipment.weapon).toBe('tempered_practice_sword');
-		expect(state.itemFeedback).toBe('Equipped Tempered Practice Sword');
+		expect(english(state.itemFeedback)).toBe('Equipped Tempered Practice Sword');
 	});
 
 	it('rejects loadout commands while paused', () => {
@@ -1422,7 +1423,7 @@ describe('wuxia simulation state', () => {
 		expect(state.paused).toBe(true);
 		expect(state.items.equipment.weapon).toBe('training_sword');
 		expect(state.items.quickSlots[3]).toBeNull();
-		expect(state.itemFeedback).toBe('Cannot assign quick slots right now');
+		expect(english(state.itemFeedback)).toBe('Cannot assign quick slots right now');
 		expect(toHudSnapshot(state).inventory.feedbackIsRejection).toBe(true);
 	});
 });
@@ -1520,12 +1521,12 @@ describe('practice deployment', () => {
 			]),
 			frame
 		);
-		expect(state.itemFeedback).toBe('Choose a jade starting cell');
+		expect(english(state.itemFeedback)).toBe('Choose a jade starting cell');
 
 		stepGame(state, battleInput([{ type: 'beginBattle' }]), frame);
 
 		expect(toHudSnapshot(state).battle).not.toBeNull();
-		expect(state.itemFeedback).toBeNull();
+		expect(english(state.itemFeedback)).toBeNull();
 	});
 
 	it('clears placement rejection feedback when Return leaves deployment', () => {
@@ -1539,12 +1540,12 @@ describe('practice deployment', () => {
 			]),
 			frame
 		);
-		expect(state.itemFeedback).toBe('Choose a jade starting cell');
+		expect(english(state.itemFeedback)).toBe('Choose a jade starting cell');
 
 		stepGame(state, battleInput([{ type: 'return' }]), frame);
 
 		expect(state.mode).toEqual({ kind: 'explore' });
-		expect(state.itemFeedback).toBeNull();
+		expect(english(state.itemFeedback)).toBeNull();
 	});
 
 	it('begins from committed placements and discards same-frame combat edges', () => {
@@ -2161,7 +2162,7 @@ describe('fetch medicine', () => {
 
 		stepGame(state, { ...idleInput, interact: true }, frame);
 		expect(state.mode).toEqual({ kind: 'dialogue', villagerId: 'auntie_qin', lineIndex: 0 });
-		expect(state.prompt).toBe(`${qin.name}: ${qin.questLines[0]} (E)`);
+		expect(english(state.prompt)).toBe(`${qin.name}: ${qin.questLines[0]} (E)`);
 
 		finishDialogue(state, qin.questLines.length);
 
@@ -2176,7 +2177,7 @@ describe('fetch medicine', () => {
 		state.items.inventory.lesser_healing_pill = 5;
 
 		stepGame(state, { ...idleInput, interact: true }, frame);
-		expect(state.prompt).toBe(`${qin.name}: ${qin.ambientLines[0]} (E)`);
+		expect(english(state.prompt)).toBe(`${qin.name}: ${qin.ambientLines[0]} (E)`);
 
 		finishDialogue(state, qin.ambientLines.length);
 
@@ -2194,7 +2195,7 @@ describe('fetch medicine', () => {
 		]);
 
 		expect(state.overlay).toBe('bag');
-		expect(state.itemFeedback).toBe('Assigned Lesser Healing Pill to slot 1');
+		expect(english(state.itemFeedback)).toBe('Assigned Lesser Healing Pill to slot 1');
 		expect(state.quest).toEqual({ stepIndex: 3, stepProgress: 0 });
 		expect(toHudSnapshot(state).objective).toBe(QUEST_STEPS[3].instruction);
 	});
@@ -2250,7 +2251,7 @@ describe('fetch medicine', () => {
 
 		state.player.position = { x: qin.position.x - 0.5, z: qin.position.z };
 		stepGame(state, { ...idleInput, interact: true }, frame);
-		expect(state.prompt).toBe(`${qin.name}: ${qin.ambientLines[0]} (E)`);
+		expect(english(state.prompt)).toBe(`${qin.name}: ${qin.ambientLines[0]} (E)`);
 		finishDialogue(state, qin.ambientLines.length);
 		expect(state.items.inventory.lesser_healing_pill).toBe(5);
 
@@ -2275,7 +2276,7 @@ describe('shrine bell', () => {
 		const state = atShrine();
 		stepGame(state, idleInput, frame);
 
-		expect(state.prompt).toBe('Press E to ring the shrine bell');
+		expect(english(state.prompt)).toBe('Press E to ring the shrine bell');
 		const hud = toHudSnapshot(state);
 		expect(hud.interactTarget).toEqual({
 			id: 'shrine_bell',
@@ -2303,7 +2304,7 @@ describe('shrine bell', () => {
 		atZhu.player.position = { x: zhu.position.x + 0.6, z: zhu.position.z };
 		stepGame(atZhu, { ...idleInput, interact: true }, frame);
 		expect(atZhu.mode).toEqual({ kind: 'dialogue', villagerId: 'old_zhu', lineIndex: 0 });
-		expect(atZhu.prompt).toBe(`${zhu.name}: ${zhu.ambientLines[0]} (E)`);
+		expect(english(atZhu.prompt)).toBe(`${zhu.name}: ${zhu.ambientLines[0]} (E)`);
 
 		finishDialogue(atZhu, zhu.ambientLines.length);
 		expect(atZhu.mode).toEqual({ kind: 'explore' });
@@ -2397,14 +2398,14 @@ describe('recruitment errands', () => {
 
 		expect(state.interactTarget).toMatchObject({ id: 'practice_dart', position: darts[0] });
 		expect(toHudSnapshot(state).interactTarget?.name).toBe('Practice Dart');
-		expect(state.prompt).toBe('Press E to pick up the practice dart');
+		expect(english(state.prompt)).toBe('Press E to pick up the practice dart');
 
 		stepGame(state, { ...idleInput, interact: true }, frame);
-		expect(state.itemFeedback).toBe('Picked up a practice dart (1/3)');
+		expect(english(state.itemFeedback)).toBe('Picked up a practice dart (1/3)');
 		expect(state.questLines.mei_darts).toEqual({ stepIndex: 1, stepProgress: 1 });
 		expect(state.interactTarget).toBeNull();
 		expect(toHudSnapshot(state).interactTarget).toBeNull();
-		expect(state.prompt).toBe(QUEST_LINES[0].steps[1].instruction);
+		expect(english(state.prompt)).toBe(QUEST_LINES[0].steps[1].instruction);
 
 		state.player.position = { x: darts[1].x - 0.3, z: darts[1].z };
 		stepGame(state, idleInput, frame);
@@ -2417,7 +2418,7 @@ describe('recruitment errands', () => {
 
 		stepGame(state, idleInput, frame);
 
-		expect(state.prompt).toBe(QUEST_LINES[0].steps[0].instruction);
+		expect(english(state.prompt)).toBe(QUEST_LINES[0].steps[0].instruction);
 	});
 
 	it('opens the shi spar from his errand dialogue while Lu keeps practice', () => {
@@ -2429,7 +2430,7 @@ describe('recruitment errands', () => {
 		stepGame(state, { ...idleInput, interact: true }, frame);
 		expect(state.mode).toMatchObject({ kind: 'dialogue', villagerId: 'brother_shi' });
 		const lineStep = lineStepFor(state, shi.id)!;
-		expect(state.prompt).toBe(`${shi.name}: ${lineStep.step.lines![0]} (E)`);
+		expect(english(state.prompt)).toBe(`${shi.name}: ${lineStep.step.lines![0]} (E)`);
 		finishDialogue(state, lineStep.step.lines!.length);
 
 		expect(state.mode.kind).toBe('battle');
@@ -2521,7 +2522,7 @@ describe('first-day journey', () => {
 			name: 'Shrine Bell',
 			position: SHRINE_BELL.position
 		});
-		expect(state.prompt).toBe('Press E to ring the shrine bell');
+		expect(english(state.prompt)).toBe('Press E to ring the shrine bell');
 		stepGame(state, { ...idleInput, interact: true }, frame);
 		expect(state.quest).toEqual({ stepIndex: 4, stepProgress: 0 });
 
@@ -2543,7 +2544,7 @@ describe('first-day journey', () => {
 
 		expect(battleState(state).result?.outcome).toBe('victory');
 		expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
-		expect(state.itemFeedback).toMatch(/^Won: /);
+		expect(english(state.itemFeedback)).toMatch(/^Won: /);
 		expect(state.items.lastReward).not.toBeNull();
 		// The won spar leaves every errand open, so the chip tracks Mei's line instead of free roam.
 		expect(hud().objective).toBe(QUEST_LINES[0].steps[0].instruction);
@@ -2567,7 +2568,7 @@ describe('first-day journey', () => {
 			lineIndex: 0
 		});
 		// The completed quest turns Lu's post into the practice offer; no reward is paid again.
-		expect(state.prompt).toBe(`${lu.name}: ${lu.practiceLines![0]} (E)`);
+		expect(english(state.prompt)).toBe(`${lu.name}: ${lu.practiceLines![0]} (E)`);
 		finishDialogue(state, lu.practiceLines!.length);
 		expect(state.mode.kind).toBe('battle');
 		const deployment = deploymentState(state);
@@ -3038,13 +3039,17 @@ describe('hud snapshot contract', () => {
 	it('reports the AI error prompt while a planner failure stands', () => {
 		const state = manualBattle();
 		battleState(state).aiError = 'Lu could not act: planner failure';
-		expect(toHudSnapshot(state).battle!.prompt).toBe('Lu could not act · R retry · Enter return');
+		expect(english(toHudSnapshot(state).battle!.prompt)).toBe(
+			'Lu could not act · R retry · Enter return'
+		);
 	});
 
 	it('reports the end-turn prompt once the hero has acted but not faced', () => {
 		const state = manualBattle();
 		battleState(state).battle.hasActed = true;
-		expect(toHudSnapshot(state).battle!.prompt).toBe('Face (E) then Enter ends turn · Esc pauses');
+		expect(english(toHudSnapshot(state).battle!.prompt)).toBe(
+			'Face (E) then Enter ends turn · Esc pauses'
+		);
 	});
 
 	it('excludes missing shown health from the remaining-foe count', () => {
@@ -3286,7 +3291,7 @@ describe('partial-progress reload', () => {
 
 		state.player.position = { x: qin.position.x - 0.5, z: qin.position.z };
 		stepGame(state, { ...idleInput, interact: true }, frame);
-		expect(state.prompt).toBe(`${qin.name}: ${qin.ambientLines[0]} (E)`);
+		expect(english(state.prompt)).toBe(`${qin.name}: ${qin.ambientLines[0]} (E)`);
 		finishDialogue(state, qin.ambientLines.length);
 		expect(state.mode).toEqual({ kind: 'explore' });
 		expect(state.items.inventory.lesser_healing_pill).toBe(5);
@@ -3530,7 +3535,7 @@ describe('squad HUD projection', () => {
 	it('names the actual failing enemy in the AI prompt', () => {
 		const state = manualSquadPracticeBattle();
 		battleState(state).aiError = 'Palm 1 could not act: planner failure';
-		expect(toHudSnapshot(state).battle!.prompt).toBe(
+		expect(english(toHudSnapshot(state).battle!.prompt)).toBe(
 			'Palm 1 could not act · R retry · Enter return'
 		);
 	});
@@ -3562,22 +3567,22 @@ describe('village overlay state machine', () => {
 			feedback: hud.itemFeedback
 		});
 		expect(hud.overlay).toBe('bag');
-		expect(hud.itemFeedback).toBe('Bag opened');
+		expect(english(hud.itemFeedback)).toBe('Bag opened');
 		expect(hud.itemFeedbackIsRejection).toBe(false);
 
 		stepGame(hud, idleInput, 0, [{ type: 'toggleArts' }]);
 		expect(hud.overlay).toBe('bag');
-		expect(hud.itemFeedback).toBe('Cannot open the arts scroll while the bag is open');
+		expect(english(hud.itemFeedback)).toBe('Cannot open the arts scroll while the bag is open');
 		expect(hud.itemFeedbackIsRejection).toBe(true);
 
 		stepGame(hud, idleInput, 0, [{ type: 'closeInventory' }]);
 		stepGame(hud, idleInput, 0, [{ type: 'toggleArts' }]);
 		expect(hud.overlay).toBe('arts');
-		expect(hud.itemFeedback).toBe('Arts scroll opened');
+		expect(english(hud.itemFeedback)).toBe('Arts scroll opened');
 
 		stepGame(hud, { ...idleInput, toggleInventory: true }, frame);
 		expect(hud.overlay).toBe('arts');
-		expect(hud.itemFeedback).toBe('Cannot open the bag while the arts scroll is open');
+		expect(english(hud.itemFeedback)).toBe('Cannot open the bag while the arts scroll is open');
 		expect(hud.itemFeedbackIsRejection).toBe(true);
 	});
 
@@ -3587,7 +3592,7 @@ describe('village overlay state machine', () => {
 		stepGame(state, { ...idleInput, toggleInventory: true, toggleArts: true }, frame);
 
 		expect(state.overlay).toBe('bag');
-		expect(state.itemFeedback).toBe('Cannot open the arts scroll while the bag is open');
+		expect(english(state.itemFeedback)).toBe('Cannot open the arts scroll while the bag is open');
 		expect(state.itemFeedbackIsRejection).toBe(true);
 	});
 
@@ -3595,17 +3600,17 @@ describe('village overlay state machine', () => {
 		const state = createInitialGameState();
 		stepGame(state, { ...idleInput, toggleArts: true }, frame);
 		expect(state.overlay).toBe('arts');
-		expect(state.itemFeedback).toBe('Arts scroll opened');
+		expect(english(state.itemFeedback)).toBe('Arts scroll opened');
 
 		stepGame(state, { ...idleInput, toggleArts: true }, frame);
 		expect(state.overlay).toBeNull();
-		expect(state.itemFeedback).toBe('Arts scroll closed');
+		expect(english(state.itemFeedback)).toBe('Arts scroll closed');
 
 		const combat = manualBattle();
 		battleState(combat).pending = [{ type: 'holdHit' }];
 		stepGame(combat, { ...idleInput, toggleArts: true }, frame);
 		expect(combat.overlay).toBeNull();
-		expect(combat.itemFeedback).toBe('Cannot open the arts scroll right now');
+		expect(english(combat.itemFeedback)).toBe('Cannot open the arts scroll right now');
 		expect(combat.itemFeedbackIsRejection).toBe(true);
 	});
 
@@ -3616,15 +3621,15 @@ describe('village overlay state machine', () => {
 
 		stepGame(state, idleInput, 0, [{ type: 'closeInventory' }]);
 		expect(state.overlay).toBe('arts');
-		expect(state.itemFeedback).toBe(feedback);
+		expect(english(state.itemFeedback)).toBe(feedback);
 
 		stepGame(state, idleInput, 0, [{ type: 'closeArts' }]);
 		expect(state.overlay).toBeNull();
-		expect(state.itemFeedback).toBe('Arts scroll closed');
+		expect(english(state.itemFeedback)).toBe('Arts scroll closed');
 
 		stepGame(state, idleInput, 0, [{ type: 'closeArts' }]);
 		expect(state.overlay).toBeNull();
-		expect(state.itemFeedback).toBe('Arts scroll closed');
+		expect(english(state.itemFeedback)).toBe('Arts scroll closed');
 	});
 
 	it('closes the current overlay on Escape without pausing and before an explicit pause', () => {
@@ -3634,7 +3639,7 @@ describe('village overlay state machine', () => {
 		stepGame(state, { ...idleInput, pause: true }, frame);
 		expect(state.overlay).toBeNull();
 		expect(state.paused).toBe(false);
-		expect(state.itemFeedback).toBe('Arts scroll closed');
+		expect(english(state.itemFeedback)).toBe('Arts scroll closed');
 		expect(state.itemFeedbackIsRejection).toBe(false);
 
 		stepGame(state, { ...idleInput, toggleInventory: true }, frame);
@@ -3642,13 +3647,13 @@ describe('village overlay state machine', () => {
 		stepGame(state, idleInput, frame, [{ type: 'togglePause' }]);
 		expect(state.overlay).toBeNull();
 		expect(state.paused).toBe(true);
-		expect(state.prompt).toBe('Paused');
-		expect(state.itemFeedback).toBe('Bag closed');
+		expect(english(state.prompt)).toBe('Paused');
+		expect(english(state.itemFeedback)).toBe('Bag closed');
 		expect(state.itemFeedbackIsRejection).toBe(false);
 
 		stepGame(state, idleInput, 0, [{ type: 'toggleArts' }]);
 		expect(state.overlay).toBeNull();
-		expect(state.itemFeedback).toBe('Cannot open the arts scroll right now');
+		expect(english(state.itemFeedback)).toBe('Cannot open the arts scroll right now');
 		expect(state.itemFeedbackIsRejection).toBe(true);
 	});
 
@@ -3685,7 +3690,7 @@ describe('village overlay state machine', () => {
 		expect(state.player.dashCooldown).toBe(0);
 		expect(state.mode).toEqual({ kind: 'explore' });
 		expect(state.interactTarget).toBeNull();
-		expect(state.prompt).toBe('Bag open');
+		expect(english(state.prompt)).toBe('Bag open');
 
 		stepGame(state, { ...idleInput, moveZ: 1, dash: true, interact: true }, frame);
 		expect(state.player.position).toEqual(start);
@@ -3698,7 +3703,7 @@ describe('village overlay state machine', () => {
 
 		stepGame(state, idleInput, frame);
 		expect(state.interactTarget?.id).toBe('elder_shen');
-		expect(state.prompt).toBe(`Press E to speak with ${elder.name}`);
+		expect(english(state.prompt)).toBe(`Press E to speak with ${elder.name}`);
 
 		// A HUD close and an interact in one tick never leak either.
 		stepGame(state, idleInput, 0, [{ type: 'toggleArts' }]);
@@ -3750,12 +3755,12 @@ describe('village overlay state machine', () => {
 			const seenBefore = [...state.seenArtIds];
 
 			stepGame(state, idleInput, 0, [{ type: 'readManual', itemId: 'manual_stone_palm' }]);
-			expect(state.itemFeedback, name).toBe('Cannot read manuals right now');
+			expect(english(state.itemFeedback), name).toBe('Cannot read manuals right now');
 			expect(state.itemFeedbackIsRejection, name).toBe(true);
 			expect(state.learnedArtIds, name).toEqual(['stone_palm']);
 
 			stepGame(state, idleInput, 0, [{ type: 'inspectArt', artId: 'stone_palm' }]);
-			expect(state.itemFeedback, name).toBe('Cannot inspect arts right now');
+			expect(english(state.itemFeedback), name).toBe('Cannot inspect arts right now');
 			expect(state.itemFeedbackIsRejection, name).toBe(true);
 			expect(state.seenArtIds, name).toEqual(seenBefore);
 			expect(state.seenArtIds, name).not.toContain('stone_palm');
@@ -3763,30 +3768,30 @@ describe('village overlay state machine', () => {
 			stepGame(state, idleInput, 0, [
 				{ type: 'equipArt', discipleId: 'hero', artId: 'stone_palm' }
 			]);
-			expect(state.itemFeedback, name).toBe('Cannot equip arts right now');
+			expect(english(state.itemFeedback), name).toBe('Cannot equip arts right now');
 			expect(state.itemFeedbackIsRejection, name).toBe(true);
 			expect(state.roster, name).toEqual(rosterBefore);
 
 			stepGame(state, idleInput, 0, [{ type: 'equipItem', itemId: 'tempered_practice_sword' }]);
-			expect(state.itemFeedback, name).toBe('Cannot equip items right now');
+			expect(english(state.itemFeedback), name).toBe('Cannot equip items right now');
 			expect(state.itemFeedbackIsRejection, name).toBe(true);
 			expect(state.items, name).toEqual(itemsBefore);
 
 			stepGame(state, idleInput, 0, [
 				{ type: 'assignQuickSlot', slot: 3, itemId: 'lesser_qi_pill' }
 			]);
-			expect(state.itemFeedback, name).toBe('Cannot assign quick slots right now');
+			expect(english(state.itemFeedback), name).toBe('Cannot assign quick slots right now');
 			expect(state.itemFeedbackIsRejection, name).toBe(true);
 			expect(state.items, name).toEqual(itemsBefore);
 
 			stepGame(state, idleInput, 0, [{ type: 'toggleArts' }]);
 			expect(state.overlay, name).toBeNull();
-			expect(state.itemFeedback, name).toBe('Cannot open the arts scroll right now');
+			expect(english(state.itemFeedback), name).toBe('Cannot open the arts scroll right now');
 			expect(state.itemFeedbackIsRejection, name).toBe(true);
 
 			stepGame(state, idleInput, 0, [{ type: 'toggleInventory' }]);
 			expect(state.overlay, name).toBeNull();
-			expect(state.itemFeedback, name).toBe('Cannot open the bag right now');
+			expect(english(state.itemFeedback), name).toBe('Cannot open the bag right now');
 			expect(state.itemFeedbackIsRejection, name).toBe(true);
 
 			expect(state.items, name).toEqual(itemsBefore);
@@ -3801,23 +3806,23 @@ describe('village overlay state machine', () => {
 		stepGame(state, idleInput, 0, [{ type: 'readManual', itemId: 'manual_stone_palm' }]);
 		expect(state.learnedArtIds).toEqual(['stone_palm']);
 		expect(state.items.inventory.manual_stone_palm).toBeUndefined();
-		expect(state.itemFeedback).toBe('Learned Stone Palm');
+		expect(english(state.itemFeedback)).toBe('Learned Stone Palm');
 		expect(state.itemFeedbackIsRejection).toBe(false);
 
 		stepGame(state, idleInput, 0, [{ type: 'inspectArt', artId: 'stone_palm' }]);
 		expect(state.seenArtIds).toContain('stone_palm');
-		expect(state.itemFeedback).toBe('Inspected Stone Palm');
+		expect(english(state.itemFeedback)).toBe('Inspected Stone Palm');
 
 		state.roster = joinDisciple(state.roster, 'lan');
 		stepGame(state, idleInput, 0, [{ type: 'equipArt', discipleId: 'lan', artId: 'stone_palm' }]);
 		expect(state.roster.find((entry) => entry.discipleId === 'lan')?.externalArtId).toBe(
 			'stone_palm'
 		);
-		expect(state.itemFeedback).toBe('Equipped Stone Palm');
+		expect(english(state.itemFeedback)).toBe('Equipped Stone Palm');
 
 		const missing = createInitialGameState();
 		stepGame(missing, idleInput, 0, [{ type: 'readManual', itemId: 'manual_stone_palm' }]);
-		expect(missing.itemFeedback).toBe('Manual: Stone Palm is unavailable');
+		expect(english(missing.itemFeedback)).toBe('Manual: Stone Palm is unavailable');
 		expect(missing.itemFeedbackIsRejection).toBe(true);
 	});
 

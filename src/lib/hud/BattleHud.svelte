@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/locale.svelte';
+	import type { Message } from '$lib/i18n/message';
 	import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 	import type { BattleIntent, HudBattle, HudBattleStep } from '$lib/game/simulation/types';
 	import BattleActionBar from './BattleActionBar.svelte';
@@ -21,7 +23,7 @@
 		frame?: WuxiaProjectionFrame | null;
 		isPaused: boolean;
 		/** Rejection feedback rendered in the result flow rather than over the page. */
-		feedback?: string | null;
+		feedback?: Message | null;
 		onIntent: (intent: BattleIntent) => void;
 		onPause: () => void;
 		onPointerActivate?: () => void;
@@ -38,7 +40,7 @@
 
 <section
 	class="battle-hud"
-	aria-label="Battle controls"
+	aria-label={t('Battle controls')}
 	data-testid="battle-hud"
 	data-phase={battle.phase}
 	data-active={battle.activeId}
@@ -58,12 +60,14 @@
 		<BattleTurnOrder {battle} />
 		<aside class="objective paper-panel" data-testid="battle-objective">
 			<span class="eyebrow hanzi-small">
-				<span aria-hidden="true">{battle.hanzi}</span>
-				{battle.name}
+				<span class="en-only" aria-hidden="true">{battle.hanzi}</span>
+				{t(battle.name)}
 			</span>
-			<strong>{battle.objective}</strong>
+			<strong>{t(battle.objective)}</strong>
 			<span class="remaining" data-testid="battle-remaining"
-				>{battle.remainingFoes} {battle.remainingFoes === 1 ? 'foe' : 'foes'} remaining</span
+				>{t(battle.remainingFoes === 1 ? '{count} foe remaining' : '{count} foes remaining', {
+					count: battle.remainingFoes
+				})}</span
 			>
 		</aside>
 		<BattleFighterPanel {battle} />
@@ -73,18 +77,18 @@
 			class="steps ink-panel"
 			data-testid="battle-steps"
 			data-step={battle.step ?? ''}
-			aria-label="Turn steps"
+			aria-label={t('Turn steps')}
 		>
 			{#each steps as entry (entry.step)}
 				<li
 					class={{ active: battle.step === entry.step }}
 					aria-current={battle.step === entry.step ? 'step' : undefined}
 				>
-					{entry.label}
+					{t(entry.label)}
 				</li>
 			{/each}
 		</ol>
-		<p class="battle-prompt" data-testid="battle-prompt" role="status">{battle.prompt}</p>
+		<p class="battle-prompt" data-testid="battle-prompt" role="status">{t(battle.prompt)}</p>
 
 		<BattleActionBar {battle} {isPaused} {onIntent} {onPause} {onPointerActivate} />
 	{/if}

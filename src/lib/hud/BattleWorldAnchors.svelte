@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/locale.svelte';
 	import {
 		BATTLE_HEAD_ANCHOR_HEIGHT,
 		projectWorldToScreen,
@@ -285,9 +286,9 @@
 		const seals: Record<string, { glyph: string; label: string }> = {};
 		for (const hit of battle.forecast?.hits ?? []) {
 			if (hit.facingPercent >= 150) {
-				seals[hit.targetId] = { glyph: BATTLE_HANZI_LABELS.rear, label: 'Rear' };
+				seals[hit.targetId] = { glyph: BATTLE_HANZI_LABELS.rear, label: 'Rear strike' };
 			} else if (hit.facingPercent >= 125) {
-				seals[hit.targetId] = { glyph: BATTLE_HANZI_LABELS.side, label: 'Side' };
+				seals[hit.targetId] = { glyph: BATTLE_HANZI_LABELS.side, label: 'Side strike' };
 			}
 		}
 		return seals;
@@ -371,12 +372,12 @@
 	function costLabel(tag: HudBattleCellTag): string {
 		if (tag.cost !== null) return `${tag.cost}/${tag.budget}`;
 		return actorCell && tag.cell.x === actorCell.x && tag.cell.z === actorCell.z
-			? 'Start'
-			: 'Blocked';
+			? t('Start')
+			: t('Blocked');
 	}
 
 	function terrainLabel(tag: HudBattleCellTag): string {
-		return tag.terrain.charAt(0).toUpperCase() + tag.terrain.slice(1);
+		return t(tag.terrain.charAt(0).toUpperCase() + tag.terrain.slice(1));
 	}
 </script>
 
@@ -434,18 +435,19 @@
 					<span
 						class="flank-seal hanzi"
 						data-testid={`battle-flank-${fighter.id}`}
-						aria-label={`${flank.label} strike`}>{flank.glyph}</span
+						aria-label={t(flank.label)}>{t(flank.glyph)}</span
 					>
 				{/if}
 				<div class="plate-head">
-					<strong>{fighter.name}</strong>
+					<strong>{t(fighter.name)}</strong>
 					{#if detailed}
 						<span class="plate-meta"
-							>{fighter.facing}{#if fighter.guarding}<span class="meta-separator" aria-hidden="true"
-									>·</span
-								>{BATTLE_HANZI_LABELS.guard}{/if}
+							>{t(fighter.facing)}{#if fighter.guarding}<span
+									class="meta-separator"
+									aria-hidden="true">·</span
+								>{t(BATTLE_HANZI_LABELS.guard)}{/if}
 							{#if fighter.side === 'squad'}
-								· <span class="hanzi-small" aria-hidden="true">{BATTLE_HANZI_LABELS.qi}</span>
+								· <span class="hanzi-small" aria-hidden="true">{t(BATTLE_HANZI_LABELS.qi)}</span>
 							{/if}
 						</span>
 					{/if}
@@ -454,7 +456,7 @@
 					<span class="bar brush-bar">
 						<meter
 							data-testid={`battle-plate-${fighter.id}`}
-							aria-label={`${fighter.name} health`}
+							aria-label={t('{name} health', { name: fighter.name })}
 							min="0"
 							max={fighter.maxHealth}
 							value={fighter.health}

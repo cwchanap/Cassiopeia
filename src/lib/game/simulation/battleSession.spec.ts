@@ -1,3 +1,5 @@
+import { msg } from '$lib/i18n/message';
+import { english } from '$lib/i18n/testing';
 import { describe, expect, it, vi } from 'vitest';
 import * as battleApi from './battle';
 import {
@@ -454,7 +456,7 @@ describe('selectBattle', () => {
 			pillId: 'lesser_healing_pill'
 		});
 		expect(empty.command).toBeNull();
-		expect(empty.rejection).toMatch(/pill/i);
+		expect(english(empty.rejection)).toMatch(/pill/i);
 	});
 });
 
@@ -765,7 +767,7 @@ describe('stepBattleSession', () => {
 
 		const signal = step(session, [{ type: 'useQuickSlot', slot: 3 }], quickSlots);
 
-		expect(signal).toEqual({ type: 'feedback', message: 'Slot 3 is empty' });
+		expect(signal).toEqual({ type: 'feedback', message: msg('Slot {slot} is empty', { slot: 3 }) });
 		expect(session.battle).toEqual(original);
 		expect(session.pending).toEqual([]);
 	});

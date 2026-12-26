@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/locale.svelte';
 	import type { HudDialogue, HudQuestStep } from '$lib/game/simulation/types';
 	import {
 		HUD_HANZI_LABELS,
@@ -17,14 +18,19 @@
 
 {#if quest}
 	<div class="dialogue-context" data-testid="dialogue-quest-context">
-		<strong>{quest.title}</strong><span>Step {quest.stepIndex + 1} of {quest.stepCount}</span>
+		<strong>{t(quest.title)}</strong><span
+			>{t('Step {step} of {count}', {
+				step: quest.stepIndex + 1,
+				count: quest.stepCount
+			})}</span
+		>
 	</div>
 {/if}
 <div class="dialogue-wash" aria-hidden="true"></div>
 <section
 	class="dialogue-scroll paper-panel"
 	data-testid="dialogue-scroll"
-	aria-label={`Dialogue with ${dialogue.speaker}`}
+	aria-label={t('Dialogue with {name}', { name: dialogue.speaker })}
 >
 	<div
 		class="dialogue-portrait portrait"
@@ -35,12 +41,12 @@
 	></div>
 	<div class="dialogue-text" data-testid="game-prompt" role="status">
 		<div class="speaker-heading">
-			<span class="speaker-title hanzi" lang="zh" aria-hidden="true"
+			<span class="speaker-title hanzi en-only" lang="zh" aria-hidden="true"
 				>{speakerTitle ?? HUD_HANZI_LABELS.dialogue}</span
 			>
-			<strong class="speaker">{dialogue.speaker}:</strong>
+			<strong class="speaker">{t('{name}:', { name: dialogue.speaker })}</strong>
 		</div>
-		<p class="line">{dialogue.line}</p>
+		<p class="line">{t(dialogue.line)}</p>
 	</div>
 	<div class="dialogue-tail">
 		<div class="line-dots" aria-hidden="true">
@@ -53,7 +59,7 @@
 				></span>
 			{/each}
 		</div>
-		<span class="continue-hint"><kbd>E</kbd> Continue</span>
+		<span class="continue-hint"><kbd>E</kbd> {t('Continue')}</span>
 	</div>
 </section>
 

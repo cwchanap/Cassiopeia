@@ -1,9 +1,13 @@
 <script lang="ts">
+	import { currentLocale, localeTag, setLocale, t } from '$lib/i18n/locale.svelte';
+	import { LOCALES, type Locale } from '$lib/i18n/translate';
 	import { createGameRuntime, type GameRuntime } from '$lib/game/runtime/createGameRuntime';
 	import {
 		DEFAULT_AUDIO_SETTINGS,
 		loadAudioSettings,
+		loadLocale,
 		saveAudioSettings,
+		saveLocale,
 		type AudioSettings
 	} from '$lib/game/runtime/save';
 	import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
@@ -102,7 +106,15 @@
 					: 'Quest'
 	);
 
+	// The key cap sits inside the sentence, wherever each language puts it.
+	const pauseHint = $derived(t('Press {key} to continue your journey.').split('{key}'));
+
 	const volumePercent = $derived(Math.round(audioSettings.volume * 100));
+
+	// Fonts, line breaking and screen readers all follow the document language.
+	$effect(() => {
+		document.documentElement.lang = localeTag();
+	});
 
 	const mountRuntime: Attachment<HTMLDivElement> = (node) => {
 		sceneHost = node;
@@ -110,6 +122,7 @@
 		// slider changes never tear this attachment down and remount the runtime.
 		const initialAudio = loadAudioSettings();
 		audioSettings = initialAudio;
+		setLocale(loadLocale(navigator.languages));
 		runtime = createGameRuntime({
 			host: node,
 			audioSettings: initialAudio,
@@ -321,6 +334,11 @@
 		saveAudioSettings(next);
 	}
 
+	function changeLocale(locale: Locale): void {
+		setLocale(locale);
+		saveLocale(locale);
+	}
+
 	function changeMute(event: Event & { currentTarget: EventTarget & HTMLInputElement }): void {
 		changeAudioSettings({ muted: event.currentTarget.checked, volume: audioSettings.volume });
 	}
@@ -338,7 +356,7 @@
 </script>
 
 <svelte:head>
-	<title>Cassiopeia - Mountain Sect Initiate</title>
+	<title>{t('Cassiopeia - Mountain Sect Initiate')}</title>
 	<meta
 		name="description"
 		content="A 3D Wuxia RPG prototype set in a misty mountain sect courtyard."
@@ -354,7 +372,7 @@
 			style:background-position={atlasBackgroundPosition(descriptor.index)}
 		></span>
 	{:else}
-		<span class="item-medallion" aria-hidden="true">{descriptor.hanzi}</span>
+		<span class="item-medallion" aria-hidden="true">{t(descriptor.hanzi)}</span>
 	{/if}
 {/snippet}
 
@@ -364,7 +382,7 @@
 		{@attach mountRuntime}
 		data-testid="scene-host"
 		tabindex="-1"
-		aria-label="Mountain sect courtyard"
+		aria-label={t('Mountain sect courtyard')}
 	></div>
 
 	<div
@@ -412,21 +430,25 @@
 			<div class="viewport-fallback" data-testid="battle-viewport-fallback" role="alert">
 				<div class="paper-panel">
 					<span class="eyebrow hanzi-small" aria-hidden="true"
-						>{battlePhase === 'deployment'
-							? DEPLOYMENT_HANZI_LABELS.deployment
-							: (hud.battle?.hanzi ?? BATTLE_HANZI_LABELS.enemy)}</span
+						>{t(
+							battlePhase === 'deployment'
+								? DEPLOYMENT_HANZI_LABELS.deployment
+								: (hud.battle?.hanzi ?? BATTLE_HANZI_LABELS.enemy)
+						)}</span
 					>
 					<strong
-						>{battlePhase === 'deployment'
-							? 'Deployment needs more room'
-							: 'The battle needs more room'}</strong
+						>{t(
+							battlePhase === 'deployment'
+								? 'Deployment needs more room'
+								: 'The battle needs more room'
+						)}</strong
 					>
 					<span class="fallback-hint"
-						>Resize the window to at least 960 × 640 to bring the board back.</span
+						>{t('Resize the window to at least 960 × 640 to bring the board back.')}</span
 					>
 					{#if fallbackFeedback}
 						<span class="fallback-feedback" data-testid="battle-viewport-feedback"
-							>{fallbackFeedback}</span
+							>{t(fallbackFeedback)}</span
 						>
 					{/if}
 				</div>
@@ -478,14 +500,14 @@
 		</div>
 		{#if hud.mode === 'explore'}
 			<div class="control-hint">
-				<span><kbd>W A S D</kbd> / <kbd>Arrows</kbd> Move</span>
+				<span><kbd>W A S D</kbd> / <kbd>{t('Arrows')}</kbd> {t('Move')}</span>
 			</div>
-			<div class="pause-hint"><kbd>Esc</kbd> Pause</div>
+			<div class="pause-hint"><kbd>Esc</kbd> {t('Pause')}</div>
 		{/if}
 
 		{#if hud.inventory.feedback && layout.itemFeedback && !resultFeedback && !deploymentFeedback && !fallbackFeedback}
 			<p class="item-feedback" data-testid="item-feedback" role="status">
-				{hud.inventory.feedback}
+				{t(hud.inventory.feedback)}
 			</p>
 		{/if}
 
@@ -502,37 +524,41 @@
 				>
 					<header>
 						<div>
-							<span class="eyebrow">The journey's essentials</span>
-							<h2 id="bag-panel-title">Traveler's bag</h2>
+							<span class="eyebrow">{t("The journey's essentials")}</span>
+							<h2 id="bag-panel-title">{t("Traveler's bag")}</h2>
 						</div>
 						<button
 							type="button"
 							class="close-button"
 							data-testid="bag-close"
-							aria-label="Close bag"
+							aria-label={t('Close bag')}
 							bind:this={bagCloseButton}
-							onclick={closeInventory}>Close <kbd>Esc</kbd></button
+							onclick={closeInventory}>{t('Close')} <kbd>Esc</kbd></button
 						>
 					</header>
 
 					<div class="bag-grid">
-						<section class="bag-section" aria-label="Consumables">
-							<h2>Consumables</h2>
+						<section class="bag-section" aria-label={t('Consumables')}>
+							<h2>{t('Consumables')}</h2>
 							{#each hud.inventory.consumables as item (item.itemId)}
 								<article class="bag-row" data-testid={`bag-item-${item.itemId}`}>
 									<span class="bag-art">{@render art(ITEM_ART[item.itemId])}</span>
 									<div class="item-description">
-										<strong>{item.name}</strong>
-										<span>{item.description}</span>
+										<strong>{t(item.name)}</strong>
+										<span>{t(item.description)}</span>
 									</div>
 									<small>x{item.count}</small>
-									<div class="slot-actions" role="group" aria-label={`Assign ${item.name}`}>
-										<span>Quick slot</span>
+									<div
+										class="slot-actions"
+										role="group"
+										aria-label={t('Assign {item}', { item: item.name })}
+									>
+										<span>{t('Quick slot')}</span>
 										{#each [1, 2, 3] as slot (slot)}
 											<button
 												type="button"
 												data-testid={`bag-assign-${item.itemId}-slot-${slot}`}
-												aria-label={`Assign ${item.name} to slot ${slot}`}
+												aria-label={t('Assign {item} to slot {slot}', { item: item.name, slot })}
 												aria-pressed={hud.inventory.quickSlots[slot - 1]?.itemId === item.itemId}
 												onclick={() => assignQuickSlot(slot as QuickSlotNumber, item.itemId)}
 												>{slot}</button
@@ -541,17 +567,17 @@
 									</div>
 								</article>
 							{:else}
-								<p class="empty-list">No consumables</p>
+								<p class="empty-list">{t('No consumables')}</p>
 							{/each}
 						</section>
 
-						<section class="bag-section" aria-label="Equipment">
-							<h2>Equipment</h2>
+						<section class="bag-section" aria-label={t('Equipment')}>
+							<h2>{t('Equipment')}</h2>
 							<div class="equipped-list">
 								{#each hud.inventory.equipmentSlots as slot (slot.slot)}
 									<div class="equipped-row">
-										<span>{slot.label}</span>
-										<strong>{slot.item ? slot.item.name : 'Empty'}</strong>
+										<span>{t(slot.label)}</span>
+										<strong>{t(slot.item ? slot.item.name : 'Empty')}</strong>
 									</div>
 								{/each}
 							</div>
@@ -559,48 +585,48 @@
 								<article class="bag-row" data-testid={`bag-item-${item.itemId}`}>
 									<span class="bag-art">{@render art(ITEM_ART[item.itemId])}</span>
 									<div class="item-description">
-										<strong>{item.name}</strong>
-										<span>{item.description}</span>
+										<strong>{t(item.name)}</strong>
+										<span>{t(item.description)}</span>
 									</div>
-									<small>{item.isEquipped ? 'Equipped' : `x${item.count}`}</small>
+									<small>{item.isEquipped ? t('Equipped') : `x${item.count}`}</small>
 									<button
 										type="button"
 										data-testid={`bag-equip-${item.itemId}`}
 										disabled={item.isEquipped}
 										onclick={() => equipItem(item.itemId)}
 									>
-										Equip
+										{t('Equip')}
 									</button>
 								</article>
 							{:else}
-								<p class="empty-list">No equipment</p>
+								<p class="empty-list">{t('No equipment')}</p>
 							{/each}
 						</section>
 
-						<section class="bag-section bag-currency" aria-label="Coin">
-							<h2>Coin</h2>
+						<section class="bag-section bag-currency" aria-label={t('Coin')}>
+							<h2>{t('Coin')}</h2>
 							{#each hud.inventory.currency as coin (coin.itemId)}
 								<article class="bag-row" data-testid="bag-currency">
 									<span class="bag-art">{@render art(ITEM_ART[coin.itemId])}</span>
 									<div class="item-description">
-										<strong>{coin.name}</strong>
-										<span>{coin.description}</span>
+										<strong>{t(coin.name)}</strong>
+										<span>{t(coin.description)}</span>
 									</div>
 									<small>x{coin.count}</small>
 								</article>
 							{:else}
-								<p class="empty-list">No coin</p>
+								<p class="empty-list">{t('No coin')}</p>
 							{/each}
 						</section>
 
-						<section class="bag-section bag-manuals" aria-label="Manuals">
-							<h2>Manuals</h2>
+						<section class="bag-section bag-manuals" aria-label={t('Manuals')}>
+							<h2>{t('Manuals')}</h2>
 							{#each hud.inventory.manuals as manual (manual.itemId)}
 								<article class="bag-row" data-testid={`bag-manual-${manual.itemId}`}>
 									<span class="bag-art">{@render art(ITEM_ART[manual.itemId])}</span>
 									<div class="item-description">
-										<strong>{manual.name}</strong>
-										<span>{manual.description}</span>
+										<strong>{t(manual.name)}</strong>
+										<span>{t(manual.description)}</span>
 									</div>
 									<small>x{manual.count}</small>
 									<button
@@ -609,11 +635,11 @@
 										disabled={manual.known}
 										onclick={() => readManual(manual.itemId)}
 									>
-										{manual.known ? 'Already known' : 'Read'}
+										{t(manual.known ? 'Already known' : 'Read')}
 									</button>
 								</article>
 							{:else}
-								<p class="empty-list">No manuals</p>
+								<p class="empty-list">{t('No manuals')}</p>
 							{/each}
 						</section>
 					</div>
@@ -628,7 +654,7 @@
 					data-testid="arts-panel"
 					role="dialog"
 					aria-modal="true"
-					aria-label="Martial arts"
+					aria-label={t('Martial arts')}
 					tabindex="-1"
 					{@attach manageOverlayFocus}
 				>
@@ -647,11 +673,11 @@
 		{/if}
 
 		{#if hud.isPaused && !hud.battle?.result}
-			<section class="pause-panel paper-panel" data-testid="pause-panel" aria-label="Paused">
+			<section class="pause-panel paper-panel" data-testid="pause-panel" aria-label={t('Paused')}>
 				<span class="panel-seal" aria-hidden="true">◇</span><span class="eyebrow"
-					>A moment of stillness</span
+					>{t('A moment of stillness')}</span
 				>
-				<strong>Paused</strong>
+				<strong>{t('Paused')}</strong>
 				<div class="pause-settings" data-testid="pause-settings">
 					<label class="pause-setting">
 						<input
@@ -660,10 +686,10 @@
 							checked={audioSettings.muted}
 							onchange={changeMute}
 						/>
-						Mute sound
+						{t('Mute sound')}
 					</label>
 					<label class="pause-setting">
-						<span>Volume</span>
+						<span>{t('Volume')}</span>
 						<input
 							type="range"
 							data-testid="audio-volume"
@@ -676,16 +702,32 @@
 						/>
 						<span data-testid="audio-volume-value" aria-hidden="true">{volumePercent}%</span>
 					</label>
+					<fieldset class="pause-setting locale-setting" data-testid="locale-setting">
+						<legend>{t('Language')}</legend>
+						{#each LOCALES as option (option.id)}
+							<label lang={option.tag}>
+								<input
+									type="radio"
+									name="locale"
+									value={option.id}
+									data-testid={`locale-${option.id}`}
+									checked={currentLocale() === option.id}
+									onchange={() => changeLocale(option.id)}
+								/>
+								<span>{option.name}</span>
+							</label>
+						{/each}
+					</fieldset>
 				</div>
-				<span>Press <kbd>Esc</kbd> to continue your journey.</span>
+				<span>{pauseHint[0]}<kbd>Esc</kbd>{pauseHint[1]}</span>
 			</section>
 		{/if}
 
 		{#if errorMessage}
 			<section class="fallback-panel paper-panel" data-testid="fallback-panel" role="alert">
-				<strong>3D scene unavailable</strong>
-				<span>{errorMessage}</span>
-				<button type="button" onclick={() => window.location.reload()}>Retry</button>
+				<strong>{t('3D scene unavailable')}</strong>
+				<span>{t(errorMessage)}</span>
+				<button type="button" onclick={() => window.location.reload()}>{t('Retry')}</button>
 			</section>
 		{/if}
 	</div>
@@ -1048,6 +1090,44 @@
 		outline: 2px solid var(--cinnabar);
 		outline-offset: 4px;
 	}
+	.locale-setting {
+		justify-content: center;
+		gap: 0;
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+	.locale-setting legend {
+		margin: 0 auto 6px;
+		padding: 0;
+	}
+	.locale-setting label {
+		position: relative;
+		margin-left: -1px;
+		cursor: pointer;
+	}
+	.locale-setting input {
+		position: absolute;
+		opacity: 0;
+		pointer-events: none;
+	}
+	.locale-setting span {
+		display: block;
+		padding: 6px 12px;
+		border: 1px solid color-mix(in srgb, var(--wood) 55%, transparent);
+		/* Each option draws its own name in its own language, whichever one is active. */
+		font-family: 'Cormorant Garamond', 'LXGW WenKai TC', 'Klee One', serif;
+	}
+	.locale-setting input:checked + span {
+		border-color: var(--cinnabar);
+		background: var(--cinnabar);
+		color: var(--paper);
+	}
+	.locale-setting input:focus-visible + span {
+		outline: 2px solid var(--cinnabar);
+		outline-offset: 3px;
+	}
 	/* One viewport fallback for deployment and combat; route-level like the pause panel. */
 	.viewport-fallback {
 		position: absolute;
@@ -1066,6 +1146,7 @@
 		padding: 24px;
 		color: var(--ink, #1b1815);
 		text-align: center;
+		text-wrap: balance;
 	}
 	.viewport-fallback .eyebrow {
 		color: var(--cinnabar);

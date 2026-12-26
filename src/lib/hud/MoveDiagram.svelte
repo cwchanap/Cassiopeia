@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { currentLocale, t } from '$lib/i18n/locale.svelte';
 	import type { HudArtsMoveCard } from '$lib/game/simulation/types';
 
 	let { move }: { move: HudArtsMoveCard } = $props();
@@ -9,13 +10,23 @@
 	function offsetText(cells: MarkedCell[]): string {
 		const norths = [...new Set(cells.map((cell) => cell.north))].sort((a, b) => a - b);
 		if (norths.length === 1) {
-			return `${norths[0]} ${norths[0] === 1 ? 'cell' : 'cells'}`;
+			return cellsText(norths[0]);
 		}
-		return `${norths.slice(0, -1).join(', ')} and ${norths.at(-1)} cells`;
+		return t('{count} cells', { count: listText(norths.map(String)) });
+	}
+
+	function listText(parts: string[]): string {
+		return parts.length === 1
+			? parts[0]
+			: t('{list} and {last}', { list: parts.slice(0, -1).join(t(', ')), last: parts.at(-1)! });
 	}
 
 	function cellsText(count: number): string {
-		return count === 1 ? 'one cell' : `${count} cells`;
+		return count === 1 ? t('1 cell') : t('{count} cells', { count });
+	}
+
+	function sideText(count: number): string {
+		return count === 1 ? t('one cell') : cellsText(count);
 	}
 
 	function arcText(struck: MarkedCell[]): string {
@@ -23,16 +34,21 @@
 		const left = struck.filter((cell) => cell.side < 0).length;
 		const right = struck.filter((cell) => cell.side > 0).length;
 		if (struck.some((cell) => cell.side === 0)) {
-			parts.push('directly ahead');
+			parts.push(t('directly ahead'));
 		}
 		if (left > 0) {
-			parts.push(`${cellsText(left)} to the left`);
+			parts.push(t('{cells} to the left', { cells: sideText(left) }));
 		}
 		if (right > 0) {
-			parts.push(`${cellsText(right)} to the right`);
+			parts.push(t('{cells} to the right', { cells: sideText(right) }));
 		}
-		const sides = parts.length > 1 ? `: ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : '';
-		return `The ${struck.length} struck cells sit ${offsetText(struck)} north of you${sides}.`;
+		const values = { count: struck.length, offset: offsetText(struck) };
+		return parts.length > 1
+			? t('The {count} struck cells sit {offset} north of you: {sides}.', {
+					...values,
+					sides: listText(parts)
+				})
+			: t('The {count} struck cells sit {offset} north of you.', values);
 	}
 
 	// Plain-language offsets derived from the frozen marks and targeting shape.
@@ -52,27 +68,53 @@
 
 		const target =
 			move.targeting.shape === 'single'
-				? `The chosen target is ${offsetText(struck)} north of you.`
+				? t('The chosen target is {offset} north of you.', { offset: offsetText(struck) })
 				: move.targeting.shape === 'line'
-					? `${struck.length === 1 ? 'The struck cell lies' : `The ${struck.length} struck cells lie`} ${offsetText(struck)} north of you, straight ahead.`
+					? struck.length === 1
+						? t('The struck cell lies {offset} north of you, straight ahead.', {
+								offset: offsetText(struck)
+							})
+						: t('The {count} struck cells lie {offset} north of you, straight ahead.', {
+								count: struck.length,
+								offset: offsetText(struck)
+							})
 					: arcText(struck);
 		const muted =
 			aims.length === 0
 				? ''
-				: ` The muted ${aims.length === 1 ? 'cell' : 'cells'} ${offsetText(aims)} north, between you and the target, ${aims.length === 1 ? 'is another legal aim' : 'are other legal aims'}.`;
-		return `${target}${muted}`;
+				: t(
+						aims.length === 1
+							? 'The muted cell {offset} north, between you and the target, is another legal aim.'
+							: 'The muted cells {offset} north, between you and the target, are other legal aims.',
+						{ offset: offsetText(aims) }
+					);
+		return [target, muted].filter(Boolean);
 	});
 
 	const reach = $derived.by(() => {
 		switch (move.targeting.shape) {
 			case 'single':
-				return `Range ${move.targeting.range}; only the chosen cinnabar cell is struck, never the whole ray.`;
+				return t('Range {range}; only the chosen cinnabar cell is struck, never the whole ray.', {
+					range: move.targeting.range
+				});
 			case 'line':
-				return `Line of ${move.targeting.length}; every cinnabar cell is struck.`;
+				return t('Line of {length}; every cinnabar cell is struck.', {
+					length: move.targeting.length
+				});
 			case 'arc':
-				return 'Reach 1 arc; the cinnabar cell and both flanks are struck.';
+				return t('Reach 1 arc; the cinnabar cell and both flanks are struck.');
 		}
 	});
+
+	// Chinese and Japanese sentences run on without a space between them.
+	const caption = $derived(
+		[
+			t('North is up. Ink is you at the bottom centre; cinnabar is struck.'),
+			...geometry,
+			reach,
+			t('Illustrative unobstructed board.')
+		].join(currentLocale() === 'en' ? ' ' : '')
+	);
 </script>
 
 <figure class="move-diagram" data-testid={`move-diagram-${move.moveId}`}>
@@ -89,7 +131,6 @@
 		{/each}
 	</div>
 	<figcaption>
-		North is up. Ink is you at the bottom centre; cinnabar is struck. {geometry}
-		{reach} Illustrative unobstructed board.
+		{caption}
 	</figcaption>
 </figure>

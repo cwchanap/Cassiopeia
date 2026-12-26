@@ -1,3 +1,4 @@
+import { english } from '$lib/i18n/testing';
 import { describe, expect, it } from 'vitest';
 import { loadGameProgress, progressOf, saveGameProgress } from '$lib/game/runtime/save';
 import {
@@ -102,7 +103,7 @@ function deploySquad(state: GameState): void {
 	);
 	// Lan is the sixth roster member and stays in reserve at the five-fighter cap.
 	send(state, [{ type: 'selectDisciple', discipleId: 'lan' }]);
-	expect(state.itemFeedback).toMatch(/squad is full/i);
+	expect(english(state.itemFeedback)).toMatch(/squad is full/i);
 	expect(
 		toHudSnapshot(state).deployment?.roster.find((card) => card.discipleId === 'lan')
 	).toMatchObject({

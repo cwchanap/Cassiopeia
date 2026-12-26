@@ -1,3 +1,4 @@
+import type { Message } from '$lib/i18n/message';
 import type {
 	BattleEvent,
 	BattleForecast,
@@ -221,9 +222,9 @@ export type HudInventorySnapshot = {
 	currency: HudInventoryItem[];
 	equipmentSlots: HudEquipmentSlot[];
 	quickSlots: HudQuickSlot[];
-	feedback: string | null;
+	feedback: Message | null;
 	feedbackIsRejection: boolean;
-	lastRewardText: string | null;
+	lastRewardText: Message | null;
 };
 
 export type MarkerProgress = {
@@ -474,7 +475,7 @@ export type HudBattle = {
 	replayLabel: string;
 	remainingFoes: number;
 	step: HudBattleStep | null;
-	prompt: string;
+	prompt: Message;
 	selection: HudBattleSelection;
 	moves: HudBattleMove[];
 	moveCost: number | null;
@@ -539,7 +540,7 @@ export type HudDeployment = {
 	selectedDiscipleId: DiscipleId | null;
 	cursor: Cell;
 	cursorWorld: Vec2;
-	prompt: string;
+	prompt: Message;
 	beginEnabled: boolean;
 	cancelEnabled: boolean;
 };
@@ -576,7 +577,7 @@ export type HudArtsMoveCard = {
 	targeting: MoveTargeting;
 	ignoreGuard: boolean;
 	qiDrain: number;
-	description: string;
+	description: Message;
 	diagram: MoveDiagram;
 };
 
@@ -643,7 +644,7 @@ export type GameState = {
 	mode: GameMode;
 	paused: boolean;
 	quest: QuestProgress;
-	prompt: string | null;
+	prompt: Message | null;
 	player: FighterState;
 	effects: DashEffect[];
 	elapsed: number;
@@ -661,7 +662,7 @@ export type GameState = {
 	firstWinsClaimed: EncounterId[];
 	/** The one open modal village overlay; at most one owns focus at a time. */
 	overlay: GameOverlay | null;
-	itemFeedback: string | null;
+	itemFeedback: Message | null;
 	itemFeedbackRemaining: number;
 	itemFeedbackIsRejection: boolean;
 	interactTarget: InteractTarget | null;
@@ -726,7 +727,7 @@ export type HudSnapshot = {
 	villagers: HudVillager[];
 	objective: string;
 	markerProgress: MarkerProgress | null;
-	prompt: string | null;
+	prompt: Message | null;
 	dialogue: HudDialogue | null;
 	damageNumbers: HudDamageNumber[];
 	interactTarget: HudInteractTarget | null;
