@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/locale.svelte';
 	import type { GameModeKind, HudQuickSlot, ItemId } from '$lib/game/simulation/types';
 	import { BATTLE_HANZI_LABELS, HUD_HANZI_LABELS, atlasBackgroundPosition } from './labels';
 	import type { IconArt } from './labels';
@@ -24,7 +25,7 @@
 	} = $props();
 
 	function cooldownText(value: number): string {
-		return value <= 0 ? 'Ready' : `${value.toFixed(1)}s`;
+		return value <= 0 ? t('Ready') : t('{seconds}s', { seconds: value.toFixed(1) });
 	}
 
 	function sweep(remaining: number, max: number): number {
@@ -41,7 +42,7 @@
 			style:background-position={atlasBackgroundPosition(descriptor.index)}
 		></span>
 	{:else}
-		<span class="item-medallion" aria-hidden="true">{descriptor.hanzi}</span>
+		<span class="item-medallion" aria-hidden="true">{t(descriptor.hanzi)}</span>
 	{/if}
 {/snippet}
 
@@ -62,20 +63,20 @@
 			{#if arc > 0}<span class="medallion-sweep" style:--sweep={arc} aria-hidden="true"></span>{/if}
 			<kbd>{key}</kbd>
 		</div>
-		<strong>{label}</strong>
-		<span class="hanzi-small technique-hanzi" aria-hidden="true">{hanzi}</span>
+		<strong>{t(label)}</strong>
+		<span class="hanzi-small technique-hanzi en-only" aria-hidden="true">{hanzi}</span>
 		<small>{status}</small>
 	</div>
 {/snippet}
 
 <div class="action-bar ink-panel">
-	<section class="techniques" aria-label="Keyboard techniques">
+	<section class="techniques" aria-label={t('Keyboard techniques')}>
 		{@render medallion(
 			'Qinggong',
 			HUD_HANZI_LABELS.qinggong,
 			'Space',
 			{ kind: 'atlas', atlas: 'hud', index: 1 },
-			isPaused ? 'Paused' : cooldownText(dashCooldown),
+			isPaused ? t('Paused') : cooldownText(dashCooldown),
 			!isPaused && mode !== 'dialogue',
 			dashCooldown > 0,
 			false,
@@ -85,7 +86,7 @@
 			type="button"
 			class="technique arts-button"
 			data-testid="arts-toggle"
-			aria-label="Open arts (U)"
+			aria-label={t('Open arts (U)')}
 			aria-keyshortcuts="U"
 			disabled={isPaused || mode === 'dialogue'}
 			onclick={onToggleArts}
@@ -93,19 +94,27 @@
 			<span class="medallion technique-art"
 				>{@render art({ kind: 'atlas', atlas: 'hud', index: 2 })}<kbd>U</kbd></span
 			>
-			<strong>Arts</strong>
-			<span class="hanzi-small technique-hanzi" aria-hidden="true">{BATTLE_HANZI_LABELS.arts}</span>
-			<small>Open</small>
+			<strong>{t('Arts')}</strong>
+			<span class="hanzi-small technique-hanzi en-only" aria-hidden="true"
+				>{BATTLE_HANZI_LABELS.arts}</span
+			>
+			<small>{t('Open')}</small>
 		</button>
 	</section>
-	<section class="quick-slots" data-testid="quick-slots" aria-label="Quick slots">
+	<section class="quick-slots" data-testid="quick-slots" aria-label={t('Quick slots')}>
 		{#each quickSlots as slot (slot.slot)}
 			<button
 				type="button"
 				class={{ empty: !slot.itemId }}
 				disabled={!slot.usable}
-				aria-label={`${slot.label}${slot.itemId ? `, ${slot.count} remaining` : ''}, slot ${slot.slot}`}
-				title={`${slot.label} · ${slot.slot}`}
+				aria-label={slot.itemId
+					? t('{item}, {count} remaining, slot {slot}', {
+							item: slot.label,
+							count: slot.count,
+							slot: slot.slot
+						})
+					: t('{item}, slot {slot}', { item: slot.label, slot: slot.slot })}
+				title={`${t(slot.label)} · ${slot.slot}`}
 				data-testid={`quick-slot-${slot.slot}`}
 			>
 				<span class="medallion slot-art"
@@ -114,7 +123,7 @@
 							aria-hidden="true">◇</span
 						>{/if}<kbd>{slot.slot}</kbd></span
 				>
-				<strong>{slot.label}</strong>
+				<strong>{t(slot.label)}</strong>
 				<small>{slot.itemId ? `x${slot.count}` : '—'}</small>
 			</button>
 		{/each}
@@ -122,16 +131,18 @@
 			type="button"
 			class="bag-button"
 			data-testid="bag-toggle"
-			aria-label="Open bag (I)"
+			aria-label={t('Open bag (I)')}
 			aria-keyshortcuts="I B"
 			disabled={isPaused || mode === 'dialogue'}
 			onclick={onToggleBag}
 		>
 			<span class="medallion slot-art"
 				>{@render art({ kind: 'atlas', atlas: 'hud', index: 6 })}<kbd>I</kbd></span
-			><strong>Bag</strong>
-			<span class="hanzi-small technique-hanzi" aria-hidden="true">{HUD_HANZI_LABELS.bag}</span>
-			<small>Open</small>
+			><strong>{t('Bag')}</strong>
+			<span class="hanzi-small technique-hanzi en-only" aria-hidden="true"
+				>{HUD_HANZI_LABELS.bag}</span
+			>
+			<small>{t('Open')}</small>
 		</button>
 	</section>
 </div>

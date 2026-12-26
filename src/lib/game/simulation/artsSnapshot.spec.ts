@@ -1,3 +1,4 @@
+import { english } from '$lib/i18n/testing';
 import { describe, expect, it } from 'vitest';
 import {
 	cloneRoster,
@@ -89,7 +90,7 @@ describe('hud arts snapshot', () => {
 			expect(move.description).toBeTruthy();
 			expect(move.diagram).toBe(MOVE_DIAGRAMS[move.moveId]);
 		}
-		expect(willow.moves[1].description).toBe(
+		expect(english(willow.moves[1].description)).toBe(
 			'Single target, range 4; 12 base damage, actual varies with combat modifiers; ' +
 				'20 qi; Guard applies'
 		);

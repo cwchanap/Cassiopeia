@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/locale.svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import type { HudBattle } from '$lib/game/simulation/types';
 	import { BATTLE_PORTRAITS, atlasBackgroundPosition, battleFallbackHanzi } from './labels';
@@ -45,7 +46,7 @@
 		data-active={active}
 		data-acted={acted}
 		aria-current={active ? 'true' : undefined}
-		title={fighter?.name ?? id}
+		title={t(fighter?.name ?? id)}
 	>
 		<span class="medallion token-art">
 			{#if portrait !== undefined}
@@ -57,12 +58,12 @@
 				></span>
 			{:else}
 				<span class="fallback hanzi" aria-hidden="true"
-					>{battleFallbackHanzi(id, fighter?.side)}</span
+					>{t(battleFallbackHanzi(id, fighter?.side))}</span
 				>
 			{/if}
 		</span>
 		<span class="unit-name" data-testid={active ? 'battle-turn' : undefined}
-			>{active ? battle.activeName : (fighter?.shortName ?? id)}</span
+			>{t(active ? (battle.activeName ?? id) : (fighter?.shortName ?? id))}</span
 		>
 	</li>
 {/snippet}
@@ -71,9 +72,10 @@
 	class={['turn-order ink-panel', { squad }]}
 	data-testid="battle-turn-order"
 	data-squad={squad}
-	aria-label="Turn order"
+	aria-label={t('Turn order')}
 >
-	<span class="round" data-testid="battle-round">Round {battle.round}</span>
+	<span class="round" data-testid="battle-round">{t('Round {round}', { round: battle.round })}</span
+	>
 	<!-- The clipped lane must be reachable and scrollable without a pointer, like the forecast. -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div
@@ -81,7 +83,7 @@
 		{@attach revealActive}
 		role={squad ? 'region' : undefined}
 		tabindex={squad ? 0 : undefined}
-		aria-label={squad ? 'This round' : undefined}
+		aria-label={squad ? t('This round') : undefined}
 	>
 		<ol class="initiative current">
 			{#each battle.order as id (id)}
@@ -91,7 +93,7 @@
 	</div>
 	{#if preview.length > 0}
 		<span class="divider" aria-hidden="true">›</span>
-		<ol class="initiative next" data-testid="battle-next-round" aria-label="Next round">
+		<ol class="initiative next" data-testid="battle-next-round" aria-label={t('Next round')}>
 			{#each preview as id (id)}
 				{@render token(id, true)}
 			{/each}

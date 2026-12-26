@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/locale.svelte';
 	import type { HudQuestTarget, Vec2 } from '$lib/game/simulation/types';
 	import { avoidHud } from './avoidHud';
 	import { HUD_HANZI_LABELS } from './labels';
@@ -93,8 +94,8 @@
 	data-testid="mini-map"
 	role="img"
 	aria-label={marker?.onRim
-		? `Village minimap, quest target ${marker.metres} metres away`
-		: 'Village minimap'}
+		? t('Village minimap, quest target {metres} metres away', { metres: marker.metres })
+		: t('Village minimap')}
 >
 	<svg viewBox={`${-RADIUS - 8} ${-RADIUS - 8} ${2 * (RADIUS + 8)} ${2 * (RADIUS + 8)}`}>
 		<defs>
@@ -150,7 +151,7 @@
 		{/if}
 		<circle class="map-north-badge" cx={north.x} cy={north.y - 3} r="8"></circle>
 		<text class="map-north hanzi-small" x={north.x} y={north.y} text-anchor="middle"
-			>{HUD_HANZI_LABELS.north}</text
+			>{t(HUD_HANZI_LABELS.north)}</text
 		>
 		<circle class="map-rim-line" cx="0" cy="0" r={RADIUS}></circle>
 	</svg>

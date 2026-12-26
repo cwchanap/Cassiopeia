@@ -13,13 +13,16 @@ import type { QuestLineId } from '$lib/game/simulation/villageContent';
 import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import {
 	AUDIO_SETTINGS_KEY,
+	LOCALE_KEY,
 	DEFAULT_AUDIO_SETTINGS,
 	GAME_SAVE_KEY,
 	loadAudioSettings,
 	loadGameProgress,
+	loadLocale,
 	progressOf,
 	saveAudioSettings,
-	saveGameProgress
+	saveGameProgress,
+	saveLocale
 } from './save';
 
 const LEGACY_V4_SAVE_KEY = 'cassiopeia.gameProgress.v4';
@@ -733,5 +736,19 @@ describe('audio settings save adapter', () => {
 		const progress = loadGameProgress(storage);
 		expect(progress.quest).toEqual({ stepIndex: 1, stepProgress: 0 });
 		expect(progress.roster).toEqual(heroRoster());
+	});
+});
+
+describe('language setting', () => {
+	it('follows the browser until the player picks a language', () => {
+		const storage = createMemoryStorage();
+		expect(loadLocale(['ja-JP', 'en'], storage)).toBe('ja');
+		expect(saveLocale('zh', storage)).toBe(true);
+		expect(loadLocale(['ja-JP', 'en'], storage)).toBe('zh');
+		expect(storage.getItem(GAME_SAVE_KEY)).toBeNull();
+	});
+
+	it('ignores a stored language the game does not have', () => {
+		expect(loadLocale(['en-US'], createMemoryStorage({ [LOCALE_KEY]: 'fr' }))).toBe('en');
 	});
 });

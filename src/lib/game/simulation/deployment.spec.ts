@@ -1,3 +1,4 @@
+import { msg } from '$lib/i18n/message';
 import { describe, expect, it } from 'vitest';
 import {
 	BAMBOO_SHRINE_GROVE_BOARD,
@@ -147,7 +148,9 @@ describe('deployment session', () => {
 		// A sixth fighter is rejected and the committed squad does not change.
 		expect(step(session, roster, { type: 'selectDisciple', discipleId: 'tao' })).toEqual({
 			type: 'feedback',
-			message: `The squad is full (${DEPLOYMENT_SQUAD_LIMIT}); reserve an ally first`
+			message: msg('The squad is full ({limit}); reserve an ally first', {
+				limit: DEPLOYMENT_SQUAD_LIMIT
+			})
 		});
 		expect(session.selectedDiscipleId).toBeNull();
 		expect(toHudDeployment(session, roster).count).toBe(5);
@@ -156,7 +159,9 @@ describe('deployment session', () => {
 		session.selectedDiscipleId = 'tao';
 		expect(step(session, roster, { type: 'clickCell', cell: { x: 1, z: 4 } })).toEqual({
 			type: 'feedback',
-			message: `The squad is full (${DEPLOYMENT_SQUAD_LIMIT}); reserve an ally first`
+			message: msg('The squad is full ({limit}); reserve an ally first', {
+				limit: DEPLOYMENT_SQUAD_LIMIT
+			})
 		});
 		expect(session.placements.tao).toBeUndefined();
 	});

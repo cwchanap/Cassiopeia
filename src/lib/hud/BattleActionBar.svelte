@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/locale.svelte';
 	import type { BattleIntent, HudBattle, HudBattleMove } from '$lib/game/simulation/types';
 	import { BATTLE_HANZI_LABELS, ITEM_ART, MOVE_ART, atlasBackgroundPosition } from './labels';
 
@@ -36,15 +37,19 @@
 
 	function targetingHint(move: HudBattleMove): string {
 		const targeting = move.targeting;
-		if (targeting.shape === 'single') return `Range ${targeting.range}`;
-		if (targeting.shape === 'line') return `Line ${targeting.length}`;
-		return 'Arc';
+		if (targeting.shape === 'single') return t('Range {range}', { range: targeting.range });
+		if (targeting.shape === 'line') return t('Line {length}', { length: targeting.length });
+		return t('Arc');
 	}
 
 	function moveLabel(move: HudBattleMove): string {
-		return `${move.name}, ${slotKey(move)}, ${targetingHint(move)}, ${move.qiCost} qi${
-			move.reason ? `, ${move.reason}` : ''
-		}`;
+		return [
+			t(move.name),
+			slotKey(move),
+			targetingHint(move),
+			t('{amount} qi', { amount: move.qiCost }),
+			...(move.reason ? [t(move.reason)] : [])
+		].join(t(', '));
 	}
 </script>
 
@@ -53,7 +58,7 @@
 <div
 	class="action-bar"
 	role="region"
-	aria-label="Battle actions"
+	aria-label={t('Battle actions')}
 	tabindex="0"
 	data-testid="battle-controls"
 >
@@ -65,32 +70,32 @@
 					type="button"
 					data-testid="battle-retry"
 					disabled={isPaused}
-					onclick={(event) => send(event, { type: 'retry' })}>Retry (R)</button
+					onclick={(event) => send(event, { type: 'retry' })}>{t('Retry (R)')}</button
 				>
 				<button
 					type="button"
 					data-testid="battle-return"
 					disabled={isPaused}
-					onclick={(event) => send(event, { type: 'return' })}>Return (Enter)</button
+					onclick={(event) => send(event, { type: 'return' })}>{t('Return (Enter)')}</button
 				>
 				<button
 					type="button"
 					data-testid="battle-pause"
-					aria-label={isPaused ? 'Resume (Esc)' : 'Pause (Esc)'}
+					aria-label={t(isPaused ? 'Resume (Esc)' : 'Pause (Esc)')}
 					onclick={(event) => {
 						onPause();
 						if (event.detail > 0) onPointerActivate?.();
-					}}><kbd>Esc</kbd><span>{isPaused ? 'Resume' : 'Pause'}</span></button
+					}}><kbd>Esc</kbd><span>{t(isPaused ? 'Resume' : 'Pause')}</span></button
 				>
 			</div>
 		</div>
 	{:else}
 		<div class="top-row">
 			<p class="arts-label">
-				<span class="hanzi" aria-hidden="true">{BATTLE_HANZI_LABELS.arts}</span>
-				<span>{artName}</span>
+				<span class="hanzi en-only" aria-hidden="true">{BATTLE_HANZI_LABELS.arts}</span>
+				<span>{t(artName)}</span>
 			</p>
-			<div class="moves" role="group" aria-label="Art moves">
+			<div class="moves" role="group" aria-label={t('Art moves')}>
 				{#each battle.moves as move (move.slot)}
 					{@const selected = battle.selection.moveId === move.moveId}
 					{@const moveArt = MOVE_ART[move.moveId]}
@@ -108,7 +113,7 @@
 					>
 						<span class="move-circle medallion" aria-hidden="true">
 							{#if moveArt?.kind === 'hanzi'}
-								<span class="item-medallion">{moveArt.hanzi}</span>
+								<span class="item-medallion">{t(moveArt.hanzi)}</span>
 							{:else if moveArt}
 								<span
 									class="move-art"
@@ -117,17 +122,18 @@
 								></span>
 							{/if}
 							<span class="move-key">{slotKey(move)}</span>
-							<span class="move-qi">{move.qiCost} qi</span>
+							<span class="move-qi">{t('{amount} qi', { amount: move.qiCost })}</span>
 						</span>
-						<span class="move-name">{move.name}</span>
+						<span class="move-name">{t(move.name)}</span>
 						<span class="move-target">{targetingHint(move)}</span>
 					</button>
 				{/each}
 			</div>
 
-			<div class="item-group" role="group" aria-label="Item">
+			<div class="item-group" role="group" aria-label={t('Item')}>
 				<span class="group-label"
-					><span class="hanzi" aria-hidden="true">{BATTLE_HANZI_LABELS.medicine}</span> Item</span
+					><span class="hanzi en-only" aria-hidden="true">{BATTLE_HANZI_LABELS.medicine}</span>
+					{t('Item')}</span
 				>
 				{#each battle.quickSlots as slot (slot.slot)}
 					<button
@@ -136,8 +142,16 @@
 						data-testid={`battle-quick-slot-${slot.slot}`}
 						data-item={slot.pillId ?? ''}
 						disabled={isPaused || !slot.usable}
-						title={`${slot.label} ×${slot.count}, slot ${slot.slot}`}
-						aria-label={`${slot.label}, ${slot.count} remaining, slot ${slot.slot}`}
+						title={t('{item} ×{count}, slot {slot}', {
+							item: slot.label,
+							count: slot.count,
+							slot: slot.slot
+						})}
+						aria-label={t('{item}, {count} remaining, slot {slot}', {
+							item: slot.label,
+							count: slot.count,
+							slot: slot.slot
+						})}
 						onclick={(event) => send(event, { type: 'useQuickSlot', slot: slot.slot })}
 					>
 						<span class="quick-art medallion" aria-hidden="true">
@@ -150,7 +164,7 @@
 										style:background-position={atlasBackgroundPosition(pillArt.index)}
 									></span>
 								{:else}
-									<span class="item-medallion">{pillArt.hanzi}</span>
+									<span class="item-medallion">{t(pillArt.hanzi)}</span>
 								{/if}
 							{:else}
 								<span class="empty-mark">◇</span>
@@ -167,70 +181,73 @@
 			<button
 				type="button"
 				data-testid="battle-move"
-				aria-label="Move (M)"
+				aria-label={t('Move (M)')}
 				disabled={isPaused || !battle.moveEnabled}
-				onclick={(event) => send(event, { type: 'moveMode' })}><kbd>M</kbd><span>Move</span></button
+				onclick={(event) => send(event, { type: 'moveMode' })}
+				><kbd>M</kbd><span>{t('Move')}</span></button
 			>
 			<button
 				type="button"
 				data-testid="battle-guard"
-				aria-label="Guard (G)"
+				aria-label={t('Guard (G)')}
 				disabled={isPaused || !battle.guardEnabled}
 				onclick={(event) => send(event, { type: 'guard' })}
 				><kbd>G</kbd><span
-					><span class="hanzi" aria-hidden="true">{BATTLE_HANZI_LABELS.guard}</span> Guard</span
+					><span class="hanzi en-only" aria-hidden="true">{BATTLE_HANZI_LABELS.guard}</span>
+					{t('Guard')}</span
 				></button
 			>
 			<button
 				type="button"
 				data-testid="battle-gather"
-				aria-label="Gather (Q)"
+				aria-label={t('Gather (Q)')}
 				disabled={isPaused || !battle.gatherEnabled}
 				onclick={(event) => send(event, { type: 'gatherQi' })}
 				><kbd>Q</kbd><span
-					><span class="hanzi" aria-hidden="true">{BATTLE_HANZI_LABELS.gather}</span> Gather</span
+					><span class="hanzi en-only" aria-hidden="true">{BATTLE_HANZI_LABELS.gather}</span>
+					{t('Gather')}</span
 				></button
 			>
 			<button
 				type="button"
 				data-testid="battle-face"
-				aria-label={battle.selection.mode === 'facing' ? 'End turn (Enter)' : 'Face (E)'}
+				aria-label={t(battle.selection.mode === 'facing' ? 'End turn (Enter)' : 'Face (E)')}
 				disabled={isPaused || !battle.faceEnabled}
 				onclick={(event) =>
 					send(event, {
 						type: battle.selection.mode === 'facing' ? 'confirm' : 'faceMode'
 					})}
 			>
-				{#if battle.selection.mode === 'facing'}<kbd>Enter</kbd><span>End turn</span>{:else}<kbd
-						>E</kbd
-					><span>Face</span>{/if}
+				{#if battle.selection.mode === 'facing'}<kbd>Enter</kbd><span>{t('End turn')}</span
+					>{:else}<kbd>E</kbd><span>{t('Face')}</span>{/if}
 			</button>
 			<button
 				type="button"
 				data-testid="battle-confirm"
-				aria-label="Confirm (Enter)"
+				aria-label={t('Confirm (Enter)')}
 				disabled={isPaused || !battle.confirmEnabled}
 				onclick={(event) => send(event, { type: 'confirm' })}
-				><kbd>Enter</kbd><span>Confirm</span></button
+				><kbd>Enter</kbd><span>{t('Confirm')}</span></button
 			>
 			<button
 				type="button"
 				data-testid="battle-cancel"
-				aria-label={cancelShortcut ? 'Back (Esc)' : 'Back'}
+				aria-label={t(cancelShortcut ? 'Back (Esc)' : 'Back')}
 				disabled={isPaused || !battle.cancelEnabled}
 				onclick={(event) => send(event, { type: 'cancel' })}
-				>{#if cancelShortcut}<kbd>Esc</kbd>{/if}<span>Back</span></button
+				>{#if cancelShortcut}<kbd>Esc</kbd>{/if}<span>{t('Back')}</span></button
 			>
 			<button
 				type="button"
 				class="pause"
 				data-testid="battle-pause"
-				aria-label={isPaused ? 'Resume (Esc)' : pauseShortcut ? 'Pause (Esc)' : 'Pause'}
+				aria-label={t(isPaused ? 'Resume (Esc)' : pauseShortcut ? 'Pause (Esc)' : 'Pause')}
 				onclick={(event) => {
 					onPause();
 					if (event.detail > 0) onPointerActivate?.();
 				}}
-				>{#if pauseShortcut}<kbd>Esc</kbd>{/if}<span>{isPaused ? 'Resume' : 'Pause'}</span></button
+				>{#if pauseShortcut}<kbd>Esc</kbd>{/if}<span>{t(isPaused ? 'Resume' : 'Pause')}</span
+				></button
 			>
 		</div>
 	{/if}
@@ -467,7 +484,7 @@
 		min-height: 0;
 	}
 	.action-row button {
-		flex: 1 1 0;
+		flex: 1 1 auto;
 		min-width: 0;
 		min-height: 22px;
 		padding: 2px 4px;

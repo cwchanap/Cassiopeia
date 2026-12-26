@@ -1,0 +1,210 @@
+import type { Catalog } from './types';
+
+/** Names and descriptions authored in the game content: people, places, items, arts, battles. */
+export const CONTENT: Catalog = {
+	// People
+	Initiate: { zh: '新弟子', ja: '新弟子' },
+	You: { zh: '你', ja: 'あなた' },
+	'Elder Shen': { zh: '沈長老', ja: '沈長老' },
+	'Senior Brother Lu': { zh: '陸師兄', ja: '陸師兄' },
+	Lu: { zh: '陸', ja: '陸' },
+	'Auntie Qin': { zh: '秦大娘', ja: '秦おばさん' },
+	'Old Zhu': { zh: '朱老伯', ja: '朱じいさん' },
+	'Peddler Wei': { zh: '魏貨郎', ja: '行商の魏' },
+	'Junior Sister Mei': { zh: '梅師妹', ja: '梅師妹' },
+	Mei: { zh: '梅', ja: '梅' },
+	'Brother Shi': { zh: '石師兄', ja: '石師兄' },
+	Shi: { zh: '石', ja: '石' },
+	'Sister Lan': { zh: '嵐師姐', ja: '嵐師姐' },
+	Lan: { zh: '嵐', ja: '嵐' },
+	'Brother Tao': { zh: '陶師兄', ja: '陶師兄' },
+	Tao: { zh: '陶', ja: '陶' },
+
+	// Opponents
+	'Senior Disciple': { zh: '資深弟子', ja: '古参の弟子' },
+	Senior: { zh: '資深', ja: '古参' },
+	'Sparring Disciple': { zh: '陪練弟子', ja: '稽古相手の弟子' },
+	'Palm 1': { zh: '掌一', ja: '掌・一' },
+	'Palm 2': { zh: '掌二', ja: '掌・二' },
+	'Palm 3': { zh: '掌三', ja: '掌・三' },
+	'Dart Thrower': { zh: '飛鏢手', ja: '鏢使い' },
+	Darts: { zh: '飛鏢', ja: '鏢' },
+	'Sparring Partner': { zh: '搭檔', ja: '相方' },
+	Partner: { zh: '搭檔', ja: '相方' },
+	'Bandit Chief': { zh: '賊寇頭目', ja: '賊の頭' },
+	Chief: { zh: '頭目', ja: '頭' },
+	'Bandit Blade': { zh: '賊寇刀手', ja: '賊の刀手' },
+	'Blade 1': { zh: '刀手一', ja: '刀手・一' },
+	'Blade 2': { zh: '刀手二', ja: '刀手・二' },
+	'Blade 3': { zh: '刀手三', ja: '刀手・三' },
+	'Blade 4': { zh: '刀手四', ja: '刀手・四' },
+	'Bandit Archer': { zh: '賊寇射手', ja: '賊の射手' },
+	'Archer 1': { zh: '射手一', ja: '射手・一' },
+	'Archer 2': { zh: '射手二', ja: '射手・二' },
+
+	// Places and objects
+	'Whispering Bamboo Shrine': { zh: '竹語祠', ja: '竹語祠' },
+	'Cloudrest Monastery': { zh: '雲棲寺', ja: '雲棲寺' },
+	'Jadebank Market': { zh: '玉岸集', ja: '玉岸市場' },
+	'Shrine Bell': { zh: '祠鐘', ja: '祠の鐘' },
+	'Practice Dart': { zh: '練習鏢', ja: '稽古用の鏢' },
+
+	// Battles
+	'First-Day Spar': { zh: '首日切磋', ja: '初日の手合わせ' },
+	'Squad Practice': { zh: '小隊演練', ja: '隊の稽古' },
+	'Shi Spar': { zh: '石師兄切磋', ja: '石師兄との手合わせ' },
+	'Tao Pair Spar': { zh: '雙人切磋', ja: '二人組の手合わせ' },
+	'Win the spar': { zh: '贏得切磋', ja: '手合わせに勝つ' },
+	'Win the squad practice': { zh: '贏得小隊演練', ja: '隊の稽古に勝つ' },
+	'Win the pair spar': { zh: '贏得雙人切磋', ja: '二人組の手合わせに勝つ' },
+	'Drive the bandits from the shrine grove': {
+		zh: '把賊寇趕出祠堂竹林',
+		ja: '祠の竹林から賊を追い払う'
+	},
+	Retry: { zh: '重試', ja: 'やり直す' },
+	'Spar again': { zh: '再切磋一次', ja: 'もう一度手合わせ' },
+	'Practice again': { zh: '再演練一次', ja: 'もう一度稽古' },
+	'Fight again': { zh: '再戰一次', ja: 'もう一度戦う' },
+
+	// Weapons
+	Sword: { zh: '劍', ja: '剣' },
+	Sabre: { zh: '刀', ja: '刀' },
+	'Hidden weapons': { zh: '暗器', ja: '暗器' },
+	Staff: { zh: '棍', ja: '棍' },
+	Palm: { zh: '掌', ja: '掌' },
+	Spear: { zh: '槍', ja: '槍' },
+
+	// Arts
+	'Sect Sword Form': { zh: '本門劍式', ja: '本門剣式' },
+	'Balanced jian forms: measured cuts, precise thrusts and a sweeping finish.': {
+		zh: '攻守均衡的劍式：沉穩的斬擊、精準的刺擊，再以橫掃收尾。',
+		ja: '均整のとれた剣の型。落ち着いた斬り、正確な突き、薙ぎ払いの締め。'
+	},
+	'Flowing Water Sabre': { zh: '流水刀', ja: '流水刀' },
+	'Flowing cuts that sweep the front and end in one heavy blow along a line.': {
+		zh: '刀勢如流水，先橫掃身前，再沿直線劈出重重一刀。',
+		ja: '流れる刀で前方を薙ぎ、最後は一直線に重い一撃を放つ。'
+	},
+	'Willow Darts': { zh: '柳葉鏢', ja: '柳葉鏢' },
+	'Thrown darts that strike from range and finish with a falling volley.': {
+		zh: '從遠處擲鏢傷敵，最後以一陣落鏢收尾。',
+		ja: '遠くから鏢を打ち、最後は降り注ぐ連投で締める。'
+	},
+	'Monk Staff': { zh: '僧棍', ja: '僧棍' },
+	'Long staff sweeps that control a wide arc and end in a whirling blow.': {
+		zh: '長棍橫掃，控制寬闊的弧形，最後以旋風一擊收尾。',
+		ja: '長い棍で広い弧を制し、最後は旋風の一撃を放つ。'
+	},
+	'Stone Palm': { zh: '石掌', ja: '石掌' },
+	'Iron palm strikes that trade reach for crushing force and break through Guard.': {
+		zh: '如鐵的掌法，捨距離換取剛猛，能擊破防禦。',
+		ja: '間合いを捨てて剛力を取る鉄の掌。防御をも打ち破る。'
+	},
+	'Cotton Palm': { zh: '綿掌', ja: '綿掌' },
+	'Soft palms that drain the qi of every foe they hit.': {
+		zh: '柔掌，化去所中之敵的真氣。',
+		ja: '当てた敵すべての真気を奪う、柔らかな掌。'
+	},
+	'Vanguard Spear': { zh: '破軍槍', ja: '破軍槍' },
+	'Long thrusts that run through a whole line of foes.': {
+		zh: '長槍直刺，貫穿整排敵人。',
+		ja: '並んだ敵をまとめて貫く長い突き。'
+	},
+	'Sect Breathing Method': { zh: '本門吐納法', ja: '本門呼吸法' },
+	'Foundational breathing that deepens the qi pool and gathers steadily.': {
+		zh: '打根基的吐納法，真氣充盈，聚氣穩定。',
+		ja: '基礎となる呼吸法。真気を深め、安定して気を練る。'
+	},
+	'Iron Body': { zh: '鐵布衫', ja: '鉄布衫' },
+	'Hardened breath that softens blows, trading qi capacity for resilience.': {
+		zh: '以硬氣卸去攻擊，犧牲真氣上限換取堅韌。',
+		ja: '硬気で打撃を和らげる。真気の上限と引き換えに打たれ強くなる。'
+	},
+	'Flowing Cloud Steps': { zh: '流雲步', ja: '流雲歩' },
+	'Lightfoot breathing that quickens the feet and adds one step of movement.': {
+		zh: '輕身吐納，腳步更快，移動多走一格。',
+		ja: '身を軽くする呼吸法。足が速まり、移動が一歩伸びる。'
+	},
+	'Still Lake Method': { zh: '靜湖心法', ja: '静湖心法' },
+	'Lake-still breathing that deepens the qi pool and gathers quickly.': {
+		zh: '心如靜湖的吐納法，真氣充盈，聚氣迅速。',
+		ja: '湖のように静かな呼吸法。真気を深め、素早く気を練る。'
+	},
+
+	// Moves
+	'Sword Cut': { zh: '斬劍', ja: '斬り' },
+	'Piercing Thrust': { zh: '穿刺', ja: '貫き突き' },
+	'Cloud Sweep': { zh: '掃雲', ja: '雲払い' },
+	'Drawn Blade': { zh: '抽刀', ja: '抜刀' },
+	'Cut the Stream': { zh: '斷水', ja: '断水' },
+	'Cross the River': { zh: '橫江', ja: '横江' },
+	'Dart Toss': { zh: '擲鏢', ja: '鏢打ち' },
+	'Twin Darts': { zh: '雙鏢', ja: '双鏢' },
+	'Falling Willow': { zh: '落柳', ja: '落柳' },
+	'Staff Sweep': { zh: '掃棍', ja: '棍払い' },
+	'Crossing Staff': { zh: '攔棍', ja: '交差棍' },
+	'Whirling Staff': { zh: '旋風棍', ja: '旋風棍' },
+	'Palm Strike': { zh: '劈掌', ja: '掌打' },
+	'Iron Palm': { zh: '鐵掌', ja: '鉄掌' },
+	'Stone Breaker': { zh: '碎石', ja: '石砕き' },
+	'Brushing Willow': { zh: '拂柳', ja: '払柳' },
+	'Silk Winding': { zh: '纏絲', ja: '纏絲' },
+	'Melting Snow': { zh: '化雪', ja: '化雪' },
+	'Lift the Curtain': { zh: '挑簾', ja: '簾上げ' },
+	'Long Drive': { zh: '長驅', ja: '長駆' },
+	'Break the Ranks': { zh: '破軍', ja: '破軍' },
+
+	// Items
+	'Lesser Healing Pill': { zh: '小療傷丹', ja: '小回復丹' },
+	'Heal Pill': { zh: '療傷丹', ja: '回復丹' },
+	'Restores 35 health.': { zh: '恢復 35 點氣血。', ja: '体力を 35 回復する。' },
+	'Lesser Qi Pill': { zh: '小聚氣丹', ja: '小真気丹' },
+	'Qi Pill': { zh: '聚氣丹', ja: '真気丹' },
+	'Restores 35 qi.': { zh: '恢復 35 點真氣。', ja: '真気を 35 回復する。' },
+	'Training Sword': { zh: '練習劍', ja: '稽古剣' },
+	'A basic practice blade. Power +2.': {
+		zh: '基本的練習用劍。威力 +2。',
+		ja: '基本の稽古用の剣。威力 +2。'
+	},
+	'Linen Training Robe': { zh: '麻布練功服', ja: '麻の稽古着' },
+	Robe: { zh: '衣袍', ja: '衣' },
+	'Simple training robes. Max health +10.': {
+		zh: '樸素的練功服。氣血上限 +10。',
+		ja: '簡素な稽古着。体力上限 +10。'
+	},
+	'Tempered Practice Sword': { zh: '精鍊練習劍', ja: '鍛えた稽古剣' },
+	'Temp. Sword': { zh: '精鍊劍', ja: '鍛え剣' },
+	'A better balanced practice blade. Power +4.': {
+		zh: '更趁手的練習用劍。威力 +4。',
+		ja: '釣り合いの良い稽古用の剣。威力 +4。'
+	},
+	'Reinforced Training Robe': { zh: '加厚練功服', ja: '補強した稽古着' },
+	'Rein. Robe': { zh: '加厚服', ja: '補強着' },
+	'Layered robes for harder sparring. Max health +20.': {
+		zh: '為激烈切磋縫製的多層練功服。氣血上限 +20。',
+		ja: '激しい手合わせ向けの重ね着。体力上限 +20。'
+	},
+	'Jade Breathing Charm': { zh: '玉息護符', ja: '玉息の護符' },
+	'Jade Charm': { zh: '玉護符', ja: '玉の護符' },
+	'A small charm used for breath control. Max qi +20. Its battle qi effect is not yet active.': {
+		zh: '用來調息的小護符。真氣上限 +20。戰鬥中的真氣效果尚未生效。',
+		ja: '呼吸を整える小さな護符。真気上限 +20。戦闘中の真気への効果はまだ働かない。'
+	},
+	'Manual: Stone Palm': { zh: '秘笈：石掌', ja: '秘伝書：石掌' },
+	'Teaches the Stone Palm external art.': {
+		zh: '可學會外功「石掌」。',
+		ja: '外功「石掌」を学べる。'
+	},
+	'Jade Coin': { zh: '玉幣', ja: '玉銭' },
+	Coin: { zh: '玉幣', ja: '玉銭' },
+	'Jade currency traded with the village.': {
+		zh: '村裡通行的玉製錢幣。',
+		ja: '村で使われる玉の銭。'
+	},
+	'Manual: Still Lake Method': { zh: '秘笈：靜湖心法', ja: '秘伝書：静湖心法' },
+	'Still Lake': { zh: '靜湖', ja: '静湖' },
+	'Teaches the Still Lake Method internal art.': {
+		zh: '可學會內功「靜湖心法」。',
+		ja: '内功「静湖心法」を学べる。'
+	}
+};

@@ -1,3 +1,4 @@
+import { msg, type Message } from '$lib/i18n/message';
 import {
 	DISCIPLES,
 	ENCOUNTERS,
@@ -21,7 +22,7 @@ import type {
 export const DEPLOYMENT_SQUAD_LIMIT = 5;
 
 export type DeploymentSignal =
-	| { type: 'feedback'; message: string }
+	| { type: 'feedback'; message: Message }
 	| { type: 'begin' }
 	| { type: 'pause' }
 	| { type: 'return' }
@@ -63,7 +64,7 @@ export function stepDeploymentSession(
 ): DeploymentStepResult {
 	if (intents.length === 0) return { session, signal: null, processed: 0, notices: [] };
 	const next = copyDeploymentSession(session);
-	let feedback: string | null = null;
+	let feedback: Message | null = null;
 	let dropStaleConfirms = false;
 	const notices: BattlePresentationNotice[] = [];
 
@@ -191,13 +192,13 @@ function copyDeploymentSession(session: DeploymentSession): DeploymentSession {
 }
 
 /** The deployment banner line for the current selection and the shared HUD prompt. */
-export function deploymentPrompt(session: DeploymentSession): string {
+export function deploymentPrompt(session: DeploymentSession): Message {
 	const selected = session.selectedDiscipleId;
 	if (!selected) return 'Select an ally · Enter begins the battle';
 	const name = DISCIPLES[selected].name;
 	return session.placements[selected]
-		? `${name}: pick a new jade cell · Enter places · Esc cancels`
-		: `${name}: pick a jade cell · Enter deploys · Esc cancels`;
+		? msg('{name}: pick a new jade cell · Enter places · Esc cancels', { name })
+		: msg('{name}: pick a jade cell · Enter deploys · Esc cancels', { name });
 }
 
 /** Plain deployment HUD data derived from the authored encounter, roster and placements. */
@@ -267,7 +268,7 @@ function deploymentCard(
 	};
 }
 
-function commitSelection(session: DeploymentSession): string | null {
+function commitSelection(session: DeploymentSession): Message | null {
 	const discipleId = session.selectedDiscipleId;
 	if (!discipleId) return null;
 	// Clicking a placed fighter's own cell is a no-op; the selection stays for a real move.
@@ -287,7 +288,7 @@ function placementProblem(
 	session: DeploymentSession,
 	discipleId: DiscipleId,
 	cell: Cell
-): string | null {
+): Message | null {
 	if (!isBoardCell(session, cell)) return 'Choose a cell on the board';
 
 	const encounter = ENCOUNTERS[session.encounterId];
@@ -304,7 +305,7 @@ function placementProblem(
 		!session.placements[discipleId] &&
 		placementCount(session) >= DEPLOYMENT_SQUAD_LIMIT
 	) {
-		return `The squad is full (${DEPLOYMENT_SQUAD_LIMIT}); reserve an ally first`;
+		return squadFull();
 	}
 	return null;
 }
@@ -313,21 +314,21 @@ function selectDisciple(
 	session: DeploymentSession,
 	discipleId: DiscipleId,
 	roster: readonly RosterEntry[]
-): string | null {
+): Message | null {
 	if (!DISCIPLES[discipleId]) return 'Unknown disciple';
 	if (!roster.some((entry) => entry.discipleId === discipleId)) {
 		return 'That disciple has not joined your squad';
 	}
 	const placed = session.placements[discipleId];
 	if (!placed && placementCount(session) >= DEPLOYMENT_SQUAD_LIMIT) {
-		return `The squad is full (${DEPLOYMENT_SQUAD_LIMIT}); reserve an ally first`;
+		return squadFull();
 	}
 	session.selectedDiscipleId = discipleId;
 	if (placed) session.cursor = { ...placed };
 	return null;
 }
 
-function reserveDisciple(session: DeploymentSession, discipleId: DiscipleId): string | null {
+function reserveDisciple(session: DeploymentSession, discipleId: DiscipleId): Message | null {
 	if (discipleId === 'hero') return 'The hero always leads the squad';
 	if (!session.placements[discipleId]) return null;
 
@@ -336,6 +337,12 @@ function reserveDisciple(session: DeploymentSession, discipleId: DiscipleId): st
 	session.placements = placements;
 	if (session.selectedDiscipleId === discipleId) session.selectedDiscipleId = null;
 	return null;
+}
+
+function squadFull(): Message {
+	return msg('The squad is full ({limit}); reserve an ally first', {
+		limit: DEPLOYMENT_SQUAD_LIMIT
+	});
 }
 
 function placementCount(session: DeploymentSession): number {

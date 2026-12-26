@@ -1,3 +1,4 @@
+import { msg, type Message } from '$lib/i18n/message';
 import type { BattlePillId } from './battle';
 import type {
 	ArtId,
@@ -259,42 +260,42 @@ export function isBattlePill(itemId: ItemId | null | undefined): itemId is Battl
 	return itemId === 'lesser_healing_pill' || itemId === 'lesser_qi_pill';
 }
 
-export function equipItem(progress: ItemProgress, itemId: ItemId): string {
+export function equipItem(progress: ItemProgress, itemId: ItemId): Message {
 	const item = ITEM_CATALOG[itemId];
 
 	if ((progress.inventory[itemId] ?? 0) <= 0) {
-		return `${item.name} is unavailable`;
+		return msg('{item} is unavailable', { item: item.name });
 	}
 
 	if (!item.equipmentSlot) {
-		return `${item.name} cannot be equipped`;
+		return msg('{item} cannot be equipped', { item: item.name });
 	}
 
 	progress.equipment[item.equipmentSlot] = itemId;
-	return `Equipped ${item.name}`;
+	return msg('Equipped {item}', { item: item.name });
 }
 
 export function assignQuickSlot(
 	progress: ItemProgress,
 	slot: QuickSlotNumber,
 	itemId: ItemId | null
-): string {
+): Message {
 	if (itemId === null) {
 		progress.quickSlots[slot] = null;
-		return `Cleared slot ${slot}`;
+		return msg('Cleared slot {slot}', { slot });
 	}
 
 	const item = ITEM_CATALOG[itemId];
 	if ((progress.inventory[itemId] ?? 0) <= 0) {
-		return `${item.name} is unavailable`;
+		return msg('{item} is unavailable', { item: item.name });
 	}
 
 	if (!item.consumable) {
-		return `${item.name} cannot be assigned`;
+		return msg('{item} cannot be assigned', { item: item.name });
 	}
 
 	progress.quickSlots[slot] = itemId;
-	return `Assigned ${item.name} to slot ${slot}`;
+	return msg('Assigned {item} to slot {slot}', { item: item.name, slot });
 }
 
 export function grantItem(progress: ItemProgress, itemId: ItemId, count: number): void {
@@ -312,18 +313,18 @@ export function grantVictoryReward(progress: ItemProgress): ItemReward {
 	return reward;
 }
 
-export function formatReward(reward: ItemReward | null): string | null {
+export function formatReward(reward: ItemReward | null): Message | null {
 	if (!reward) {
 		return null;
 	}
 
-	return `${ITEM_CATALOG[reward.itemId].name} x${reward.count}`;
+	return msg('{item} x{count}', { item: ITEM_CATALOG[reward.itemId].name, count: reward.count });
 }
 
 export function createHudInventorySnapshot(
 	progress: ItemProgress,
 	knownArtIds: ReadonlySet<ArtId>,
-	feedback: string | null,
+	feedback: Message | null,
 	feedbackIsRejection = false
 ): HudInventorySnapshot {
 	const items = Object.entries(progress.inventory)

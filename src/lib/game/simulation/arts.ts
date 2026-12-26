@@ -1,3 +1,4 @@
+import { msg, type Message } from '$lib/i18n/message';
 import { EXTERNAL_ARTS, INTERNAL_ARTS, MOVES } from './battle/content';
 import { canUseArt, DISCIPLES, projectAllySheet } from './battle/squadContent';
 import type { DiscipleId, RosterEntry } from './battle/squadContent';
@@ -42,7 +43,7 @@ export type ArtsProgress = {
 /** Command feedback plus whether the mutation was accepted; rejections change nothing. */
 export type ArtsCommandResult = {
 	accepted: boolean;
-	message: string;
+	message: Message;
 };
 
 type CatalogArt =
@@ -217,20 +218,27 @@ function moveCard(slot: MoveSlot, moveId: MoveId): HudArtsMoveCard {
 	};
 }
 
-function describeMove(move: MoveDefinition): string {
-	const cost = move.qiCost === 0 ? 'no qi' : `${move.qiCost} qi`;
-	const guard = move.ignoreGuard ? 'ignores Guard' : 'Guard applies';
-	const damage = `${move.baseDamage} base damage, actual varies with combat modifiers`;
-	const drain = move.qiDrain === 0 ? '' : `; drains ${move.qiDrain} qi from each target`;
-	return `${targetingText(move.targeting)}; ${damage}; ${cost}; ${guard}${drain}`;
+function describeMove(move: MoveDefinition): Message {
+	return msg('{targeting}; {damage}; {cost}; {guard}{drain}', {
+		targeting: targetingText(move.targeting),
+		damage: msg('{amount} base damage, actual varies with combat modifiers', {
+			amount: move.baseDamage
+		}),
+		cost: move.qiCost === 0 ? 'no qi' : msg('{amount} qi', { amount: move.qiCost }),
+		guard: move.ignoreGuard ? 'ignores Guard' : 'Guard applies',
+		drain:
+			move.qiDrain === 0
+				? ''
+				: msg('; drains {amount} qi from each target', { amount: move.qiDrain })
+	});
 }
 
-function targetingText(targeting: MoveTargeting): string {
+function targetingText(targeting: MoveTargeting): Message {
 	switch (targeting.shape) {
 		case 'single':
-			return `Single target, range ${targeting.range}`;
+			return msg('Single target, range {range}', { range: targeting.range });
 		case 'line':
-			return `Line of ${targeting.length}`;
+			return msg('Line of {length}', { length: targeting.length });
 		case 'arc':
 			return 'Arc around the aim';
 	}
@@ -243,17 +251,17 @@ export function readManual(progress: ArtsProgress, itemId: ItemId): ArtsCommandR
 		return reject('Unknown manual');
 	}
 	if (item.kind !== 'manual' || !item.teachesArtId) {
-		return reject(`${item.name} is not a manual`);
+		return reject(msg('{item} is not a manual', { item: item.name }));
 	}
 
 	const count = progress.items.inventory[itemId] ?? 0;
 	if (!Number.isSafeInteger(count) || count <= 0) {
-		return reject(`${item.name} is unavailable`);
+		return reject(msg('{item} is unavailable', { item: item.name }));
 	}
 
 	const artId = item.teachesArtId;
 	if (knownArts(progress.roster, progress.learnedArtIds).has(artId)) {
-		return reject(`${item.name} teaches an art the sect already knows`);
+		return reject(msg('{item} teaches an art the sect already knows', { item: item.name }));
 	}
 
 	if (count > 1) {
@@ -262,7 +270,7 @@ export function readManual(progress: ArtsProgress, itemId: ItemId): ArtsCommandR
 		delete progress.items.inventory[itemId];
 	}
 	progress.learnedArtIds.push(artId);
-	return accept(`Learned ${artName(artId)}`);
+	return accept(msg('Learned {art}', { art: artName(artId) }));
 }
 
 /**
@@ -277,7 +285,9 @@ export function equipArt(
 ): ArtsCommandResult {
 	const index = progress.roster.findIndex((entry) => entry.discipleId === discipleId);
 	if (index < 0) {
-		return reject(`${DISCIPLES[discipleId]?.name ?? discipleId} has not joined the sect`);
+		return reject(
+			msg('{name} has not joined the sect', { name: DISCIPLES[discipleId]?.name ?? discipleId })
+		);
 	}
 
 	const found = findArt(artId);
@@ -286,25 +296,30 @@ export function equipArt(
 	}
 
 	if (!knownArts(progress.roster, progress.learnedArtIds).has(artId)) {
-		return reject(`The sect has not learned ${found.definition.name}`);
+		return reject(msg('The sect has not learned {art}', { art: found.definition.name }));
 	}
 
 	if (found.category === 'external' && !canUseArt(discipleId, found.definition.id)) {
-		return reject(`Only ${userOf(found.definition.id).name} can use ${found.definition.name}`);
+		return reject(
+			msg('Only {name} can use {art}', {
+				name: userOf(found.definition.id).name,
+				art: found.definition.name
+			})
+		);
 	}
 
 	const entry = progress.roster[index];
 	if (
 		found.category === 'external' ? entry.externalArtId === artId : entry.internalArtId === artId
 	) {
-		return accept(`${found.definition.name} is already equipped`);
+		return accept(msg('{art} is already equipped', { art: found.definition.name }));
 	}
 
 	progress.roster[index] =
 		found.category === 'external'
 			? { ...entry, externalArtId: found.definition.id }
 			: { ...entry, internalArtId: found.definition.id };
-	return accept(`Equipped ${found.definition.name}`);
+	return accept(msg('Equipped {item}', { item: found.definition.name }));
 }
 
 /** Marks a known art seen so its New badge clears; a repeat stays silent and writes nothing. */
@@ -315,7 +330,7 @@ export function inspectArt(progress: ArtsProgress, artId: ArtId): ArtsCommandRes
 	}
 
 	if (!knownArts(progress.roster, progress.learnedArtIds).has(artId)) {
-		return reject(`The sect has not learned ${found.definition.name}`);
+		return reject(msg('The sect has not learned {art}', { art: found.definition.name }));
 	}
 
 	if (progress.seenArtIds.includes(artId)) {
@@ -323,7 +338,7 @@ export function inspectArt(progress: ArtsProgress, artId: ArtId): ArtsCommandRes
 	}
 
 	progress.seenArtIds.push(artId);
-	return accept(`Inspected ${found.definition.name}`);
+	return accept(msg('Inspected {art}', { art: found.definition.name }));
 }
 
 function findArt(artId: ArtId): CatalogArt | null {
@@ -344,10 +359,10 @@ function hasOwn(catalog: object, key: string): boolean {
 	return Object.prototype.hasOwnProperty.call(catalog, key);
 }
 
-function accept(message: string): ArtsCommandResult {
+function accept(message: Message): ArtsCommandResult {
 	return { accepted: true, message };
 }
 
-function reject(message: string): ArtsCommandResult {
+function reject(message: Message): ArtsCommandResult {
 	return { accepted: false, message };
 }

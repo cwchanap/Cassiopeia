@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/locale.svelte';
 	import { tick } from 'svelte';
 	import type { DiscipleId, WeaponId } from '$lib/game/simulation/battle';
 	import type {
@@ -93,20 +94,21 @@
 
 	function practitionersLabel(entry: HudArtsInternalEntry): string {
 		return entry.practitioners.length > 0
-			? `Practised by ${entry.practitioners.map((person) => person.name).join(', ')}`
-			: 'No one currently practises it';
+			? t('Practised by {names}', {
+					names: entry.practitioners.map((person) => t(person.name)).join(t(', '))
+				})
+			: t('No one currently practises it');
 	}
 
 	function userLabel(entry: HudArtsExternalEntry): string {
-		return `${WEAPON_LABELS[entry.weaponId].name}, for ${entry.user.name}`;
+		return t('{weapon}, for {name}', {
+			weapon: WEAPON_LABELS[entry.weaponId].name,
+			name: entry.user.name
+		});
 	}
 
 	function isEquipped(artId: ArtId): boolean {
 		return artId === card?.externalArtId || artId === card?.internalArtId;
-	}
-
-	function equippedLabel(artId: ArtId): string {
-		return isEquipped(artId) ? 'Equipped' : 'Select';
 	}
 
 	function slotLabel(slot: HudArtsMoveCard['slot']): string {
@@ -128,7 +130,7 @@
 				style:background-position={atlasBackgroundPosition(cell.index)}
 			></span>
 		{:else}
-			<span class="fallback hanzi">{battleFallbackHanzi(discipleId, 'squad')}</span>
+			<span class="fallback hanzi">{t(battleFallbackHanzi(discipleId, 'squad'))}</span>
 		{/if}
 	</span>
 {/snippet}
@@ -136,11 +138,13 @@
 {#snippet moveCard(move: HudArtsMoveCard)}
 	<li class="move-card" data-testid={`arts-move-${move.moveId}`} data-slot={move.slot}>
 		<div class="move-head">
-			<span class="move-slot">{slotLabel(move.slot)}</span>
-			<strong>{move.name}</strong>
-			<span class="move-cost">{move.qiCost === 0 ? 'No qi' : `${move.qiCost} qi`}</span>
+			<span class="move-slot">{t(slotLabel(move.slot))}</span>
+			<strong>{t(move.name)}</strong>
+			<span class="move-cost"
+				>{move.qiCost === 0 ? t('No qi') : t('{amount} qi', { amount: move.qiCost })}</span
+			>
 		</div>
-		<p class="move-description">{move.description}</p>
+		<p class="move-description">{t(move.description)}</p>
 		<div
 			class="move-diagram-slot"
 			data-testid={`arts-move-diagram-${move.moveId}`}
@@ -160,62 +164,62 @@
 {/snippet}
 
 {#snippet coreStats(sheet: HudArtsSheet)}
-	<dl class="stats" aria-label="Core stats">
+	<dl class="stats" aria-label={t('Core stats')}>
 		<div>
-			<dt>Health</dt>
+			<dt>{t('Health')}</dt>
 			<dd>{sheet.maxHealth}</dd>
 		</div>
 		<div>
-			<dt>Qi</dt>
+			<dt>{t('Qi')}</dt>
 			<dd>{sheet.maxQi}</dd>
 		</div>
 		<div>
-			<dt>Power</dt>
+			<dt>{t('Power')}</dt>
 			<dd>{sheet.power}</dd>
 		</div>
 		<div>
-			<dt>Agility</dt>
+			<dt>{t('Agility')}</dt>
 			<dd>{sheet.agility}</dd>
 		</div>
 		<div>
-			<dt>Movement</dt>
+			<dt>{t('Movement')}</dt>
 			<dd>{sheet.movement}</dd>
 		</div>
 	</dl>
 {/snippet}
 
 {#snippet passiveStats(sheet: HudArtsSheet)}
-	<dl class="passive-stats" aria-label="Passive effects">
+	<dl class="passive-stats" aria-label={t('Passive effects')}>
 		<div>
-			<dt>Qi regen</dt>
+			<dt>{t('Qi regen')}</dt>
 			<dd>{sheet.qiRegen}</dd>
 		</div>
 		<div>
-			<dt>Gather</dt>
+			<dt>{t('Gather')}</dt>
 			<dd>{signed(sheet.gatherBonus)}</dd>
 		</div>
 		<div>
-			<dt>Damage taken</dt>
+			<dt>{t('Damage taken')}</dt>
 			<dd>{sheet.damageTakenPercent}%</dd>
 		</div>
 		<div>
-			<dt>Move bonus</dt>
+			<dt>{t('Move bonus')}</dt>
 			<dd>{signed(sheet.moveBonus)}</dd>
 		</div>
 	</dl>
 {/snippet}
 
 {#snippet weaponBadge(weaponId: WeaponId)}
-	<span class="weapon-badge hanzi" aria-hidden="true">{WEAPON_LABELS[weaponId].hanzi}</span>
+	<span class="weapon-badge hanzi" aria-hidden="true">{t(WEAPON_LABELS[weaponId].hanzi)}</span>
 {/snippet}
 
 {#snippet libraryRow(
 	entry: HudArtsExternalEntry | HudArtsInternalEntry,
 	category: ArtCategory,
-	status: string,
 	otherWeapon = false
 )}
 	{@const icon = ART_ICON[entry.artId]}
+	{@const equipped = !otherWeapon && isEquipped(entry.artId)}
 	<li>
 		<button
 			type="button"
@@ -223,7 +227,7 @@
 				'library-row',
 				{
 					selected: candidateId === entry.artId,
-					equipped: isEquipped(entry.artId),
+					equipped,
 					'other-weapon': otherWeapon
 				}
 			]}
@@ -242,17 +246,23 @@
 						style:background-position={atlasBackgroundPosition(icon.index)}
 					></span>
 				{:else}
-					<span class="item-medallion" data-testid={`arts-icon-${entry.artId}`}>{icon.hanzi}</span>
+					<span class="item-medallion" data-testid={`arts-icon-${entry.artId}`}
+						>{t(icon.hanzi)}</span
+					>
 				{/if}
 			</span>
 			<span class="library-copy">
 				<span class="library-name"
-					>{entry.name}{#if entry.isNew}<span
+					>{t(entry.name)}{#if entry.isNew}<span
 							class="new-pill"
-							data-testid={`arts-new-${entry.artId}`}>New</span
+							data-testid={`arts-new-${entry.artId}`}>{t('New')}</span
 						>{/if}</span
 				>
-				<span class="library-status">{status}</span>
+				<span class="library-status"
+					>{otherWeapon && 'user' in entry
+						? userLabel(entry)
+						: t(equipped ? 'Equipped' : 'Select')}</span
+				>
 			</span>
 		</button>
 	</li>
@@ -261,18 +271,18 @@
 <div class="arts-scroll" data-testid="arts-scroll">
 	<header class="arts-header">
 		<div>
-			<span class="eyebrow">Sect scroll</span>
-			<h2>Martial arts</h2>
+			<span class="eyebrow">{t('Sect scroll')}</span>
+			<h2>{t('Martial arts')}</h2>
 		</div>
 		<button type="button" class="close" data-testid="arts-close" onclick={onClose}>
-			Close <kbd>Esc</kbd>
+			{t('Close')} <kbd>Esc</kbd>
 		</button>
 	</header>
 
 	{#if card}
 		<div class="arts-columns">
-			<nav class="column roster" aria-label="Joined disciples">
-				<span class="eyebrow">Disciples · {arts.roster.length}</span>
+			<nav class="column roster" aria-label={t('Joined disciples')}>
+				<span class="eyebrow">{t('Disciples')} · {arts.roster.length}</span>
 				<ul>
 					{#each arts.roster as entry (entry.discipleId)}
 						<li>
@@ -285,9 +295,9 @@
 							>
 								{@render portrait(entry.discipleId)}
 								<span class="disciple-copy">
-									<strong>{entry.name}</strong>
-									<span class="disciple-weapon">{WEAPON_LABELS[entry.weaponId].name}</span>
-									<span>{entry.externalArtName}</span>
+									<strong>{t(entry.name)}</strong>
+									<span class="disciple-weapon">{t(WEAPON_LABELS[entry.weaponId].name)}</span>
+									<span>{t(entry.externalArtName)}</span>
 								</span>
 								{@render weaponBadge(entry.weaponId)}
 							</button>
@@ -300,46 +310,46 @@
 				<div class="sheet-head">
 					{@render weaponBadge(card.weaponId)}
 					<div>
-						<h3 id="arts-sheet-title">{card.name}</h3>
+						<h3 id="arts-sheet-title">{t(card.name)}</h3>
 						<p class="sheet-weapon" data-testid="arts-weapon">
-							Weapon: {WEAPON_LABELS[card.weaponId].name}
+							{t('Weapon: {weapon}', { weapon: WEAPON_LABELS[card.weaponId].name })}
 						</p>
 					</div>
-					<span class="sheet-note">Next battle</span>
+					<span class="sheet-note">{t('Next battle')}</span>
 				</div>
 				{@render coreStats(card.sheet)}
 
 				<article class="art-card" data-testid="arts-external-card" data-art-id={card.externalArtId}>
 					<header class="art-head">
 						<div>
-							<span class="eyebrow">External art</span>
-							<h4>{card.externalArtName}</h4>
+							<span class="eyebrow">{t('External art')}</span>
+							<h4>{t(card.externalArtName)}</h4>
 						</div>
 						<button
 							type="button"
 							class="change"
 							data-testid="arts-change-external"
-							aria-label="Change external art"
+							aria-label={t('Change external art')}
 							aria-pressed={libraryFilter === 'external'}
-							onclick={() => changeSlot('external')}>Change</button
+							onclick={() => changeSlot('external')}>{t('Change')}</button
 						>
 					</header>
-					{@render moveList(currentMoves, `${card.externalArtName} moves`)}
+					{@render moveList(currentMoves, t('{art} moves', { art: card.externalArtName }))}
 				</article>
 
 				<article class="art-card" data-testid="arts-internal-card" data-art-id={card.internalArtId}>
 					<header class="art-head">
 						<div>
-							<span class="eyebrow">Internal art</span>
-							<h4>{card.internalArtName}</h4>
+							<span class="eyebrow">{t('Internal art')}</span>
+							<h4>{t(card.internalArtName)}</h4>
 						</div>
 						<button
 							type="button"
 							class="change"
 							data-testid="arts-change-internal"
-							aria-label="Change internal art"
+							aria-label={t('Change internal art')}
 							aria-pressed={libraryFilter === 'internal'}
-							onclick={() => changeSlot('internal')}>Change</button
+							onclick={() => changeSlot('internal')}>{t('Change')}</button
 						>
 					</header>
 					{@render passiveStats(card.sheet)}
@@ -350,69 +360,77 @@
 					class="candidate-preview"
 					data-testid="arts-preview"
 					data-art-id={candidateId ?? ''}
-					aria-label="Candidate preview"
+					aria-label={t('Candidate preview')}
 					bind:this={previewElement}
 				>
-					<span class="eyebrow">Candidate preview</span>
+					<span class="eyebrow">{t('Candidate preview')}</span>
 					{#if candidateExternal}
-						<h4>{candidateExternal.name}</h4>
-						<p class="candidate-description">{candidateExternal.description}</p>
+						<h4>{t(candidateExternal.name)}</h4>
+						<p class="candidate-description">{t(candidateExternal.description)}</p>
 						<p class="practitioners">{userLabel(candidateExternal)}</p>
-						{@render moveList(candidateExternal.moves, `${candidateExternal.name} candidate moves`)}
+						{@render moveList(
+							candidateExternal.moves,
+							t('{art} candidate moves', { art: candidateExternal.name })
+						)}
 						{#if candidateExternal.weaponId === card.weaponId}
 							<button type="button" class="equip" data-testid="arts-equip" onclick={equip}>
-								Equip {candidateExternal.name}
+								{t('Equip {art}', { art: candidateExternal.name })}
 							</button>
 						{:else}
-							<p class="other-weapon-note">Only {candidateExternal.user.name} can use this art.</p>
+							<p class="other-weapon-note">
+								{t('Only {name} can use this art.', { name: candidateExternal.user.name })}
+							</p>
 						{/if}
 					{:else if candidateInternal && candidateSheet}
-						<h4>{candidateInternal.name}</h4>
-						<p class="candidate-description">{candidateInternal.description}</p>
+						<h4>{t(candidateInternal.name)}</h4>
+						<p class="candidate-description">{t(candidateInternal.description)}</p>
 						<p class="practitioners">{practitionersLabel(candidateInternal)}</p>
 						{@render coreStats(candidateSheet)}
 						{@render passiveStats(candidateSheet)}
 						<button type="button" class="equip" data-testid="arts-equip" onclick={equip}>
-							Equip {candidateInternal.name}
+							{t('Equip {art}', { art: candidateInternal.name })}
 						</button>
 					{:else}
 						<p class="preview-hint">
-							Choose an art in the library to preview its moves and next-battle stats.
+							{t('Choose an art in the library to preview its moves and next-battle stats.')}
 						</p>
 					{/if}
 				</section>
 			</section>
 
-			<section class="column library" aria-label="Sect library" bind:this={libraryElement}>
-				<span class="eyebrow">Sect library</span>
+			<section class="column library" aria-label={t('Sect library')} bind:this={libraryElement}>
+				<span class="eyebrow">{t('Sect library')}</span>
 				{#if libraryFilter !== 'internal'}
 					<section class="library-group">
 						<h3 class="library-group-title">
-							{WEAPON_LABELS[card.weaponId].name} arts, for {card.name}
+							{t('{weapon} arts, for {name}', {
+								weapon: WEAPON_LABELS[card.weaponId].name,
+								name: card.name
+							})}
 						</h3>
 						<ul class="library-list">
 							{#each weaponArts as entry (entry.artId)}
-								{@render libraryRow(entry, 'external', equippedLabel(entry.artId))}
+								{@render libraryRow(entry, 'external')}
 							{/each}
 						</ul>
 					</section>
 				{/if}
 				{#if libraryFilter !== 'external'}
 					<section class="library-group">
-						<h3 class="library-group-title">Internal arts, for everyone</h3>
+						<h3 class="library-group-title">{t('Internal arts, for everyone')}</h3>
 						<ul class="library-list">
 							{#each arts.library.internal as entry (entry.artId)}
-								{@render libraryRow(entry, 'internal', equippedLabel(entry.artId))}
+								{@render libraryRow(entry, 'internal')}
 							{/each}
 						</ul>
 					</section>
 				{/if}
 				{#if libraryFilter !== 'internal' && otherArts.length > 0}
 					<section class="library-group">
-						<h3 class="library-group-title other">Arts of other weapons</h3>
+						<h3 class="library-group-title other">{t('Arts of other weapons')}</h3>
 						<ul class="library-list">
 							{#each otherArts as entry (entry.artId)}
-								{@render libraryRow(entry, 'external', userLabel(entry), true)}
+								{@render libraryRow(entry, 'external', true)}
 							{/each}
 						</ul>
 					</section>
@@ -420,7 +438,7 @@
 			</section>
 		</div>
 	{:else}
-		<p class="preview-hint">No disciples have joined the sect yet.</p>
+		<p class="preview-hint">{t('No disciples have joined the sect yet.')}</p>
 	{/if}
 </div>
 

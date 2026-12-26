@@ -1,3 +1,4 @@
+import { english } from '$lib/i18n/testing';
 import { describe, expect, it } from 'vitest';
 import {
 	assignQuickSlot,
@@ -155,10 +156,12 @@ describe('item system rules', () => {
 		const progress = createStarterItemProgress();
 		progress.inventory.tempered_practice_sword = 1;
 
-		expect(equipItem(progress, 'tempered_practice_sword')).toBe('Equipped Tempered Practice Sword');
+		expect(english(equipItem(progress, 'tempered_practice_sword'))).toBe(
+			'Equipped Tempered Practice Sword'
+		);
 		expect(progress.equipment.weapon).toBe('tempered_practice_sword');
 
-		expect(equipItem(progress, 'lesser_healing_pill')).toBe(
+		expect(english(equipItem(progress, 'lesser_healing_pill'))).toBe(
 			'Lesser Healing Pill cannot be equipped'
 		);
 		expect(progress.equipment.weapon).toBe('tempered_practice_sword');
@@ -167,17 +170,17 @@ describe('item system rules', () => {
 	it('assigns only consumables to quick slots', () => {
 		const progress = createStarterItemProgress();
 
-		expect(assignQuickSlot(progress, 3, 'lesser_qi_pill')).toBe(
+		expect(english(assignQuickSlot(progress, 3, 'lesser_qi_pill'))).toBe(
 			'Assigned Lesser Qi Pill to slot 3'
 		);
 		expect(progress.quickSlots[3]).toBe('lesser_qi_pill');
 
-		expect(assignQuickSlot(progress, 1, 'training_sword')).toBe(
+		expect(english(assignQuickSlot(progress, 1, 'training_sword'))).toBe(
 			'Training Sword cannot be assigned'
 		);
 		expect(progress.quickSlots[1]).toBe('lesser_healing_pill');
 
-		expect(assignQuickSlot(progress, 2, null)).toBe('Cleared slot 2');
+		expect(english(assignQuickSlot(progress, 2, null))).toBe('Cleared slot 2');
 		expect(progress.quickSlots[2]).toBeNull();
 	});
 
@@ -185,7 +188,9 @@ describe('item system rules', () => {
 		const progress = createStarterItemProgress();
 		progress.inventory.lesser_qi_pill = 0;
 
-		expect(assignQuickSlot(progress, 3, 'lesser_qi_pill')).toBe('Lesser Qi Pill is unavailable');
+		expect(english(assignQuickSlot(progress, 3, 'lesser_qi_pill'))).toBe(
+			'Lesser Qi Pill is unavailable'
+		);
 		expect(progress.quickSlots[3]).toBeNull();
 	});
 
@@ -219,7 +224,7 @@ describe('item system rules', () => {
 		expect(firstReward).toEqual(secondReward);
 		expect(first.lastReward).toEqual(firstReward);
 		expect(first.rewardSeed).toBe(second.rewardSeed);
-		expect(formatReward(firstReward)).toMatch(/x[12]$/);
+		expect(english(formatReward(firstReward))).toMatch(/x[12]$/);
 		expect(first.inventory[firstReward.itemId]).toBeGreaterThanOrEqual(firstReward.count);
 	});
 
@@ -292,9 +297,11 @@ describe('item system rules', () => {
 		expect(Object.values(normalized.equipment)).not.toContain('manual_stone_palm');
 		expect(Object.values(normalized.quickSlots)).not.toContain('manual_stone_palm');
 
-		expect(equipItem(progress, 'manual_stone_palm')).toBe('Manual: Stone Palm cannot be equipped');
+		expect(english(equipItem(progress, 'manual_stone_palm'))).toBe(
+			'Manual: Stone Palm cannot be equipped'
+		);
 		expect(progress.equipment.weapon).toBe('training_sword');
-		expect(assignQuickSlot(progress, 3, 'manual_stone_palm')).toBe(
+		expect(english(assignQuickSlot(progress, 3, 'manual_stone_palm'))).toBe(
 			'Manual: Stone Palm cannot be assigned'
 		);
 		expect(progress.quickSlots[3]).toBeNull();

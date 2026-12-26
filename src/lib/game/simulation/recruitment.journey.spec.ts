@@ -1,3 +1,4 @@
+import { english } from '$lib/i18n/testing';
 import { describe, expect, it } from 'vitest';
 import { loadGameProgress, progressOf, saveGameProgress } from '$lib/game/runtime/save';
 import { createInitialGameState, stepGame, toHudSnapshot } from './state';
@@ -132,13 +133,13 @@ describe('recruitment journey', () => {
 		stepGame(state, idleInput, frame);
 		expect(state.interactTarget?.id).not.toBe('practice_dart');
 		stepGame(state, { ...idleInput, interact: true }, frame);
-		expect(state.itemFeedback).toBeNull();
+		expect(english(state.itemFeedback)).toBeNull();
 		expect(state.questLines.mei_darts).toEqual({ stepIndex: 1, stepProgress: 0 });
 
 		for (const [index, dart] of darts.entries()) {
 			state.player.position = { x: dart.x - 0.3, z: dart.z };
 			stepGame(state, { ...idleInput, interact: true }, frame);
-			expect(state.itemFeedback).toBe(`Picked up a practice dart (${index + 1}/3)`);
+			expect(english(state.itemFeedback)).toBe(`Picked up a practice dart (${index + 1}/3)`);
 		}
 		expect(state.questLines.mei_darts).toEqual({ stepIndex: 2, stepProgress: 0 });
 		// Collecting alone never joins; the return talk completes the errand.
@@ -147,7 +148,7 @@ describe('recruitment journey', () => {
 		talkTo(state, meiId);
 		finishDialogue(state, engagedLines(state, meiId).length);
 		expect(state.questLines.mei_darts).toEqual({ stepIndex: 3, stepProgress: 0 });
-		expect(state.itemFeedback).toBe('Junior Sister Mei joined the squad');
+		expect(english(state.itemFeedback)).toBe('Junior Sister Mei joined the squad');
 		expect(state.roster.map((entry) => entry.discipleId)).toEqual(['hero', 'lu', 'mei']);
 		expect(state.roster[2]).toEqual({
 			discipleId: 'mei',
@@ -158,7 +159,7 @@ describe('recruitment journey', () => {
 		// The finished errand leaves only ambient lines at her post.
 		talkTo(state, meiId);
 		const mei = getVillager(meiId);
-		expect(state.prompt).toBe(`${mei.name}: ${mei.ambientLines[0]} (E)`);
+		expect(english(state.prompt)).toBe(`${mei.name}: ${mei.ambientLines[0]} (E)`);
 		finishDialogue(state, mei.ambientLines.length);
 		expect(state.mode).toEqual({ kind: 'explore' });
 		expect(state.roster).toHaveLength(3);
@@ -199,7 +200,7 @@ describe('recruitment journey', () => {
 		talkTo(state, 'sister_lan');
 		finishDialogue(state, engagedLines(state, 'sister_lan').length);
 		expect(state.questLines.lan_medicine).toEqual({ stepIndex: 2, stepProgress: 0 });
-		expect(state.itemFeedback).toBe('Sister Lan joined the squad');
+		expect(english(state.itemFeedback)).toBe('Sister Lan joined the squad');
 		expect(state.roster.map((entry) => entry.discipleId)).toEqual(['hero', 'lu', 'lan']);
 	});
 
@@ -355,7 +356,7 @@ describe('bandits at the gate journey', () => {
 		const three = seedAt(3);
 		talkTo(three, 'elder_shen');
 		const shen = getVillager('elder_shen');
-		expect(three.prompt).toBe(`${shen.name}: ${shen.ambientLines[0]} (E)`);
+		expect(english(three.prompt)).toBe(`${shen.name}: ${shen.ambientLines[0]} (E)`);
 		finishDialogue(three, shen.ambientLines.length);
 		expect(three.mode).toEqual({ kind: 'explore' });
 
@@ -435,7 +436,7 @@ describe('bandits at the gate journey', () => {
 		expect(state.mode).toEqual({ kind: 'explore' });
 		talkTo(state, 'elder_shen');
 		const shen = getVillager('elder_shen');
-		expect(state.prompt).toBe(`${shen.name}: ${shen.ambientLines[0]} (E)`);
+		expect(english(state.prompt)).toBe(`${shen.name}: ${shen.ambientLines[0]} (E)`);
 		finishDialogue(state, shen.ambientLines.length);
 
 		// Reading the manual teaches the art and the scroll equips it onto Lu.

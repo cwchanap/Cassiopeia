@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { currentLocale, t } from '$lib/i18n/locale.svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import { fade } from 'svelte/transition';
 	import { REGION_TITLES } from './labels';
@@ -14,7 +15,7 @@
 	} = $props();
 
 	let expired = $state(false);
-	const title = $derived(region !== null && !expired ? REGION_TITLES[region] : undefined);
+	const title = $derived(region !== null && !expired ? t(REGION_TITLES[region] ?? '') : undefined);
 
 	const announce: Attachment<HTMLElement> = () => {
 		expired = false;
@@ -34,8 +35,10 @@
 				data-testid="place-banner"
 				transition:fade={{ duration: 400 }}
 			>
-				<span class="place-hanzi hanzi" lang="zh">{title}</span>
-				<span class="place-name">{region}</span>
+				<span class="place-hanzi hanzi" lang={currentLocale() === 'en' ? 'zh' : undefined}
+					>{title}</span
+				>
+				<span class="place-name en-only">{region}</span>
 				<span class="place-seal hanzi" aria-hidden="true">{title.slice(-1)}</span>
 			</div>
 		{/if}

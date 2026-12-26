@@ -1,3 +1,4 @@
+import { msg } from '$lib/i18n/message';
 import { describe, expect, it } from 'vitest';
 import {
 	canUseArt,
@@ -59,7 +60,7 @@ describe('weapon disciplines', () => {
 		}
 		expect(equipArt(fullSect(), 'hero', 'stone_palm')).toEqual({
 			accepted: false,
-			message: 'Only Sister Lan can use Stone Palm'
+			message: msg('Only {name} can use {art}', { name: 'Sister Lan', art: 'Stone Palm' })
 		});
 	});
 
