@@ -14,11 +14,11 @@ import {
 	cloneRoster,
 	BAMBOO_SHRINE_GROVE_BOARD,
 	boardFrame,
+	joinDisciple,
 	sectTrainingYardCellAt,
 	sectTrainingYardCellCentre,
 	SECT_TRAINING_YARD_BOARD
 } from '$lib/game/simulation/battle';
-import { joinDisciple } from '$lib/game/simulation/battle';
 import { createBattleSession } from '$lib/game/simulation/battleSession';
 import { createDeploymentSession } from '$lib/game/simulation/deployment';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
