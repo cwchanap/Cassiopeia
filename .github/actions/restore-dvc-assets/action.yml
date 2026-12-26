@@ -1,0 +1,135 @@
+# Copied from Phoenix at revision d4d045a60a7250cad44ce99cbf7cff142cd6119c: that repository is private,
+# and a public repository cannot use an action from a private one.
+name: Restore DVC assets
+description: Install pinned DVC from RUNNER_TEMP, restore .dvc/cache, checkout assets, and re-save the cache on non-exact hits.
+
+inputs:
+  gdrive_credentials_data:
+    description: Raw Google Drive service-account JSON (secrets.GDRIVE_CREDENTIALS_DATA in the caller). Used only by the conditional fallback step.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: '0.13.8'
+        python-version: '3.12'
+        enable-cache: 'false'
+    - name: Install pinned DVC into RUNNER_TEMP venv
+      shell: bash
+      run: |
+        uv venv --python 3.12 "$RUNNER_TEMP/dvc-venv"
+        uv pip install --python "$RUNNER_TEMP/dvc-venv/bin/python" -r requirements-dvc.txt
+        echo "$RUNNER_TEMP/dvc-venv/bin" >> "$GITHUB_PATH"
+        "$RUNNER_TEMP/dvc-venv/bin/dvc" --version
+    - name: Verify DVC metadata
+      shell: bash
+      run: |
+        [ -f .dvc/config ] || { echo "::error::.dvc/config is missing; cannot compute the DVC cache key."; exit 1; }
+        pointer_count="$(find . -type f -name '*.dvc' -not -path './.git/*' | wc -l)"
+        [ "$pointer_count" -ge 1 ] || { echo "::error::No .dvc pointers found; cannot restore assets."; exit 1; }
+        echo "DVC pointers: $pointer_count"
+    # Compute the key once, before checkout: re-evaluating hashFiles after
+    # assets materialize is nondeterministic (Phase 3 warm evidence), so a
+    # save-time hash never matches the restore key.
+    - name: Compute DVC cache key
+      id: cache-key
+      shell: bash
+      run: |
+        digest="${{ hashFiles('**/*.dvc', '.dvc/config') }}"
+        [ -n "$digest" ] || { echo "::error::DVC cache key digest is empty."; exit 1; }
+        echo "key=dvc-cache-v1-${digest}" >> "$GITHUB_OUTPUT"
+    - name: Restore DVC cache
+      id: dvc-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .dvc/cache
+        key: ${{ steps.cache-key.outputs.key }}
+        restore-keys: |
+          dvc-cache-v1-
+    - name: Checkout assets from cache
+      id: restore
+      shell: bash
+      env:
+        CACHE_HIT: ${{ steps.dvc-cache.outputs.cache-hit }}
+      run: |
+        restored=true
+        dvc checkout || restored=false
+        if [ "$restored" = true ]; then
+          status_json="$(dvc status --json)" || restored=false
+          [ "$status_json" = "{}" ] || restored=false
+          # A corrupt object at its MD5 cache path checks out wrong bytes
+          # with a clean status; hash every file against its pointer.
+          python3 tools/check_dvc_hashes.py || restored=false
+        fi
+        if [ "$restored" = true ]; then
+          if [ "$CACHE_HIT" = true ]; then
+            echo "DVC restore: warm (exact cache hit)."
+          else
+            echo "DVC restore: incremental (prefix cache hit, checkout complete)."
+          fi
+        else
+          echo "DVC restore from cache failed; checking fallback."
+        fi
+        echo "restored=$restored" >> "$GITHUB_OUTPUT"
+    - name: Pull assets from Drive (fallback)
+      id: fallback
+      if: steps.restore.outputs.restored != 'true'
+      shell: bash
+      env:
+        GDRIVE_CREDENTIALS_DATA: ${{ inputs.gdrive_credentials_data }}
+        CACHE_HIT: ${{ steps.dvc-cache.outputs.cache-hit }}
+      run: |
+        if [ -z "$GDRIVE_CREDENTIALS_DATA" ]; then
+          echo "::error::DVC restore failed and no Drive credentials are available. Fork PRs cannot access repository secrets, so a cold or incomplete cache cannot be repaired here; see CLAUDE.md (DVC assets) for the remediation."
+          exit 1
+        fi
+        echo "DVC restore: cold/incomplete cache; pulling from Drive with service account."
+        trap 'dvc remote modify --local -u gdrive_storage gdrive_use_service_account >/dev/null 2>&1 || true' EXIT
+        dvc remote modify --local gdrive_storage gdrive_use_service_account true
+
+        pull_and_verify() {
+          dvc pull -j 4 -f || return 1
+          status_json="$(dvc status --json)" || return 1
+          [ "$status_json" = "{}" ] || return 1
+          python3 tools/check_dvc_hashes.py
+        }
+        fail_fallback() {
+          final_status="$(dvc status --json 2>&1 || true)"
+          echo "::error::DVC status is not clean after fallback pull: $final_status"
+          exit 1
+        }
+
+        if [ "$CACHE_HIT" = "true" ]; then
+          echo "Exact cache hit failed validation; clearing runner-local DVC cache before repair."
+          rm -rf .dvc/cache
+        fi
+
+        if ! pull_and_verify; then
+          [ "$CACHE_HIT" != "true" ] || fail_fallback
+          echo "Fallback pull did not produce a clean status; clearing runner-local DVC cache and retrying once."
+          rm -rf .dvc/cache
+          pull_and_verify || fail_fallback
+        fi
+        echo "restored=true" >> "$GITHUB_OUTPUT"
+    - name: Garbage-collect runner-local DVC cache
+      if: >-
+        (steps.restore.outputs.restored == 'true' ||
+        steps.fallback.outputs.restored == 'true') &&
+        steps.dvc-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: dvc gc -w -f
+    # Save collision is benign (another writer won the immutable key); DVC
+    # failures already happened in earlier steps and are not masked here.
+    - name: Save DVC cache
+      if: >-
+        (steps.restore.outputs.restored == 'true' ||
+        steps.fallback.outputs.restored == 'true') &&
+        steps.dvc-cache.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .dvc/cache
+        key: ${{ steps.cache-key.outputs.key }}
