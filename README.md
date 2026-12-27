@@ -74,8 +74,8 @@ dvc checkout   # pull (authorized) only on a cache miss
 `static/fonts/wuxia/` ships only the WOFF2 subsets and their OFL licenses. Source TTFs
 are never committed. Rebuild the subsets whose source you pass with
 `python3 scripts/build_wuxia_fonts.py [--hanzi MaShanZheng-Regular.ttf] [--latin CormorantGaramond.ttf]
-[--zh LXGWWenKaiTC-Regular.ttf --ja KleeOne-Regular.ttf]`. Each rebuild also writes the coverage
-list and checksum that the unit tests read. The Traditional Chinese and Japanese subsets hold only
+[--zh LXGWWenKaiTC-Regular.ttf --ja KleeOne-Regular.ttf]`. Each Hanzi, Chinese or
+Japanese rebuild also writes the coverage list and checksum that the unit tests read. The Traditional Chinese and Japanese subsets hold only
 the glyphs used in `src/lib/i18n/catalog/`, so rebuild them when a translation adds a character.
 `src/lib/hud/fonts.spec.ts` checks `hanzi-glyphs.txt` coverage and the binary
 checksum. MaShanZheng comes from `google/fonts` `ofl/mashanzheng` at revision
