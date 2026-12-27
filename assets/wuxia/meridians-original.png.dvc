@@ -1,0 +1,5 @@
+outs:
+- md5: 47a4eb4f693f3fd8fa30b6aeb2f74864
+  size: 1234393
+  hash: md5
+  path: meridians-original.png
