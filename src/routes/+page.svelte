@@ -808,11 +808,7 @@
 		border-radius: 3px;
 		background: #1b1815ef;
 		color: #ece2cc;
-		font:
-			10px 'Cormorant Garamond',
-			Georgia,
-			serif;
-		line-height: 1.2;
+		font: 10px/1.2 var(--font-latin);
 		text-align: center;
 	}
 	.item-art {
