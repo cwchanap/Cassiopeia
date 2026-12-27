@@ -4,12 +4,16 @@ meridians-original.png
 Traditional Chinese ink brush game art, transparent square PNG sprite sheet for a martial arts training manual. Exactly two matching full-length drawings, front view on left half, back view on right half, of the same adult male wuxia instructor in plain light fitted traditional trousers cuffed just above the ankles, and a very pale fitted sleeveless training shirt. Barefoot with feet slightly apart. Hair swept up in a simple topknot. A serene simple face. Neutral standing pose with straight arms pointing down and angled out slightly (17 degrees from vertical), hands open and fingers pointing down, palms visible from the front. Show the nape and ankles clearly, and a hint of the sole under the heel at back. Both figures must be the same height, matching joints and proportions, aligned head to toes. Center each exactly within its own half of the canvas with a clear gap between them. Art direction: Traditional fine Chinese brush contours, elegant tapered lines, very light subtle diluted ink washes in the folds. Minimal detail, dark grey monochrome ink only, lots of negative space inside the shapes for UI markers to be placed later. Isolate on transparency, no background, no floor, no shadows, no lettering or calligraphy, no markings, no props, no frame, no labels, no dots or diagrams.
 
 Runtime export (ImageMagick 7, from the repository root)
-The 600 × 1200 crops share a baseline. Black ink uses alpha for density
-so the HUD paper shows through the wash.
+The rear drawing is slightly shorter in the source. Crop it proportionally
+tighter so both figures run from row 10 to 1189 at 5% opacity. Black ink
+uses alpha for density so the HUD paper shows through the wash.
 
-for pair in front-25 back-628; do
-  magick assets/wuxia/meridians-original.png -crop 600x1200+${pair#*-}+24 +repage \
+export_figure() {
+  magick assets/wuxia/meridians-original.png -crop "$2" +repage -resize 600x1200 \
     -background white -alpha remove -alpha off -colorspace gray -negate -level 3%,100% \
     -write mpr:ink +delete -size 600x1200 xc:black mpr:ink -compose CopyOpacity \
-    -composite -strip -define png:color-type=4 static/images/wuxia/meridians-${pair%-*}.png
-done
+    -composite -strip -define png:color-type=4 "static/images/wuxia/meridians-$1.png"
+}
+
+export_figure front 600x1200+25+24
+export_figure back 596x1192+630+25
