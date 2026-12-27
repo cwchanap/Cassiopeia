@@ -36,6 +36,7 @@
 	let candidateArtId = $state<ArtId | null>(null);
 	let libraryFilter = $state<ArtCategory | null>(null);
 	let previewElement = $state<HTMLElement | null>(null);
+	let libraryElement = $state<HTMLElement | null>(null);
 
 	// A vanished selection falls back to the first joined card; joined cards are all that render.
 	const card = $derived(
@@ -67,6 +68,8 @@
 	function selectDisciple(discipleId: DiscipleId): void {
 		selectedDiscipleId = discipleId;
 		candidateArtId = null;
+		// The groups are rebuilt around the new weapon, whose arts come first.
+		libraryElement?.scrollTo({ top: 0 });
 	}
 
 	function changeSlot(category: ArtCategory): void {
@@ -380,7 +383,7 @@
 				</section>
 			</section>
 
-			<section class="column library" aria-label="Sect library">
+			<section class="column library" aria-label="Sect library" bind:this={libraryElement}>
 				<span class="eyebrow">Sect library</span>
 				{#if libraryFilter !== 'internal'}
 					<section class="library-group">
