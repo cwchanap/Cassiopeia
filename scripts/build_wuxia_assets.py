@@ -1032,14 +1032,21 @@ def battle_props():
     # Top below highlights at .033 m, bottom above water at .012 m.
     for i in range(5):
         box('Board', plank, ((i - 2) * .27, .022, 0), (.26, .016, 1.5), 4, bevel=.003)
+    # Keep the placement and grip origins, but draw each rigid material only once per prop.
+    bake_modifiers()
+    buckets = {}
+    for root in [obj for obj in scene.objects if not obj.parent]:
+        for obj in root.children_recursive:
+            if obj.type == 'MESH':
+                buckets.setdefault((root, obj.data.materials[0].name, ''), []).append(obj)
+    merge_meshes(buckets)
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.export_scene.gltf(filepath=str(OUT.with_name('battle-props.glb')), export_format='GLB',
                              use_selection=True, use_active_scene=True, export_apply=True,
                              export_image_format='JPEG', export_image_quality=90, export_animations=False)
 
 
-def export():
-    # Apply modelling modifiers and merge static parts by material to keep draw calls low.
+def bake_modifiers():
     bpy.context.view_layer.update()
     depsgraph = bpy.context.evaluated_depsgraph_get()
     for obj in list(bpy.context.scene.objects):
@@ -1051,20 +1058,10 @@ def export():
         obj.data = mesh
         if old_mesh.users == 0:
             bpy.data.meshes.remove(old_mesh)
-    print('Modifiers baked; merging render districts', flush=True)
     bpy.context.view_layer.update()
-    buckets = {}
-    village_root = bpy.data.objects['Village']
-    ground_root = bpy.data.objects.get('Ground')
-    for name in ('Player', 'Mentor', 'Rival', 'Village'):
-        root = bpy.data.objects[name]
-        for obj in list(root.children_recursive):
-            if obj.type == 'MESH':
-                # Preserve articulated joint parents while merging rigid costume pieces.
-                parent = root if name == 'Village' and obj.parent != ground_root else obj.parent
-                center = obj.matrix_world @ (sum((Vector(corner) for corner in obj.bound_box), Vector()) / 8)
-                district = f'{math.floor(center.x / 12)}_{math.floor(-center.y / 12)}' if name == 'Village' else ''
-                buckets.setdefault((parent, obj.data.materials[0].name, district), []).append(obj)
+
+
+def merge_meshes(buckets):
     discard = []
     for (parent, material_name, district), objects in buckets.items():
         joined = objects[0]
@@ -1092,6 +1089,24 @@ def export():
             joined.matrix_world = matrix
         joined.name = parent.name + '_' + district + '_' + material_name
     bpy.data.batch_remove(discard)
+
+
+def export():
+    bake_modifiers()
+    print('Modifiers baked; merging render districts', flush=True)
+    buckets = {}
+    village_root = bpy.data.objects['Village']
+    ground_root = bpy.data.objects.get('Ground')
+    for name in ('Player', 'Mentor', 'Rival', 'Village'):
+        root = bpy.data.objects[name]
+        for obj in list(root.children_recursive):
+            if obj.type == 'MESH':
+                # Preserve articulated joint parents while merging rigid costume pieces.
+                parent = root if name == 'Village' and obj.parent != ground_root else obj.parent
+                center = obj.matrix_world @ (sum((Vector(corner) for corner in obj.bound_box), Vector()) / 8)
+                district = f'{math.floor(center.x / 12)}_{math.floor(-center.y / 12)}' if name == 'Village' else ''
+                buckets.setdefault((parent, obj.data.materials[0].name, district), []).append(obj)
+    merge_meshes(buckets)
     for obj in reversed(list(village_root.children_recursive)):
         if obj.type == 'EMPTY' and not obj.children:
             bpy.data.objects.remove(obj, do_unlink=True)
