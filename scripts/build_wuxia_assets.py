@@ -323,10 +323,11 @@ def house(name, parent, position, width=3.8, depth=3, angle=0):
     if wide:
         box('Signboard', root, (0, 2.19, depth / 2 + .2), (1, .36, .07), 10 if grand else 9)
     if grand:
+        # Keep solid supports within the foundation's 15 cm front margin.
         for sign in (-1, 1):
             x = sign * (width / 2 - .36)
-            beam('TempleColumn', root, (x, .12, depth / 2 + .34), (x, 2.5, depth / 2 + .34), .15, 2)
-            box('TempleFoot', root, (x, .18, depth / 2 + .34), (.42, .36, .42), 7)
+            beam('TempleColumn', root, (x, .12, depth / 2), (x, 2.5, depth / 2), .15, 2)
+            box('TempleFoot', root, (x, .18, depth / 2), (.42, .36, .30), 7)
     return root
 
 
@@ -518,8 +519,8 @@ def village():
             roof('ShrinePorch', node('Portico', model, (0, 0, 2.3)), 3.1, 1.25, 2.51, .36)
             for sign in (-1, 1):
                 x = sign * 1.34
-                beam('PorchPost', model, (x, 0, 2.48), (x, 2.47, 2.48), .11, 4)
-                ribbon('VotiveSilk', model, [(x, 2.34, 2.63), (x, 1.42, 2.7), (x, .69, 2.58)], .42, 10)
+                beam('PorchPost', model, (x, 0, 2.04), (x, 2.47, 2.04), .11, 4)
+                ribbon('VotiveSilk', model, [(x, 2.34, 2.16), (x, 1.42, 2.22), (x, .69, 2.16)], .42, 10)
             beam('ShrineBellCord', model, (0, 2.6, 2.6), (0, 2.1, 2.6), .025, 4)
             ellipsoid('PorchBell', model, (0, 1.98, 2.6), (.25, .3, .25), tile=3)
     countryside(root)
@@ -753,7 +754,7 @@ def polished_ground(village_root):
         if .45 < verge < 1 and rng.random() < .07:
             for i in range(3):
                 cluster('Bush', root, (x + .26 * i, .12, z), (.35, .32, .31),
-                        FOLIAGE if i != 1 else GRASS[1], True)
+                        FOLIAGE if i != 1 else FOLIAGE_LIGHT, True)
         for _ in range(rng.randint(4, 7)):
             angle, height = rng.uniform(0, math.tau), rng.uniform(.10, .25)
             dx, dz = math.cos(angle), math.sin(angle)
@@ -782,10 +783,10 @@ def polished_ground(village_root):
 
 def refresh_ground():
     """Rebuild only terrain in the saved source, retaining the authored village and characters."""
-    global STONE, GRASS, FOLIAGE
+    global STONE, FOLIAGE, FOLIAGE_LIGHT
     bpy.ops.wm.open_mainfile(filepath=str(ROOT / 'assets/wuxia/mountain-sect.blend'))
     STONE = bpy.data.materials.get('Bank_stone') or solid('Bank_stone', (.32, .34, .28))
-    GRASS = [bpy.data.materials['Meadow_' + str(i)] for i in range(3)]
+    FOLIAGE_LIGHT = bpy.data.materials['Bamboo_leaf_light']
     FOLIAGE = bpy.data.materials['Bamboo_leaf_green']
     root = bpy.data.objects['Village']
     ground = bpy.data.objects.get('Ground')
@@ -879,7 +880,14 @@ def countryside(root):
     for tree in LAYOUT['trees']:
         x, z = tree['x'], tree['z']
         if tree.get('kind') == 'bamboo':
-            bamboo_grove(root, x, z, rng, tall=True)
+            # The camera looks across the south and east edges of the shrine battle board.
+            # Keep young shoots on the last row and step up to full height beyond it.
+            clump = node('Bamboo', root, (x, 0, z))
+            if z == -4 and -50 <= x <= -38:
+                clump.scale = (.45, .45, .21)
+            elif (z == 1 and -50 <= x <= -34) or (x == -34 and -9 <= z <= -4):
+                clump.scale = (.75, .75, .65)
+            bamboo_grove(clump, 0, 0, rng, tall=True)
             continue
         if tree.get('kind') == 'pine':
             pine_tree(root, x, z)
