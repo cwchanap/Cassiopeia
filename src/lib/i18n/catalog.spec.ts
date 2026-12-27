@@ -84,7 +84,7 @@ describe('translation catalog', () => {
 			labels.ART_ICON,
 			labels.ITEM_ART,
 			worldLayout.regions.map(({ name }) => ({ name }))
-		]);
+		]).concat(Object.values(labels.TERRAIN_LABELS));
 		expect(texts.length).toBeGreaterThan(150);
 		expect(texts).toContain('The mountain rewards those who keep climbing.');
 		expect(missing(texts)).toEqual([]);
@@ -97,14 +97,16 @@ describe('translation catalog', () => {
 		const simulation = sources('lib/game/simulation', '.ts');
 		const texts = [
 			...[...screens, ...simulation].flatMap(calls),
+			// One-word labels that a component's helper returns before `t()` sees them.
+			...screens.flatMap((code) => code.match(/'[A-Z][a-z][^'\n]*'/g) ?? []),
 			// Simulation prompts and feedback are plain sentences until a component translates them.
 			...simulation.flatMap(
 				(code) =>
 					code.replaceAll(/throw new Error\([^\n]*/g, '').match(/'[A-Z][^'\n]* [^'\n]*'/g) ?? []
 			)
 		].flatMap((code) => literals(code.replaceAll(comparison, '')));
-		// Joiners, and the side argument of `battleFallbackHanzi(…, 'squad')`.
-		const notText = ['', ':', 'squad'];
+		// Joiners, key names, and the side argument of `battleFallbackHanzi(…, 'squad')`.
+		const notText = ['', ':', 'squad', 'Enter', 'Escape', 'Space', 'Tab'];
 		// AI faults are diagnostics for bug reports and stay in English.
 		const diagnostics = ['No active fighter'];
 		expect(texts).toContain('Move (M) · J/K/L act · Guard (G) · Gather (Q) · Esc');
