@@ -79,6 +79,7 @@ describe('translation catalog', () => {
 			battle.DISCIPLES,
 			battle.ENCOUNTERS,
 			battle.EXTERNAL_ARTS,
+			battle.MOVES,
 			battle.INTERNAL_ARTS,
 			labels.WEAPON_LABELS,
 			labels.ART_ICON,
