@@ -257,3 +257,18 @@ bun x vitest run src/lib/game/render/characterAssets.spec.ts
 The spec covers every character file it finds: budget, size, materials, joint names, `Weapon_R`
 and the clip contract. It cannot see tearing, so look at each clip from a few angles with the jian
 attached, especially sleeves, hems and ribbons against the legs.
+
+## Village and battle props
+
+The full Blender build above also exports `static/models/wuxia/battle-props.glb`.
+The smaller pack uses the same atlas and metres as the village. Load its named
+roots individually. They overlap at the origin in the source file.
+
+| Roots                                                       | Placement                                                                                                                                  |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Jian`, `Sabre`, `BanditBlade`, `Spear`, `Staff`, `Darts`   | Attach at identity under `Weapon_R`. The grip is at the origin and the tip points along local +Z.                                          |
+| `ShrineBell`, `TrainingPost`, `PracticeDart`, `BambooClump` | Stand on the ground at the object's position. The pickup is already tilted into the bank.                                                  |
+| `GrovePlank`                                                | Place at the cell centre at ground level. Its boards run north–south, between 0.014 and 0.030 m above ground, clear of the water and grid. |
+
+The game still loads the existing jian and procedural battle objects until CASSIO-5.
+The `--ground-only` build leaves the props file untouched.
