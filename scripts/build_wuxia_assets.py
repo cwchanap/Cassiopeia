@@ -568,7 +568,11 @@ def village():
     # Southwest grove sits at the courtyard board's west edge so a fighter centred on the (0,7)
     # cover cell does not stand inside the stalks.
     for x, z in ((-6.4, -4), (-6.2, 4.9), (5.8, -4.8), (7, 4.9)):
-        bamboo_grove(root, x, z, rng)
+        # The two eastern clumps sit between the sparring cells and the camera.
+        clump = node('Bamboo', root, (x, 0, z))
+        if x > 0:
+            clump.scale = (.5, .5, .38)
+        bamboo_grove(clump, 0, 0, rng)
     for i in range(22):
         bounds = LAYOUT['bounds']
         x = rng.uniform(bounds['minX'] - 10, bounds['maxX'] + 10)
@@ -884,7 +888,7 @@ def countryside(root):
             # Keep young shoots on the last row and step up to full height beyond it.
             clump = node('Bamboo', root, (x, 0, z))
             if z == -4 and -50 <= x <= -38:
-                clump.scale = (.45, .45, .21)
+                clump.scale = (.30, .30, .21)
             elif (z == 1 and -50 <= x <= -34) or (x == -34 and -9 <= z <= -4):
                 clump.scale = (.75, .75, .65)
             bamboo_grove(clump, 0, 0, rng, tall=True)
