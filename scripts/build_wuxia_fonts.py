@@ -24,7 +24,8 @@ def subset_font(
     options = subset.Options()
     options.flavor = 'woff2'
     options.name_IDs = '*'
-    font = TTFont(source)
+    # Keeping the source's timestamp makes a rebuild with the same glyphs byte-identical.
+    font = TTFont(source, recalcTimestamp=False)
     subsetter = subset.Subsetter(options)
     subsetter.populate(text=unicodes)
     subsetter.subset(font)

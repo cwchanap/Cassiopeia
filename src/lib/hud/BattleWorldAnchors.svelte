@@ -9,7 +9,7 @@
 	import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 	import type { HudBattle, HudBattleCellTag, HudBattleFighter } from '$lib/game/simulation/types';
 	import { battleLayout } from './layout';
-	import { BATTLE_HANZI_LABELS } from './labels';
+	import { BATTLE_HANZI_LABELS, TERRAIN_LABELS } from './labels';
 
 	let { battle, frame }: { battle: HudBattle; frame: WuxiaProjectionFrame | null } = $props();
 
@@ -375,10 +375,6 @@
 			? t('Start')
 			: t('Blocked');
 	}
-
-	function terrainLabel(tag: HudBattleCellTag): string {
-		return t(tag.terrain.charAt(0).toUpperCase() + tag.terrain.slice(1));
-	}
 </script>
 
 {#if frame && !battle.result}
@@ -493,7 +489,7 @@
 				style:top={`${cellTag.screen.y}px`}
 				aria-hidden="true"
 			>
-				<strong>{terrainLabel(cellTag.tag)}</strong>
+				<strong>{t(TERRAIN_LABELS[cellTag.tag.terrain])}</strong>
 				{#if movementPreview}
 					<span>{costLabel(cellTag.tag)}</span>
 				{/if}

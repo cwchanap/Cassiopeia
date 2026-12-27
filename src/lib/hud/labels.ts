@@ -1,4 +1,4 @@
-import type { BattleSide, MoveId, WeaponId } from '$lib/game/simulation/battle';
+import type { BattleSide, MoveId, Terrain, WeaponId } from '$lib/game/simulation/battle';
 import type { ArtId, ItemId, VillagerId } from '$lib/game/simulation/types';
 
 export const HUD_HANZI_LABELS = {
@@ -152,6 +152,14 @@ export type IconArt =
 
 const atlasArt = (cell: IconCell): IconArt => ({ kind: 'atlas', ...cell });
 const hanziArt = (hanzi: string): IconArt => ({ kind: 'hanzi', hanzi });
+
+/** Terrain names on the battle cell tag. */
+export const TERRAIN_LABELS: Record<Terrain, string> = {
+	ground: 'Ground',
+	obstacle: 'Obstacle',
+	water: 'Water',
+	bamboo: 'Bamboo'
+};
 
 /** Weapon name and badge glyph, shown on roster rows and the disciple sheet. */
 export const WEAPON_LABELS: Record<WeaponId, { readonly name: string; readonly hanzi: string }> = {

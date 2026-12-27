@@ -217,7 +217,7 @@ export const UI: Catalog = {
 	Finisher: { zh: '絕招', ja: '奥義' },
 	'Core stats': { zh: '基本能力', ja: '基本能力' },
 	Power: { zh: '威力', ja: '威力' },
-	Agility: { zh: '身法', ja: '身法' },
+	Agility: { zh: '身法', ja: '敏捷' },
 	Movement: { zh: '移動', ja: '移動' },
 	'Passive effects': { zh: '被動效果', ja: '常時効果' },
 	'Qi regen': { zh: '真氣回復', ja: '真気回復' },
@@ -363,9 +363,9 @@ export const UI: Catalog = {
 	// Battle HUD
 	'Battle controls': { zh: '戰鬥操作', ja: '戦闘操作' },
 	'Turn order': { zh: '行動順序', ja: '行動順' },
-	'Round {round}': { zh: '第 {round} 回合', ja: '第 {round} 巡' },
-	'This round': { zh: '本回合', ja: 'この巡' },
-	'Next round': { zh: '下回合', ja: '次の巡' },
+	'Round {round}': { zh: '第 {round} 回合', ja: 'ラウンド {round}' },
+	'This round': { zh: '本回合', ja: 'このラウンド' },
+	'Next round': { zh: '下回合', ja: '次のラウンド' },
 	Complete: { zh: '結束', ja: '終了' },
 	'{count} foe remaining': { zh: '剩 {count} 名敵人', ja: '残る敵 {count} 人' },
 	'{count} foes remaining': { zh: '剩 {count} 名敵人', ja: '残る敵 {count} 人' },
@@ -408,6 +408,7 @@ export const UI: Catalog = {
 	'Confirm (Enter)': { zh: '確認（Enter）', ja: '決定（Enter）' },
 	'Back (Esc)': { zh: '返回（Esc）', ja: '戻る（Esc）' },
 	'Retry (R)': { zh: '重試（R）', ja: 'やり直す（R）' },
+	'{label} (R)': { zh: '{label}（R）', ja: '{label}（R）' },
 	'Return (Enter)': { zh: '返回（Enter）', ja: '戻る（Enter）' },
 
 	// Battle prompts
@@ -459,8 +460,8 @@ export const UI: Catalog = {
 	'No target in range': { zh: '射程內沒有目標', ja: '射程内に対象がいない' },
 	'Act first': { zh: '請先行動', ja: '先に行動してください' },
 	'No {item} left': { zh: '{item}已用完', ja: '{item}はもうない' },
-	'Health is full': { zh: '氣血已滿', ja: '体力は満タン' },
-	'Qi is full': { zh: '真氣已滿', ja: '真気は満タン' },
+	'Health is full': { zh: '氣血已滿', ja: '体力はもう満ちている' },
+	'Qi is full': { zh: '真氣已滿', ja: '真気はもう満ちている' },
 	'Slot {slot} is empty': { zh: '第 {slot} 格是空的', ja: '枠 {slot} は空' },
 	'{item} is not a battle pill': {
 		zh: '{item}不是戰鬥用的丹藥',
@@ -500,8 +501,8 @@ export const UI: Catalog = {
 	'Battle defeat': { zh: '戰鬥落敗', ja: '戦闘に敗北' },
 	Victory: { zh: '勝利', ja: '勝利' },
 	Defeat: { zh: '落敗', ja: '敗北' },
-	'{count} round': { zh: '{count} 回合', ja: '{count} 巡' },
-	'{count} rounds': { zh: '{count} 回合', ja: '{count} 巡' },
+	'{count} round': { zh: '{count} 回合', ja: '{count} ラウンド' },
+	'{count} rounds': { zh: '{count} 回合', ja: '{count} ラウンド' },
 	'New art': { zh: '新武學', ja: '新しい武術' },
 	'Objective complete': { zh: '目標達成', ja: '目標達成' },
 

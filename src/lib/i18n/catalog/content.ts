@@ -33,11 +33,11 @@ export const CONTENT: Catalog = {
 	Partner: { zh: '搭檔', ja: '相方' },
 	'Bandit Chief': { zh: '賊寇頭目', ja: '賊の頭' },
 	Chief: { zh: '頭目', ja: '頭' },
-	'Bandit Blade': { zh: '賊寇刀手', ja: '賊の刀手' },
-	'Blade 1': { zh: '刀手一', ja: '刀手・一' },
-	'Blade 2': { zh: '刀手二', ja: '刀手・二' },
-	'Blade 3': { zh: '刀手三', ja: '刀手・三' },
-	'Blade 4': { zh: '刀手四', ja: '刀手・四' },
+	'Bandit Blade': { zh: '賊寇刀手', ja: '賊の刀使い' },
+	'Blade 1': { zh: '刀手一', ja: '刀・一' },
+	'Blade 2': { zh: '刀手二', ja: '刀・二' },
+	'Blade 3': { zh: '刀手三', ja: '刀・三' },
+	'Blade 4': { zh: '刀手四', ja: '刀・四' },
 	'Bandit Archer': { zh: '賊寇射手', ja: '賊の射手' },
 	'Archer 1': { zh: '射手一', ja: '射手・一' },
 	'Archer 2': { zh: '射手二', ja: '射手・二' },
@@ -59,7 +59,7 @@ export const CONTENT: Catalog = {
 	'Win the pair spar': { zh: '贏得雙人切磋', ja: '二人組の手合わせに勝つ' },
 	'Drive the bandits from the shrine grove': {
 		zh: '把賊寇趕出祠堂竹林',
-		ja: '祠の竹林から賊を追い払う'
+		ja: '竹林から賊を追い払う'
 	},
 	Retry: { zh: '重試', ja: 'やり直す' },
 	'Spar again': { zh: '再切磋一次', ja: 'もう一度手合わせ' },
