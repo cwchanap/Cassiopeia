@@ -450,6 +450,33 @@ describe('ArtsScroll', () => {
 		}
 	});
 
+	it('shows the newly eligible arts when switching disciples in a scrolled library', async () => {
+		const host = createHost(1100, 640);
+		const { view } = mount(
+			artsSnapshot({ roster: FULL_ROSTER, learned: ['stone_palm', 'still_lake_method'] }),
+			host
+		);
+		try {
+			const library = host.querySelector<HTMLElement>('.library')!;
+			library.scrollTop = library.scrollHeight;
+			expect(library.scrollTop).toBeGreaterThan(0);
+			await page.getByTestId('arts-library-stone_palm').click();
+			await page.getByTestId('arts-disciple-lan').click();
+			await expect.element(page.getByTestId('arts-weapon')).toHaveTextContent('Weapon: Palm');
+
+			// Measured before any click on the row, because a click would scroll it into view.
+			const bounds = library.getBoundingClientRect();
+			const row = host
+				.querySelector<HTMLElement>('[data-testid="arts-library-stone_palm"]')!
+				.getBoundingClientRect();
+			expect(row.top).toBeGreaterThanOrEqual(bounds.top - 0.5);
+			expect(row.bottom).toBeLessThanOrEqual(bounds.bottom + 0.5);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('keeps three columns that scroll at the 1600x900 and 1180x720 reference sizes', async () => {
 		for (const [width, height] of [
 			[1128, 818],
