@@ -380,7 +380,7 @@ def bamboo_grove(root, x, z, rng, tall=False, compact=False):
                         [(lx, ly, lz), (lx + u * mid - v * w, ly + .12, lz + v * mid + u * w),
                          (lx + u * length, ly - .18 + .09 * (i % 3), lz + v * length),
                          (lx + u * mid + v * w, ly + .06, lz + v * mid - u * w)],
-                        [(0, 1, 2), (0, 2, 3)], mat=FOLIAGE if i % 3 else GRASS[0])
+                        [(0, 1, 2), (0, 2, 3)], mat=FOLIAGE if i % 3 else FOLIAGE_LIGHT)
 
 
 def market_stall(building, parent):
@@ -429,7 +429,7 @@ def pine_tree(root, x, z):
         cx, cz = x + .14 + math.cos(a) * r * .74, z + math.sin(a) * r * .74
         beam('PineBough', root, (x + .14, y - .58, z), (cx, y, cz), .075, 4, vertices=6)
         cluster('PinePad', root, (cx, y, cz), (r, .48, r * .87), FOLIAGE)
-        cluster('PineTip', root, (cx - .15, y + .2, cz), (.7 * r, .38, .69 * r), GRASS[0])
+        cluster('PineTip', root, (cx - .15, y + .2, cz), (.7 * r, .38, .69 * r), FOLIAGE_LIGHT)
 
 
 def region_scenery(root):
@@ -486,7 +486,7 @@ def region_scenery(root):
                     b = (i + 1) * math.pi / 7
                     surface('WovenCanopy', boat,
                             [(.68 * math.cos(t), .39 + .68 * math.sin(t), dz)
-                             for t in (a, b) for dz in (-1.1, .12)], [(0, 1, 3, 2)], 4)
+                             for t in (a, b) for dz in (-1.1, .12)], [(0, 2, 3, 1)], 4)
                 beam('BoatOar', boat, (-.5, .45, -.6), (.65, .45, 1.1), .035, 4)
                 beam('MooringRope', root, (20, .3, bz), (21.6, .2, bz + 1), .022, mat=EARTH)
 
@@ -863,7 +863,7 @@ def countryside(root):
             for row in range(int(d / 1.2)):
                 for i in range(int(w / .65)):
                     cluster('TeaBush', root, (x - w / 2 + .5 + i * .65, .21, z - d / 2 + .65 + row * 1.2),
-                            (.56, .33 + .05 * (i % 3), .49), FOLIAGE if i % 3 else GRASS[0], True)
+                            (.56, .33 + .05 * (i % 3), .49), FOLIAGE if i % 3 else FOLIAGE_LIGHT, True)
         else:
             for i in range(int(w / .65)):
                 for j in range(int(d / .65)):
@@ -875,7 +875,7 @@ def countryside(root):
                                 [(cx - dz * .23, .01, cz + dx * .23), (cx + dz * .23, .01, cz - dx * .23),
                                  (cx + dx * .45, height * .78, cz + dz * .45),
                                  (cx + dx * 1.35, height, cz + dz * 1.35)],
-                                [(0, 1, 2), (0, 2, 3)], mat=RICE if angle < 3 else GRASS[1])
+                                [(0, 1, 2), (0, 2, 3)], mat=RICE if angle < 3 else RICE_DARK)
     for tree in LAYOUT['trees']:
         x, z = tree['x'], tree['z']
         if tree.get('kind') == 'bamboo':
@@ -911,6 +911,7 @@ def countryside(root):
 def initialize():
     global PAINT, SKIN, INK, LIP, JADE, STEEL, TILE, MOUNTAIN, WHITE, FOLIAGE
     global STONE, GRASS, EARTH, SOIL, WATER, FOAM, RICE, FRUIT
+    global FOLIAGE_LIGHT, RICE_DARK
     scene = bpy.data.scenes.new('Cassiopeia_Wuxia_Assets')
     bpy.context.window.scene = scene
     PAINT = solid('Handpainted_Wuxia_Atlas', (1, 1, 1))
@@ -930,6 +931,9 @@ def initialize():
     FOLIAGE = solid('Bamboo_leaf_green', (.12, .28, .12))
     GRASS = [solid('Meadow_' + str(i), color) for i, color in enumerate(
         ((.25, .38, .14), (.27, .40, .15), (.26, .39, .145)))]
+    # Keep the meadow colours on fine foliage without the meadow's outline hulls.
+    FOLIAGE_LIGHT = solid('Bamboo_leaf_light', GRASS[0].diffuse_color[:3])
+    RICE_DARK = solid('Rice_shoots_dark', GRASS[1].diffuse_color[:3])
     EARTH = solid('Country_path_ochre', (.43, .32, .17))
     SOIL = solid('Garden_soil', (.19, .14, .08))
     WATER = solid('Jade_stream', (.12, .34, .32))

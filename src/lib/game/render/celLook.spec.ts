@@ -201,18 +201,22 @@ describe('outlines', () => {
 			'Garden_soil',
 			'Country_path_ochre',
 			'Rice_shoots',
+			'Rice_shoots_dark',
 			'Distant_mist_stone',
 			'Bamboo_leaf_green',
+			'Bamboo_leaf_light',
 			'Jade_ornament',
 			'Muted_lip'
 		].map((name) => box({ name }));
 		skipped.push(box({ name: 'Veil', transparent: true }));
 		const root = new THREE.Group();
-		root.add(...skipped);
+		const meadow = box({ name: 'Meadow_0' });
+		root.add(...skipped, meadow);
 
 		cel.outline(root);
 
 		for (const mesh of skipped) expect(outlinesOf(mesh)).toHaveLength(0);
+		expect(outlinesOf(meadow)).toHaveLength(1);
 	});
 
 	test('widen along normals averaged across hard edges, so box corners stay closed', () => {
