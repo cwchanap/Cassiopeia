@@ -30,7 +30,7 @@ export const IS_OUTLINE = 'celOutline';
 
 /** GLB materials on flat, wispy, water or tiny surfaces: cel shaded but never outlined. */
 const UNOUTLINED =
-	/^(Ground_\w+|Jade_stream|Water_highlights|Garden_soil|Country_path_ochre|Rice_shoots|Distant_mist_stone|Bamboo_leaf_green|Jade_ornament|Muted_lip)$/;
+	/^(Ground_\w+|Jade_stream|Water_highlights|Garden_soil|Country_path_ochre|Rice_shoots(_dark)?|Distant_mist_stone|Bamboo_leaf_(green|light)|Jade_ornament|Muted_lip)$/;
 
 /**
  * An extra mesh drawn from a source's geometry, to hang on it with an identity transform. A
