@@ -356,7 +356,6 @@
 		display: block;
 		width: calc(var(--battle-actions-height, 132px) * 0.45);
 		height: calc(var(--battle-actions-height, 132px) * 0.45);
-		overflow: hidden;
 		color: var(--paper);
 		font-size: 26px;
 	}

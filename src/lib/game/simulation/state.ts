@@ -1090,7 +1090,7 @@ function updateItemFeedback(state: GameState, deltaTime: number): void {
 	}
 }
 
-const OVERLAY_TEXT: Record<
+export const OVERLAY_TEXT: Record<
 	GameOverlay,
 	{ name: string; prompt: string; opened: string; closed: string }
 > = {

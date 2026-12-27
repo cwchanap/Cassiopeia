@@ -81,6 +81,8 @@ describe('BattleActionBar', () => {
 				expect(getComputedStyle(art!).backgroundImage).toContain('hud-atlas.png');
 				const key = getComputedStyle(art!.parentElement!.querySelector('.move-key')!);
 				const qi = getComputedStyle(art!.parentElement!.querySelector('.move-qi')!);
+				// The art is already round, and clipping the circle cuts a two-digit qi cost.
+				expect(getComputedStyle(art!.parentElement!).overflow).toBe('visible');
 				expect(key.backgroundColor).toBe('rgb(27, 24, 21)');
 				expect(key.color).toBe('rgb(233, 196, 106)');
 				expect(qi.backgroundColor).toBe('rgb(27, 24, 21)');
