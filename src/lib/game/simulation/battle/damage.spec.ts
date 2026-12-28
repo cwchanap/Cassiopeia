@@ -8,7 +8,8 @@ const NEUTRAL = {
 	coverPercent: 100,
 	guardPercent: 100,
 	passivePercent: 100,
-	attackPercent: 100
+	attackPercent: 100,
+	masteryPercent: 100
 };
 
 describe('computeDamage', () => {

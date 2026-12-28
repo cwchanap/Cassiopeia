@@ -1,5 +1,13 @@
 import { msg, type Message } from '$lib/i18n/message';
-import { EXTERNAL_ARTS, INTERNAL_ARTS, MOVES } from './battle/content';
+import {
+	ADEPT_DAMAGE_PERCENT,
+	ADEPT_INTERNAL_BONUS,
+	EXTERNAL_ARTS,
+	INTERNAL_ARTS,
+	MASTERY_STAGES
+} from './battle/content';
+import { masteryStage, resolveArtMoves, resolveArtNumbers } from './battle/mastery';
+import type { ArtMastery, MasteryStage } from './battle/mastery';
 import {
 	MERIDIANS,
 	MERIDIAN_POINT_COSTS,
@@ -14,14 +22,13 @@ import type {
 	ExternalArtId,
 	InternalArtDefinition,
 	InternalArtId,
-	MoveDefinition,
-	MoveId,
 	MoveSlot,
-	MoveTargeting
+	MoveTargeting,
+	ResolvedMove
 } from './battle/types';
 import { accept, reject, type CommandResult } from './commandResult';
 import { ITEM_CATALOG } from './items';
-import { MOVE_DIAGRAMS } from './moveDiagrams';
+import { createMoveDiagram } from './moveDiagrams';
 import type {
 	ArtId,
 	HudArtsCard,
@@ -32,6 +39,7 @@ import type {
 	HudArtsPractitioner,
 	HudArtsSheet,
 	HudArtsSnapshot,
+	HudMasteryStage,
 	HudMeridian,
 	ItemDefinition,
 	ItemId,
@@ -47,6 +55,12 @@ export type ArtsProgress = {
 	learnedArtIds: ArtId[];
 	seenArtIds: ArtId[];
 	items: ItemProgress;
+};
+
+/** Raising an art also spends the shared pool. */
+export type MasteryProgress = ArtsProgress & {
+	cultivation: number;
+	artMastery: ArtMastery;
 };
 
 type CatalogArt =
@@ -102,12 +116,10 @@ export function isNewArt(
  * from the catalogs.
  */
 export function createHudArtsSnapshot(
-	roster: readonly RosterEntry[],
-	items: ItemProgress,
-	known: ReadonlySet<ArtId>,
-	seenArtIds: readonly ArtId[],
-	cultivation: number
+	{ roster, items, seenArtIds, cultivation, artMastery }: Readonly<MasteryProgress>,
+	known: ReadonlySet<ArtId>
 ): HudArtsSnapshot {
+	const sheetFor = (entry: RosterEntry) => sheetOf(entry, items, artMastery);
 	const knownInternalIds = CATALOG_ART_IDS.filter(
 		(artId): artId is InternalArtId => known.has(artId) && hasOwn(INTERNAL_ARTS, artId)
 	);
@@ -122,13 +134,13 @@ export function createHudArtsSnapshot(
 			externalArtName: EXTERNAL_ARTS[entry.externalArtId].name,
 			internalArtId: entry.internalArtId,
 			internalArtName: INTERNAL_ARTS[entry.internalArtId].name,
-			sheet: sheetFor(entry, items),
+			sheet: sheetFor(entry),
 			internalSheets: knownInternalIds.map((artId) => ({
 				artId,
 				name: INTERNAL_ARTS[artId].name,
-				sheet: sheetFor({ ...entry, internalArtId: artId }, items)
+				sheet: sheetFor({ ...entry, internalArtId: artId })
 			})),
-			meridians: Object.values(MERIDIANS).map((meridian) => meridianFor(entry, items, meridian)),
+			meridians: Object.values(MERIDIANS).map((meridian) => meridianFor(entry, meridian, sheetFor)),
 			cultivationSpent: spentCultivation(entry.openPoints)
 		};
 	});
@@ -141,6 +153,9 @@ export function createHudArtsSnapshot(
 		}
 		if (hasOwn(EXTERNAL_ARTS, artId)) {
 			const art = EXTERNAL_ARTS[artId as ExternalArtId];
+			const stage = masteryStage(artMastery, art.id);
+			const moves = resolveArtMoves(art.id, stage);
+			const nextMoves = resolveArtMoves(art.id, Math.min(stage + 1, 2) as MasteryStage);
 			external.push({
 				artId: art.id,
 				name: art.name,
@@ -148,17 +163,22 @@ export function createHudArtsSnapshot(
 				isNew: isNewArt(art.id, known, seenArtIds),
 				weaponId: art.weaponId,
 				user: userOf(art.id),
-				moves: MOVE_SLOTS.map((slot) => moveCard(slot, art.moves[slot]))
+				stage,
+				stages: stagesOf(stage, NOVICE_EXTERNAL, ADEPT_EXTERNAL, art.master.description),
+				moves: MOVE_SLOTS.map((slot) => moveCard(slot, moves[slot], nextMoves[slot]))
 			});
 		} else if (hasOwn(INTERNAL_ARTS, artId)) {
 			const art = INTERNAL_ARTS[artId as InternalArtId];
+			const stage = masteryStage(artMastery, art.id);
 			internal.push({
 				artId: art.id,
 				name: art.name,
 				description: ART_DESCRIPTIONS[art.id],
 				isNew: isNewArt(art.id, known, seenArtIds),
 				practitioners: practitionersFor(roster, art.id),
-				passive: passiveOf(art)
+				stage,
+				stages: stagesOf(stage, NOVICE_INTERNAL, ADEPT_INTERNAL, art.master.description),
+				passive: passiveOf(art.id, stage)
 			});
 		}
 	}
@@ -167,6 +187,23 @@ export function createHudArtsSnapshot(
 }
 
 const MOVE_SLOTS: readonly MoveSlot[] = ['basic', 'technique', 'finisher'];
+
+const NOVICE_EXTERNAL = 'All three moves, as written in the manual';
+const NOVICE_INTERNAL = 'The breathing, as written in the manual';
+const ADEPT_EXTERNAL = msg('Every move deals {percent}% more damage', {
+	percent: ADEPT_DAMAGE_PERCENT - 100
+});
+const ADEPT_INTERNAL = msg('Max qi +{maxQi}, qi regen +{qiRegen}', ADEPT_INTERNAL_BONUS);
+
+function stagesOf(stage: MasteryStage, ...descriptions: Message[]): HudMasteryStage[] {
+	return MASTERY_STAGES.map(({ name, hanzi, cost }, index) => ({
+		name,
+		hanzi,
+		cost,
+		description: descriptions[index],
+		status: index <= stage ? 'reached' : index === stage + 1 ? 'next' : 'locked'
+	}));
+}
 
 /** Authored scroll copy; combat behavior stays in the engine definitions. */
 const ART_DESCRIPTIONS: Readonly<Record<ArtId, string>> = {
@@ -189,13 +226,17 @@ const ART_DESCRIPTIONS: Readonly<Record<ArtId, string>> = {
 	still_lake_method: 'Lake-still breathing that deepens the qi pool and gathers quickly.'
 };
 
-function sheetFor(entry: RosterEntry, items: ItemProgress): HudArtsSheet {
-	const { passives, ...stats } = projectAllySheet(entry, items);
+function sheetOf(entry: RosterEntry, items: ItemProgress, mastery: ArtMastery): HudArtsSheet {
+	const { passives, ...stats } = projectAllySheet(entry, items, mastery);
 	const { qiRegen, gatherBonus, damageTakenPercent, moveBonus } = passives;
 	return { ...stats, qiRegen, gatherBonus, damageTakenPercent, moveBonus };
 }
 
-function meridianFor(entry: RosterEntry, items: ItemProgress, meridian: Meridian): HudMeridian {
+function meridianFor(
+	entry: RosterEntry,
+	meridian: Meridian,
+	sheetFor: (entry: RosterEntry) => HudArtsSheet
+): HudMeridian {
 	const { id, name, hanzi, stat, description, points } = meridian;
 	const openCount = openPointCount(entry.openPoints, id);
 	return {
@@ -212,19 +253,17 @@ function meridianFor(entry: RosterEntry, items: ItemProgress, meridian: Meridian
 		})),
 		nextSheet:
 			openCount < points.length
-				? sheetFor({ ...entry, openPoints: { ...entry.openPoints, [id]: openCount + 1 } }, items)
+				? sheetFor({ ...entry, openPoints: { ...entry.openPoints, [id]: openCount + 1 } })
 				: null
 	};
 }
 
-function passiveOf(art: InternalArtDefinition): HudArtsPassive {
-	return {
-		maxQi: art.maxQi,
-		qiRegen: art.qiRegen,
-		gatherBonus: art.gatherBonus,
-		damageTakenPercent: art.damageTakenPercent,
-		moveBonus: art.moveBonus
-	};
+function passiveOf(artId: InternalArtId, stage: MasteryStage): HudArtsPassive {
+	const { maxQi, qiRegen, gatherBonus, damageTakenPercent, moveBonus } = resolveArtNumbers(
+		artId,
+		stage
+	);
+	return { maxQi, qiRegen, gatherBonus, damageTakenPercent, moveBonus };
 }
 
 function practitionersFor(
@@ -242,34 +281,45 @@ function userOf(artId: ExternalArtId): HudArtsPractitioner {
 	return { discipleId: id, name };
 }
 
-function moveCard(slot: MoveSlot, moveId: MoveId): HudArtsMoveCard {
-	const move = MOVES[moveId];
+function moveCard(slot: MoveSlot, move: ResolvedMove, next: ResolvedMove): HudArtsMoveCard {
 	return {
 		slot,
-		moveId,
+		moveId: move.id,
 		name: move.name,
 		qiCost: move.qiCost,
 		baseDamage: move.baseDamage,
+		damageBonusPercent: move.masteryPercent - 100,
 		targeting: move.targeting,
 		ignoreGuard: move.ignoreGuard,
 		qiDrain: move.qiDrain,
 		description: describeMove(move),
-		diagram: MOVE_DIAGRAMS[moveId]
+		diagram: createMoveDiagram(move.targeting, next.targeting)
 	};
 }
 
-function describeMove(move: MoveDefinition): Message {
+function describeMove(move: ResolvedMove): Message {
 	return msg('{targeting}; {damage}; {cost}; {guard}{drain}', {
 		targeting: targetingText(move.targeting),
-		damage: msg('{amount} base damage, actual varies with combat modifiers', {
-			amount: move.baseDamage
-		}),
+		damage:
+			move.masteryPercent === 100
+				? msg('{amount} base damage, actual varies with combat modifiers', {
+						amount: move.baseDamage
+					})
+				: msg('{amount} base damage +{percent}%, actual varies with combat modifiers', {
+						amount: move.baseDamage,
+						percent: move.masteryPercent - 100
+					}),
 		cost: move.qiCost === 0 ? 'no qi' : msg('{amount} qi', { amount: move.qiCost }),
 		guard: move.ignoreGuard ? 'ignores Guard' : 'Guard applies',
 		drain:
 			move.qiDrain === 0
 				? ''
-				: msg('; drains {amount} qi from each target', { amount: move.qiDrain })
+				: move.qiReturnPercent === 0
+					? msg('; drains {amount} qi from each target', { amount: move.qiDrain })
+					: msg('; drains {amount} qi from each target and gains {percent}% of it', {
+							amount: move.qiDrain,
+							percent: move.qiReturnPercent
+						})
 	});
 }
 
@@ -360,6 +410,43 @@ export function equipArt(
 			? { ...entry, externalArtId: found.definition.id }
 			: { ...entry, internalArtId: found.definition.id };
 	return accept(msg('Equipped {item}', { item: found.definition.name }));
+}
+
+/**
+ * Raises a known art to its next stage for the whole sect; nobody has to equip it. Naming the
+ * stage keeps a repeated click from buying the one after it.
+ */
+export function raiseArt(
+	progress: MasteryProgress,
+	artId: ArtId,
+	stage: MasteryStage
+): CommandResult {
+	const found = findArt(artId);
+	if (!found) {
+		return reject('Unknown art');
+	}
+	const art = found.definition.name;
+	if (!knownArts(progress.roster, progress.learnedArtIds).has(artId)) {
+		return reject(msg('The sect has not learned {art}', { art }));
+	}
+
+	const current = masteryStage(progress.artMastery, artId);
+	if (stage <= current) {
+		return reject(msg('{art} is already at {stage}', { art, stage: MASTERY_STAGES[current].name }));
+	}
+	if (stage > current + 1) {
+		return reject(
+			msg('Raise {art} to {stage} first', { art, stage: MASTERY_STAGES[current + 1].name })
+		);
+	}
+	const { name, cost } = MASTERY_STAGES[stage];
+	if (progress.cultivation < cost) {
+		return reject(msg('{stage} needs {cost} cultivation', { stage: name, cost }));
+	}
+
+	progress.cultivation -= cost;
+	progress.artMastery = { ...progress.artMastery, [artId]: stage };
+	return accept(msg('The sect raised {art} to {stage}', { art, stage: name }));
 }
 
 /** Marks a known art seen so its New badge clears; a repeat stays silent and writes nothing. */

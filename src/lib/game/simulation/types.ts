@@ -1,5 +1,6 @@
 import type { Message } from '$lib/i18n/message';
 import type {
+	ArtMastery,
 	BattleEvent,
 	BattleForecast,
 	BattleMoveTarget,
@@ -14,6 +15,7 @@ import type {
 	ExternalArtId,
 	Facing,
 	InternalArtId,
+	MasteryStage,
 	Meridian,
 	MeridianId,
 	MeridianPoint,
@@ -179,6 +181,7 @@ export type GameCommand =
 	| { type: 'inspectArt'; artId: ArtId }
 	| { type: 'openPoint'; discipleId: DiscipleId; meridianId: MeridianId; point: number }
 	| { type: 'resetPoints'; discipleId: DiscipleId }
+	| { type: 'raiseArt'; artId: ArtId; stage: MasteryStage }
 	| { type: 'toggleArts' }
 	| { type: 'closeArts' }
 	| { type: 'battleIntent'; intent: BattleIntent; sequence: number }
@@ -561,6 +564,16 @@ export type HudArtsPassive = {
 	moveBonus: number;
 };
 
+/** One of an art's three mastery stages, in the scroll's words. */
+export type HudMasteryStage = {
+	name: string;
+	hanzi: string;
+	cost: number;
+	description: Message;
+	/** Stages are reached in order: only the first missing one is `next`. */
+	status: 'reached' | 'next' | 'locked';
+};
+
 /** Exactly what the next battle fields for one disciple under one internal art. */
 export type HudArtsSheet = {
 	maxHealth: number;
@@ -574,13 +587,15 @@ export type HudArtsSheet = {
 	moveBonus: number;
 };
 
-/** One equipped move as the scroll shows it, with the frozen north-facing illustration. */
+/** One move at the sect's stage of its art, with the north-facing illustration. */
 export type HudArtsMoveCard = {
 	slot: MoveSlot;
 	moveId: MoveId;
 	name: string;
 	qiCost: number;
 	baseDamage: number;
+	/** What the sect's mastery adds to the damage; 0 at Novice. */
+	damageBonusPercent: number;
 	targeting: MoveTargeting;
 	ignoreGuard: boolean;
 	qiDrain: number;
@@ -601,6 +616,9 @@ export type HudArtsExternalEntry = {
 	weaponId: WeaponId;
 	/** The one disciple who can use this art, joined or not. */
 	user: HudArtsPractitioner;
+	/** The sect's stage; everyone who equips the art fights at it. */
+	stage: MasteryStage;
+	stages: HudMasteryStage[];
 	moves: HudArtsMoveCard[];
 };
 
@@ -611,6 +629,8 @@ export type HudArtsInternalEntry = {
 	isNew: boolean;
 	/** Joined disciples currently fielding this art, in roster order. */
 	practitioners: HudArtsPractitioner[];
+	stage: MasteryStage;
+	stages: HudMasteryStage[];
 	passive: HudArtsPassive;
 };
 
@@ -678,7 +698,7 @@ export type GameState = {
 	items: ItemProgress;
 	/** Per-errand step progress, fresh until the first day completes. */
 	questLines: Record<QuestLineId, QuestProgress>;
-	/** One pool the whole squad spends on acupoints. */
+	/** One pool the whole squad spends on acupoints and arts. */
 	cultivation: number;
 	/** Persistent membership, equipped arts and open points; never derived from quest progress on load. */
 	roster: RosterEntry[];
@@ -686,6 +706,8 @@ export type GameState = {
 	learnedArtIds: ArtId[];
 	/** Arts the disciples have inspected; New is derived as known and unseen. */
 	seenArtIds: ArtId[];
+	/** The sect's stage in each art it raised; nobody has to equip it. */
+	artMastery: ArtMastery;
 	/** Encounters whose authored first-win rewards are already granted. */
 	firstWinsClaimed: EncounterId[];
 	/** The one open modal village overlay; at most one owns focus at a time. */
@@ -696,6 +718,20 @@ export type GameState = {
 	interactTarget: InteractTarget | null;
 	markerProgress: MarkerProgress | null;
 };
+
+/** Everything a save keeps; transient menu, battle and feedback state never enters it. */
+export type GameProgress = Pick<
+	GameState,
+	| 'items'
+	| 'cultivation'
+	| 'quest'
+	| 'questLines'
+	| 'roster'
+	| 'learnedArtIds'
+	| 'seenArtIds'
+	| 'artMastery'
+	| 'firstWinsClaimed'
+>;
 
 export type HudDialogue = {
 	villagerId: VillagerId;

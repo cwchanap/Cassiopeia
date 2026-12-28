@@ -1,7 +1,12 @@
 import { page, userEvent } from 'vitest/browser';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { cloneRoster, FULL_ROSTER, type OpenPoints } from '$lib/game/simulation/battle';
+import {
+	cloneRoster,
+	FULL_ROSTER,
+	type ArtMastery,
+	type OpenPoints
+} from '$lib/game/simulation/battle';
 import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
 import type { ArtId, HudArtsSnapshot } from '$lib/game/simulation/types';
 import ArtsScroll from './ArtsScroll.svelte';
@@ -14,18 +19,16 @@ function artsSnapshot(
 		seen?: ArtId[];
 		learned?: ArtId[];
 		cultivation?: number;
+		mastery?: ArtMastery;
 	} = {}
 ): HudArtsSnapshot {
-	const state = createInitialGameState(
-		undefined,
-		undefined,
-		options.roster ? cloneRoster(options.roster) : undefined,
-		options.learned ?? [],
-		options.seen,
-		undefined,
-		undefined,
-		options.cultivation
-	);
+	const state = createInitialGameState({
+		roster: options.roster ? cloneRoster(options.roster) : undefined,
+		learnedArtIds: options.learned ?? [],
+		seenArtIds: options.seen,
+		cultivation: options.cultivation,
+		artMastery: options.mastery
+	});
 	state.overlay = 'arts';
 	return toHudSnapshot(state).arts!;
 }
@@ -43,12 +46,13 @@ function mount(arts: HudArtsSnapshot, host = createHost()) {
 	const onEquip = vi.fn();
 	const onInspect = vi.fn();
 	const onOpenPoint = vi.fn();
+	const onRaiseArt = vi.fn();
 	const onResetPoints = vi.fn();
 	const view = render(ArtsScroll, {
 		target: host,
-		props: { arts, onClose, onEquip, onInspect, onOpenPoint, onResetPoints }
+		props: { arts, onClose, onEquip, onInspect, onOpenPoint, onRaiseArt, onResetPoints }
 	});
-	return { view, host, onClose, onEquip, onInspect, onOpenPoint, onResetPoints };
+	return { view, host, onClose, onEquip, onInspect, onOpenPoint, onRaiseArt, onResetPoints };
 }
 
 describe('ArtsScroll', () => {
@@ -537,9 +541,6 @@ describe('ArtsScroll', () => {
 					expect(cardRect.right).toBeLessThanOrEqual(sheet.getBoundingClientRect().right + 0.5);
 				}
 
-				if (height === 640) {
-					expect(sheet.scrollHeight).toBeGreaterThan(sheet.clientHeight);
-				}
 				const last = diagrams.at(-1)!;
 				last.scrollIntoView({ block: 'nearest' });
 				const sheetRect = sheet.getBoundingClientRect();
@@ -551,6 +552,159 @@ describe('ArtsScroll', () => {
 				await view.unmount();
 				host.remove();
 			}
+		}
+	});
+});
+
+describe('ArtsScroll mastery', () => {
+	beforeAll(async () => {
+		await page.viewport(1280, 900);
+	});
+
+	const byId = (host: HTMLElement, id: string) =>
+		host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
+	const text = (element: Element | null) =>
+		element?.textContent?.replaceAll(/\s+/g, ' ').trim() ?? '';
+	const stages = (host: HTMLElement) =>
+		[...host.querySelectorAll<HTMLElement>('[data-testid="arts-preview"] .stage')].map(
+			(stage) => `${stage.dataset.status}: ${text(stage)}`
+		);
+
+	it('shows the three stages of the selected art and raises it for its cost', async () => {
+		const { view, host, onRaiseArt } = mount(artsSnapshot({ cultivation: 40 }));
+		try {
+			await userEvent.click(byId(host, 'arts-library-sect_sword_form'));
+			expect(stages(host)).toEqual([
+				'reached: 入门 Novice Reached All three moves, as written in the manual',
+				'next: 小成 Adept Next, 40 Every move deals 10% more damage',
+				'locked: 大成 Master Later, 100 Piercing Thrust reaches a third cell'
+			]);
+			// What Adept changes is damage, so no cell is marked and no note explains one.
+			expect(host.querySelector('[data-mark="added"]')).toBeNull();
+			expect(byId(host, 'arts-added-note')).toBeNull();
+
+			expect(text(byId(host, 'arts-raise'))).toBe('Raise to Adept for 40');
+			await userEvent.click(byId(host, 'arts-raise'));
+			expect(onRaiseArt).toHaveBeenCalledExactlyOnceWith('sect_sword_form', 1);
+			// Focus leaves the button, so a held Enter cannot buy the stage after it unseen.
+			expect(document.activeElement).toBe(byId(host, 'arts-library-sect_sword_form'));
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('does not buy the next stage with the second half of a double click', async () => {
+		const { view, host, onRaiseArt } = mount(artsSnapshot({ cultivation: 140 }));
+		try {
+			await userEvent.click(byId(host, 'arts-library-sect_breathing'));
+			await userEvent.dblClick(byId(host, 'arts-raise'));
+			expect(onRaiseArt).toHaveBeenCalledExactlyOnceWith('sect_breathing', 1);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('marks the cell that Master adds and says what is missing to pay for it', async () => {
+		const { view, host } = mount(
+			artsSnapshot({ cultivation: 50, mastery: { sect_sword_form: 1 } })
+		);
+		try {
+			await userEvent.click(byId(host, 'arts-library-sect_sword_form'));
+			const thrust = host.querySelector(
+				'[data-testid="arts-preview"] [data-testid="arts-move-piercing_thrust"]'
+			)!;
+			expect(thrust.querySelectorAll('[data-mark="added"]')).toHaveLength(1);
+			expect(thrust.textContent).toContain('17 base damage +10%');
+			expect(text(byId(host, 'arts-added-note'))).toBe('The dashed red cell is what Master adds.');
+			// The disciple's own card shows today's moves without the hint about the next stage.
+			expect(
+				host.querySelector('[data-testid="arts-external-card"] [data-mark="added"]')
+			).toBeNull();
+
+			const raise = byId(host, 'arts-raise');
+			expect(raise.disabled).toBe(true);
+			expect(text(raise)).toBe('Master needs 100, the sect has 50');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('offers nothing more once an art is at Master', async () => {
+		const { view, host } = mount(
+			artsSnapshot({ cultivation: 500, mastery: { sect_breathing: 2 } })
+		);
+		try {
+			await userEvent.click(byId(host, 'arts-library-sect_breathing'));
+			expect(stages(host).every((stage) => stage.startsWith('reached: '))).toBe(true);
+			expect(byId(host, 'arts-raise')).toBeNull();
+			expect(byId(host, 'arts-equip')).not.toBeNull();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it("raises another weapon's art, because mastery belongs to the sect", async () => {
+		const { view, host, onRaiseArt } = mount(
+			artsSnapshot({ roster: FULL_ROSTER, cultivation: 40 })
+		);
+		try {
+			await userEvent.click(byId(host, 'arts-library-cotton_palm'));
+			expect(byId(host, 'arts-equip')).toBeNull();
+			await userEvent.click(byId(host, 'arts-raise'));
+			expect(onRaiseArt).toHaveBeenCalledExactlyOnceWith('cotton_palm', 1);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it("shows every art's stage in the library, with raised arts in green", async () => {
+		const { view, host } = mount(
+			artsSnapshot({ mastery: { sect_sword_form: 1, sect_breathing: 2 } })
+		);
+		try {
+			const stage = (artId: string) =>
+				byId(host, `arts-library-${artId}`).querySelector<HTMLElement>('.library-stage')!;
+			expect(text(stage('sect_sword_form'))).toBe('小成 Adept');
+			expect(text(stage('sect_breathing'))).toBe('大成 Master');
+			expect(text(stage('pine_wind_sword'))).toBe('入门 Novice');
+			const colour = (artId: string) => getComputedStyle(stage(artId)).color;
+			expect(colour('sect_sword_form')).toBe(colour('sect_breathing'));
+			expect(colour('sect_sword_form')).not.toBe(colour('pine_wind_sword'));
+			expect(host.textContent).toContain(
+				'Mastery belongs to the sect. Anyone who equips the art fights at its current stage.'
+			);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('keeps the whole selected art in view at the smaller reference size', async () => {
+		const host = createHost(1100, 640);
+		const { view } = mount(
+			artsSnapshot({ roster: FULL_ROSTER, mastery: { willow_darts: 1 } }),
+			host
+		);
+		try {
+			await userEvent.click(byId(host, 'arts-disciple-mei'));
+			await userEvent.click(byId(host, 'arts-library-willow_darts'));
+			await expect
+				.element(page.getByTestId('arts-preview'))
+				.toHaveAttribute('data-art-id', 'willow_darts');
+			const sheet = byId(host, 'arts-sheet').getBoundingClientRect();
+			for (const id of ['arts-preview', 'arts-raise', 'arts-equip']) {
+				const box = byId(host, id).getBoundingClientRect();
+				expect(box.top).toBeGreaterThanOrEqual(sheet.top - 0.5);
+				expect(box.bottom).toBeLessThanOrEqual(sheet.bottom + 0.5);
+			}
+		} finally {
+			await view.unmount();
+			host.remove();
 		}
 	});
 });

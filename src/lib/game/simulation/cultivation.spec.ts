@@ -1,6 +1,11 @@
 import { english } from '$lib/i18n/testing';
 import { describe, expect, it } from 'vitest';
-import { loadGameProgress, progressOf, saveGameProgress } from '$lib/game/runtime/save';
+import {
+	GAME_SAVE_KEY,
+	loadGameProgress,
+	progressOf,
+	saveGameProgress
+} from '$lib/game/runtime/save';
 import {
 	cloneRoster,
 	createBattle,
@@ -9,12 +14,13 @@ import {
 	joinDisciple,
 	projectAllySheet
 } from './battle';
-import type { DiscipleId, EncounterId, MeridianId } from './battle';
+import type { DiscipleId, EncounterId, MasteryStage, MeridianId } from './battle';
 import { createBattleSession } from './battleSession';
 import { CULTIVATION_REWARDS } from './cultivation';
+import { createDeploymentSession } from './deployment';
 import { createInitialGameState, stepGame, toHudSnapshot } from './state';
 import { QUEST_STEPS } from './villageContent';
-import type { GameCommand, GameState, InputSnapshot } from './types';
+import type { ArtId, GameCommand, GameState, InputSnapshot } from './types';
 
 const idleInput: InputSnapshot = {
 	moveX: 0,
@@ -36,6 +42,10 @@ function send(state: GameState, ...commands: GameCommand[]): void {
 
 function open(state: GameState, discipleId: DiscipleId, meridianId: MeridianId, point: number) {
 	send(state, { type: 'openPoint', discipleId, meridianId, point });
+}
+
+function raise(state: GameState, artId: ArtId, stage: MasteryStage) {
+	send(state, { type: 'raiseArt', artId, stage });
 }
 
 /** After the first day with every disciple joined; no battle won yet. */
@@ -105,6 +115,90 @@ describe('earning cultivation', () => {
 		const state = squad();
 		finish(state, 'shi_spar');
 		expect(toHudSnapshot(state).battle?.result?.cultivation).toBe(30);
+	});
+});
+
+describe('raising arts', () => {
+	it('spends 40 for Adept and 100 more for Master', () => {
+		const state = squad(145);
+		raise(state, 'iron_body', 1);
+		expect(state.cultivation).toBe(105);
+		expect(state.artMastery).toEqual({ iron_body: 1 });
+		expect(english(state.itemFeedback)).toBe('The sect raised Iron Body to Adept');
+
+		raise(state, 'iron_body', 2);
+		expect(state.cultivation).toBe(5);
+		expect(state.artMastery).toEqual({ iron_body: 2 });
+		expect(english(state.itemFeedback)).toBe('The sect raised Iron Body to Master');
+	});
+
+	it.each<[string, number, ArtId, MasteryStage, string]>([
+		['too little', 39, 'iron_body', 1, 'Adept needs 40 cultivation'],
+		['a skipped stage', 200, 'iron_body', 2, 'Raise Iron Body to Adept first'],
+		[
+			'an art nobody knows',
+			200,
+			'still_lake_method',
+			1,
+			'The sect has not learned Still Lake Method'
+		],
+		['no such art', 200, 'unknown' as ArtId, 1, 'Unknown art'],
+		['the starting stage', 200, 'iron_body', 0, 'Iron Body is already at Novice']
+	])('refuses %s and changes nothing', (_, cultivation, artId, stage, message) => {
+		const state = squad(cultivation);
+		raise(state, artId, stage);
+		expect(state.cultivation).toBe(cultivation);
+		expect(state.artMastery).toEqual({});
+		expect(state.itemFeedbackIsRejection).toBe(true);
+		expect(english(state.itemFeedback)).toBe(message);
+	});
+
+	it('never buys Master with a repeated click on Adept', () => {
+		const state = squad(500);
+		raise(state, 'iron_body', 1);
+		raise(state, 'iron_body', 1);
+		expect(state.cultivation).toBe(460);
+		expect(state.artMastery).toEqual({ iron_body: 1 });
+	});
+
+	it('is not given back by a reset of the meridians', () => {
+		const state = squad(50);
+		raise(state, 'iron_body', 1);
+		open(state, 'lu', 'governing', 0);
+		send(state, { type: 'resetPoints', discipleId: 'lu' });
+		expect(state.cultivation).toBe(10);
+		expect(state.artMastery).toEqual({ iron_body: 1 });
+	});
+
+	it('waits until the battle is over', () => {
+		const state = squad(40);
+		const session = createBattleSession(
+			createBattle(createEncounterSetup('first_day_spar', {}, state.roster, state.items)).state,
+			'first_day_spar'
+		);
+		state.mode = { kind: 'battle', session };
+		raise(state, 'iron_body', 1);
+		expect(state.artMastery).toEqual({});
+		expect(english(state.itemFeedback)).toBe('Cannot raise arts right now');
+	});
+
+	it('changes the next battle for everyone who equips the art, never for the opponents', () => {
+		const state = squad(40);
+		raise(state, 'iron_body', 1);
+		state.mode = { kind: 'battle', session: createDeploymentSession('practice_spar') };
+		const { session } = state.mode;
+		if (session.phase !== 'deployment') throw new Error('expected a deployment');
+		session.placements = { hero: { x: 1, z: 3 }, lu: { x: 1, z: 2 }, shi: { x: 2, z: 3 } };
+		stepGame(
+			state,
+			{ ...idleInput, battleIntents: [{ sequence: 1, intent: { type: 'beginBattle' } }] },
+			frame
+		);
+		if (state.mode.session.phase !== 'combat') throw new Error('expected combat');
+		const maxQi = Object.fromEntries(
+			state.mode.session.battle.fighters.map((fighter) => [fighter.id, fighter.maxQi])
+		);
+		expect(maxQi).toMatchObject({ hero: 100, lu: 80, shi: 80, practice_senior: 70 });
 	});
 });
 
@@ -303,19 +397,32 @@ describe('saving cultivation', () => {
 		expect(loaded.roster[5].openPoints).toEqual({ kidney: 1 });
 
 		// The reloaded hero keeps the raised village bars too.
-		const reloaded = createInitialGameState(
-			loaded.items,
-			loaded.quest,
-			loaded.roster,
-			loaded.learnedArtIds,
-			loaded.seenArtIds,
-			loaded.firstWinsClaimed,
-			loaded.questLines,
-			loaded.cultivation
-		);
+		const reloaded = createInitialGameState(loaded);
 		expect(reloaded.cultivation).toBe(25);
 		expect(reloaded.player.maxQi).toBe(createInitialGameState().player.maxQi + 10);
 	});
+
+	it('keeps every raised art through a reload', () => {
+		const storage = memoryStorage();
+		const state = squad(180);
+		raise(state, 'sect_breathing', 1);
+		raise(state, 'sect_breathing', 2);
+		raise(state, 'willow_darts', 1);
+		expect(saveGameProgress(progressOf(state), storage)).toBe(true);
+
+		const reloaded = createInitialGameState(loadGameProgress(storage));
+		expect(reloaded.cultivation).toBe(0);
+		expect(reloaded.artMastery).toEqual({ sect_breathing: 2, willow_darts: 1 });
+	});
+
+	it.each([{ raw: undefined }, { raw: [] }, { raw: { iron_body: 3 } }, { raw: { unknown: 1 } }])(
+		'starts fresh on a save with art mastery %j',
+		({ raw }) => {
+			const storage = memoryStorage();
+			storage.setItem(GAME_SAVE_KEY, JSON.stringify({ ...progressOf(squad()), artMastery: raw }));
+			expect(loadGameProgress(storage).roster).toHaveLength(1);
+		}
+	);
 
 	it.each([undefined, -1, 1.5, '20'])('starts fresh on a save with cultivation %j', (raw) => {
 		const storage = memoryStorage();

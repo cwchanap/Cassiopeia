@@ -610,10 +610,10 @@ function scorePosition(
 	let rearThreats = 0;
 	let currentExposure = 0;
 	for (const threat of assessment.threats) {
-		if (threat.origins.some((origin) => facingPercentFor(actor.cell, facing, origin) === 150)) {
+		if (threat.origins.some((origin) => facingPercentFor(actor, facing, origin) === 150)) {
 			rearThreats += 1;
 		}
-		currentExposure += facingSteps(facingPercentFor(actor.cell, facing, threat.fighter.cell));
+		currentExposure += facingSteps(facingPercentFor(actor, facing, threat.fighter.cell));
 	}
 	return (
 		assessment.facingIndependentScore +

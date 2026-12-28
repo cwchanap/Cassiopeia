@@ -285,6 +285,7 @@ test('recruits Lan for Auntie Qin and keeps her through a reload', async ({ page
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],
 		cultivation: 0,
+		artMastery: {},
 		firstWinsClaimed: []
 	};
 	await seedV5(page, progress);
@@ -437,6 +438,7 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],
 		cultivation: 0,
+		artMastery: {},
 		firstWinsClaimed: []
 	};
 	await seedV5(page, progress);
@@ -649,6 +651,7 @@ test("tracks Mei's errand in the village and captures her post, the next dart an
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],
 		cultivation: 0,
+		artMastery: {},
 		firstWinsClaimed: []
 	};
 	await seedV5(page, progress);

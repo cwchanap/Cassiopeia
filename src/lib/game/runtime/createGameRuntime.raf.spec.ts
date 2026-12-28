@@ -24,7 +24,7 @@ import { createDeploymentSession } from '$lib/game/simulation/deployment';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { createInitialQuestLines } from '$lib/game/simulation/quest';
 import { equipArt, inspectArt } from '$lib/game/simulation/arts';
-import type { GameProgress } from './save';
+import type { GameProgress } from '$lib/game/simulation/types';
 
 const runtimeMocks = vi.hoisted(() => ({
 	stepGame: vi.fn(),
@@ -111,6 +111,7 @@ function freshProgress(): GameProgress {
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],
 		cultivation: 0,
+		artMastery: {},
 		firstWinsClaimed: []
 	};
 }

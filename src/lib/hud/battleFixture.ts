@@ -8,8 +8,6 @@ import {
 } from '$lib/game/simulation/battle';
 import { createBattleSession, stepBattleSession } from '$lib/game/simulation/battleSession';
 import { createDeploymentSession } from '$lib/game/simulation/deployment';
-import { createStarterItemProgress } from '$lib/game/simulation/items';
-import { createInitialQuest } from '$lib/game/simulation/quest';
 import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
 import type { BattlePhase } from '$lib/game/render/camera';
 import type {
@@ -22,7 +20,7 @@ import { battleLayout } from './layout';
 
 /** The real authored 1v1 spar snapshot used by every battle component test. */
 export function createBattleHud(): HudBattle {
-	const state = createInitialGameState(createStarterItemProgress());
+	const state = createInitialGameState();
 	state.mode = {
 		kind: 'battle',
 		session: createBattleSession(
@@ -46,7 +44,7 @@ const DEFAULT_SQUAD_PLACEMENTS: EncounterPlacements = {
 export function createSquadBattleSnapshot(
 	placements: EncounterPlacements = DEFAULT_SQUAD_PLACEMENTS
 ): HudSnapshot {
-	const state = createInitialGameState(createStarterItemProgress());
+	const state = createInitialGameState();
 	state.roster = cloneRoster(FULL_ROSTER);
 	state.mode = {
 		kind: 'battle',
@@ -70,11 +68,7 @@ export function createSquadBattleHud(
 export function createDeploymentSnapshot(
 	edit: (session: DeploymentSession) => void = () => {}
 ): HudSnapshot {
-	const state = createInitialGameState(
-		createStarterItemProgress(),
-		createInitialQuest(),
-		FULL_ROSTER
-	);
+	const state = createInitialGameState({ roster: cloneRoster(FULL_ROSTER) });
 	const session = createDeploymentSession('practice_spar');
 	edit(session);
 	state.mode = { kind: 'battle', session };
@@ -99,7 +93,7 @@ const BANDIT_PLACEMENTS: EncounterPlacements = {
 
 /** The real authored bandit combat HUD, derived from the full six-disciple roster. */
 export function createBanditBattleHud(): HudBattle {
-	const state = createInitialGameState(createStarterItemProgress());
+	const state = createInitialGameState();
 	state.roster = cloneRoster(FULL_ROSTER);
 	state.mode = {
 		kind: 'battle',
@@ -115,11 +109,7 @@ export function createBanditBattleHud(): HudBattle {
 
 /** The real authored bandit deployment with the full roster as a full route snapshot. */
 export function createBanditDeploymentSnapshot(): HudSnapshot {
-	const state = createInitialGameState(
-		createStarterItemProgress(),
-		createInitialQuest(),
-		FULL_ROSTER
-	);
+	const state = createInitialGameState({ roster: cloneRoster(FULL_ROSTER) });
 	state.mode = { kind: 'battle', session: createDeploymentSession('bandits_at_the_gate') };
 	return toHudSnapshot(state);
 }
@@ -131,7 +121,7 @@ export function createBanditDeploymentHud(): HudDeployment {
 
 /** The real 1v1 spar aimed at Lu with an engine-accepted forecast and a guarding counter. */
 export function createBattleHudWithForecast(): HudBattle {
-	const state = createInitialGameState(createStarterItemProgress());
+	const state = createInitialGameState();
 	const battle = createBattle(
 		createEncounterSetup('first_day_spar', {}, DEFAULT_HERO_ROSTER, state.items)
 	).state;

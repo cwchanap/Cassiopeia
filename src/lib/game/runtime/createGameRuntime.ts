@@ -27,6 +27,7 @@ import {
 	sectTrainingYardCellAt,
 	sectTrainingYardCellCentre,
 	type DiscipleId,
+	type MasteryStage,
 	type MeridianId
 } from '$lib/game/simulation/battle';
 import type {
@@ -51,6 +52,7 @@ export type GameRuntime = {
 	inspectArt(artId: ArtId): void;
 	openPoint(discipleId: DiscipleId, meridianId: MeridianId, point: number): void;
 	resetPoints(discipleId: DiscipleId): void;
+	raiseArt(artId: ArtId, stage: MasteryStage): void;
 	equipItem(itemId: ItemId): void;
 	assignQuickSlot(slot: QuickSlotNumber, itemId: ItemId | null): void;
 	battleIntent(intent: BattleIntent): void;
@@ -72,18 +74,8 @@ export type RuntimeOptions = {
 };
 
 export function createGameRuntime(options: RuntimeOptions): GameRuntime {
-	const savedProgress = loadGameProgress();
 	let audioSettings: AudioSettings = options.audioSettings ?? DEFAULT_AUDIO_SETTINGS;
-	const state: GameState = createInitialGameState(
-		savedProgress.items,
-		savedProgress.quest,
-		savedProgress.roster,
-		savedProgress.learnedArtIds,
-		savedProgress.seenArtIds,
-		savedProgress.firstWinsClaimed,
-		savedProgress.questLines,
-		savedProgress.cultivation
-	);
+	const state: GameState = createInitialGameState(loadGameProgress());
 	let lastSavedProgress = JSON.stringify(progressOf(state));
 	let input: InputController | null = null;
 	let scene: WuxiaScene | null = null;
@@ -347,6 +339,10 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		queueCommand({ type: 'resetPoints', discipleId });
 	}
 
+	function raiseArt(artId: ArtId, stage: MasteryStage): void {
+		queueCommand({ type: 'raiseArt', artId, stage });
+	}
+
 	function equipItem(itemId: ItemId): void {
 		queueCommand({ type: 'equipItem', itemId });
 	}
@@ -396,6 +392,7 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		inspectArt,
 		openPoint,
 		resetPoints,
+		raiseArt,
 		equipItem,
 		assignQuickSlot,
 		battleIntent,

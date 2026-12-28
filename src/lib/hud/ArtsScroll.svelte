@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { t } from '$lib/i18n/locale.svelte';
 	import { tick } from 'svelte';
-	import type { DiscipleId, MeridianId, WeaponId } from '$lib/game/simulation/battle';
+	import type { DiscipleId, MasteryStage, MeridianId, WeaponId } from '$lib/game/simulation/battle';
 	import type {
 		ArtId,
 		HudArtsCard,
@@ -9,7 +9,8 @@
 		HudArtsInternalEntry,
 		HudArtsMoveCard,
 		HudArtsSheet,
-		HudArtsSnapshot
+		HudArtsSnapshot,
+		HudMasteryStage
 	} from '$lib/game/simulation/types';
 	import {
 		ART_ICON,
@@ -28,6 +29,7 @@
 		onEquip,
 		onInspect,
 		onOpenPoint,
+		onRaiseArt,
 		onResetPoints
 	}: {
 		arts: HudArtsSnapshot;
@@ -35,6 +37,7 @@
 		onEquip: (discipleId: DiscipleId, artId: ArtId) => void;
 		onInspect: (artId: ArtId) => void;
 		onOpenPoint: (discipleId: DiscipleId, meridianId: MeridianId, point: number) => void;
+		onRaiseArt: (artId: ArtId, stage: MasteryStage) => void;
 		onResetPoints: (discipleId: DiscipleId) => void;
 	} = $props();
 
@@ -79,7 +82,14 @@
 	const otherArts = $derived(
 		arts.library.external.filter((entry) => entry.weaponId !== card?.weaponId)
 	);
-	const candidateId = $derived(candidateExternal?.artId ?? candidateInternal?.artId ?? null);
+	const candidate = $derived(candidateExternal ?? candidateInternal);
+	const candidateId = $derived(candidate?.artId ?? null);
+	const nextStage = $derived(candidate?.stages.find(({ status }) => status === 'next') ?? null);
+	const addsCells = $derived(
+		candidateExternal?.moves.some(({ diagram }) =>
+			diagram.marks.some((row) => row.includes('added'))
+		) ?? false
+	);
 
 	function selectDisciple(discipleId: DiscipleId): void {
 		selectedDiscipleId = discipleId;
@@ -104,6 +114,26 @@
 	function equip(): void {
 		if (card && candidateId !== null) {
 			onEquip(card.discipleId, candidateId);
+		}
+	}
+
+	function raise(event: MouseEvent): void {
+		// The button offers the stage after it right away; a double click must not buy that one too.
+		if (event.detail > 1 || !candidate) return;
+		onRaiseArt(candidate.artId, (candidate.stage + 1) as MasteryStage);
+		libraryElement
+			?.querySelector<HTMLButtonElement>(`[data-testid="arts-library-${candidate.artId}"]`)
+			?.focus({ preventScroll: true });
+	}
+
+	function stageNote(stage: HudMasteryStage): string {
+		switch (stage.status) {
+			case 'reached':
+				return t('Reached');
+			case 'next':
+				return t('Next, {cost}', { cost: stage.cost });
+			case 'locked':
+				return t('Later, {cost}', { cost: stage.cost });
 		}
 	}
 
@@ -158,7 +188,7 @@
 	</span>
 {/snippet}
 
-{#snippet moveCard(move: HudArtsMoveCard)}
+{#snippet moveCard(move: HudArtsMoveCard, showNext: boolean)}
 	<li class="move-card" data-testid={`arts-move-${move.moveId}`} data-slot={move.slot}>
 		<div class="move-head">
 			<span class="move-slot">{t(slotLabel(move.slot))}</span>
@@ -173,15 +203,15 @@
 			data-testid={`arts-move-diagram-${move.moveId}`}
 			data-move-id={move.moveId}
 		>
-			<MoveDiagram {move} />
+			<MoveDiagram {move} {showNext} />
 		</div>
 	</li>
 {/snippet}
 
-{#snippet moveList(moves: HudArtsMoveCard[], label: string)}
+{#snippet moveList(moves: HudArtsMoveCard[], label: string, showNext: boolean)}
 	<ul class="move-list" aria-label={label}>
 		{#each moves as move (move.slot)}
-			{@render moveCard(move)}
+			{@render moveCard(move, showNext)}
 		{/each}
 	</ul>
 {/snippet}
@@ -230,6 +260,21 @@
 			<dd>{signed(sheet.moveBonus)}</dd>
 		</div>
 	</dl>
+{/snippet}
+
+{#snippet stageList(stages: HudMasteryStage[])}
+	<ol class="stages" aria-label={t('Mastery stages')}>
+		{#each stages as stage (stage.name)}
+			<li class="stage" data-status={stage.status}>
+				<div class="stage-title">
+					<span class="stage-hanzi hanzi en-only" aria-hidden="true">{t(stage.hanzi)}</span>
+					<strong>{t(stage.name)}</strong>
+				</div>
+				<span class="stage-note">{stageNote(stage)}</span>
+				<span class="stage-description">{t(stage.description)}</span>
+			</li>
+		{/each}
+	</ol>
 {/snippet}
 
 {#snippet weaponBadge(weaponId: WeaponId)}
@@ -286,6 +331,10 @@
 						? userLabel(entry)
 						: t(equipped ? 'Equipped' : 'Select')}</span
 				>
+			</span>
+			<span class={['library-stage', { raised: entry.stage > 0 }]}>
+				<span class="hanzi" aria-hidden="true">{t(entry.stages[entry.stage].hanzi)}</span>
+				<span class="sr-only">{t(entry.stages[entry.stage].name)}</span>
 			</span>
 		</button>
 	</li>
@@ -397,7 +446,7 @@
 								onclick={() => changeSlot('external')}>{t('Change')}</button
 							>
 						</header>
-						{@render moveList(currentMoves, t('{art} moves', { art: card.externalArtName }))}
+						{@render moveList(currentMoves, t('{art} moves', { art: card.externalArtName }), false)}
 					</article>
 
 					<article
@@ -431,32 +480,63 @@
 						bind:this={previewElement}
 					>
 						<span class="eyebrow">{t('Candidate preview')}</span>
-						{#if candidateExternal}
-							<h4>{t(candidateExternal.name)}</h4>
-							<p class="candidate-description">{t(candidateExternal.description)}</p>
-							<p class="practitioners">{userLabel(candidateExternal)}</p>
-							{@render moveList(
-								candidateExternal.moves,
-								t('{art} candidate moves', { art: candidateExternal.name })
-							)}
-							{#if candidateExternal.weaponId === card.weaponId}
-								<button type="button" class="equip" data-testid="arts-equip" onclick={equip}>
-									{t('Equip {art}', { art: candidateExternal.name })}
-								</button>
-							{:else}
-								<p class="other-weapon-note">
-									{t('Only {name} can use this art.', { name: candidateExternal.user.name })}
+						{#if candidate}
+							<header class="candidate-head">
+								<h4>{t(candidate.name)}</h4>
+								<p class="practitioners">
+									{candidateExternal
+										? userLabel(candidateExternal)
+										: candidateInternal && practitionersLabel(candidateInternal)}
 								</p>
+							</header>
+							<p class="candidate-description">{t(candidate.description)}</p>
+							{@render stageList(candidate.stages)}
+							{#if candidateExternal}
+								{@render moveList(
+									candidateExternal.moves,
+									t('{art} candidate moves', { art: candidateExternal.name }),
+									true
+								)}
+								{#if addsCells && nextStage}
+									<p class="candidate-description" data-testid="arts-added-note">
+										{t('The dashed red cell is what {stage} adds.', { stage: nextStage.name })}
+									</p>
+								{/if}
+							{:else if candidateSheet}
+								{@render coreStats(candidateSheet)}
+								{@render passiveStats(candidateSheet)}
 							{/if}
-						{:else if candidateInternal && candidateSheet}
-							<h4>{t(candidateInternal.name)}</h4>
-							<p class="candidate-description">{t(candidateInternal.description)}</p>
-							<p class="practitioners">{practitionersLabel(candidateInternal)}</p>
-							{@render coreStats(candidateSheet)}
-							{@render passiveStats(candidateSheet)}
-							<button type="button" class="equip" data-testid="arts-equip" onclick={equip}>
-								{t('Equip {art}', { art: candidateInternal.name })}
-							</button>
+							<div class="candidate-actions">
+								{#if nextStage}
+									{@const affordable = arts.cultivation >= nextStage.cost}
+									<button
+										type="button"
+										class="raise"
+										data-testid="arts-raise"
+										disabled={!affordable}
+										onclick={raise}
+										>{affordable
+											? t('Raise to {stage} for {cost}', {
+													stage: nextStage.name,
+													cost: nextStage.cost
+												})
+											: t('{stage} needs {cost}, the sect has {amount}', {
+													stage: nextStage.name,
+													cost: nextStage.cost,
+													amount: arts.cultivation
+												})}</button
+									>
+								{/if}
+								{#if candidateExternal && candidateExternal.weaponId !== card.weaponId}
+									<p class="other-weapon-note">
+										{t('Only {name} can use this art.', { name: candidateExternal.user.name })}
+									</p>
+								{:else}
+									<button type="button" class="equip" data-testid="arts-equip" onclick={equip}>
+										{t('Equip {art}', { art: candidate.name })}
+									</button>
+								{/if}
+							</div>
 						{:else}
 							<p class="preview-hint">
 								{t('Choose an art in the library to preview its moves and next-battle stats.')}
@@ -465,44 +545,51 @@
 					</section>
 				</section>
 
-				<section class="column library" aria-label={t('Sect library')} bind:this={libraryElement}>
-					<span class="eyebrow">{t('Sect library')}</span>
-					{#if libraryFilter !== 'internal'}
-						<section class="library-group">
-							<h3 class="library-group-title">
-								{t('{weapon} arts, for {name}', {
-									weapon: WEAPON_LABELS[card.weaponId].name,
-									name: card.name
-								})}
-							</h3>
-							<ul class="library-list">
-								{#each weaponArts as entry (entry.artId)}
-									{@render libraryRow(entry, 'external')}
-								{/each}
-							</ul>
-						</section>
-					{/if}
-					{#if libraryFilter !== 'external'}
-						<section class="library-group">
-							<h3 class="library-group-title">{t('Internal arts, for everyone')}</h3>
-							<ul class="library-list">
-								{#each arts.library.internal as entry (entry.artId)}
-									{@render libraryRow(entry, 'internal')}
-								{/each}
-							</ul>
-						</section>
-					{/if}
-					{#if libraryFilter !== 'internal' && otherArts.length > 0}
-						<section class="library-group">
-							<h3 class="library-group-title other">{t('Arts of other weapons')}</h3>
-							<ul class="library-list">
-								{#each otherArts as entry (entry.artId)}
-									{@render libraryRow(entry, 'external', true)}
-								{/each}
-							</ul>
-						</section>
-					{/if}
-				</section>
+				<div class="library-side">
+					<section class="column library" aria-label={t('Sect library')} bind:this={libraryElement}>
+						<span class="eyebrow">{t('Sect library')}</span>
+						{#if libraryFilter !== 'internal'}
+							<section class="library-group">
+								<h3 class="library-group-title">
+									{t('{weapon} arts, for {name}', {
+										weapon: WEAPON_LABELS[card.weaponId].name,
+										name: card.name
+									})}
+								</h3>
+								<ul class="library-list">
+									{#each weaponArts as entry (entry.artId)}
+										{@render libraryRow(entry, 'external')}
+									{/each}
+								</ul>
+							</section>
+						{/if}
+						{#if libraryFilter !== 'external'}
+							<section class="library-group">
+								<h3 class="library-group-title">{t('Internal arts, for everyone')}</h3>
+								<ul class="library-list">
+									{#each arts.library.internal as entry (entry.artId)}
+										{@render libraryRow(entry, 'internal')}
+									{/each}
+								</ul>
+							</section>
+						{/if}
+						{#if libraryFilter !== 'internal' && otherArts.length > 0}
+							<section class="library-group">
+								<h3 class="library-group-title other">{t('Arts of other weapons')}</h3>
+								<ul class="library-list">
+									{#each otherArts as entry (entry.artId)}
+										{@render libraryRow(entry, 'external', true)}
+									{/each}
+								</ul>
+							</section>
+						{/if}
+					</section>
+					<p class="library-footer">
+						{t(
+							'Mastery belongs to the sect. Anyone who equips the art fights at its current stage.'
+						)}
+					</p>
+				</div>
 			{:else}
 				<!-- Each disciple starts on their own next point, not on the one picked for another. -->
 				{#key card.discipleId}
@@ -601,7 +688,8 @@
 	}
 	.close,
 	.change,
-	.equip {
+	.equip,
+	.raise {
 		font: 600 11px/1 var(--font-latin);
 		letter-spacing: 0.04em;
 		cursor: pointer;
@@ -642,9 +730,20 @@
 		padding-right: 10px;
 		border-right: 1px solid color-mix(in srgb, var(--wood) 24%, transparent);
 	}
-	.library {
+	.library-side {
+		display: grid;
+		grid-template-rows: minmax(0, 1fr) auto;
+		gap: 10px;
+		min-width: 0;
+		min-height: 0;
 		padding-left: 10px;
 		border-left: 1px solid color-mix(in srgb, var(--wood) 24%, transparent);
+	}
+	.library-footer {
+		margin: 0;
+		color: var(--ink-soft);
+		font-size: 11px;
+		line-height: 1.35;
 	}
 	.roster ul,
 	.library-list {
@@ -828,12 +927,61 @@
 		border-color: var(--cinnabar);
 		color: var(--cinnabar);
 	}
+	.stages,
 	.move-list {
 		display: grid;
-		gap: 5px;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 8px;
 		margin: 8px 0 0;
 		padding: 0;
 		list-style: none;
+	}
+	.stages {
+		margin: 2px 0 0;
+	}
+	.stage {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-content: start;
+		gap: 0 6px;
+		padding: 6px 9px 7px;
+		border: 1px solid color-mix(in srgb, var(--wood) 32%, transparent);
+		border-radius: 4px;
+		background: rgb(255 255 255 / 16%);
+	}
+	.stage[data-status='next'] {
+		border: 1px dashed var(--cinnabar);
+		background: color-mix(in srgb, var(--cinnabar) 11%, transparent);
+	}
+	.stage-title {
+		display: grid;
+	}
+	.stage-hanzi {
+		color: var(--ink-soft);
+		font-size: 21px;
+		line-height: 1.1;
+	}
+	.stage-note {
+		margin-top: 5px;
+		color: var(--ink-soft);
+		font: 600 11px/1.2 var(--font-latin);
+		white-space: nowrap;
+	}
+	.stage[data-status='reached'] :is(.stage-hanzi, .stage-note) {
+		color: color-mix(in srgb, var(--qi) 62%, var(--ink));
+	}
+	.stage[data-status='next'] :is(.stage-hanzi, .stage-note) {
+		color: var(--cinnabar);
+	}
+	.stage strong {
+		font: 600 15px/1.2 var(--font-latin);
+	}
+	.stage-description {
+		grid-column: 1 / -1;
+		color: var(--ink-soft);
+		font-size: 11px;
+		line-height: 1.3;
+		overflow-wrap: anywhere;
 	}
 	.move-card {
 		min-width: 0;
@@ -842,9 +990,13 @@
 		background: rgb(255 255 255 / 18%);
 	}
 	.move-head {
-		display: flex;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: baseline;
-		gap: 7px;
+		gap: 0 7px;
+	}
+	.move-slot {
+		grid-column: 1 / -1;
 	}
 	.move-slot {
 		color: var(--cinnabar);
@@ -856,7 +1008,6 @@
 		font: 600 13px/1.2 var(--font-latin);
 	}
 	.move-cost {
-		margin-left: auto;
 		color: var(--ink-soft);
 		font-size: 10px;
 		white-space: nowrap;
@@ -875,6 +1026,20 @@
 		border: 1px dashed var(--cinnabar);
 		border-radius: 4px;
 		background: color-mix(in srgb, var(--cinnabar) 4%, transparent);
+	}
+	.candidate-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0 12px;
+	}
+	.candidate-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		margin-top: 3px;
 	}
 	.candidate-description {
 		margin: 0;
@@ -898,14 +1063,25 @@
 		font-size: 12px;
 		line-height: 1.4;
 	}
-	.equip {
-		justify-self: start;
-		margin-top: 3px;
+	.equip,
+	.raise {
 		padding: 7px 14px;
 		border: 1px solid var(--cinnabar);
 		border-radius: 3px;
+	}
+	.raise {
 		background: var(--cinnabar);
 		color: var(--paper);
+	}
+	.raise:disabled {
+		border-color: transparent;
+		background: color-mix(in srgb, var(--ink) 18%, transparent);
+		color: color-mix(in srgb, var(--ink) 62%, transparent);
+		cursor: default;
+	}
+	.equip {
+		background: var(--paper);
+		color: var(--cinnabar);
 	}
 	.library-group {
 		margin-top: 12px;
@@ -958,17 +1134,27 @@
 		border-color: var(--cinnabar);
 	}
 	.library-copy {
-		display: flex;
+		display: grid;
 		flex: 1 1 auto;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 8px;
+		gap: 1px;
 		min-width: 0;
 	}
-	.other-weapon .library-copy {
-		display: grid;
-		justify-content: start;
-		gap: 1px;
+	.library-stage {
+		flex: 0 0 auto;
+		color: color-mix(in srgb, var(--ink) 58%, transparent);
+		font-size: 17px;
+		line-height: 1;
+	}
+	.library-stage.raised {
+		color: color-mix(in srgb, var(--qi) 62%, var(--ink));
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	.other-weapon .art-medallion {
 		opacity: 0.5;
@@ -1026,7 +1212,8 @@
 			border-right: 0;
 			border-bottom: 1px solid color-mix(in srgb, var(--wood) 24%, transparent);
 		}
-		.library {
+		.library-side {
+			grid-template-rows: auto auto;
 			padding-top: 8px;
 			padding-left: 0;
 			border-top: 1px solid color-mix(in srgb, var(--wood) 24%, transparent);

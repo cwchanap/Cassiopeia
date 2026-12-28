@@ -17,7 +17,7 @@ import type {
 	HudSnapshot,
 	InputSnapshot
 } from '$lib/game/simulation/types';
-import type { GameProgress } from './save';
+import type { GameProgress } from '$lib/game/simulation/types';
 import { DEFAULT_AUDIO_SETTINGS } from './save';
 
 const audioMocks = vi.hoisted(() => {
@@ -115,6 +115,7 @@ function freshProgress(): GameProgress {
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],
 		cultivation: 0,
+		artMastery: {},
 		firstWinsClaimed: []
 	};
 }

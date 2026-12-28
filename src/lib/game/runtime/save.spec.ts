@@ -86,6 +86,7 @@ function validSave(overrides: Record<string, unknown> = {}): Record<string, unkn
 		learnedArtIds: [],
 		seenArtIds: [...HERO_SEEN_ART_IDS],
 		cultivation: 0,
+		artMastery: {},
 		firstWinsClaimed: [],
 		...overrides
 	};
@@ -132,6 +133,7 @@ describe('game progress save adapter', () => {
 					learnedArtIds,
 					seenArtIds,
 					cultivation: 0,
+					artMastery: {},
 					firstWinsClaimed: ['practice_spar']
 				},
 				storage
@@ -140,6 +142,7 @@ describe('game progress save adapter', () => {
 
 		const parsed = JSON.parse(storage.getItem(GAME_SAVE_KEY) ?? '{}');
 		expect(Object.keys(parsed).sort()).toEqual([
+			'artMastery',
 			'cultivation',
 			'firstWinsClaimed',
 			'items',
@@ -214,6 +217,7 @@ describe('game progress save adapter', () => {
 					learnedArtIds: [],
 					seenArtIds: [...HERO_SEEN_ART_IDS],
 					cultivation: 0,
+					artMastery: {},
 					firstWinsClaimed: []
 				},
 				storage
@@ -244,6 +248,7 @@ describe('game progress save adapter', () => {
 					learnedArtIds: [],
 					seenArtIds: [...HERO_SEEN_ART_IDS],
 					cultivation: 0,
+					artMastery: {},
 					firstWinsClaimed: []
 				},
 				storage
@@ -272,6 +277,7 @@ describe('game progress save adapter', () => {
 				learnedArtIds: ['stone_palm', 'iron_body'],
 				seenArtIds: [],
 				cultivation: 0,
+				artMastery: {},
 				firstWinsClaimed: []
 			})
 		});
@@ -561,6 +567,7 @@ describe('game progress save adapter', () => {
 
 		const progress = progressOf(state);
 		expect(Object.keys(progress).sort()).toEqual([
+			'artMastery',
 			'cultivation',
 			'firstWinsClaimed',
 			'items',
@@ -614,6 +621,7 @@ describe('game progress save adapter', () => {
 					learnedArtIds: [],
 					seenArtIds: [...HERO_SEEN_ART_IDS],
 					cultivation: 0,
+					artMastery: {},
 					firstWinsClaimed: []
 				},
 				storage
@@ -646,6 +654,7 @@ describe('game progress save adapter', () => {
 					learnedArtIds: [],
 					seenArtIds: [...HERO_SEEN_ART_IDS],
 					cultivation: 0,
+					artMastery: {},
 					firstWinsClaimed: []
 				})
 			).toBe(false);
@@ -753,6 +762,7 @@ describe('audio settings save adapter', () => {
 					learnedArtIds: [],
 					seenArtIds: [...HERO_SEEN_ART_IDS],
 					cultivation: 0,
+					artMastery: {},
 					firstWinsClaimed: []
 				},
 				storage

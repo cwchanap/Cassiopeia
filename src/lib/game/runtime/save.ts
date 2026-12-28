@@ -4,9 +4,9 @@ import { cloneItemProgress, parseItemProgress } from '$lib/game/simulation/items
 import {
 	ENCOUNTERS,
 	cloneRoster,
+	parseArtMastery,
 	parseRoster,
-	type EncounterId,
-	type RosterEntry
+	type EncounterId
 } from '$lib/game/simulation/battle';
 import {
 	cloneQuestLines,
@@ -15,7 +15,7 @@ import {
 } from '$lib/game/simulation/quest';
 import { createInitialGameState } from '$lib/game/simulation/state';
 import { QUEST_LINES } from '$lib/game/simulation/villageContent';
-import type { ArtId, GameState, ItemProgress, QuestProgress } from '$lib/game/simulation/types';
+import type { ArtId, GameProgress, GameState, QuestProgress } from '$lib/game/simulation/types';
 import type { QuestLineId } from '$lib/game/simulation/villageContent';
 
 export const GAME_SAVE_KEY = 'cassiopeia.gameProgress.v5';
@@ -99,18 +99,6 @@ export function saveLocale(locale: Locale, storage?: Storage): boolean {
 	}
 }
 
-/** Everything the simulation persists; transient menu, battle and feedback state never enters it. */
-export type GameProgress = {
-	items: ItemProgress;
-	cultivation: number;
-	quest: QuestProgress;
-	questLines: Record<QuestLineId, QuestProgress>;
-	roster: RosterEntry[];
-	learnedArtIds: ArtId[];
-	seenArtIds: ArtId[];
-	firstWinsClaimed: EncounterId[];
-};
-
 const ENCOUNTER_IDS = Object.keys(ENCOUNTERS) as EncounterId[];
 
 function getDefaultStorage(): Storage {
@@ -140,6 +128,7 @@ export function progressOf(state: GameState): GameProgress {
 		})),
 		learnedArtIds: [...state.learnedArtIds],
 		seenArtIds: [...state.seenArtIds],
+		artMastery: { ...state.artMastery },
 		firstWinsClaimed: [...state.firstWinsClaimed]
 	};
 }
@@ -163,6 +152,7 @@ export function loadGameProgress(storage?: Storage): GameProgress {
 		const roster = parseRoster(parsed.roster);
 		const learnedArtIds = normalizeArtIds(parsed.learnedArtIds);
 		const seenArtIds = normalizeArtIds(parsed.seenArtIds);
+		const artMastery = parseArtMastery(parsed.artMastery);
 		const firstWinsClaimed = normalizeClaims(parsed.firstWinsClaimed);
 		if (
 			!items ||
@@ -172,6 +162,7 @@ export function loadGameProgress(storage?: Storage): GameProgress {
 			!roster ||
 			!learnedArtIds ||
 			!seenArtIds ||
+			!artMastery ||
 			!firstWinsClaimed
 		) {
 			return createFreshGameProgress();
@@ -193,6 +184,7 @@ export function loadGameProgress(storage?: Storage): GameProgress {
 			roster,
 			learnedArtIds,
 			seenArtIds,
+			artMastery,
 			firstWinsClaimed
 		};
 	} catch {
@@ -215,6 +207,7 @@ export function saveGameProgress(progress: GameProgress, storage?: Storage): boo
 				roster: cloneRoster(progress.roster),
 				learnedArtIds: [...progress.learnedArtIds],
 				seenArtIds: [...progress.seenArtIds],
+				artMastery: { ...progress.artMastery },
 				firstWinsClaimed: [...progress.firstWinsClaimed]
 			})
 		);

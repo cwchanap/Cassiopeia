@@ -161,12 +161,12 @@ describe('the resolved fighter', () => {
 			internalArtId: 'iron_body'
 		});
 
-		expect(resolved.moves).toEqual({
+		expect(resolved.moves).toMatchObject({
 			basic: MOVES.brushing_willow,
 			technique: MOVES.silk_winding,
 			finisher: MOVES.melting_snow
 		});
-		expect(resolved.passives).toEqual({
+		expect(resolved.passives).toMatchObject({
 			qiRegen: 8,
 			gatherBonus: 0,
 			damageTakenPercent: 80,
@@ -284,6 +284,6 @@ describe('meridians in battle', () => {
 		const [hit, counter] = damages(run(state, CUT).events);
 		expect(hit.calculated).toBe(10);
 		expect(counter.calculated).toBe(6);
-		expect(foe.moves.basic).toBe(MOVES.sword_cut);
+		expect(foe.moves.basic).toMatchObject(MOVES.sword_cut);
 	});
 });

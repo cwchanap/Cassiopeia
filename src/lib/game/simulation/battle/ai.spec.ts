@@ -27,6 +27,7 @@ import {
 	type FighterTemplate
 } from './index';
 import { buildActorExcludedThreatMap } from './ai';
+import { resolveFighter } from './fighter';
 import { facingPercentFor, movementBudget } from './rules';
 
 const OPEN_ROWS = ['.....', '.....', '.....', '.....', '.....'];
@@ -358,11 +359,12 @@ describe('shared facing classification', () => {
 			}
 		];
 
+		const defender = { cell: target, passives: resolveFighter(SECT_HERO_TEMPLATE).passives };
 		for (const expected of cases) {
-			expect(facingPercentFor(target, expected.facing, expected.front)).toBe(100);
-			expect(facingPercentFor(target, expected.facing, expected.side)).toBe(125);
-			expect(facingPercentFor(target, expected.facing, expected.rear)).toBe(150);
-			expect(facingPercentFor(target, expected.facing, expected.diagonal)).toBe(125);
+			expect(facingPercentFor(defender, expected.facing, expected.front)).toBe(100);
+			expect(facingPercentFor(defender, expected.facing, expected.side)).toBe(125);
+			expect(facingPercentFor(defender, expected.facing, expected.rear)).toBe(150);
+			expect(facingPercentFor(defender, expected.facing, expected.diagonal)).toBe(125);
 		}
 	});
 });
@@ -1281,12 +1283,12 @@ describe('terminal and side behavior', () => {
 				placement(
 					'champion',
 					{ x: 3, z: 2 },
-					{ template: { maxHealth: 400, agility: 10 }, facing: 'E' }
+					{ template: { maxHealth: 310, agility: 10 }, facing: 'E' }
 				),
 				placement(
 					'raider',
 					{ x: 2, z: 2 },
-					{ side: 'enemy', template: luTemplate({ power: 200, agility: 30 }), facing: 'N' }
+					{ side: 'enemy', template: luTemplate({ power: 150, agility: 30 }), facing: 'N' }
 				)
 			])
 		);
@@ -1306,7 +1308,7 @@ describe('terminal and side behavior', () => {
 			expect.objectContaining({
 				type: 'damaged',
 				targetId: 'champion',
-				applied: 360,
+				applied: 270,
 				healthAfter: 40
 			})
 		);

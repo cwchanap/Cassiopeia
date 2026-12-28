@@ -234,10 +234,12 @@ describe('cueFor', () => {
 				guardPercent: 100,
 				passivePercent: 100,
 				attackPercent: 100,
+				masteryPercent: 100,
 				healthBefore: 100,
 				healthAfter: 90,
 				qiBefore: 100,
-				qiAfter: 100
+				qiAfter: 100,
+				qiReturned: 0
 			};
 			const thrown = artId === 'willow_darts' || artId === 'flying_locust_stones';
 			expect(cueFor(hit, battle), artId).toBe(thrown ? 'dart-hit' : null);
@@ -256,10 +258,12 @@ describe('cueFor', () => {
 			guardPercent,
 			passivePercent: 100,
 			attackPercent: 100,
+			masteryPercent: 100,
 			healthBefore: 100,
 			healthAfter: 90,
 			qiBefore: 100,
-			qiAfter: 100
+			qiAfter: 100,
+			qiReturned: 0
 		});
 		const plain = cueBattle([
 			fighter('hero', 'squad', { x: 2, z: 3 }),

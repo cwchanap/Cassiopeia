@@ -419,7 +419,7 @@ describe('starter external arts', () => {
 
 describe('starter internal arts', () => {
 	it('authors the baseline internal values with neutral defaults', () => {
-		expect(INTERNAL_ARTS).toEqual({
+		expect(INTERNAL_ARTS).toMatchObject({
 			sect_breathing: {
 				id: 'sect_breathing',
 				name: 'Sect Breathing Method',

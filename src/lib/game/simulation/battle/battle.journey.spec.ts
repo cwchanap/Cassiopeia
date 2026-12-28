@@ -519,10 +519,12 @@ function expectAttackMirrorsForecast(
 			guardPercent: hit.guardPercent,
 			passivePercent: hit.passivePercent,
 			attackPercent: hit.attackPercent,
+			masteryPercent: hit.masteryPercent,
 			healthBefore: hit.healthBefore,
 			healthAfter: hit.healthAfter,
 			qiBefore: hit.qiBefore,
-			qiAfter: hit.qiAfter
+			qiAfter: hit.qiAfter,
+			qiReturned: hit.qiReturned
 		});
 		expect(hit.applied).toBe(Math.min(hit.calculated, hit.healthBefore));
 		expect(hit.healthAfter).toBe(hit.healthBefore - hit.applied);

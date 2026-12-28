@@ -480,6 +480,54 @@ describe('stepBattleSession', () => {
 		});
 	});
 
+	it('shows the drained qi that comes back to a Master of Cotton Palm', () => {
+		const items = createStarterItemProgress();
+		const battle = createBattle(
+			createEncounterSetup(
+				'practice_spar',
+				{ hero: { x: 1, z: 3 }, lan: { x: 1, z: 4 } },
+				cloneRoster(FULL_ROSTER),
+				items,
+				{ cotton_palm: 2 }
+			)
+		).state;
+		const session = createBattleSession(battle, 'practice_spar');
+		const fighter = (id: string) => session.battle.fighters.find((entry) => entry.id === id)!;
+		for (let turn = 0; turn < 30 && activeId(session) !== 'lan'; turn += 1) {
+			step(session, activeId(session) === 'hero' ? [{ type: 'guard' }] : [], items.quickSlots);
+			if (session.selection.mode === 'facing') {
+				step(session, [{ type: 'confirm' }], items.quickSlots);
+			}
+		}
+		expect(activeId(session)).toBe('lan');
+		const target = session.battle.fighters.find(({ side }) => side === 'enemy')!;
+		fighter('hero').cell = { x: 0, z: 0 };
+		target.cell = { ...fighter('lan').cell, z: fighter('lan').cell.z - 1 };
+		target.qi = 50;
+		const qiBefore = fighter('lan').qi;
+
+		step(
+			session,
+			[
+				{ type: 'selectMove', slot: 'technique' },
+				{ type: 'clickCell', cell: target.cell },
+				{ type: 'confirm' }
+			],
+			items.quickSlots,
+			false
+		);
+		const strike = session.pending.find((event) => event.type === 'damaged');
+		if (strike?.type !== 'damaged') throw new Error('expected a hit');
+		expect(strike.qiReturned).toBeGreaterThan(0);
+		// Checked during playback, before the end of the turn copies the real battle back.
+		while (session.pending.includes(strike)) {
+			step(session, [], items.quickSlots, false);
+		}
+		expect(session.pending.length).toBeGreaterThan(0);
+		const { qiCost } = fighter('lan').moves.technique;
+		expect(session.shown.fighters.lan.qi).toBe(qiBefore - qiCost + strike.qiReturned);
+	});
+
 	it('holds the pre-command presentation until the ordered playback drains', () => {
 		const { session, quickSlots } = newSession();
 

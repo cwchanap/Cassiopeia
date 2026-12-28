@@ -12,6 +12,7 @@
 	const move = $derived(
 		forecast ? battle.moves.find((entry) => entry.moveId === forecast.moveId) : undefined
 	);
+	const qiReturned = $derived(forecast?.hits.reduce((sum, hit) => sum + hit.qiReturned, 0) ?? 0);
 	// A companion can fall to a counter while the battle continues; only a terminal outcome ends it.
 	const outcomeText = $derived.by(() => {
 		if (!forecast) return null;
@@ -37,6 +38,8 @@
 
 	function modifiers(hit: ForecastHit): Message[] {
 		const labels: Message[] = [facingLabel(hit.facingPercent)];
+		if (hit.masteryPercent !== 100)
+			labels.push(msg('Mastery +{percent}%', { percent: hit.masteryPercent - 100 }));
 		if (hit.guardPercent !== 100)
 			labels.push(msg('Guard {percent}%', { percent: hit.guardPercent }));
 		if (hit.coverPercent !== 100)
@@ -71,6 +74,9 @@
 			<span class="hanzi-small" aria-hidden="true">{t(BATTLE_HANZI_LABELS.qi)}</span>
 			<span>{forecast.qiBefore} → {forecast.qiAfter}</span>
 			<span class="qi-cost">{t('−{amount} qi', { amount: forecast.qiCost })}</span>
+			{#if qiReturned > 0}
+				<span class="qi-returned">{t('+{amount} qi back', { amount: qiReturned })}</span>
+			{/if}
 		</div>
 
 		<ul class="hits" aria-label={t('Hits')}>

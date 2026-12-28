@@ -10,7 +10,6 @@ import {
 } from './index';
 import { PRACTICE_DEPLOYMENT, PRACTICE_TACTIC } from '../practiceTactic';
 import { createInitialGameState, stepGame, toHudSnapshot } from '../state';
-import { createStarterItemProgress } from '../items';
 import { getVillager, QUEST_STEPS } from '../villageContent';
 import type { BattleIntent, BattleSession, GameState, InputSnapshot } from '../types';
 
@@ -61,11 +60,10 @@ function fighter(state: GameState, id: string): BattleFighter {
 }
 
 function practiceState(): GameState {
-	const state = createInitialGameState(
-		createStarterItemProgress(),
-		{ stepIndex: QUEST_STEPS.length, stepProgress: 0 },
-		cloneRoster(FULL_ROSTER)
-	);
+	const state = createInitialGameState({
+		quest: { stepIndex: QUEST_STEPS.length, stepProgress: 0 },
+		roster: cloneRoster(FULL_ROSTER)
+	});
 	state.player.position = { x: lu.position.x - 0.5, z: lu.position.z };
 	return state;
 }
@@ -222,15 +220,7 @@ describe('five-discipline practice journey (stepGame + real BattleIntents)', () 
 		expect(progress.items.inventory.manual_stone_palm).toBe(1);
 		expect(progress.firstWinsClaimed).toEqual(['practice_spar']);
 
-		const reloaded = createInitialGameState(
-			progress.items,
-			progress.quest,
-			progress.roster,
-			progress.learnedArtIds,
-			progress.seenArtIds,
-			progress.firstWinsClaimed,
-			progress.questLines
-		);
+		const reloaded = createInitialGameState(progress);
 		expect(reloaded.mode).toEqual({ kind: 'explore' });
 		expect(reloaded.roster).toEqual(rosterBefore);
 		// The persisted claim survives the reload, so a rebuilt session never pays twice.

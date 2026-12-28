@@ -176,6 +176,67 @@ export const UI: Catalog = {
 	'Inspected {art}': { zh: '已查看{art}', ja: '{art}を調べた' },
 
 	// Arts scroll
+	'Mastery stages': { zh: '武學分階', ja: '武術の段階' },
+	Reached: { zh: '已達', ja: '到達' },
+	'Next, {cost}': { zh: '下一階，{cost}', ja: '次、{cost}' },
+	'Later, {cost}': { zh: '其後，{cost}', ja: 'その後、{cost}' },
+	'All three moves, as written in the manual': {
+		zh: '三招照秘笈所載',
+		ja: '三つの技、秘伝書のとおり'
+	},
+	'The breathing, as written in the manual': { zh: '吐納照秘笈所載', ja: '呼吸法、秘伝書のとおり' },
+	'Every move deals {percent}% more damage': {
+		zh: '每招傷害增加 {percent}%',
+		ja: 'すべての技のダメージ +{percent}%'
+	},
+	'Max qi +{maxQi}, qi regen +{qiRegen}': {
+		zh: '真氣上限 +{maxQi}，真氣回復 +{qiRegen}',
+		ja: '真気上限 +{maxQi}、真気回復 +{qiRegen}'
+	},
+	'The dashed red cell is what {stage} adds.': {
+		zh: '紅色虛線格是{stage}新增的格子。',
+		ja: '赤い破線のマスは{stage}で増えるマス。'
+	},
+	'Raise to {stage} for {cost}': {
+		zh: '以 {cost} 修為升至{stage}',
+		ja: '修為 {cost} で{stage}へ上げる'
+	},
+	'{stage} needs {cost}, the sect has {amount}': {
+		zh: '{stage}需要 {cost}，門派現有 {amount}',
+		ja: '{stage}には {cost} 必要、門派の修為は {amount}'
+	},
+	'Mastery belongs to the sect. Anyone who equips the art fights at its current stage.': {
+		zh: '武學分階歸全門派所有，誰裝備這門武學，就以目前的階段出戰。',
+		ja: '武術の段階は門派のもの。その武術を装備した者は誰でも今の段階で戦う。'
+	},
+	'The next stage also reaches {offset} north of you.': {
+		zh: '下一階還會打到你北方{offset}處。',
+		ja: '次の段階では北に{offset}の所にも届く。'
+	},
+	'Cannot raise arts right now': { zh: '現在不能提升武學', ja: '今は武術の段階を上げられない' },
+	'{art} is already at {stage}': { zh: '{art}已是{stage}', ja: '{art}はすでに{stage}' },
+	'Raise {art} to {stage} first': {
+		zh: '請先將{art}升至{stage}',
+		ja: '先に{art}を{stage}へ上げてください'
+	},
+	'{stage} needs {cost} cultivation': {
+		zh: '{stage}需要 {cost} 修為',
+		ja: '{stage}には修為が {cost} 必要'
+	},
+	'The sect raised {art} to {stage}': {
+		zh: '門派的{art}升至{stage}',
+		ja: '門派の{art}が{stage}に上がった'
+	},
+	'{amount} base damage +{percent}%, actual varies with combat modifiers': {
+		zh: '基本傷害 {amount} +{percent}%，實際數值隨戰況增減',
+		ja: '基本ダメージ {amount} +{percent}%（実際の値は戦況で変わる）'
+	},
+	'; drains {amount} qi from each target and gains {percent}% of it': {
+		zh: '；化去每個目標 {amount} 真氣，並得其中 {percent}%',
+		ja: '；各対象の真気を {amount} 奪い、その {percent}% を得る'
+	},
+	'Mastery +{percent}%': { zh: '造詣 +{percent}%', ja: '練度 +{percent}%' },
+	'+{amount} qi back': { zh: '回收 +{amount} 真氣', ja: '真気 +{amount} 戻る' },
 	'Sect scroll': { zh: '門派卷軸', ja: '門派の巻物' },
 	'Martial arts': { zh: '武學', ja: '武術' },
 	'Joined disciples': { zh: '已加入的弟子', ja: '加わった弟子' },

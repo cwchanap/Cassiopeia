@@ -1,5 +1,5 @@
 import { ITEM_CATALOG } from '../items';
-import { INTERNAL_ARTS, MOVES } from './content';
+import { ADEPT_DAMAGE_PERCENT, INTERNAL_ARTS, MOVES } from './content';
 import { resolveFighter } from './fighter';
 import type { ConsumableEffect } from '../types';
 import {
@@ -33,10 +33,10 @@ import type {
 	Cell,
 	Facing,
 	FighterSetup,
-	MoveDefinition,
 	MoveId,
 	MoveTargeting,
-	ReachableCell
+	ReachableCell,
+	ResolvedMove
 } from './types';
 
 /** Fixed Gather qi before the fighter's gather bonus. */
@@ -57,8 +57,8 @@ const BATTLE_COMMAND_TYPES: Readonly<Record<BattleCommand['type'], true>> = {
 	endTurn: true
 };
 
-/** One division for every hit: base, power and five integer percentage factors. */
-const DAMAGE_DENOMINATOR = 10 * 100 ** 5;
+/** One division for every hit: base, power and six integer percentage factors. */
+const DAMAGE_DENOMINATOR = 10 * 100 ** 6;
 const FRONT_FACING_PERCENT = 100;
 const SIDE_FACING_PERCENT = 125;
 const REAR_FACING_PERCENT = 150;
@@ -71,7 +71,11 @@ const MAX_DAMAGE_TAKEN_PERCENT = Math.max(
 /** Keeps every authored hit's whole numerator an exact integer before the single division. */
 const MAX_POWER = Math.floor(
 	Number.MAX_SAFE_INTEGER /
-		(MAX_MOVE_BASE_DAMAGE * REAR_FACING_PERCENT * 100 ** 3 * MAX_DAMAGE_TAKEN_PERCENT)
+		(MAX_MOVE_BASE_DAMAGE *
+			REAR_FACING_PERCENT *
+			100 ** 3 *
+			MAX_DAMAGE_TAKEN_PERCENT *
+			ADEPT_DAMAGE_PERCENT)
 );
 
 export type DamageFactors = {
@@ -82,6 +86,7 @@ export type DamageFactors = {
 	guardPercent: number;
 	passivePercent: number;
 	attackPercent: number;
+	masteryPercent: number;
 };
 
 /** Battle-module-only memoization for pure lookups over immutable states within one planner decision. */
@@ -103,7 +108,8 @@ export function computeDamage(factors: DamageFactors): number {
 		factors.coverPercent *
 		factors.guardPercent *
 		factors.passivePercent *
-		factors.attackPercent;
+		factors.attackPercent *
+		factors.masteryPercent;
 	return Math.max(1, Math.floor(numerator / DAMAGE_DENOMINATOR));
 }
 
@@ -467,7 +473,7 @@ export function summarizeAttack(
 		aim: { ...attacked.aim },
 		qiCost: attacked.qiBefore - attacked.qiAfter,
 		qiBefore: attacked.qiBefore,
-		qiAfter: attacked.qiAfter,
+		qiAfter: attacked.qiAfter + hits.reduce((sum, hit) => sum + hit.qiReturned, 0),
 		hits,
 		counters,
 		actorHealthAfter: actor.health,
@@ -531,15 +537,17 @@ function forecastHit(
 		guardPercent: event.guardPercent,
 		passivePercent: event.passivePercent,
 		attackPercent: event.attackPercent,
+		masteryPercent: event.masteryPercent,
 		healthBefore: event.healthBefore,
 		healthAfter: event.healthAfter,
 		qiBefore: event.qiBefore,
 		qiAfter: event.qiAfter,
+		qiReturned: event.qiReturned,
 		defeated: event.healthAfter === 0
 	};
 }
 
-type OwnedMove = { ok: true; move: MoveDefinition } | { ok: false; reason: BattleRejectionReason };
+type OwnedMove = { ok: true; move: ResolvedMove } | { ok: false; reason: BattleRejectionReason };
 
 /** Ownership and qi gate shared by the target query and the useMove command. */
 function resolveMove(actor: BattleFighter, moveId: MoveId): OwnedMove {
@@ -556,7 +564,7 @@ function resolveMove(actor: BattleFighter, moveId: MoveId): OwnedMove {
 function moveTargets(
 	state: BattleState,
 	actor: BattleFighter,
-	move: MoveDefinition
+	move: ResolvedMove
 ): BattleMoveTarget[] {
 	const targets: BattleMoveTarget[] = [];
 	const hostileIds = hostileIdsByCell(state, actor);
@@ -619,7 +627,7 @@ function targetingCacheKey(targeting: MoveTargeting): string {
 function cachedMoveTargets(
 	state: BattleState,
 	actor: BattleFighter,
-	move: MoveDefinition,
+	move: ResolvedMove,
 	cache: BattleRuleCache | undefined
 ): BattleMoveTarget[] {
 	if (!cache) {
@@ -703,7 +711,7 @@ function resolveAttack(
 	state: BattleState,
 	sourceState: BattleState,
 	actor: BattleFighter,
-	move: MoveDefinition,
+	move: ResolvedMove,
 	target: BattleMoveTarget
 ): BattleCommandResult {
 	const events: BattleEvent[] = [];
@@ -725,10 +733,9 @@ function resolveAttack(
 	);
 	for (const defender of defenders) {
 		resolveHit(state, events, actor, defender, {
-			baseDamage: move.baseDamage,
+			move,
 			attackPercent: 100,
-			ignoreGuard: move.ignoreGuard,
-			qiDrain: move.qiDrain
+			facingPercent: facingPercentFor(defender, defender.facing, actor.cell)
 		});
 	}
 
@@ -750,10 +757,9 @@ function resolveAttack(
 				moveId: basic.id
 			});
 			resolveHit(state, events, defender, actor, {
-				baseDamage: basic.baseDamage,
+				move: basic,
 				attackPercent: defender.passives.counterPercent,
-				ignoreGuard: false,
-				qiDrain: basic.qiDrain,
+				// Counters always read as front, whatever the recipient's stored facing is.
 				facingPercent: FRONT_FACING_PERCENT
 			});
 			if (finishIfTerminal(state, events)) {
@@ -773,12 +779,9 @@ function resolveAttack(
 }
 
 type HitOptions = {
-	baseDamage: number;
+	move: ResolvedMove;
 	attackPercent: number;
-	ignoreGuard: boolean;
-	qiDrain: number;
-	/** Counters always read as front, whatever the recipient's stored facing is. */
-	facingPercent?: number;
+	facingPercent: number;
 };
 
 function resolveHit(
@@ -786,27 +789,33 @@ function resolveHit(
 	events: BattleEvent[],
 	source: BattleFighter,
 	target: BattleFighter,
-	options: HitOptions
+	{ move, attackPercent, facingPercent }: HitOptions
 ): void {
-	const facingPercent =
-		options.facingPercent ?? facingPercentFor(target.cell, target.facing, source.cell);
+	const { masteryPercent } = move;
 	const coverPercent = coverPercentFor(state, source.cell, target.cell);
-	const guardPercent = target.guarding && !options.ignoreGuard ? GUARD_PERCENT : 100;
+	const guardPercent = target.guarding && !move.ignoreGuard ? GUARD_PERCENT : 100;
 	const passivePercent = target.passives.damageTakenPercent;
 	const calculated = computeDamage({
-		baseDamage: options.baseDamage,
+		baseDamage: move.baseDamage,
 		power: source.power,
 		facingPercent,
 		coverPercent,
 		guardPercent,
 		passivePercent,
-		attackPercent: options.attackPercent
+		attackPercent,
+		masteryPercent
 	});
 	const healthBefore = target.health;
 	const applied = Math.min(calculated, healthBefore);
 	target.health = healthBefore - applied;
 	const qiBefore = target.qi;
-	target.qi = Math.max(0, qiBefore - options.qiDrain);
+	target.qi = Math.max(0, qiBefore - move.qiDrain);
+	const drained = qiBefore - target.qi;
+	const qiReturned = Math.min(
+		source.maxQi - source.qi,
+		Math.floor((drained * move.qiReturnPercent) / 100)
+	);
+	source.qi += qiReturned;
 	events.push({
 		type: 'damaged',
 		sourceId: source.id,
@@ -817,11 +826,13 @@ function resolveHit(
 		coverPercent,
 		guardPercent,
 		passivePercent,
-		attackPercent: options.attackPercent,
+		attackPercent,
+		masteryPercent,
 		healthBefore,
 		healthAfter: target.health,
 		qiBefore,
-		qiAfter: target.qi
+		qiAfter: target.qi,
+		qiReturned
 	});
 	if (target.health === 0) {
 		events.push({ type: 'defeated', fighterId: target.id });
@@ -833,22 +844,30 @@ function canCounter(defender: BattleFighter, attacker: BattleFighter): boolean {
 	return (
 		defender.guarding &&
 		cellDistance(defender.cell, attacker.cell) === 1 &&
-		facingPercentFor(defender.cell, defender.facing, attacker.cell) !== REAR_FACING_PERCENT
+		facingPercentFor(defender, defender.facing, attacker.cell) !== REAR_FACING_PERCENT
 	);
 }
 
 /**
- * Front, side or rear for a hypothetical defender cell/facing and attacker position. Diagonal
- * ties remain side hits; this is the only classification used by damage, counters and the AI.
+ * Front, side or rear for a defender under a hypothetical facing. Diagonal ties remain side hits,
+ * and some defenders have no rear; this is the only classification used by damage, counters and
+ * the AI.
  */
-export function facingPercentFor(targetCell: Cell, facing: Facing, attackerCell: Cell): number {
+export function facingPercentFor(
+	{ cell: targetCell, passives }: Pick<BattleFighter, 'cell' | 'passives'>,
+	facing: Facing,
+	attackerCell: Cell
+): number {
 	const forward = facingStep(facing);
 	const dx = attackerCell.x - targetCell.x;
 	const dz = attackerCell.z - targetCell.z;
 	const ahead = dx * forward.x + dz * forward.z;
 	const lateral = dx * forward.z - dz * forward.x;
 	if (Math.abs(ahead) > Math.abs(lateral)) {
-		return ahead > 0 ? FRONT_FACING_PERCENT : REAR_FACING_PERCENT;
+		if (ahead > 0) {
+			return FRONT_FACING_PERCENT;
+		}
+		return passives.rearHitsAsSide ? SIDE_FACING_PERCENT : REAR_FACING_PERCENT;
 	}
 	return SIDE_FACING_PERCENT;
 }
