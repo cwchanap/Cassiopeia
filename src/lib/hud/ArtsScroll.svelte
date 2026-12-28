@@ -1223,6 +1223,20 @@
 	}
 
 	/* Below the three-column reference width, stack the columns and let the mount scroll. */
+	/* At the 720 px minimum height the picked art and its Equip must fit without scrolling. */
+	@media (max-height: 760px) {
+		.detail-picture {
+			width: 88px;
+			height: 88px;
+		}
+		.move-card {
+			padding-block: 6px;
+		}
+		.move-picture {
+			width: 52px;
+			height: 52px;
+		}
+	}
 	@media (max-width: 900px) {
 		.arts-scroll {
 			height: auto;
