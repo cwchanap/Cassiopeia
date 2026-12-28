@@ -651,6 +651,26 @@ describe('ArtsScroll mastery', () => {
 		}
 	});
 
+	it('keeps the internal slot open for the next disciple, so Raise is for a listed art', async () => {
+		const { view, host, onRaiseArt } = mount(
+			artsSnapshot({ roster: FULL_ROSTER, cultivation: 140 })
+		);
+		try {
+			await userEvent.click(byId(host, 'arts-change-internal'));
+			await userEvent.click(byId(host, 'arts-disciple-lu'));
+			expect(byId(host, 'arts-preview').dataset.artId).toBe('iron_body');
+
+			byId(host, 'arts-raise').focus();
+			await userEvent.keyboard('{Enter}');
+			expect(onRaiseArt).toHaveBeenCalledExactlyOnceWith('iron_body', 1);
+			// Focus leaves the button, so holding Enter cannot buy the stage after it.
+			expect(document.activeElement).toBe(byId(host, 'arts-library-iron_body'));
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('does not buy the next stage with the second half of a double click', async () => {
 		const { view, host, onRaiseArt } = mount(artsSnapshot({ cultivation: 140 }));
 		try {
@@ -685,7 +705,7 @@ describe('ArtsScroll mastery', () => {
 		}
 	});
 
-	it('offers nothing more once an art is at Master', async () => {
+	it('offers nothing more once an art is at Master, and says what Master gives', async () => {
 		const { view, host } = mount(
 			artsSnapshot({ cultivation: 500, mastery: { sect_breathing: 2 } })
 		);
@@ -694,6 +714,7 @@ describe('ArtsScroll mastery', () => {
 			expect(stages(host).every((stage) => stage.startsWith('reached: '))).toBe(true);
 			expect(byId(host, 'arts-raise')).toBeNull();
 			expect(byId(host, 'arts-next-gain')).toBeNull();
+			expect(text(byId(host, 'arts-master-gain'))).toContain('Gather restores 10 more qi');
 		} finally {
 			await view.unmount();
 			host.remove();

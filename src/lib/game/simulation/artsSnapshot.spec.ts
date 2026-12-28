@@ -111,13 +111,6 @@ describe('hud arts snapshot', () => {
 			{ discipleId: 'lu', name: 'Senior Brother Lu' },
 			{ discipleId: 'shi', name: 'Brother Shi' }
 		]);
-		expect(iron.passive).toEqual({
-			maxQi: 70,
-			qiRegen: 8,
-			gatherBonus: 0,
-			damageTakenPercent: 80,
-			moveBonus: 0
-		});
 	});
 
 	it('selects move cards by external art without changing any sheet', () => {
@@ -221,13 +214,10 @@ describe('hud arts snapshot', () => {
 			'Max qi +10, qi regen +2',
 			'Take 70% of the damage, not 80%'
 		]);
-		expect(iron.passive).toEqual({
-			maxQi: 80,
-			qiRegen: 10,
-			gatherBonus: 0,
-			damageTakenPercent: 70,
-			moveBonus: 0
-		});
+		const ironSheet = toHudSnapshot(state).arts!.roster[0].internalSheets.find(
+			({ artId }) => artId === 'iron_body'
+		)!.sheet;
+		expect(ironSheet).toMatchObject({ maxQi: 80, qiRegen: 10, damageTakenPercent: 70 });
 	});
 
 	it('draws the moves as the sect performs them, with the cells Master adds', () => {
@@ -303,7 +293,6 @@ describe('hud arts snapshot', () => {
 		expect(Object.isFrozen(arts.roster[0].sheet)).toBe(true);
 		expect(Object.isFrozen(arts.library.external)).toBe(true);
 		expect(Object.isFrozen(arts.library.internal[0].practitioners)).toBe(true);
-		expect(Object.isFrozen(arts.library.internal[0].passive)).toBe(true);
 		expect(() => {
 			arts.roster[0].name = 'Changed';
 		}).toThrow(TypeError);

@@ -555,15 +555,6 @@ export type HudDeployment = {
 	cancelEnabled: boolean;
 };
 
-/** Internal-art passives as numbers; the scroll formats their text. */
-export type HudArtsPassive = {
-	maxQi: number;
-	qiRegen: number;
-	gatherBonus: number;
-	damageTakenPercent: number;
-	moveBonus: number;
-};
-
 /** One of an art's three mastery stages, in the scroll's words. */
 export type HudMasteryStage = {
 	name: string;
@@ -631,7 +622,6 @@ export type HudArtsInternalEntry = {
 	practitioners: HudArtsPractitioner[];
 	stage: MasteryStage;
 	stages: HudMasteryStage[];
-	passive: HudArtsPassive;
 };
 
 /** The available sect library, grouped by category in stable catalog order. */
