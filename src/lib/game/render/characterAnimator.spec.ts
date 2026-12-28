@@ -131,8 +131,10 @@ describe('base clip', () => {
 describe('one-shot clips', () => {
 	const strikes: [ExternalArtId, Name][] = [
 		['sect_sword_form', 'strike_sword'],
+		['breaking_sabre', 'strike_sword'],
 		['stone_palm', 'strike_palm'],
 		['monk_staff', 'strike_staff'],
+		['wandering_dragon_spear', 'strike_staff'],
 		['willow_darts', 'strike_dart']
 	];
 	const rows: [string, CharacterFacts, CharacterFacts, Name, number][] = [

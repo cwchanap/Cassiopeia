@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { battleLayout } from './layout';
 import { createBattleHud, createBattleHudWithForecast, createHudHost } from './battleFixture';
-import type { MoveId } from '$lib/game/simulation/battle';
+import { EXTERNAL_ARTS, MOVES, type MoveId } from '$lib/game/simulation/battle';
 import { MOVE_ART, atlasBackgroundPosition } from './labels';
 import BattleActionBar from './BattleActionBar.svelte';
 import './hud.css';
@@ -555,6 +555,54 @@ describe('BattleActionBar', () => {
 				[...host.querySelectorAll('.move-circle .item-medallion')].map((art) => art.textContent)
 			).toEqual(['刀', '绵', '枪']);
 			expect(host.querySelector('.move-circle .move-art')).toBeNull();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it.each([
+		[960, 640],
+		[1180, 720]
+	])('keeps Hanzi icons and long move names readable at %i × %i', async (width, height) => {
+		const battle = createBattleHud();
+		const { pine_wind_sword: art } = EXTERNAL_ARTS;
+		const moves = battle.moves.map((move) => {
+			const { id, name, qiCost } = MOVES[art.moves[move.slot]];
+			return { ...move, moveId: id, name, qiCost };
+		});
+		const host = createHudHost(width, height);
+		const view = render(BattleActionBar, {
+			target: host,
+			props: {
+				battle: { ...battle, moves },
+				isPaused: false,
+				onIntent: () => {},
+				onPause: () => {}
+			}
+		});
+		try {
+			await document.fonts.ready;
+			for (const move of host.querySelectorAll('[data-testid^="battle-move-"]')) {
+				const icon = move.querySelector<HTMLElement>('.item-medallion')!;
+				const box = icon.getBoundingClientRect();
+				const { fontSize, paddingBottom } = getComputedStyle(icon);
+				const size = parseFloat(fontSize);
+				const left = box.x + (box.width - size) / 2;
+				const top = box.y + (box.height - parseFloat(paddingBottom) - size) / 2;
+				let covered = 0;
+				for (const label of move.querySelectorAll('.move-key, .move-qi')) {
+					const rect = label.getBoundingClientRect();
+					const x = Math.min(rect.right, left + size) - Math.max(rect.left, left);
+					const y = Math.min(rect.bottom, top + size) - Math.max(rect.top, top);
+					covered += Math.max(0, x) * Math.max(0, y);
+				}
+				// The key letter and the qi cost may only touch the edge of the glyph.
+				expect(covered / size ** 2).toBeLessThan(0.2);
+
+				const name = move.querySelector<HTMLElement>('.move-name')!;
+				expect(name.scrollWidth, name.textContent!).toBeLessThanOrEqual(name.clientWidth);
+			}
 		} finally {
 			await view.unmount();
 			host.remove();
