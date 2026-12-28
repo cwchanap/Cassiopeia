@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { EXTERNAL_ARTS, MOVES } from '$lib/game/simulation/battle/content';
+import { EXTERNAL_ARTS } from '$lib/game/simulation/battle/content';
 import { DISCIPLES, ENCOUNTERS } from '$lib/game/simulation/battle/squadContent';
 import {
 	ART_ICON,
@@ -10,7 +10,7 @@ import {
 	MOVE_ART,
 	WEAPON_LABELS
 } from './labels';
-import type { IconCell, PortraitCell } from './labels';
+import type { AtlasArt, IconCell, PortraitCell } from './labels';
 
 /** Width and height from a PNG's IHDR chunk. */
 function pngSize(path: string): { width: number; height: number } {
@@ -19,7 +19,7 @@ function pngSize(path: string): { width: number; height: number } {
 }
 
 const CELLS_PER_SMALL_SHEET = 8;
-const PAINTED_BATTLE_ICON_CELLS = 17;
+const PAINTED_ICON_CELLS = { hud: CELLS_PER_SMALL_SHEET, battle: 17, arts: 42 };
 
 describe('battle portrait and icon atlas mapping', () => {
 	it('ships four columns of 512 px cells, with five rows for the battle icons', () => {
@@ -29,6 +29,11 @@ describe('battle portrait and icon atlas mapping', () => {
 		expect(pngSize('static/images/wuxia/ink-icons-battle.png')).toEqual({
 			width: 2048,
 			height: 2560
+		});
+		// The arts and moves sheet: four columns and eleven rows of 256 px cells.
+		expect(pngSize('static/images/wuxia/ink-icons-arts.png')).toEqual({
+			width: 1024,
+			height: 2816
 		});
 	});
 
@@ -88,7 +93,7 @@ describe('battle portrait and icon atlas mapping', () => {
 			expect(
 				Number.isInteger(cell.index) &&
 					cell.index >= 0 &&
-					cell.index < (cell.atlas === 'battle' ? PAINTED_BATTLE_ICON_CELLS : CELLS_PER_SMALL_SHEET)
+					cell.index < PAINTED_ICON_CELLS[cell.atlas]
 			).toBe(true);
 		}
 	});
@@ -103,15 +108,23 @@ describe('battle portrait and icon atlas mapping', () => {
 		});
 	});
 
-	it('gives the arts with no painted icon their own Hanzi medallion', () => {
-		expect(ART_ICON.flowing_water_sabre).toEqual({ kind: 'hanzi', hanzi: '刀' });
-		expect(ART_ICON.cotton_palm).toEqual({ kind: 'hanzi', hanzi: '绵' });
-		expect(ART_ICON.vanguard_spear).toEqual({ kind: 'hanzi', hanzi: '枪' });
-		expect(ART_ICON.pine_wind_sword).toEqual({ kind: 'hanzi', hanzi: '松' });
-		expect(ART_ICON.breaking_sabre).toEqual({ kind: 'hanzi', hanzi: '阵' });
-		expect(ART_ICON.flying_locust_stones).toEqual({ kind: 'hanzi', hanzi: '蝗' });
-		expect(ART_ICON.drifting_wind_staff).toEqual({ kind: 'hanzi', hanzi: '风' });
-		expect(ART_ICON.wandering_dragon_spear).toEqual({ kind: 'hanzi', hanzi: '龙' });
+	it('never shares a picture between two arts or between two moves', () => {
+		const cells = (arts: AtlasArt[]) => arts.map(({ atlas, index }) => `${atlas}:${index}`);
+		const arts = cells(Object.values(ART_ICON));
+		const moves = cells(Object.values(MOVE_ART));
+		expect(new Set(arts).size).toBe(arts.length);
+		expect(new Set(moves).size).toBe(moves.length);
+		// Only Sword Cut repeats the picture of its art.
+		expect(moves.filter((cell) => arts.includes(cell))).toEqual(cells([ART_ICON.sect_sword_form]));
+	});
+
+	it('keeps the arts sheet in the order of the build script', () => {
+		expect(ART_ICON.pine_wind_sword.index).toBe(0);
+		expect(ART_ICON.still_lake_method.index).toBe(8);
+		// The moves follow, art by art: basic, technique, finisher.
+		const painted = Object.values(EXTERNAL_ARTS).filter(({ id }) => id !== 'sect_sword_form');
+		const inOrder = painted.flatMap(({ moves }) => [moves.basic, moves.technique, moves.finisher]);
+		expect(inOrder.map((id) => MOVE_ART[id].index)).toEqual(inOrder.map((_, i) => 9 + i));
 	});
 
 	it('labels the weapon of every disciple with its own name and glyph', () => {
@@ -124,20 +137,5 @@ describe('battle portrait and icon atlas mapping', () => {
 			'掌 Palm',
 			'枪 Spear'
 		]);
-	});
-
-	it("draws today's authored moves: sword moves keep their cells, other arts use their art icon", () => {
-		// MOVE_ART is Partial on purpose (a new move draws no icon rather than wrong art), but
-		// every move authored today must be painted.
-		for (const moveId of Object.keys(MOVES) as (keyof typeof MOVES)[]) {
-			expect(MOVE_ART[moveId], moveId).toBeDefined();
-		}
-		for (const art of Object.values(EXTERNAL_ARTS)) {
-			if (art.id === 'sect_sword_form') continue;
-			for (const moveId of Object.values(art.moves)) {
-				expect(MOVE_ART[moveId], `${art.id} / ${moveId}`).toBe(ART_ICON[art.id]);
-			}
-		}
-		expect(MOVE_ART.sword_cut).toEqual(ART_ICON.sect_sword_form);
 	});
 });

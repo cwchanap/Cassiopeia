@@ -143,10 +143,11 @@ export function battleFallbackHanzi(id: string, side?: BattleSide): string {
 }
 
 /**
- * Icon sheets: 'hud' is hud-atlas.png and 'battle' is ink-icons-battle.png, selected the same way
- * as portraits. Sect Sword Form has no battle cell because it reuses the sword at hud cell 2.
+ * Icon sheets: 'hud' is hud-atlas.png, 'battle' is ink-icons-battle.png and 'arts' is
+ * ink-icons-arts.png, selected the same way as portraits. Sect Sword Form has no cell of its own
+ * because it reuses the sword at hud cell 2.
  */
-export type IconCell = { readonly atlas: 'hud' | 'battle'; readonly index: number };
+export type IconCell = { readonly atlas: 'hud' | 'battle' | 'arts'; readonly index: number };
 
 const hudIcon = (index: number): IconCell => ({ atlas: 'hud', index });
 
@@ -164,12 +165,12 @@ export const BATTLE_ICON_CELLS = {
 
 const battleIcon = (index: number): IconCell => ({ atlas: 'battle', index });
 
-/** One item, art or move icon: a painted cell, or a Hanzi medallion where nothing is painted yet. */
-export type IconArt =
-	| ({ readonly kind: 'atlas' } & IconCell)
-	| { readonly kind: 'hanzi'; readonly hanzi: string };
+export type AtlasArt = { readonly kind: 'atlas' } & IconCell;
 
-const atlasArt = (cell: IconCell): IconArt => ({ kind: 'atlas', ...cell });
+/** One item icon: a painted cell, or a Hanzi medallion where nothing is painted yet. */
+export type IconArt = AtlasArt | { readonly kind: 'hanzi'; readonly hanzi: string };
+
+const atlasArt = (cell: IconCell): AtlasArt => ({ kind: 'atlas', ...cell });
 const hanziArt = (hanzi: string): IconArt => ({ kind: 'hanzi', hanzi });
 
 /** Terrain names on the battle cell tag. */
@@ -212,25 +213,71 @@ export const WEAPON_LABELS: Record<WeaponId, { readonly name: string; readonly h
 	spear: { name: 'Spear', hanzi: '枪' }
 };
 
-/** One icon per art, drawn on the arts scroll library rows. */
-export const ART_ICON: Record<ArtId, IconArt> = {
+/** ink-icons-arts.png holds these arts, then the moves below, in the order of ARTS_ICONS in the
+ * build script. */
+const PAINTED_ARTS = [
+	'pine_wind_sword',
+	'flowing_water_sabre',
+	'breaking_sabre',
+	'flying_locust_stones',
+	'drifting_wind_staff',
+	'cotton_palm',
+	'vanguard_spear',
+	'wandering_dragon_spear',
+	'still_lake_method'
+] as const satisfies readonly ArtId[];
+
+const PAINTED_MOVES = [
+	'needles_on_snow',
+	'wind_through_pines',
+	'roar_of_the_pines',
+	'drawn_blade',
+	'cut_the_stream',
+	'cross_the_river',
+	'split_the_hill',
+	'cleave_armour',
+	'sweep_the_field',
+	'dart_toss',
+	'twin_darts',
+	'falling_willow',
+	'testing_stone',
+	'flying_locust',
+	'string_of_stones',
+	'staff_sweep',
+	'crossing_staff',
+	'whirling_staff',
+	'part_the_grass',
+	'face_the_wind',
+	'returning_wind',
+	'palm_strike',
+	'mountain_palm',
+	'stone_breaker',
+	'brushing_willow',
+	'silk_winding',
+	'melting_snow',
+	'lift_the_curtain',
+	'long_drive',
+	'break_the_ranks',
+	'probe_the_sea',
+	'pierce_the_clouds',
+	'tail_sweep'
+] as const satisfies readonly MoveId[];
+
+const artsIcons = <Id extends string>(ids: readonly Id[], first: number) =>
+	Object.fromEntries(
+		ids.map((id, i) => [id, atlasArt({ atlas: 'arts', index: first + i })])
+	) as Record<Id, AtlasArt>;
+
+/** One painted icon per art. */
+export const ART_ICON: Record<ArtId, AtlasArt> = {
 	sect_sword_form: atlasArt(hudIcon(2)),
-	pine_wind_sword: hanziArt('松'),
-	flowing_water_sabre: hanziArt('刀'),
-	breaking_sabre: hanziArt('阵'),
 	willow_darts: atlasArt(battleIcon(BATTLE_ICON_CELLS.willowDarts)),
-	flying_locust_stones: hanziArt('蝗'),
 	monk_staff: atlasArt(battleIcon(BATTLE_ICON_CELLS.monkStaff)),
-	drifting_wind_staff: hanziArt('风'),
 	stone_palm: atlasArt(battleIcon(BATTLE_ICON_CELLS.stonePalm)),
-	cotton_palm: hanziArt('绵'),
-	vanguard_spear: hanziArt('枪'),
-	wandering_dragon_spear: hanziArt('龙'),
 	sect_breathing: atlasArt(battleIcon(BATTLE_ICON_CELLS.sectBreathing)),
 	iron_body: atlasArt(battleIcon(BATTLE_ICON_CELLS.ironBody)),
 	flowing_cloud_steps: atlasArt(battleIcon(BATTLE_ICON_CELLS.flowingCloudSteps)),
-	// Still Lake Method has no painted cell yet; it reuses the Sect Breathing medallion.
-	still_lake_method: atlasArt(battleIcon(BATTLE_ICON_CELLS.sectBreathing))
+	...artsIcons(PAINTED_ARTS, 0)
 };
 
 /**
@@ -251,45 +298,12 @@ export const ITEM_ART: Record<ItemId, IconArt> = {
 };
 
 /**
- * Move icons. The sword moves keep their own hud-atlas cells (2 straight jian for Sword Cut,
- * 1 motion trail for Piercing Thrust, 3 qi burst for Cloud Sweep); the other arts draw one icon
- * for all three of their moves. A future move without an entry draws no icon rather than wrong art.
+ * One painted icon per move. The sword moves use hud-atlas cells: 2 straight jian for Sword Cut,
+ * 1 motion trail for Piercing Thrust, 3 qi burst for Cloud Sweep.
  */
-export const MOVE_ART: Partial<Record<MoveId, IconArt>> = {
+export const MOVE_ART: Record<MoveId, AtlasArt> = {
 	sword_cut: atlasArt(hudIcon(2)),
 	piercing_thrust: atlasArt(hudIcon(1)),
 	cloud_sweep: atlasArt(hudIcon(3)),
-	needles_on_snow: ART_ICON.pine_wind_sword,
-	wind_through_pines: ART_ICON.pine_wind_sword,
-	roar_of_the_pines: ART_ICON.pine_wind_sword,
-	drawn_blade: ART_ICON.flowing_water_sabre,
-	cut_the_stream: ART_ICON.flowing_water_sabre,
-	cross_the_river: ART_ICON.flowing_water_sabre,
-	split_the_hill: ART_ICON.breaking_sabre,
-	cleave_armour: ART_ICON.breaking_sabre,
-	sweep_the_field: ART_ICON.breaking_sabre,
-	dart_toss: ART_ICON.willow_darts,
-	twin_darts: ART_ICON.willow_darts,
-	falling_willow: ART_ICON.willow_darts,
-	testing_stone: ART_ICON.flying_locust_stones,
-	flying_locust: ART_ICON.flying_locust_stones,
-	string_of_stones: ART_ICON.flying_locust_stones,
-	staff_sweep: ART_ICON.monk_staff,
-	crossing_staff: ART_ICON.monk_staff,
-	whirling_staff: ART_ICON.monk_staff,
-	part_the_grass: ART_ICON.drifting_wind_staff,
-	face_the_wind: ART_ICON.drifting_wind_staff,
-	returning_wind: ART_ICON.drifting_wind_staff,
-	palm_strike: ART_ICON.stone_palm,
-	mountain_palm: ART_ICON.stone_palm,
-	stone_breaker: ART_ICON.stone_palm,
-	brushing_willow: ART_ICON.cotton_palm,
-	silk_winding: ART_ICON.cotton_palm,
-	melting_snow: ART_ICON.cotton_palm,
-	lift_the_curtain: ART_ICON.vanguard_spear,
-	long_drive: ART_ICON.vanguard_spear,
-	break_the_ranks: ART_ICON.vanguard_spear,
-	probe_the_sea: ART_ICON.wandering_dragon_spear,
-	pierce_the_clouds: ART_ICON.wandering_dragon_spear,
-	tail_sweep: ART_ICON.wandering_dragon_spear
+	...artsIcons(PAINTED_MOVES, PAINTED_ARTS.length)
 };

@@ -19,6 +19,8 @@ Created with Blender 5.2 and the built-in image-generation tool, September 2026.
 - `../../static/images/wuxia/ink-icons-battle.png`: 4×5 battle icon atlas. Cells 0–7: Stone Palm, Monk Staff, Willow Darts, Sect Breathing Method, Iron Body, Flowing Cloud Steps, Manual, Guard. Cells 8–11 hold the sealed points and 12–16 the combination strikes. Cells 17–19 are blank. Sect Sword Form reuses the sword in `hud-atlas.png`.
 - `ink-portraits-battle-original.png`, `ink-portrait-bandit-chief-original.png`, `ink-icons-battle-original.png`, `ink-icon-monk-staff-original.png`: prior HPA-1312 ink-wash battle sources kept for history (`battle-art-prompts.txt`); superseded by `hud-anime/` and `anime-hud-prompts.txt`.
 - `ink-icons-seals-and-strikes-original.png` supplies the nine ink icons in cells 8–16. See `battle-art-prompts.txt` for the prompts and cell order and `ink-icons-seals-and-strikes-preview.jpg` for the dark HUD at 26 px, 60 px and 122 px.
+- `arts-icons/sheet-<n>.png`: six 3×3 Codex sheets with the icons of nine arts and 33 moves. `arts-icons-prompts.txt` holds the exact prompts, the cell order and the source tile of each cell.
+- `../../static/images/wuxia/ink-icons-arts.png`: 4×11 atlas of 256 px cells built from those sheets. Cells 0–8 are arts, 9–41 moves, 42–43 blank.
 - `../../static/images/wuxia/ink-icons.png`: 4×2 icon atlas. Cells 0–6: Qinggong, Strike, Qi burst, healing pill, qi pill, bag, training robe; 7 is blank.
 - `../../static/images/wuxia/rice-paper.png`: seamless 1024×1024 rice-paper tile for scroll and dialogue panels.
   The HUD displays the eight cells with CSS; `hud-prompts.txt` preserves both exact prompts.

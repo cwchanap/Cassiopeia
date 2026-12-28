@@ -223,6 +223,13 @@
 	/* Background positions span the four intervals between five rows. */
 	--atlas-row-step: 25%;
 }
+.hud-layer .item-art[data-atlas='arts'],
+.hud-layer .move-art[data-atlas='arts'] {
+	background-image: url('/images/wuxia/ink-icons-arts.png');
+	background-size: 400% 1100%;
+	/* Ten intervals between eleven rows. */
+	--atlas-row-step: 10%;
+}
 
 /* Compact north-facing move diagram; the caption carries the accessible description. */
 .hud-layer .move-diagram {
