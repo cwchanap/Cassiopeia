@@ -85,12 +85,16 @@ export function openPoint(
 export function resetPoints(progress: CultivationProgress, discipleId: DiscipleId): CommandResult {
 	const { name } = DISCIPLES[discipleId];
 	const index = progress.roster.findIndex((entry) => entry.discipleId === discipleId);
-	const amount = spentCultivation(progress.roster[index]?.openPoints);
+	if (index < 0) {
+		return reject(msg('{name} has not joined the sect', { name }));
+	}
+	const { openPoints, ...entry } = progress.roster[index];
+	const amount = spentCultivation(openPoints);
 	if (amount === 0) {
 		return reject(msg('{name} has no open points', { name }));
 	}
 
 	progress.cultivation += amount;
-	progress.roster[index] = { ...progress.roster[index], openPoints: undefined };
+	progress.roster[index] = entry;
 	return accept(msg('{name} got {amount} cultivation back', { name, amount }));
 }

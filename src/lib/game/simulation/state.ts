@@ -53,6 +53,7 @@ import { interactTargets, nearestInteractTarget, villagerPosition } from './inte
 import {
 	activeQuestStep,
 	advanceOpenLines,
+	lineAdvanceMessage,
 	advanceQuest,
 	cloneQuestLines,
 	collectPointsRemaining,
@@ -87,6 +88,7 @@ import type {
 	BattleFighter,
 	BattleMoveTarget,
 	Cell,
+	DiscipleId,
 	EncounterId,
 	EncounterPlacements,
 	ReachableCell,
@@ -969,18 +971,11 @@ function finishDialogue(state: GameState, villagerId: VillagerId): void {
 	const lineStep = lineStepFor(state, villagerId);
 	if (lineStep) {
 		if (lineStep.step.kind === 'talk') {
-			const { joinedName, cultivation } = advanceOpenLines(state, {
-				type: 'dialogueComplete',
-				villagerId
-			});
-			if (joinedName) {
-				setItemFeedback(
-					state,
-					msg('{name} joined the squad · +{amount} cultivation', {
-						name: joinedName,
-						amount: cultivation
-					})
-				);
+			const message = lineAdvanceMessage(
+				advanceOpenLines(state, { type: 'dialogueComplete', villagerId })
+			);
+			if (message) {
+				setItemFeedback(state, message);
 			}
 		} else if (lineStep.step.kind === 'battle') {
 			beginEncounter(state, lineStep.step.encounterId!);
@@ -1179,15 +1174,17 @@ function processInventoryCommands(state: GameState, commands: GameCommand[]): bo
 				if (mutationBlocked(state, 'Cannot open points right now')) {
 					break;
 				}
-				applyResult(state, openPoint(state, command.discipleId, command.meridianId, command.point));
-				refreshPlayerStats(state);
+				applyPointsResult(
+					state,
+					command.discipleId,
+					openPoint(state, command.discipleId, command.meridianId, command.point)
+				);
 				break;
 			case 'resetPoints':
 				if (mutationBlocked(state, 'Cannot reset points right now')) {
 					break;
 				}
-				applyResult(state, resetPoints(state, command.discipleId));
-				refreshPlayerStats(state);
+				applyPointsResult(state, command.discipleId, resetPoints(state, command.discipleId));
 				break;
 			default:
 				assertNever(command);
@@ -1251,6 +1248,14 @@ function applyResult(state: GameState, result: CommandResult): void {
 	// A silent accepted result (repeat inspection) leaves the current feedback untouched.
 	if (result.message) {
 		setItemFeedback(state, result.message, !result.accepted);
+	}
+}
+
+/** Only the hero's own points change the village bars, and refreshing them refills them. */
+function applyPointsResult(state: GameState, discipleId: DiscipleId, result: CommandResult): void {
+	applyResult(state, result);
+	if (result.accepted && discipleId === 'hero') {
+		refreshPlayerStats(state);
 	}
 }
 

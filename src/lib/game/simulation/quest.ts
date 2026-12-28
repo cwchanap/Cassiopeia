@@ -1,3 +1,4 @@
+import { msg, type Message } from '$lib/i18n/message';
 import { DISCIPLES, joinDisciple } from './battle';
 import type { EncounterId } from './battle';
 import { CULTIVATION_REWARDS } from './cultivation';
@@ -225,6 +226,20 @@ export function advanceOpenLines(state: GameState, event: QuestEvent): LineAdvan
 	}
 	state.cultivation += cultivation;
 	return { advanced, joinedName, cultivation };
+}
+
+/** What a finished errand tells the player: who joined, what it paid, or both. */
+export function lineAdvanceMessage({ joinedName, cultivation }: LineAdvance): Message | null {
+	if (joinedName && cultivation > 0) {
+		return msg('{name} joined the squad · +{amount} cultivation', {
+			name: joinedName,
+			amount: cultivation
+		});
+	}
+	if (joinedName) {
+		return msg('{name} joined the squad', { name: joinedName });
+	}
+	return cultivation > 0 ? msg('Cultivation +{amount}', { amount: cultivation }) : null;
 }
 
 export const FIRST_DAY_CHAIN_TITLE = 'First Day at the Sect';

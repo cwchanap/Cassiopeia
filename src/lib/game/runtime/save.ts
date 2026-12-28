@@ -134,7 +134,10 @@ export function progressOf(state: GameState): GameProgress {
 		cultivation: state.cultivation,
 		quest: { ...state.quest },
 		questLines: cloneQuestLines(state.questLines),
-		roster: state.roster.map((entry) => ({ ...entry })),
+		roster: state.roster.map((entry) => ({
+			...entry,
+			...(entry.openPoints && { openPoints: { ...entry.openPoints } })
+		})),
 		learnedArtIds: [...state.learnedArtIds],
 		seenArtIds: [...state.seenArtIds],
 		firstWinsClaimed: [...state.firstWinsClaimed]

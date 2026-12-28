@@ -166,6 +166,20 @@ describe('opening points', () => {
 		expect(state.roster[0].openPoints).toBeUndefined();
 	});
 
+	it("refills the village bars only when the hero's own points change", () => {
+		const state = squad(20);
+		state.player.health = 50;
+		state.player.qi = 40;
+		open(state, 'hero', 'governing', 2);
+		open(state, 'lu', 'governing', 0);
+		send(state, { type: 'resetPoints', discipleId: 'lu' });
+		send(state, { type: 'resetPoints', discipleId: 'hero' });
+		expect(state.player).toMatchObject({ health: 50, qi: 40 });
+
+		open(state, 'hero', 'governing', 0);
+		expect(state.player).toMatchObject({ health: 120, maxHealth: 120 });
+	});
+
 	it('raises the next battle, its sheets and the village bars the same way', () => {
 		const state = squad(70);
 		for (const point of [0, 1, 2]) {
@@ -207,10 +221,16 @@ describe('resetting a disciple', () => {
 
 		send(state, { type: 'resetPoints', discipleId: 'hero' });
 		expect(state.cultivation).toBe(90);
-		expect(state.roster[0].openPoints).toBeUndefined();
+		expect(state.roster[0]).toStrictEqual(FULL_ROSTER[0]);
 		expect(state.roster[1].openPoints).toEqual({ kidney: 1 });
 		expect(state.player.maxQi).toBe(createInitialGameState().player.maxQi);
 		expect(english(state.itemFeedback)).toBe('Initiate got 40 cultivation back');
+	});
+
+	it('says when the disciple has not joined', () => {
+		const state = createInitialGameState();
+		send(state, { type: 'resetPoints', discipleId: 'lan' });
+		expect(english(state.itemFeedback)).toBe('Sister Lan has not joined the sect');
 	});
 
 	it('has nothing to do without open points', () => {
@@ -304,13 +324,21 @@ describe('saving cultivation', () => {
 		expect(loadGameProgress(storage).roster).toHaveLength(1);
 	});
 
-	it('starts fresh on a save with impossible points', () => {
+	it('hands out a copy of the open points, like every other nested field', () => {
+		const state = squad(10);
+		open(state, 'hero', 'kidney', 0);
+		const { roster } = progressOf(state);
+		expect(roster[0].openPoints).toEqual({ kidney: 1 });
+		expect(roster[0].openPoints).not.toBe(state.roster[0].openPoints);
+	});
+
+	it.each([{ kidney: 4 }, null])('starts fresh on a save with open points %j', (openPoints) => {
 		const storage = memoryStorage();
 		const progress = progressOf(squad());
 		saveGameProgress(progress, storage);
 		const key = 'cassiopeia.gameProgress.v5';
 		const raw = JSON.parse(storage.getItem(key)!);
-		raw.roster[1].openPoints = { kidney: 4 };
+		raw.roster[1].openPoints = openPoints;
 		storage.setItem(key, JSON.stringify(raw));
 		expect(loadGameProgress(storage).roster).toHaveLength(1);
 	});
