@@ -391,6 +391,15 @@
 		line-height: 1;
 		white-space: nowrap;
 	}
+	/* A hanzi must stay readable, so the key sits on the rim and the glyph clears the qi cost. */
+	.move-circle .item-medallion {
+		padding-bottom: 6px;
+	}
+	.item-medallion ~ .move-key {
+		top: -2px;
+		left: 0;
+		transform: translateX(-20%);
+	}
 	.move-name {
 		max-width: 76px;
 		color: var(--paper);
