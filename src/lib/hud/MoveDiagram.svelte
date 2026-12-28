@@ -2,14 +2,9 @@
 	import { currentLocale, t } from '$lib/i18n/locale.svelte';
 	import type { HudArtsMoveCard } from '$lib/game/simulation/types';
 
-	/** `showNext` also draws the cells that the art's next mastery stage adds. */
-	let { move, showNext = true }: { move: HudArtsMoveCard; showNext?: boolean } = $props();
+	let { move }: { move: HudArtsMoveCard } = $props();
 
-	const marks = $derived(
-		move.diagram.marks.map((row) =>
-			row.map((mark) => (mark === 'added' && !showNext ? null : mark))
-		)
-	);
+	const marks = $derived(move.diagram.marks);
 
 	type MarkedCell = { north: number; side: number };
 

@@ -7,6 +7,7 @@
 		HudArtsCard,
 		HudArtsExternalEntry,
 		HudArtsInternalEntry,
+		HudArtsPractitioner,
 		HudArtsMoveCard,
 		HudArtsSheet,
 		HudArtsSnapshot,
@@ -15,13 +16,18 @@
 	import {
 		ART_ICON,
 		BATTLE_PORTRAITS,
+		CORE_STATS,
 		HUD_HANZI_LABELS,
+		MOVE_ART,
 		WEAPON_LABELS,
 		atlasBackgroundPosition,
 		battleFallbackHanzi
 	} from './labels';
+	import ArtPicture from './ArtPicture.svelte';
 	import MeridiansPanel from './MeridiansPanel.svelte';
 	import MoveDiagram from './MoveDiagram.svelte';
+	import StatChip from './StatChip.svelte';
+	import StatIcon from './StatIcon.svelte';
 
 	let {
 		arts,
@@ -61,34 +67,26 @@
 	const card = $derived(
 		arts.roster.find((entry) => entry.discipleId === selectedDiscipleId) ?? arts.roster[0]
 	);
-	const currentMoves = $derived(
-		arts.library.external.find((entry) => entry.artId === card?.externalArtId)?.moves ?? []
+	/** The art in the detail panel: the player's pick, or else the equipped external art. */
+	const shownId = $derived(candidateArtId ?? card?.externalArtId ?? null);
+	const shownExternal = $derived(
+		arts.library.external.find((entry) => entry.artId === shownId) ?? null
 	);
-	const candidateExternal = $derived(
-		arts.library.external.find((entry) => entry.artId === candidateArtId) ?? null
+	const shownInternal = $derived(
+		arts.library.internal.find((entry) => entry.artId === shownId) ?? null
 	);
-	const candidateInternal = $derived(
-		arts.library.internal.find((entry) => entry.artId === candidateArtId) ?? null
-	);
-	const candidateSheet = $derived(
-		card && candidateInternal
-			? (card.internalSheets.find((entry) => entry.artId === candidateInternal.artId)?.sheet ??
-					null)
+	const shown = $derived(shownExternal ?? shownInternal);
+	const shownSheet = $derived(
+		card && shownInternal
+			? (card.internalSheets.find((entry) => entry.artId === shownInternal.artId)?.sheet ?? null)
 			: null
 	);
+	const nextStage = $derived(shown?.stages.find(({ status }) => status === 'next') ?? null);
 	const weaponArts = $derived(
 		arts.library.external.filter((entry) => entry.weaponId === card?.weaponId)
 	);
 	const otherArts = $derived(
 		arts.library.external.filter((entry) => entry.weaponId !== card?.weaponId)
-	);
-	const candidate = $derived(candidateExternal ?? candidateInternal);
-	const candidateId = $derived(candidate?.artId ?? null);
-	const nextStage = $derived(candidate?.stages.find(({ status }) => status === 'next') ?? null);
-	const addsCells = $derived(
-		candidateExternal?.moves.some(({ diagram }) =>
-			diagram.marks.some((row) => row.includes('added'))
-		) ?? false
 	);
 
 	function selectDisciple(discipleId: DiscipleId): void {
@@ -98,9 +96,10 @@
 		libraryElement?.scrollTo({ top: 0 });
 	}
 
+	/** Shows the slot's art and only the arts that fit the slot; a second press shows all again. */
 	function changeSlot(category: ArtCategory): void {
 		libraryFilter = libraryFilter === category ? null : category;
-		candidateArtId = null;
+		candidateArtId = libraryFilter === 'internal' ? (card?.internalArtId ?? null) : null;
 	}
 
 	async function selectArt(artId: ArtId): Promise<void> {
@@ -111,19 +110,24 @@
 		previewElement?.scrollIntoView({ block: 'nearest' });
 	}
 
+	/** Both actions replace their button, so focus moves on to the art's place in the library. */
+	function focusLibrary(artId: ArtId): void {
+		libraryElement
+			?.querySelector<HTMLButtonElement>(`[data-testid="arts-library-${artId}"]`)
+			?.focus({ preventScroll: true });
+	}
+
 	function equip(): void {
-		if (card && candidateId !== null) {
-			onEquip(card.discipleId, candidateId);
-		}
+		if (!card || !shown) return;
+		onEquip(card.discipleId, shown.artId);
+		focusLibrary(shown.artId);
 	}
 
 	function raise(event: MouseEvent): void {
 		// The button offers the stage after it right away; a double click must not buy that one too.
-		if (event.detail > 1 || !candidate) return;
-		onRaiseArt(candidate.artId, (candidate.stage + 1) as MasteryStage);
-		libraryElement
-			?.querySelector<HTMLButtonElement>(`[data-testid="arts-library-${candidate.artId}"]`)
-			?.focus({ preventScroll: true });
+		if (event.detail > 1 || !shown) return;
+		onRaiseArt(shown.artId, (shown.stage + 1) as MasteryStage);
+		focusLibrary(shown.artId);
 	}
 
 	function stageNote(stage: HudMasteryStage): string {
@@ -135,6 +139,13 @@
 			case 'locked':
 				return t('Later, {cost}', { cost: stage.cost });
 		}
+	}
+
+	function stageOf(artId: ArtId): HudMasteryStage | undefined {
+		const entry = [...arts.library.external, ...arts.library.internal].find(
+			(art) => art.artId === artId
+		);
+		return entry?.stages[entry.stage];
 	}
 
 	function practitionersLabel(entry: HudArtsInternalEntry): string {
@@ -168,8 +179,18 @@
 		return slot === 'basic' ? 'Basic' : slot === 'technique' ? 'Technique' : 'Finisher';
 	}
 
+	/** The move's own picture; a copy of its art's icon would only repeat the one above. */
+	function moveArt(move: HudArtsMoveCard, artId: ArtId) {
+		const art = MOVE_ART[move.moveId];
+		return art === ART_ICON[artId] ? undefined : art;
+	}
+
 	function signed(value: number): string {
 		return value > 0 ? `+${value}` : `${value}`;
+	}
+
+	function change(value: number, current: number): string {
+		return value === current ? '' : signed(value - current);
 	}
 </script>
 
@@ -188,154 +209,173 @@
 	</span>
 {/snippet}
 
-{#snippet moveCard(move: HudArtsMoveCard, showNext: boolean)}
-	<li class="move-card" data-testid={`arts-move-${move.moveId}`} data-slot={move.slot}>
-		<div class="move-head">
-			<span class="move-slot">{t(slotLabel(move.slot))}</span>
-			<strong>{t(move.name)}</strong>
-			<span class="move-cost"
-				>{move.qiCost === 0 ? t('No qi') : t('{amount} qi', { amount: move.qiCost })}</span
-			>
-		</div>
-		<p class="move-description">{t(move.description)}</p>
+{#snippet weaponBadge(weaponId: WeaponId)}
+	<span class="weapon-badge hanzi" aria-hidden="true">{t(WEAPON_LABELS[weaponId].hanzi)}</span>
+{/snippet}
+
+{#snippet stageMark(stage: HudMasteryStage)}
+	<span class="stage-mark" data-raised={stage.cost > 0}>
+		<span class="hanzi" aria-hidden="true">{t(stage.hanzi)}</span>
+		<span class="sr-only">{t(stage.name)}</span>
+	</span>
+{/snippet}
+
+{#snippet coreStats(sheet: HudArtsSheet, current: HudArtsSheet)}
+	<div class="stats" role="group" aria-label={t('Core stats')}>
+		{#each CORE_STATS as stat (stat)}
+			<StatChip {stat} value={sheet[stat]} note={change(sheet[stat], current[stat])} />
+		{/each}
+	</div>
+{/snippet}
+
+{#snippet passiveStats(sheet: HudArtsSheet)}
+	<span class="passive-stats" role="group" aria-label={t('Passive effects')}>
+		<StatChip stat="qiRegen" value={sheet.qiRegen} />
+		{#if sheet.gatherBonus !== 0}
+			<StatChip stat="gatherBonus" value={signed(sheet.gatherBonus)} />
+		{/if}
+		{#if sheet.damageTakenPercent !== 100}
+			<StatChip stat="damageTakenPercent" value={`${sheet.damageTakenPercent}%`} />
+		{/if}
+		{#if sheet.moveBonus !== 0}
+			<StatChip stat="moveBonus" value={signed(sheet.moveBonus)} />
+		{/if}
+	</span>
+{/snippet}
+
+{#snippet moveCard(move: HudArtsMoveCard, artId: ArtId)}
+	{@const art = moveArt(move, artId)}
+	<li
+		class="move-card"
+		data-testid={`arts-move-${move.moveId}`}
+		data-slot={move.slot}
+		title={t(move.description)}
+	>
+		<span class="sr-only">{t(slotLabel(move.slot))}</span>
+		{#if art}
+			<span class="move-picture"><ArtPicture {art} /></span>
+		{/if}
+		<strong>{t(move.name)}</strong>
+		<p class="sr-only">{t(move.description)}</p>
 		<div
 			class="move-diagram-slot"
 			data-testid={`arts-move-diagram-${move.moveId}`}
 			data-move-id={move.moveId}
 		>
-			<MoveDiagram {move} {showNext} />
+			<MoveDiagram {move} />
+		</div>
+		<div class="move-numbers">
+			<StatChip
+				stat="baseDamage"
+				value={move.baseDamage}
+				note={move.damageBonusPercent > 0 ? `+${move.damageBonusPercent}%` : ''}
+			/>
+			<StatChip stat="qiCost" value={move.qiCost} />
+			{#if move.ignoreGuard}
+				<StatChip stat="ignoreGuard" />
+			{/if}
+			{#if move.qiDrain > 0}
+				<StatChip stat="qiDrain" value={move.qiDrain} />
+			{/if}
 		</div>
 	</li>
 {/snippet}
 
-{#snippet moveList(moves: HudArtsMoveCard[], label: string, showNext: boolean)}
-	<ul class="move-list" aria-label={label}>
-		{#each moves as move (move.slot)}
-			{@render moveCard(move, showNext)}
-		{/each}
-	</ul>
-{/snippet}
-
-{#snippet coreStats(sheet: HudArtsSheet)}
-	<dl class="stats" aria-label={t('Core stats')}>
-		<div>
-			<dt>{t('Health')}</dt>
-			<dd>{sheet.maxHealth}</dd>
-		</div>
-		<div>
-			<dt>{t('Qi')}</dt>
-			<dd>{sheet.maxQi}</dd>
-		</div>
-		<div>
-			<dt>{t('Power')}</dt>
-			<dd>{sheet.power}</dd>
-		</div>
-		<div>
-			<dt>{t('Agility')}</dt>
-			<dd>{sheet.agility}</dd>
-		</div>
-		<div>
-			<dt>{t('Movement')}</dt>
-			<dd>{sheet.movement}</dd>
-		</div>
-	</dl>
-{/snippet}
-
-{#snippet passiveStats(sheet: HudArtsSheet)}
-	<dl class="passive-stats" aria-label={t('Passive effects')}>
-		<div>
-			<dt>{t('Qi regen')}</dt>
-			<dd>{sheet.qiRegen}</dd>
-		</div>
-		<div>
-			<dt>{t('Gather')}</dt>
-			<dd>{signed(sheet.gatherBonus)}</dd>
-		</div>
-		<div>
-			<dt>{t('Damage taken')}</dt>
-			<dd>{sheet.damageTakenPercent}%</dd>
-		</div>
-		<div>
-			<dt>{t('Move bonus')}</dt>
-			<dd>{signed(sheet.moveBonus)}</dd>
-		</div>
-	</dl>
-{/snippet}
-
-{#snippet stageList(stages: HudMasteryStage[])}
-	<ol class="stages" aria-label={t('Mastery stages')}>
+{#snippet stageTrack(stages: HudMasteryStage[])}
+	<ol
+		class="stages"
+		aria-label={t('Mastery stages')}
+		title={t('Mastery belongs to the sect. Anyone who equips the art fights at its current stage.')}
+	>
 		{#each stages as stage (stage.name)}
-			<li class="stage" data-status={stage.status}>
-				<div class="stage-title">
-					<span class="stage-hanzi hanzi en-only" aria-hidden="true">{t(stage.hanzi)}</span>
-					<strong>{t(stage.name)}</strong>
-				</div>
-				<span class="stage-note">{stageNote(stage)}</span>
-				<span class="stage-description">{t(stage.description)}</span>
+			<li class="stage" data-status={stage.status} title={t(stage.description)}>
+				<span class="stage-seal hanzi" aria-hidden="true">{t(stage.hanzi)}</span>
+				<strong class="en-only" aria-hidden="true">{t(stage.name)}</strong>
+				<span class="sr-only">{t(stage.name)} {stageNote(stage)} {t(stage.description)}</span>
 			</li>
 		{/each}
 	</ol>
 {/snippet}
 
-{#snippet weaponBadge(weaponId: WeaponId)}
-	<span class="weapon-badge hanzi" aria-hidden="true">{t(WEAPON_LABELS[weaponId].hanzi)}</span>
+{#snippet users(people: HudArtsPractitioner[], label: string)}
+	<span class="users" title={label}>
+		{#each people as { discipleId } (discipleId)}
+			{@render portrait(discipleId)}
+		{/each}
+		<span class="sr-only">{label}</span>
+	</span>
 {/snippet}
 
-{#snippet libraryRow(
+{#snippet slot(category: ArtCategory, artId: ArtId, name: string, sheet: HudArtsSheet | null)}
+	{@const stage = stageOf(artId)}
+	<article
+		class={['art-slot', { selected: shownId === artId }]}
+		data-testid={`arts-${category}-card`}
+		data-art-id={artId}
+	>
+		<button
+			type="button"
+			data-testid={`arts-change-${category}`}
+			aria-pressed={libraryFilter === category}
+			title={t(category === 'external' ? 'Change external art' : 'Change internal art')}
+			onclick={() => changeSlot(category)}
+		>
+			<span class="slot-picture"><ArtPicture art={ART_ICON[artId]} /></span>
+			<span class="slot-copy">
+				<span class="sr-only"
+					>{t(category === 'external' ? 'Change external art' : 'Change internal art')}</span
+				>
+				<strong>{t(name)}</strong>
+				<span class="slot-facts">
+					{#if stage}{@render stageMark(stage)}{/if}
+					{#if sheet}{@render passiveStats(sheet)}{/if}
+				</span>
+			</span>
+			<span class="slot-swap"><StatIcon name="swap" /></span>
+		</button>
+	</article>
+{/snippet}
+
+{#snippet libraryTile(
 	entry: HudArtsExternalEntry | HudArtsInternalEntry,
 	category: ArtCategory,
 	otherWeapon = false
 )}
-	{@const icon = ART_ICON[entry.artId]}
 	{@const equipped = !otherWeapon && isEquipped(entry.artId)}
 	<li>
 		<button
 			type="button"
 			class={[
-				'library-row',
-				{
-					selected: candidateId === entry.artId,
-					equipped,
-					'other-weapon': otherWeapon
-				}
+				'library-tile',
+				{ selected: shownId === entry.artId, equipped, 'other-weapon': otherWeapon }
 			]}
 			data-testid={`arts-library-${entry.artId}`}
 			data-category={category}
-			aria-pressed={candidateId === entry.artId}
+			aria-pressed={shownId === entry.artId}
 			aria-controls="arts-preview"
+			title={t(entry.description)}
 			onclick={() => selectArt(entry.artId)}
 		>
-			<span class="medallion art-medallion" aria-hidden="true">
-				{#if icon.kind === 'atlas'}
-					<span
-						class="item-art"
-						data-testid={`arts-icon-${entry.artId}`}
-						data-atlas={icon.atlas}
-						style:background-position={atlasBackgroundPosition(icon.index)}
-					></span>
-				{:else}
-					<span class="item-medallion" data-testid={`arts-icon-${entry.artId}`}
-						>{t(icon.hanzi)}</span
+			<span class="tile-picture">
+				<ArtPicture art={ART_ICON[entry.artId]} testid={`arts-icon-${entry.artId}`} />
+				{#if entry.isNew}
+					<span class="new-dot" data-testid={`arts-new-${entry.artId}`}
+						><span class="sr-only">{t('New')}</span></span
 					>
 				{/if}
+				{#if otherWeapon && 'user' in entry}
+					<span class="tile-user">{@render portrait(entry.user.discipleId)}</span>
+				{:else if equipped}
+					<span class="tile-check"><StatIcon name="check" /></span>
+				{/if}
 			</span>
-			<span class="library-copy">
-				<span class="library-name"
-					>{t(entry.name)}{#if entry.isNew}<span
-							class="new-pill"
-							data-testid={`arts-new-${entry.artId}`}>{t('New')}</span
-						>{/if}</span
-				>
-				<span class="library-status"
-					>{otherWeapon && 'user' in entry
-						? userLabel(entry)
-						: t(equipped ? 'Equipped' : 'Select')}</span
-				>
-			</span>
-			<span class={['library-stage', { raised: entry.stage > 0 }]}>
-				<span class="hanzi" aria-hidden="true">{t(entry.stages[entry.stage].hanzi)}</span>
-				<span class="sr-only">{t(entry.stages[entry.stage].name)}</span>
-			</span>
+			<span class="library-name">{t(entry.name)}</span>
+			<span class="library-status sr-only"
+				>{otherWeapon && 'user' in entry
+					? userLabel(entry)
+					: t(equipped ? 'Equipped' : 'Select')}</span
+			>
+			{@render stageMark(entry.stages[entry.stage])}
 		</button>
 	</li>
 {/snippet}
@@ -356,14 +396,9 @@
 				</button>
 			{/each}
 		</div>
-		<div class="cultivation">
-			<span class="medallion cultivation-medallion hanzi en-only" aria-hidden="true"
-				>{HUD_HANZI_LABELS.cultivation}</span
-			>
-			<span class="cultivation-copy">
-				<strong>{t('Cultivation')}</strong>
-				<span>{t('shared by the sect')}</span>
-			</span>
+		<div class="cultivation" title={`${t('Cultivation')} · ${t('shared by the sect')}`}>
+			{@render cultivationSeal()}
+			<span class="sr-only">{t('Cultivation')} {t('shared by the sect')}</span>
 			<span class="cultivation-amount" data-testid="arts-cultivation">{arts.cultivation}</span>
 		</div>
 		<button type="button" class="close" data-testid="arts-close" onclick={onClose}>
@@ -374,7 +409,6 @@
 	{#if card}
 		<div class={['arts-columns', { meridians: tab === 'meridians' }]}>
 			<nav class="column roster" aria-label={t('Joined disciples')}>
-				<span class="eyebrow">{t('Disciples')} · {arts.roster.length}</span>
 				<ul>
 					{#each arts.roster as entry (entry.discipleId)}
 						<li>
@@ -386,12 +420,23 @@
 								aria-label={tab === 'meridians' ? meridianLabel(entry) : undefined}
 								onclick={() => selectDisciple(entry.discipleId)}
 							>
-								{@render portrait(entry.discipleId)}
+								<span class="disciple-picture">
+									{@render portrait(entry.discipleId)}
+									{@render weaponBadge(entry.weaponId)}
+								</span>
 								<span class="disciple-copy">
 									<strong>{t(entry.name)}</strong>
 									{#if tab === 'arts'}
-										<span class="disciple-weapon">{t(WEAPON_LABELS[entry.weaponId].name)}</span>
-										<span>{t(entry.externalArtName)}</span>
+										<span class="disciple-weapon sr-only"
+											>{t(WEAPON_LABELS[entry.weaponId].name)}</span
+										>
+										<span class="disciple-arts">
+											<ArtPicture art={ART_ICON[entry.externalArtId]} />
+											<ArtPicture art={ART_ICON[entry.internalArtId]} />
+										</span>
+										<span class="sr-only"
+											>{t(entry.externalArtName)} {t(entry.internalArtName)}</span
+										>
 									{:else}
 										<span class="disciple-points">
 											{#each entry.meridians as { id, points } (id)}
@@ -404,9 +449,6 @@
 										</span>
 									{/if}
 								</span>
-								{#if tab === 'arts'}
-									{@render weaponBadge(entry.weaponId)}
-								{/if}
 							</button>
 						</li>
 					{/each}
@@ -416,180 +458,142 @@
 			{#if tab === 'arts'}
 				<section class="column sheet" aria-labelledby="arts-sheet-title" data-testid="arts-sheet">
 					<div class="sheet-head">
-						{@render weaponBadge(card.weaponId)}
-						<div>
-							<h3 id="arts-sheet-title">{t(card.name)}</h3>
-							<p class="sheet-weapon" data-testid="arts-weapon">
-								{t('Weapon: {weapon}', { weapon: WEAPON_LABELS[card.weaponId].name })}
-							</p>
-						</div>
-						<span class="sheet-note">{t('Next battle')}</span>
+						<h3 id="arts-sheet-title">{t(card.name)}</h3>
+						<span class="sr-only" data-testid="arts-weapon"
+							>{t('Weapon: {weapon}', { weapon: WEAPON_LABELS[card.weaponId].name })}</span
+						>
+						{@render coreStats(card.sheet, card.sheet)}
 					</div>
-					{@render coreStats(card.sheet)}
 
-					<article
-						class="art-card"
-						data-testid="arts-external-card"
-						data-art-id={card.externalArtId}
-					>
-						<header class="art-head">
-							<div>
-								<span class="eyebrow">{t('External art')}</span>
-								<h4>{t(card.externalArtName)}</h4>
+					<div class="art-slots">
+						{@render slot('external', card.externalArtId, card.externalArtName, null)}
+						{@render slot('internal', card.internalArtId, card.internalArtName, card.sheet)}
+					</div>
+
+					{#if shown}
+						<section
+							id="arts-preview"
+							class="art-detail"
+							data-testid="arts-preview"
+							data-art-id={shown.artId}
+							aria-label={t('Selected art')}
+							bind:this={previewElement}
+						>
+							<div class="detail-head">
+								<span class="detail-picture"><ArtPicture art={ART_ICON[shown.artId]} /></span>
+								<div class="detail-copy">
+									<header>
+										<h4 title={t(shown.description)}>{t(shown.name)}</h4>
+										<span class="sr-only">{t(shown.description)}</span>
+										{#if shownExternal}
+											{@render users([shownExternal.user], userLabel(shownExternal))}
+										{:else if shownInternal}
+											{@render users(
+												shownInternal.practitioners,
+												practitionersLabel(shownInternal)
+											)}
+										{/if}
+									</header>
+									{@render stageTrack(shown.stages)}
+								</div>
 							</div>
-							<button
-								type="button"
-								class="change"
-								data-testid="arts-change-external"
-								aria-label={t('Change external art')}
-								aria-pressed={libraryFilter === 'external'}
-								onclick={() => changeSlot('external')}>{t('Change')}</button
-							>
-						</header>
-						{@render moveList(currentMoves, t('{art} moves', { art: card.externalArtName }), false)}
-					</article>
-
-					<article
-						class="art-card"
-						data-testid="arts-internal-card"
-						data-art-id={card.internalArtId}
-					>
-						<header class="art-head">
-							<div>
-								<span class="eyebrow">{t('Internal art')}</span>
-								<h4>{t(card.internalArtName)}</h4>
-							</div>
-							<button
-								type="button"
-								class="change"
-								data-testid="arts-change-internal"
-								aria-label={t('Change internal art')}
-								aria-pressed={libraryFilter === 'internal'}
-								onclick={() => changeSlot('internal')}>{t('Change')}</button
-							>
-						</header>
-						{@render passiveStats(card.sheet)}
-					</article>
-
-					<section
-						id="arts-preview"
-						class="candidate-preview"
-						data-testid="arts-preview"
-						data-art-id={candidateId ?? ''}
-						aria-label={t('Candidate preview')}
-						bind:this={previewElement}
-					>
-						<span class="eyebrow">{t('Candidate preview')}</span>
-						{#if candidate}
-							<header class="candidate-head">
-								<h4>{t(candidate.name)}</h4>
-								<p class="practitioners">
-									{candidateExternal
-										? userLabel(candidateExternal)
-										: candidateInternal && practitionersLabel(candidateInternal)}
-								</p>
-							</header>
-							<p class="candidate-description">{t(candidate.description)}</p>
-							{@render stageList(candidate.stages)}
-							{#if candidateExternal}
-								{@render moveList(
-									candidateExternal.moves,
-									t('{art} candidate moves', { art: candidateExternal.name }),
-									true
-								)}
-								{#if addsCells && nextStage}
-									<p class="candidate-description" data-testid="arts-added-note">
-										{t('The dashed red cell is what {stage} adds.', { stage: nextStage.name })}
-									</p>
-								{/if}
-							{:else if candidateSheet}
-								{@render coreStats(candidateSheet)}
-								{@render passiveStats(candidateSheet)}
+							{#if shownExternal}
+								<ul class="move-list" aria-label={t('{art} moves', { art: shownExternal.name })}>
+									{#each shownExternal.moves as move (move.slot)}
+										{@render moveCard(move, shownExternal.artId)}
+									{/each}
+								</ul>
+							{:else if shownSheet}
+								<div class="detail-sheet">
+									{@render coreStats(shownSheet, card.sheet)}
+									{@render passiveStats(shownSheet)}
+								</div>
 							{/if}
-							<div class="candidate-actions">
+							<div class="detail-actions">
 								{#if nextStage}
+									{@const values = {
+										stage: nextStage.name,
+										cost: nextStage.cost,
+										amount: arts.cultivation
+									}}
 									{@const affordable = arts.cultivation >= nextStage.cost}
+									{@const label = affordable
+										? t('Raise to {stage} for {cost}', values)
+										: t('{stage} needs {cost}, the sect has {amount}', values)}
 									<button
 										type="button"
 										class="raise"
 										data-testid="arts-raise"
+										aria-label={label}
+										title={label}
 										disabled={!affordable}
 										onclick={raise}
-										>{affordable
-											? t('Raise to {stage} for {cost}', {
-													stage: nextStage.name,
-													cost: nextStage.cost
-												})
-											: t('{stage} needs {cost}, the sect has {amount}', {
-													stage: nextStage.name,
-													cost: nextStage.cost,
-													amount: arts.cultivation
-												})}</button
+									>
+										{t('Raise')}
+										{@render cultivationSeal()}
+										{nextStage.cost}
+									</button>
+									<span class="next-gain" data-testid="arts-next-gain"
+										>{t(nextStage.description)}</span
 									>
 								{/if}
-								{#if candidateExternal && candidateExternal.weaponId !== card.weaponId}
+								{#if shownExternal && shownExternal.weaponId !== card.weaponId}
 									<p class="other-weapon-note">
-										{t('Only {name} can use this art.', { name: candidateExternal.user.name })}
+										{t('Only {name} can use this art.', { name: shownExternal.user.name })}
 									</p>
+								{:else if isEquipped(shown.artId)}
+									<span class="equipped-mark" data-testid="arts-equipped"
+										><StatIcon name="check" /> {t('Equipped')}</span
+									>
 								{:else}
-									<button type="button" class="equip" data-testid="arts-equip" onclick={equip}>
-										{t('Equip {art}', { art: candidate.name })}
-									</button>
+									<button
+										type="button"
+										class="equip"
+										data-testid="arts-equip"
+										aria-label={t('Equip {art}', { art: shown.name })}
+										onclick={equip}>{t('Equip')}</button
+									>
 								{/if}
 							</div>
-						{:else}
-							<p class="preview-hint">
-								{t('Choose an art in the library to preview its moves and next-battle stats.')}
-							</p>
-						{/if}
-					</section>
+						</section>
+					{/if}
 				</section>
 
-				<div class="library-side">
-					<section class="column library" aria-label={t('Sect library')} bind:this={libraryElement}>
-						<span class="eyebrow">{t('Sect library')}</span>
-						{#if libraryFilter !== 'internal'}
-							<section class="library-group">
-								<h3 class="library-group-title">
-									{t('{weapon} arts, for {name}', {
-										weapon: WEAPON_LABELS[card.weaponId].name,
-										name: card.name
-									})}
-								</h3>
-								<ul class="library-list">
-									{#each weaponArts as entry (entry.artId)}
-										{@render libraryRow(entry, 'external')}
-									{/each}
-								</ul>
-							</section>
-						{/if}
-						{#if libraryFilter !== 'external'}
-							<section class="library-group">
-								<h3 class="library-group-title">{t('Internal arts, for everyone')}</h3>
-								<ul class="library-list">
-									{#each arts.library.internal as entry (entry.artId)}
-										{@render libraryRow(entry, 'internal')}
-									{/each}
-								</ul>
-							</section>
-						{/if}
-						{#if libraryFilter !== 'internal' && otherArts.length > 0}
-							<section class="library-group">
-								<h3 class="library-group-title other">{t('Arts of other weapons')}</h3>
-								<ul class="library-list">
-									{#each otherArts as entry (entry.artId)}
-										{@render libraryRow(entry, 'external', true)}
-									{/each}
-								</ul>
-							</section>
-						{/if}
-					</section>
-					<p class="library-footer">
-						{t(
-							'Mastery belongs to the sect. Anyone who equips the art fights at its current stage.'
-						)}
-					</p>
-				</div>
+				<section class="column library" aria-label={t('Sect library')} bind:this={libraryElement}>
+					{#if libraryFilter !== 'internal'}
+						<section class="library-group">
+							<h3 class="library-group-title">
+								{@render weaponBadge(card.weaponId)}
+								{t('{weapon} arts', { weapon: WEAPON_LABELS[card.weaponId].name })}
+							</h3>
+							<ul class="library-list">
+								{#each weaponArts as entry (entry.artId)}
+									{@render libraryTile(entry, 'external')}
+								{/each}
+							</ul>
+						</section>
+					{/if}
+					{#if libraryFilter !== 'external'}
+						<section class="library-group">
+							<h3 class="library-group-title">{t('Internal arts')}</h3>
+							<ul class="library-list">
+								{#each arts.library.internal as entry (entry.artId)}
+									{@render libraryTile(entry, 'internal')}
+								{/each}
+							</ul>
+						</section>
+					{/if}
+					{#if libraryFilter !== 'internal' && otherArts.length > 0}
+						<section class="library-group">
+							<h3 class="library-group-title other">{t('Other weapons')}</h3>
+							<ul class="library-list">
+								{#each otherArts as entry (entry.artId)}
+									{@render libraryTile(entry, 'external', true)}
+								{/each}
+							</ul>
+						</section>
+					{/if}
+				</section>
 			{:else}
 				<!-- Each disciple starts on their own next point, not on the one picked for another. -->
 				{#key card.discipleId}
@@ -598,9 +602,15 @@
 			{/if}
 		</div>
 	{:else}
-		<p class="preview-hint">{t('No disciples have joined the sect yet.')}</p>
+		<p class="empty">{t('No disciples have joined the sect yet.')}</p>
 	{/if}
 </div>
+
+{#snippet cultivationSeal()}
+	<span class="medallion cultivation-seal hanzi" aria-hidden="true"
+		>{t(HUD_HANZI_LABELS.cultivationSeal)}</span
+	>
+{/snippet}
 
 <style>
 	.arts-scroll {
@@ -649,49 +659,25 @@
 		gap: 9px;
 		margin-left: auto;
 	}
-	.cultivation-medallion {
+	.cultivation-seal {
 		display: grid;
 		place-items: center;
 		width: 38px;
 		height: 38px;
 		color: var(--gold);
-		font-size: 15px;
+		font-size: 21px;
 		line-height: 1;
-	}
-	.cultivation-copy {
-		display: grid;
-		color: var(--ink-soft);
-		font-size: 11px;
-		line-height: 1.25;
-	}
-	.cultivation-copy strong {
-		color: var(--ink);
-		font-size: 13px;
-		font-weight: 600;
 	}
 	.cultivation-amount {
 		font: 700 24px/1 var(--font-latin);
 		font-variant-numeric: tabular-nums;
 	}
-	.disciple-copy .disciple-points {
-		display: flex;
-		gap: 6px;
-		margin-top: 3px;
-	}
-	.eyebrow {
-		display: block;
-		color: var(--cinnabar);
-		font-size: 9px;
-		font-weight: 400;
-		letter-spacing: 0.18em;
-		text-transform: uppercase;
-	}
 	.close,
-	.change,
 	.equip,
 	.raise {
-		font: 600 11px/1 var(--font-latin);
-		letter-spacing: 0.04em;
+		font-family: var(--font-latin);
+		font-weight: 600;
+		line-height: 1;
 		cursor: pointer;
 	}
 	.close {
@@ -700,6 +686,8 @@
 		border-radius: 3px;
 		background: var(--paper-deep);
 		color: var(--ink);
+		font-size: 11px;
+		letter-spacing: 0.04em;
 		white-space: nowrap;
 	}
 	.close kbd {
@@ -712,7 +700,7 @@
 	}
 	.arts-columns {
 		display: grid;
-		grid-template-columns: 212px minmax(0, 1fr) 280px;
+		grid-template-columns: 184px minmax(0, 1fr) 296px;
 		gap: 16px;
 		min-height: 0;
 		overflow: hidden;
@@ -726,60 +714,21 @@
 		overflow: auto;
 		overscroll-behavior: contain;
 	}
-	.roster {
-		padding-right: 10px;
-		border-right: 1px solid color-mix(in srgb, var(--wood) 24%, transparent);
-	}
-	.library-side {
-		display: grid;
-		grid-template-rows: minmax(0, 1fr) auto;
-		gap: 10px;
-		min-width: 0;
-		min-height: 0;
-		padding-left: 10px;
-		border-left: 1px solid color-mix(in srgb, var(--wood) 24%, transparent);
-	}
-	.library-footer {
+	.arts-scroll ul,
+	.stages {
 		margin: 0;
-		color: var(--ink-soft);
-		font-size: 11px;
-		line-height: 1.35;
-	}
-	.roster ul,
-	.library-list {
-		display: grid;
-		gap: 6px;
-		margin: 8px 0 0;
 		padding: 0;
 		list-style: none;
 	}
-	.disciple-row {
-		display: flex;
-		align-items: center;
-		gap: 9px;
-		width: 100%;
-		padding: 7px;
-		border: 1px solid transparent;
-		border-radius: 4px;
-		background: transparent;
-		color: inherit;
-		text-align: left;
-		cursor: pointer;
-	}
-	.disciple-row:hover,
-	.disciple-row.selected {
-		border-color: color-mix(in srgb, var(--cinnabar) 62%, transparent);
-		background: color-mix(in srgb, var(--cinnabar) 7%, transparent);
-	}
+
+	/* Pictures: every round frame is sized by its place and filled by its picture. */
 	.portrait-frame {
-		display: grid;
-		place-items: center;
-		flex: 0 0 auto;
-		width: 40px;
-		height: 40px;
+		display: block;
+		width: 100%;
+		height: 100%;
 		border: 1px solid color-mix(in srgb, var(--wood) 50%, transparent);
 		border-radius: 50%;
-		background: rgb(27 24 21 / 8%);
+		background: var(--paper);
 		overflow: hidden;
 	}
 	.portrait {
@@ -797,281 +746,346 @@
 		font-size: 19px;
 		line-height: 1;
 	}
-	.disciple-copy {
+	.weapon-badge {
 		display: grid;
-		gap: 1px;
+		place-items: center;
+		width: 24px;
+		height: 24px;
+		border: 1px solid var(--paper);
+		border-radius: 50%;
+		background: var(--ink-soft);
+		color: var(--paper);
+		font-size: 14px;
+		line-height: 1;
+	}
+	.stage-mark {
+		color: color-mix(in srgb, var(--ink) 58%, transparent);
+		font-size: 15px;
+		line-height: 1.25;
+	}
+	.stage-mark[data-raised='true'] {
+		color: var(--open);
+	}
+
+	.roster {
+		padding-right: 10px;
+		border-right: 1px solid color-mix(in srgb, var(--wood) 24%, transparent);
+	}
+	.roster ul {
+		display: grid;
+		gap: 6px;
+	}
+	.disciple-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		width: 100%;
+		padding: 7px;
+		border: 1px solid transparent;
+		border-radius: 4px;
+		background: transparent;
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.disciple-row:hover,
+	.disciple-row.selected {
+		border-color: color-mix(in srgb, var(--cinnabar) 62%, transparent);
+		background: color-mix(in srgb, var(--cinnabar) 7%, transparent);
+	}
+	.disciple-picture {
+		position: relative;
+		flex: 0 0 auto;
+		width: 60px;
+		height: 60px;
+	}
+	.disciple-picture .weapon-badge {
+		position: absolute;
+		right: -4px;
+		bottom: -3px;
+	}
+	.disciple-row.selected .weapon-badge,
+	.library-group-title .weapon-badge {
+		background: var(--cinnabar);
+	}
+	.disciple-copy {
 		min-width: 0;
 	}
 	.disciple-copy strong {
-		font: 600 13px/1.2 var(--font-latin);
+		display: block;
+		font: 600 14px/1.1 var(--font-latin);
 		overflow-wrap: anywhere;
 	}
-	.disciple-copy span {
-		color: var(--ink-soft);
-		font-size: 9px;
-		line-height: 1.25;
-		overflow-wrap: anywhere;
+	.disciple-arts {
+		display: grid;
+		grid-template-columns: repeat(2, 24px);
+		grid-auto-rows: 24px;
+		gap: 4px;
+		margin-top: 4px;
 	}
+	.disciple-points {
+		display: grid;
+		grid-template-columns: repeat(2, max-content);
+		gap: 4px 8px;
+		margin-top: 5px;
+	}
+
 	.sheet {
 		display: grid;
 		align-content: start;
 		gap: 10px;
-		padding-right: 2px;
-	}
-	.weapon-badge {
-		display: grid;
-		place-items: center;
-		flex: 0 0 auto;
-		width: 26px;
-		height: 26px;
-		margin-left: auto;
-		border-radius: 50%;
-		background: var(--ink-soft);
-		color: var(--paper);
-		font-size: 15px;
-		line-height: 1;
-	}
-	.disciple-row.selected .weapon-badge,
-	.sheet-head .weapon-badge {
-		background: var(--cinnabar);
 	}
 	.sheet-head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 10px;
-	}
-	.sheet-head .weapon-badge {
-		width: 38px;
-		height: 38px;
-		margin-left: 0;
-		font-size: 22px;
-	}
-	.sheet-weapon {
-		margin: 1px 0 0;
-		color: var(--ink-soft);
-		font-size: 11px;
-		line-height: 1.2;
+		justify-content: space-between;
+		gap: 4px 12px;
 	}
 	.sheet-head h3 {
 		margin: 0;
-		font: 600 22px/1.1 var(--font-latin);
-	}
-	.sheet-note {
-		margin-left: auto;
-		color: var(--cinnabar);
-		font-size: 9px;
-		letter-spacing: 0.16em;
-		text-transform: uppercase;
-	}
-	.stats,
-	.passive-stats {
-		display: grid;
-		gap: 5px;
-		margin: 0;
+		font: 600 24px/1.1 var(--font-latin);
 	}
 	.stats {
-		grid-template-columns: repeat(5, minmax(0, 1fr));
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		font-size: 17px;
+	}
+	.stats :global(.stat-chip) {
+		padding: 5px 9px;
+		border: 1px solid color-mix(in srgb, var(--wood) 24%, transparent);
+		border-radius: 4px;
+		background: rgb(255 255 255 / 20%);
 	}
 	.passive-stats {
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-		margin-top: 8px;
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: 2px 10px;
 	}
-	.stats div,
-	.passive-stats div {
-		min-width: 0;
-		padding: 5px 7px;
-		border: 1px solid color-mix(in srgb, var(--wood) 24%, transparent);
-		border-radius: 3px;
-		background: rgb(255 255 255 / 14%);
+	.art-slots {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 10px;
 	}
-	.stats dt,
-	.passive-stats dt {
-		color: var(--ink-soft);
-		font-size: 8px;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-		white-space: nowrap;
-	}
-	.stats dd,
-	.passive-stats dd {
-		margin: 1px 0 0;
-		font: 600 15px/1.1 var(--font-latin);
-		font-variant-numeric: tabular-nums;
-	}
-	.art-card {
-		padding: 9px 11px;
-		border: 1px solid color-mix(in srgb, var(--wood) 32%, transparent);
-		border-radius: 4px;
-		background: rgb(255 255 255 / 16%);
-	}
-	.art-head {
+	.art-slot button {
 		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 8px;
-	}
-	.art-head h4,
-	.candidate-preview h4 {
-		margin: 2px 0 0;
-		font: 600 18px/1.15 var(--font-latin);
-	}
-	.change {
-		flex: 0 0 auto;
-		padding: 4px 8px;
-		border: 1px solid color-mix(in srgb, var(--wood) 48%, transparent);
-		border-radius: 3px;
-		background: var(--paper);
-		color: var(--ink-soft);
-	}
-	.change[aria-pressed='true'] {
-		border-color: var(--cinnabar);
-		color: var(--cinnabar);
-	}
-	.stages,
-	.move-list {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 8px;
-		margin: 8px 0 0;
-		padding: 0;
-		list-style: none;
-	}
-	.stages {
-		margin: 2px 0 0;
-	}
-	.stage {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-content: start;
-		gap: 0 6px;
-		padding: 6px 9px 7px;
+		align-items: center;
+		gap: 11px;
+		width: 100%;
+		height: 100%;
+		padding: 8px 10px;
 		border: 1px solid color-mix(in srgb, var(--wood) 32%, transparent);
 		border-radius: 4px;
 		background: rgb(255 255 255 / 16%);
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
 	}
-	.stage[data-status='next'] {
-		border: 1px dashed var(--cinnabar);
-		background: color-mix(in srgb, var(--cinnabar) 11%, transparent);
+	.art-slot button:hover,
+	.art-slot.selected button {
+		border-color: var(--cinnabar);
 	}
-	.stage-title {
-		display: grid;
+	.slot-picture {
+		flex: 0 0 auto;
+		width: 56px;
+		height: 56px;
 	}
-	.stage-hanzi {
-		color: var(--ink-soft);
-		font-size: 21px;
-		line-height: 1.1;
-	}
-	.stage-note {
-		margin-top: 5px;
-		color: var(--ink-soft);
-		font: 600 11px/1.2 var(--font-latin);
-		white-space: nowrap;
-	}
-	.stage[data-status='reached'] :is(.stage-hanzi, .stage-note) {
-		color: color-mix(in srgb, var(--qi) 62%, var(--ink));
-	}
-	.stage[data-status='next'] :is(.stage-hanzi, .stage-note) {
-		color: var(--cinnabar);
-	}
-	.stage strong {
-		font: 600 15px/1.2 var(--font-latin);
-	}
-	.stage-description {
-		grid-column: 1 / -1;
-		color: var(--ink-soft);
-		font-size: 11px;
-		line-height: 1.3;
-		overflow-wrap: anywhere;
-	}
-	.move-card {
+	.slot-copy {
+		flex: 1 1 auto;
 		min-width: 0;
-		padding: 6px 8px;
-		border-left: 2px solid color-mix(in srgb, var(--cinnabar) 55%, transparent);
-		background: rgb(255 255 255 / 18%);
+		font-size: 14px;
 	}
-	.move-head {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: baseline;
-		gap: 0 7px;
+	.slot-copy strong {
+		display: block;
+		font: 600 16px/1.1 var(--font-latin);
 	}
-	.move-slot {
-		grid-column: 1 / -1;
+	.slot-facts {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 2px 10px;
+		margin-top: 4px;
 	}
-	.move-slot {
+	.slot-facts .stage-mark {
+		font-size: 17px;
+	}
+	.slot-swap {
+		flex: 0 0 auto;
+		color: var(--ink-soft);
+		font-size: 18px;
+	}
+	.art-slot button[aria-pressed='true'] .slot-swap {
 		color: var(--cinnabar);
-		font-size: 8px;
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
 	}
-	.move-head strong {
-		font: 600 13px/1.2 var(--font-latin);
-	}
-	.move-cost {
-		color: var(--ink-soft);
-		font-size: 10px;
-		white-space: nowrap;
-	}
-	.move-description {
-		margin: 2px 0 0;
-		color: var(--ink-soft);
-		font-size: 10px;
-		line-height: 1.35;
-		overflow-wrap: anywhere;
-	}
-	.candidate-preview {
+
+	.art-detail {
 		display: grid;
-		gap: 5px;
-		padding: 10px 12px;
+		gap: 12px;
+		padding: 12px 14px;
 		border: 1px dashed var(--cinnabar);
 		border-radius: 4px;
 		background: color-mix(in srgb, var(--cinnabar) 4%, transparent);
 	}
-	.candidate-head {
+	.detail-head {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+	}
+	.detail-picture {
+		flex: 0 0 auto;
+		width: 108px;
+		height: 108px;
+	}
+	.detail-copy {
+		flex: 1 1 auto;
+		min-width: 0;
+	}
+	.detail-copy header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+	.detail-copy h4 {
+		margin: 0;
+		font: 600 23px/1.15 var(--font-latin);
+	}
+	.users {
+		display: flex;
+		flex: 0 0 auto;
+	}
+	.users .portrait-frame {
+		width: 28px;
+		height: 28px;
+	}
+	.users .portrait-frame + .portrait-frame {
+		margin-left: -7px;
+	}
+	.stages {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		margin-top: 8px;
+	}
+	.stage {
+		position: relative;
+		display: grid;
+		justify-items: center;
+		gap: 1px;
+	}
+	.stage + .stage::before {
+		content: '';
+		position: absolute;
+		top: 20px;
+		right: calc(50% + 30px);
+		left: calc(-50% + 30px);
+		border-top: 2px solid color-mix(in srgb, var(--wood) 26%, transparent);
+	}
+	.stage + .stage[data-status='reached']::before {
+		border-color: var(--open);
+	}
+	.stage + .stage[data-status='next']::before {
+		border-top: 2px dashed var(--cinnabar);
+	}
+	.stage-seal {
+		display: grid;
+		place-items: center;
+		width: 48px;
+		height: 42px;
+		border: 1px solid color-mix(in srgb, var(--wood) 32%, transparent);
+		border-radius: 21px;
+		background: rgb(255 255 255 / 20%);
+		color: var(--ink-soft);
+		font-size: 19px;
+		line-height: 1;
+	}
+	.stage[data-status='reached'] .stage-seal {
+		border-color: var(--open);
+		background: var(--open);
+		color: var(--paper);
+	}
+	.stage[data-status='next'] .stage-seal {
+		border: 1px dashed var(--cinnabar);
+		color: var(--cinnabar);
+	}
+	.stage strong {
+		font: 600 14px/1.1 var(--font-latin);
+	}
+
+	.move-list {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 10px;
+	}
+	.move-card {
+		display: grid;
+		align-content: space-between;
+		justify-items: center;
+		gap: 6px;
+		min-width: 0;
+		padding: 10px 6px;
+		border: 1px solid color-mix(in srgb, var(--wood) 14%, transparent);
+		border-radius: 4px;
+		background: rgb(255 255 255 / 22%);
+		text-align: center;
+	}
+	.move-picture {
+		width: 60px;
+		height: 60px;
+	}
+	.move-card strong {
+		font: 600 16px/1.1 var(--font-latin);
+	}
+	.move-diagram-slot {
+		--diagram-cell: 13px;
+	}
+	.move-numbers {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 0 12px;
+		justify-content: center;
+		gap: 2px 12px;
+		font-size: 16px;
 	}
-	.candidate-actions {
+	.detail-sheet {
+		display: grid;
+		justify-items: center;
+		gap: 14px;
+		padding: 16px 0;
+	}
+	.detail-sheet .stats {
+		justify-content: center;
+		font-size: 20px;
+	}
+	.detail-sheet .passive-stats {
+		gap: 4px 20px;
+		font-size: 20px;
+	}
+
+	.detail-actions {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 8px;
-		margin-top: 3px;
-	}
-	.candidate-description {
-		margin: 0;
-		color: var(--ink-soft);
-		font-size: 11px;
-		line-height: 1.35;
-	}
-	.practitioners {
-		margin: 0;
-		color: color-mix(in srgb, var(--qi) 62%, var(--ink));
-		font-size: 10px;
-		line-height: 1.3;
-	}
-	.other-weapon-note {
-		margin: 0;
-		font: 600 13px/1.3 var(--font-latin);
-	}
-	.preview-hint {
-		margin: 0;
-		color: var(--ink-soft);
-		font-size: 12px;
-		line-height: 1.4;
+		gap: 8px 12px;
 	}
 	.equip,
 	.raise {
-		padding: 7px 14px;
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		min-height: 36px;
+		padding: 5px 16px;
 		border: 1px solid var(--cinnabar);
 		border-radius: 3px;
+		font-size: 15px;
 	}
 	.raise {
 		background: var(--cinnabar);
 		color: var(--paper);
+	}
+	.raise .cultivation-seal {
+		width: 22px;
+		height: 22px;
+		font-size: 13px;
 	}
 	.raise:disabled {
 		border-color: transparent;
@@ -1079,113 +1093,130 @@
 		color: color-mix(in srgb, var(--ink) 62%, transparent);
 		cursor: default;
 	}
+	.next-gain {
+		flex: 1 1 0;
+		min-width: 120px;
+		color: var(--ink-soft);
+		font-size: 14px;
+		line-height: 1.2;
+	}
 	.equip {
+		margin-left: auto;
 		background: var(--paper);
 		color: var(--cinnabar);
 	}
-	.library-group {
+	.equipped-mark {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		margin-left: auto;
+		color: var(--open);
+		font: 600 15px/1 var(--font-latin);
+	}
+	.other-weapon-note {
+		margin: 0 0 0 auto;
+		font: 600 14px/1.2 var(--font-latin);
+	}
+	.empty {
+		margin: 0;
+		color: var(--ink-soft);
+		font-size: 12px;
+	}
+
+	.library {
+		padding-left: 10px;
+		border-left: 1px solid color-mix(in srgb, var(--wood) 24%, transparent);
+	}
+	.library-group + .library-group {
 		margin-top: 12px;
 	}
 	.library-group-title {
-		margin: 0;
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		margin: 0 0 4px;
 		color: var(--cinnabar);
-		font-size: 9px;
-		font-weight: 400;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
+		font: 600 13px/1.2 var(--font-latin);
 	}
 	.library-group-title.other {
 		color: var(--ink-soft);
 	}
-	.art-medallion {
-		display: block;
-		flex: 0 0 auto;
-		width: 30px;
-		height: 30px;
-		font-size: 17px;
+	.library-list {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 4px;
 	}
-	.art-medallion .item-art {
-		display: block;
+	.library-tile {
+		display: grid;
+		align-content: start;
+		justify-items: center;
 		width: 100%;
 		height: 100%;
-		border-radius: 50%;
-	}
-	.art-medallion .item-medallion {
-		color: var(--gold);
-	}
-	.library-row {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		width: 100%;
-		padding: 6px 8px;
-		border: 1px solid color-mix(in srgb, var(--wood) 26%, transparent);
+		padding: 6px 1px 5px;
+		border: 1px solid transparent;
 		border-radius: 4px;
-		background: rgb(255 255 255 / 18%);
+		background: none;
 		color: inherit;
-		text-align: left;
+		text-align: center;
 		cursor: pointer;
 	}
-	.library-row.equipped {
-		background: color-mix(in srgb, var(--cinnabar) 9%, transparent);
-	}
-	.library-row:hover,
-	.library-row.selected {
+	.library-tile:hover,
+	.library-tile.selected {
 		border-color: var(--cinnabar);
 	}
-	.library-copy {
-		display: grid;
-		flex: 1 1 auto;
-		gap: 1px;
-		min-width: 0;
+	.library-tile.selected {
+		background: color-mix(in srgb, var(--cinnabar) 9%, transparent);
 	}
-	.library-stage {
-		flex: 0 0 auto;
-		color: color-mix(in srgb, var(--ink) 58%, transparent);
-		font-size: 17px;
-		line-height: 1;
+	.tile-picture {
+		position: relative;
+		width: 52px;
+		height: 52px;
 	}
-	.library-stage.raised {
-		color: color-mix(in srgb, var(--qi) 62%, var(--ink));
+	.equipped .tile-picture {
+		border-radius: 50%;
+		box-shadow: 0 0 0 2px var(--open);
 	}
-	.sr-only {
+	.other-weapon .tile-picture > :global(.art-picture) {
+		opacity: 0.55;
+	}
+	.new-dot {
 		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
+		top: 0;
+		right: 0;
+		width: 11px;
+		height: 11px;
+		border: 1.5px solid var(--paper);
+		border-radius: 50%;
+		background: var(--cinnabar);
 	}
-	.other-weapon .art-medallion {
-		opacity: 0.5;
+	.tile-user,
+	.tile-check {
+		position: absolute;
+		right: -5px;
+		bottom: -4px;
+		width: 23px;
+		height: 23px;
+	}
+	.tile-check {
+		display: grid;
+		place-items: center;
+		width: 19px;
+		height: 19px;
+		border: 1px solid var(--paper);
+		border-radius: 50%;
+		background: var(--open);
+		color: var(--paper);
+		font-size: 11px;
+	}
+	.library-name {
+		margin-top: 5px;
+		font: 600 11.5px/1.1 var(--font-latin);
+		overflow-wrap: anywhere;
 	}
 	.other-weapon .library-name {
 		color: var(--ink-soft);
 	}
-	.library-name {
-		font: 600 13px/1.2 var(--font-latin);
-		overflow-wrap: anywhere;
-	}
-	.new-pill {
-		margin-left: 6px;
-		padding: 1px 5px;
-		border-radius: 999px;
-		background: var(--cinnabar);
-		color: var(--paper);
-		font: 600 8px/1.4 var(--font-latin);
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-		white-space: nowrap;
-	}
-	.library-status {
-		color: var(--ink-soft);
-		font-size: 10px;
-		line-height: 1.3;
-	}
-	.equipped .library-status {
-		color: color-mix(in srgb, var(--qi) 62%, var(--ink));
-		font-weight: 600;
-	}
+
 	/* Below the three-column reference width, stack the columns and let the mount scroll. */
 	@media (max-width: 900px) {
 		.arts-scroll {
@@ -1212,12 +1243,20 @@
 			border-right: 0;
 			border-bottom: 1px solid color-mix(in srgb, var(--wood) 24%, transparent);
 		}
-		.library-side {
-			grid-template-rows: auto auto;
+		.library {
 			padding-top: 8px;
 			padding-left: 0;
 			border-top: 1px solid color-mix(in srgb, var(--wood) 24%, transparent);
 			border-left: 0;
+		}
+	}
+	@media (max-width: 520px) {
+		.art-slots {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.detail-picture {
+			width: 64px;
+			height: 64px;
 		}
 	}
 </style>

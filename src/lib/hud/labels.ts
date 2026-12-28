@@ -6,6 +6,7 @@ import type {
 	WeaponId
 } from '$lib/game/simulation/battle';
 import type { ArtId, ItemId, VillagerId } from '$lib/game/simulation/types';
+import type { StatIconName } from './statGlyphs';
 
 export const HUD_HANZI_LABELS = {
 	health: '气血',
@@ -22,14 +23,7 @@ export const HUD_HANZI_LABELS = {
 	cultivationSeal: '修'
 } as const;
 
-/** The stat a meridian raises, and what one of its points adds. */
-export const MERIDIAN_STAT_LABELS: Record<MeridianStat, string> = {
-	maxHealth: 'Health',
-	maxQi: 'Qi',
-	power: 'Power',
-	agility: 'Agility'
-};
-
+/** What one point of a meridian adds to its stat. */
 export const MERIDIAN_BONUS_LABELS: Record<MeridianStat, string> = {
 	maxHealth: '+{amount} health',
 	maxQi: '+{amount} max qi',
@@ -185,6 +179,27 @@ export const TERRAIN_LABELS: Record<Terrain, string> = {
 	water: 'Water',
 	bamboo: 'Bamboo'
 };
+
+/** Every number of the arts scroll is an icon; its name is the tooltip and the spoken label. */
+export const STAT_CHIPS = {
+	maxHealth: { icon: 'health', name: 'Health' },
+	maxQi: { icon: 'qi', name: 'Qi' },
+	power: { icon: 'power', name: 'Power' },
+	agility: { icon: 'agility', name: 'Agility' },
+	movement: { icon: 'movement', name: 'Movement' },
+	qiRegen: { icon: 'qiRegen', name: 'Qi regen' },
+	gatherBonus: { icon: 'gather', name: 'Gather' },
+	damageTakenPercent: { icon: 'guard', name: 'Damage taken' },
+	moveBonus: { icon: 'movement', name: 'Move bonus' },
+	baseDamage: { icon: 'power', name: 'Base damage' },
+	qiCost: { icon: 'qi', name: 'Qi cost' },
+	ignoreGuard: { icon: 'pierce', name: 'ignores Guard' },
+	qiDrain: { icon: 'drain', name: 'Qi drained' }
+} as const satisfies Record<string, { icon: StatIconName; name: string }>;
+
+export type StatChipId = keyof typeof STAT_CHIPS;
+
+export const CORE_STATS = ['maxHealth', 'maxQi', 'power', 'agility', 'movement'] as const;
 
 /** Weapon name and badge glyph, shown on roster rows and the disciple sheet. */
 export const WEAPON_LABELS: Record<WeaponId, { readonly name: string; readonly hanzi: string }> = {

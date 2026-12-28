@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { t } from '$lib/i18n/locale.svelte';
-	import type { DiscipleId, MeridianId, MeridianStat } from '$lib/game/simulation/battle';
-	import type { HudArtsCard, HudArtsSheet } from '$lib/game/simulation/types';
-	import { MERIDIAN_STAT_LABELS } from './labels';
+	import type { DiscipleId, MeridianId } from '$lib/game/simulation/battle';
+	import type { HudArtsCard } from '$lib/game/simulation/types';
+	import { CORE_STATS, STAT_CHIPS } from './labels';
 	import MeridianFigure from './MeridianFigure.svelte';
+	import StatChip from './StatChip.svelte';
 
 	let {
 		card,
@@ -36,14 +37,6 @@
 	const nextSheet = $derived(point.status === 'next' ? meridian.nextSheet : null);
 	const canOpen = $derived(point.status === 'next' && cultivation >= point.cost);
 	const completes = $derived(selectedPoint === lastPoint);
-
-	const STATS: { key: MeridianStat | 'movement'; label: string }[] = [
-		{ key: 'maxHealth', label: MERIDIAN_STAT_LABELS.maxHealth },
-		{ key: 'maxQi', label: MERIDIAN_STAT_LABELS.maxQi },
-		{ key: 'power', label: MERIDIAN_STAT_LABELS.power },
-		{ key: 'agility', label: MERIDIAN_STAT_LABELS.agility },
-		{ key: 'movement', label: 'Movement' }
-	];
 
 	const openLabel = $derived.by(() => {
 		if (point.status === 'open') return t('Already open');
@@ -85,24 +78,21 @@
 	}
 </script>
 
-{#snippet change(key: keyof HudArtsSheet)}
-	<span class="value">{card.sheet[key]}</span>
-	{#if nextSheet && nextSheet[key] !== card.sheet[key]}
-		<span class="after">→ {nextSheet[key]}</span>
-	{/if}
-{/snippet}
-
 <section class="body" aria-labelledby="meridian-disciple">
 	<header class="body-head">
 		<h3 id="meridian-disciple" data-testid="meridian-disciple">{t(card.name)}</h3>
-		<dl aria-label={t('Core stats')}>
-			{#each STATS as { key, label } (key)}
-				<div data-testid={`meridian-stat-${key}`}>
-					<dt>{t(label)}</dt>
-					<dd>{@render change(key)}</dd>
-				</div>
+		<div class="stats" role="group" aria-label={t('Core stats')}>
+			{#each CORE_STATS as stat (stat)}
+				{@const after = nextSheet?.[stat] ?? card.sheet[stat]}
+				<span data-testid={`meridian-stat-${stat}`}>
+					<StatChip
+						{stat}
+						value={card.sheet[stat]}
+						note={after === card.sheet[stat] ? '' : `→ ${after}`}
+					/>
+				</span>
 			{/each}
-		</dl>
+		</div>
 	</header>
 	<div class="chart" data-testid="meridian-chart" bind:this={chartElement}>
 		{#each ['front', 'back'] as const as view (view)}
@@ -138,7 +128,7 @@
 			</div>
 		</header>
 		<p class="change" data-testid="meridian-change">
-			<span>{t(MERIDIAN_STAT_LABELS[meridian.stat])}</span>
+			<span>{t(STAT_CHIPS[meridian.stat].name)}</span>
 			<span class="after"
 				>{#if nextSheet}{card.sheet[meridian.stat]} → {nextSheet[
 						meridian.stat
@@ -217,30 +207,17 @@
 	}
 	h3,
 	h4,
-	p,
-	dl,
-	dd {
+	p {
 		margin: 0;
 	}
 	h3 {
 		font: 600 22px/1.1 var(--font-latin);
 	}
-	dl {
+	.stats {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 2px 14px;
-		font-size: 13px;
-	}
-	dl div {
-		display: flex;
-		gap: 5px;
-	}
-	dt {
-		color: var(--ink-soft);
-	}
-	dd {
-		font-weight: 700;
-		font-variant-numeric: tabular-nums;
+		gap: 2px 16px;
+		font-size: 17px;
 	}
 	.after {
 		color: var(--open);

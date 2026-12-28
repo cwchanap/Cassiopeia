@@ -160,13 +160,13 @@ test('raises an art to Master, keeps it through a reload and strikes one cell fu
 	await openArts();
 	await expect(swordForm).toContainText('Novice');
 	await swordForm.click();
-	await expect(raise).toHaveText('Raise to Adept for 40');
+	await expect(raise).toHaveAccessibleName('Raise to Adept for 40');
 	await raise.click();
 	await pollFrames(page, pacer, () => amount.textContent()).toBe('110');
 	await expect(swordForm).toContainText('Adept');
 	await expect(preview).toContainText('17 base damage +10%');
 	await expect(preview.locator('[data-mark="added"]')).toHaveCount(1);
-	await expect(raise).toHaveText('Raise to Master for 100');
+	await expect(raise).toHaveAccessibleName('Raise to Master for 100');
 	await attachHudShot(page, testInfo, 'mastery-adept');
 	await raise.click();
 	await pollFrames(page, pacer, () => amount.textContent()).toBe('10');

@@ -193,10 +193,6 @@ export const UI: Catalog = {
 		zh: '真氣上限 +{maxQi}，真氣回復 +{qiRegen}',
 		ja: '真気上限 +{maxQi}、真気回復 +{qiRegen}'
 	},
-	'The dashed red cell is what {stage} adds.': {
-		zh: '紅色虛線格是{stage}新增的格子。',
-		ja: '赤い破線のマスは{stage}で増えるマス。'
-	},
 	'Raise to {stage} for {cost}': {
 		zh: '以 {cost} 修為升至{stage}',
 		ja: '修為 {cost} で{stage}へ上げる'
@@ -240,31 +236,25 @@ export const UI: Catalog = {
 	'Sect scroll': { zh: '門派卷軸', ja: '門派の巻物' },
 	'Martial arts': { zh: '武學', ja: '武術' },
 	'Joined disciples': { zh: '已加入的弟子', ja: '加わった弟子' },
-	Disciples: { zh: '弟子', ja: '弟子' },
 	'Weapon: {weapon}': { zh: '兵器：{weapon}', ja: '武器：{weapon}' },
-	'Next battle': { zh: '下一場戰鬥', ja: '次の戦闘' },
-	'External art': { zh: '外功', ja: '外功' },
-	'Internal art': { zh: '內功', ja: '内功' },
-	Change: { zh: '更換', ja: '変更' },
 	'Change external art': { zh: '更換外功', ja: '外功を変更' },
 	'Change internal art': { zh: '更換內功', ja: '内功を変更' },
 	'{art} moves': { zh: '{art}的招式', ja: '{art}の技' },
-	'{art} candidate moves': { zh: '預覽{art}的招式', ja: '{art}の技（候補）' },
-	'Candidate preview': { zh: '預覽', ja: '候補の確認' },
-	'Choose an art in the library to preview its moves and next-battle stats.': {
-		zh: '在武學庫中選一門武學，預覽它的招式和下一場戰鬥的能力。',
-		ja: '書庫から武術を選ぶと、技と次の戦闘での能力を確認できます。'
-	},
 	'Equip {art}': { zh: '裝備{art}', ja: '{art}を装備する' },
 	'Only {name} can use this art.': {
 		zh: '只有{name}能用這門武學。',
 		ja: 'この武術を使えるのは{name}だけです。'
 	},
+	Raise: { zh: '提升', ja: '上げる' },
+	'Selected art': { zh: '所選武學', ja: '選んだ武術' },
+	'Base damage': { zh: '基本傷害', ja: '基本ダメージ' },
+	'Qi cost': { zh: '消耗真氣', ja: '消費真気' },
+	'Qi drained': { zh: '化去真氣', ja: '奪う真気' },
 	'Sect library': { zh: '門派武學庫', ja: '門派の書庫' },
-	'{weapon} arts, for {name}': { zh: '{weapon}類武學（{name}）', ja: '{weapon}の武術（{name}）' },
+	'{weapon} arts': { zh: '{weapon}類武學', ja: '{weapon}の武術' },
+	'Internal arts': { zh: '內功', ja: '内功' },
+	'Other weapons': { zh: '其他兵器', ja: '他の武器' },
 	'{weapon}, for {name}': { zh: '{weapon}（{name}）', ja: '{weapon}（{name}）' },
-	'Internal arts, for everyone': { zh: '內功（人人可用）', ja: '内功（誰でも使える）' },
-	'Arts of other weapons': { zh: '其他兵器的武學', ja: '他の武器の武術' },
 	'No disciples have joined the sect yet.': {
 		zh: '還沒有弟子加入。',
 		ja: 'まだ弟子が加わっていません。'
@@ -358,7 +348,6 @@ export const UI: Catalog = {
 		ja: '基本ダメージ {amount}（実際の値は戦況で変わる）'
 	},
 	'no qi': { zh: '不耗真氣', ja: '真気の消費なし' },
-	'No qi': { zh: '不耗真氣', ja: '消費なし' },
 	'{amount} qi': { zh: '{amount} 真氣', ja: '真気 {amount}' },
 	'ignores Guard': { zh: '無視防禦', ja: '防御を無視' },
 	'Guard applies': { zh: '受防禦影響', ja: '防御で軽減される' },

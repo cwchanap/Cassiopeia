@@ -55,6 +55,9 @@ function mount(arts: HudArtsSnapshot, host = createHost()) {
 	return { view, host, onClose, onEquip, onInspect, onOpenPoint, onRaiseArt, onResetPoints };
 }
 
+const text = (element: Element | null) =>
+	element?.textContent?.replaceAll(/\s+/g, ' ').trim() ?? '';
+
 describe('ArtsScroll', () => {
 	beforeAll(async () => {
 		// Pointer-driven tests need the full scroll on screen (the default page is mobile-sized).
@@ -71,15 +74,15 @@ describe('ArtsScroll', () => {
 			expect(host.querySelector('#arts-sheet-title')?.textContent).toBe('Initiate');
 			expect(host.textContent).toContain('Sect Sword Form');
 			expect(host.textContent).toContain('Sect Breathing Method');
-			expect(host.querySelectorAll('[data-testid="arts-external-card"] .move-card')).toHaveLength(
-				3
+			// The equipped external art is the one in the detail panel until another is picked.
+			expect(host.querySelector('[data-testid="arts-preview"]')?.getAttribute('data-art-id')).toBe(
+				'sect_sword_form'
 			);
+			expect(host.querySelectorAll('.move-card')).toHaveLength(3);
 			expect(host.querySelector('[data-testid="arts-library-sect_sword_form"]')).not.toBeNull();
 			expect(host.querySelector('[data-testid="arts-library-sect_breathing"]')).not.toBeNull();
 			// The second sword art is in the library from the first day, still New.
-			expect(
-				host.querySelector('[data-testid="arts-library-pine_wind_sword"] .new-pill')
-			).not.toBeNull();
+			expect(host.querySelector('[data-testid="arts-new-pine_wind_sword"]')).not.toBeNull();
 			expect(host.querySelector('[data-testid="arts-library-monk_staff"]')).toBeNull();
 			expect(host.querySelector('[data-testid="arts-library-willow_darts"]')).toBeNull();
 			// The sword form reuses the hud sword icon; the breathing method has its own battle icon.
@@ -113,7 +116,7 @@ describe('ArtsScroll', () => {
 		}
 	});
 
-	it('resets the candidate when the disciple or the changed slot changes', async () => {
+	it('goes back to the equipped art when the disciple or the changed slot changes', async () => {
 		const { view, host } = mount(artsSnapshot({ roster: FULL_ROSTER }));
 		try {
 			await page.getByTestId('arts-library-iron_body').click();
@@ -124,17 +127,17 @@ describe('ArtsScroll', () => {
 
 			await page.getByTestId('arts-disciple-mei').click();
 			expect(host.querySelector('[data-testid="arts-preview"]')?.getAttribute('data-art-id')).toBe(
-				''
+				'willow_darts'
 			);
 			expect(host.querySelector('[data-testid="arts-equip"]')).toBeNull();
 			expect(
 				host.querySelector('[data-testid="arts-disciple-mei"]')?.getAttribute('aria-pressed')
 			).toBe('true');
 
-			await page.getByTestId('arts-library-willow_darts').click();
+			await page.getByTestId('arts-library-flying_locust_stones').click();
 			await page.getByTestId('arts-change-external').click();
 			expect(host.querySelector('[data-testid="arts-preview"]')?.getAttribute('data-art-id')).toBe(
-				''
+				'willow_darts'
 			);
 			expect(host.querySelector('[data-testid="arts-equip"]')).toBeNull();
 		} finally {
@@ -163,7 +166,7 @@ describe('ArtsScroll', () => {
 			await page.getByTestId('arts-disciple-lu').click();
 			const weapon = host.querySelector<HTMLElement>('[data-testid="arts-weapon"]')!;
 			expect(weapon.textContent).toBe('Weapon: Sabre');
-			expect(host.querySelector('.sheet-head .weapon-badge')?.textContent).toBe('刀');
+			expect(host.querySelector('.library-group-title .weapon-badge')?.textContent).toBe('刀');
 			const badge = host.querySelector<HTMLElement>(
 				'[data-testid="arts-disciple-lu"] .weapon-badge'
 			)!;
@@ -178,8 +181,8 @@ describe('ArtsScroll', () => {
 		const { view, host } = mount(artsSnapshot({ roster: FULL_ROSTER, learned: ['stone_palm'] }));
 		const groups = () =>
 			[...host.querySelectorAll<HTMLElement>('.library-group')].map((group) => [
-				group.querySelector('.library-group-title')?.textContent?.trim(),
-				[...group.querySelectorAll<HTMLElement>('.library-row')].map(
+				text(group.querySelector('.library-group-title')),
+				[...group.querySelectorAll<HTMLElement>('.library-tile')].map(
 					(row) =>
 						`${row.dataset.testid?.replace('arts-library-', '')}: ${row.querySelector('.library-status')?.textContent}`
 				)
@@ -187,13 +190,13 @@ describe('ArtsScroll', () => {
 		try {
 			await page.getByTestId('arts-disciple-lan').click();
 			expect(groups()).toEqual([
-				['Palm arts, for Sister Lan', ['stone_palm: Select', 'cotton_palm: Equipped']],
+				['掌 Palm arts', ['stone_palm: Select', 'cotton_palm: Equipped']],
 				[
-					'Internal arts, for everyone',
+					'Internal arts',
 					['sect_breathing: Select', 'iron_body: Select', 'flowing_cloud_steps: Equipped']
 				],
 				[
-					'Arts of other weapons',
+					'Other weapons',
 					[
 						'sect_sword_form: Sword, for Initiate',
 						'pine_wind_sword: Sword, for Initiate',
@@ -211,7 +214,7 @@ describe('ArtsScroll', () => {
 
 			await page.getByTestId('arts-disciple-lu').click();
 			expect(groups()[0]).toEqual([
-				'Sabre arts, for Senior Brother Lu',
+				'刀 Sabre arts',
 				['flowing_water_sabre: Equipped', 'breaking_sabre: Select']
 			]);
 		} finally {
@@ -232,8 +235,10 @@ describe('ArtsScroll', () => {
 			expect(host.querySelector('[data-testid="arts-equip"]')).toBeNull();
 
 			await page.getByTestId('arts-disciple-lan').click();
-			await page.getByTestId('arts-library-cotton_palm').click();
-			expect(host.querySelector('[data-testid="arts-equip"]')).not.toBeNull();
+			await page.getByTestId('arts-change-external').click();
+			expect(preview.dataset.artId).toBe('cotton_palm');
+			expect(preview.textContent).not.toContain('Only Sister Lan can use this art.');
+			expect(host.querySelector('[data-testid="arts-equipped"]')).not.toBeNull();
 		} finally {
 			await view.unmount();
 			host.remove();
@@ -318,9 +323,7 @@ describe('ArtsScroll', () => {
 			await expect
 				.element(page.getByTestId('arts-preview'))
 				.toHaveAttribute('data-art-id', 'iron_body');
-			const values = [...preview.querySelectorAll('.stats dd')].map((cell) =>
-				cell.textContent?.trim()
-			);
+			const values = [...preview.querySelectorAll('.stats .stat-value')].map(text);
 			expect(values).toEqual([
 				String(ironBody.sheet.maxHealth),
 				String(ironBody.sheet.maxQi),
@@ -328,7 +331,14 @@ describe('ArtsScroll', () => {
 				String(ironBody.sheet.agility),
 				String(ironBody.sheet.movement)
 			]);
-			expect(preview.textContent).toContain(`${ironBody.sheet.qiRegen}`);
+			// Less qi than Lan has now, and hits that hurt less; what the art leaves alone is not listed.
+			expect(text(preview.querySelector('.stats [data-stat="maxQi"] .stat-note'))).toBe(
+				`${ironBody.sheet.maxQi - lan.sheet.maxQi}`
+			);
+			expect([...preview.querySelectorAll('.passive-stats .stat-chip')].map(text)).toEqual([
+				`Qi regen ${ironBody.sheet.qiRegen}`,
+				`Damage taken ${ironBody.sheet.damageTakenPercent}%`
+			]);
 			await page.getByTestId('arts-equip').click();
 			expect(onEquip).toHaveBeenLastCalledWith('lan', 'iron_body');
 			expect(
@@ -345,64 +355,114 @@ describe('ArtsScroll', () => {
 			artsSnapshot({ roster: FULL_ROSTER, seen: ['sect_sword_form'] })
 		);
 		try {
-			expect(
-				host.querySelector('[data-testid="arts-library-sect_sword_form"] .new-pill')
-			).toBeNull();
-			expect(host.querySelector('[data-testid="arts-library-iron_body"] .new-pill')).not.toBeNull();
+			expect(host.querySelector('[data-testid="arts-new-sect_sword_form"]')).toBeNull();
+			expect(host.querySelector('[data-testid="arts-new-iron_body"]')).not.toBeNull();
 			await page.getByTestId('arts-library-iron_body').click();
 			expect(onInspect).toHaveBeenCalledWith('iron_body');
 			// Internal arts are open to everyone, so the preview names who practises one today.
 			expect(host.querySelector('[data-testid="arts-preview"]')?.textContent).toContain(
 				'Practised by Senior Brother Lu, Brother Shi'
 			);
-			expect(host.querySelector('[data-testid="arts-library-iron_body"] .new-pill')).not.toBeNull();
+			expect(host.querySelector('[data-testid="arts-new-iron_body"]')).not.toBeNull();
 
 			await view.rerender({
 				arts: artsSnapshot({ roster: FULL_ROSTER, seen: ['sect_sword_form', 'iron_body'] })
 			});
-			expect(host.querySelector('[data-testid="arts-library-iron_body"] .new-pill')).toBeNull();
-			expect(
-				host.querySelector('[data-testid="arts-library-monk_staff"] .new-pill')
-			).not.toBeNull();
+			expect(host.querySelector('[data-testid="arts-new-iron_body"]')).toBeNull();
+			expect(host.querySelector('[data-testid="arts-new-monk_staff"]')).not.toBeNull();
 		} finally {
 			await view.unmount();
 			host.remove();
 		}
 	});
 
-	it('shows the candidate preview before any equip with a dashed cinnabar border', async () => {
+	it('marks the equipped art and offers Equip only for another one', async () => {
 		const { view, host, onEquip } = mount(artsSnapshot());
 		try {
 			const preview = host.querySelector<HTMLElement>('[data-testid="arts-preview"]')!;
-			expect(preview).not.toBeNull();
-			expect(preview.textContent).toContain('Choose an art');
-			expect(getComputedStyle(preview).borderStyle).toBe('dashed');
-			expect(getComputedStyle(preview).borderTopColor).toBe('rgb(168, 44, 34)');
+			expect(text(host.querySelector('[data-testid="arts-equipped"]'))).toBe('Equipped');
 			expect(host.querySelector('[data-testid="arts-equip"]')).toBeNull();
 
-			await page.getByTestId('arts-library-sect_sword_form').click();
+			await page.getByTestId('arts-library-pine_wind_sword').click();
 			await expect
 				.element(page.getByTestId('arts-preview'))
-				.toHaveAttribute('data-art-id', 'sect_sword_form');
-			expect(preview.textContent).toContain('Sword Cut');
-			expect(host.querySelector('[data-testid="arts-equip"]')).not.toBeNull();
+				.toHaveAttribute('data-art-id', 'pine_wind_sword');
+			expect(preview.textContent).toContain('Needles on Snow');
+			expect(host.querySelector('[data-testid="arts-equipped"]')).toBeNull();
 			await page.getByTestId('arts-equip').click();
-			expect(onEquip).toHaveBeenCalledWith('hero', 'sect_sword_form');
-			expect(host.querySelector('[data-testid="arts-preview"]')).not.toBeNull();
+			expect(onEquip).toHaveBeenCalledExactlyOnceWith('hero', 'pine_wind_sword');
+			// The button goes away once the art is equipped, so focus moves on before that.
+			expect(document.activeElement).toBe(
+				host.querySelector('[data-testid="arts-library-pine_wind_sword"]')
+			);
 		} finally {
 			await view.unmount();
 			host.remove();
 		}
 	});
 
-	it('renders a diagram in every current and candidate move card with real costs', async () => {
+	it('opens a slot on its own art with only the arts that fit it', async () => {
+		const { view, host } = mount(artsSnapshot());
+		try {
+			await page.getByTestId('arts-change-internal').click();
+			await expect
+				.element(page.getByTestId('arts-preview'))
+				.toHaveAttribute('data-art-id', 'sect_breathing');
+			expect(host.querySelectorAll('[data-category="external"]')).toHaveLength(0);
+			await page.getByTestId('arts-change-internal').click();
+			await expect
+				.element(page.getByTestId('arts-preview'))
+				.toHaveAttribute('data-art-id', 'sect_sword_form');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it("gives a move its own picture, never a copy of its art's icon", async () => {
+		const { view, host } = mount(artsSnapshot({ roster: FULL_ROSTER }));
+		try {
+			expect(host.querySelectorAll('.move-picture')).toHaveLength(3);
+			await page.getByTestId('arts-library-monk_staff').click();
+			expect(host.querySelectorAll('.move-card')).toHaveLength(3);
+			expect(host.querySelectorAll('.move-picture')).toHaveLength(0);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('names every icon and number for the pointer and for a screen reader', async () => {
+		const { view, host } = mount(artsSnapshot({ roster: FULL_ROSTER }));
+		try {
+			await page.getByTestId('arts-library-cotton_palm').click();
+			const card = host.querySelector('[data-testid="arts-move-melting_snow"]')!;
+			expect([...card.querySelectorAll('.stat-chip')].map(text)).toEqual([
+				'Base damage 22',
+				'Qi cost 45',
+				'Qi drained 20'
+			]);
+			for (const chip of host.querySelectorAll<HTMLElement>('.stat-chip')) {
+				expect(chip.title).toBe(text(chip.querySelector('.sr-only')));
+			}
+			await page.getByTestId('arts-library-breaking_sabre').click();
+			expect(
+				text(
+					host.querySelector('[data-testid="arts-move-cleave_armour"] [data-stat="ignoreGuard"]')
+				)
+			).toBe('ignores Guard');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('renders a diagram in every move card with real costs', async () => {
 		const arts = artsSnapshot({ roster: FULL_ROSTER });
 		const { view, host } = mount(arts);
 		const darts = arts.library.external.find((entry) => entry.artId === 'willow_darts')!.moves;
 		try {
-			expect(host.querySelectorAll('[data-testid="arts-external-card"] .move-card')).toHaveLength(
-				3
-			);
+			expect(host.querySelectorAll('.move-card')).toHaveLength(3);
 			for (const card of host.querySelectorAll('.move-card')) {
 				expect(card.querySelectorAll('.move-diagram')).toHaveLength(1);
 				expect(card.querySelector('figcaption')?.textContent).toContain('North is up');
@@ -422,9 +482,7 @@ describe('ArtsScroll', () => {
 					expect(slot.textContent).toContain(`Range ${move.targeting.range}`);
 				}
 				const card = slot.closest<HTMLElement>('.move-card')!;
-				expect(card.querySelector('.move-cost')?.textContent).toBe(
-					move.qiCost === 0 ? 'No qi' : `${move.qiCost} qi`
-				);
+				expect(text(card.querySelector('[data-stat="qiCost"]'))).toBe(`Qi cost ${move.qiCost}`);
 			}
 			const dartCaption = host.querySelector(
 				'[data-testid="arts-preview"] [data-testid="arts-move-diagram-twin_darts"] figcaption'
@@ -443,7 +501,7 @@ describe('ArtsScroll', () => {
 			expect(host.querySelector('[aria-label="Joined disciples"]')).not.toBeNull();
 			expect(host.querySelector('[aria-label="Sect library"]')).not.toBeNull();
 			expect(host.querySelector('[data-testid="arts-preview"]')?.getAttribute('aria-label')).toBe(
-				'Candidate preview'
+				'Selected art'
 			);
 			expect(host.querySelectorAll('button').length).toBeGreaterThan(0);
 			for (const button of host.querySelectorAll('button')) {
@@ -466,10 +524,10 @@ describe('ArtsScroll', () => {
 		const { view } = mount(artsSnapshot({ roster: FULL_ROSTER }), host);
 		try {
 			await page.getByTestId('arts-disciple-mei').click();
-			await page.getByTestId('arts-library-willow_darts').click();
+			await page.getByTestId('arts-library-flying_locust_stones').click();
 			await expect
 				.element(page.getByTestId('arts-preview'))
-				.toHaveAttribute('data-art-id', 'willow_darts');
+				.toHaveAttribute('data-art-id', 'flying_locust_stones');
 			const sheet = host.querySelector<HTMLElement>('.sheet')!.getBoundingClientRect();
 			for (const id of ['arts-preview', 'arts-equip']) {
 				const box = host
@@ -563,8 +621,6 @@ describe('ArtsScroll mastery', () => {
 
 	const byId = (host: HTMLElement, id: string) =>
 		host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
-	const text = (element: Element | null) =>
-		element?.textContent?.replaceAll(/\s+/g, ' ').trim() ?? '';
 	const stages = (host: HTMLElement) =>
 		[...host.querySelectorAll<HTMLElement>('[data-testid="arts-preview"] .stage')].map(
 			(stage) => `${stage.dataset.status}: ${text(stage)}`
@@ -575,15 +631,16 @@ describe('ArtsScroll mastery', () => {
 		try {
 			await userEvent.click(byId(host, 'arts-library-sect_sword_form'));
 			expect(stages(host)).toEqual([
-				'reached: 入门 Novice Reached All three moves, as written in the manual',
-				'next: 小成 Adept Next, 40 Every move deals 10% more damage',
-				'locked: 大成 Master Later, 100 Piercing Thrust reaches a third cell'
+				'reached: 入门 Novice Novice Reached All three moves, as written in the manual',
+				'next: 小成 Adept Adept Next, 40 Every move deals 10% more damage',
+				'locked: 大成 Master Master Later, 100 Piercing Thrust reaches a third cell'
 			]);
-			// What Adept changes is damage, so no cell is marked and no note explains one.
+			// What Adept changes is damage, so no cell is marked.
 			expect(host.querySelector('[data-mark="added"]')).toBeNull();
-			expect(byId(host, 'arts-added-note')).toBeNull();
+			expect(text(byId(host, 'arts-next-gain'))).toBe('Every move deals 10% more damage');
 
-			expect(text(byId(host, 'arts-raise'))).toBe('Raise to Adept for 40');
+			expect(text(byId(host, 'arts-raise'))).toBe('Raise 修 40');
+			expect(byId(host, 'arts-raise').getAttribute('aria-label')).toBe('Raise to Adept for 40');
 			await userEvent.click(byId(host, 'arts-raise'));
 			expect(onRaiseArt).toHaveBeenCalledExactlyOnceWith('sect_sword_form', 1);
 			// Focus leaves the button, so a held Enter cannot buy the stage after it unseen.
@@ -617,15 +674,11 @@ describe('ArtsScroll mastery', () => {
 			)!;
 			expect(thrust.querySelectorAll('[data-mark="added"]')).toHaveLength(1);
 			expect(thrust.textContent).toContain('17 base damage +10%');
-			expect(text(byId(host, 'arts-added-note'))).toBe('The dashed red cell is what Master adds.');
-			// The disciple's own card shows today's moves without the hint about the next stage.
-			expect(
-				host.querySelector('[data-testid="arts-external-card"] [data-mark="added"]')
-			).toBeNull();
+			expect(text(byId(host, 'arts-next-gain'))).toBe('Piercing Thrust reaches a third cell');
 
 			const raise = byId(host, 'arts-raise');
 			expect(raise.disabled).toBe(true);
-			expect(text(raise)).toBe('Master needs 100, the sect has 50');
+			expect(raise.title).toBe('Master needs 100, the sect has 50');
 		} finally {
 			await view.unmount();
 			host.remove();
@@ -640,7 +693,7 @@ describe('ArtsScroll mastery', () => {
 			await userEvent.click(byId(host, 'arts-library-sect_breathing'));
 			expect(stages(host).every((stage) => stage.startsWith('reached: '))).toBe(true);
 			expect(byId(host, 'arts-raise')).toBeNull();
-			expect(byId(host, 'arts-equip')).not.toBeNull();
+			expect(byId(host, 'arts-next-gain')).toBeNull();
 		} finally {
 			await view.unmount();
 			host.remove();
@@ -668,14 +721,14 @@ describe('ArtsScroll mastery', () => {
 		);
 		try {
 			const stage = (artId: string) =>
-				byId(host, `arts-library-${artId}`).querySelector<HTMLElement>('.library-stage')!;
+				byId(host, `arts-library-${artId}`).querySelector<HTMLElement>('.stage-mark')!;
 			expect(text(stage('sect_sword_form'))).toBe('小成 Adept');
 			expect(text(stage('sect_breathing'))).toBe('大成 Master');
 			expect(text(stage('pine_wind_sword'))).toBe('入门 Novice');
 			const colour = (artId: string) => getComputedStyle(stage(artId)).color;
 			expect(colour('sect_sword_form')).toBe(colour('sect_breathing'));
 			expect(colour('sect_sword_form')).not.toBe(colour('pine_wind_sword'));
-			expect(host.textContent).toContain(
+			expect(host.querySelector<HTMLElement>('.stages')!.title).toBe(
 				'Mastery belongs to the sect. Anyone who equips the art fights at its current stage.'
 			);
 		} finally {
@@ -687,15 +740,15 @@ describe('ArtsScroll mastery', () => {
 	it('keeps the whole selected art in view at the smaller reference size', async () => {
 		const host = createHost(1100, 640);
 		const { view } = mount(
-			artsSnapshot({ roster: FULL_ROSTER, mastery: { willow_darts: 1 } }),
+			artsSnapshot({ roster: FULL_ROSTER, mastery: { flying_locust_stones: 1 } }),
 			host
 		);
 		try {
 			await userEvent.click(byId(host, 'arts-disciple-mei'));
-			await userEvent.click(byId(host, 'arts-library-willow_darts'));
+			await userEvent.click(byId(host, 'arts-library-flying_locust_stones'));
 			await expect
 				.element(page.getByTestId('arts-preview'))
-				.toHaveAttribute('data-art-id', 'willow_darts');
+				.toHaveAttribute('data-art-id', 'flying_locust_stones');
 			const sheet = byId(host, 'arts-sheet').getBoundingClientRect();
 			for (const id of ['arts-preview', 'arts-raise', 'arts-equip']) {
 				const box = byId(host, id).getBoundingClientRect();

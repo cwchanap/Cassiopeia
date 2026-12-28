@@ -74,6 +74,15 @@
 	display: none;
 }
 
+.hud-layer .sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 .hud-layer .hanzi {
 	font-family: var(--font-hanzi);
 }
@@ -222,8 +231,8 @@
 }
 .hud-layer .move-diagram-board {
 	display: inline-grid;
-	grid-template-columns: repeat(var(--diagram-columns, 5), 11px);
-	grid-auto-rows: 11px;
+	grid-template-columns: repeat(var(--diagram-columns, 5), var(--diagram-cell, 11px));
+	grid-auto-rows: var(--diagram-cell, 11px);
 	gap: 1px;
 	padding: 3px;
 	border: 1px solid color-mix(in srgb, var(--wood) 32%, transparent);
