@@ -23,7 +23,7 @@ Created with Blender 5.2 and the built-in image-generation tool, September 2026.
 - `../../static/images/wuxia/rice-paper.png`: seamless 1024×1024 rice-paper tile for scroll and dialogue panels.
   The HUD displays the eight cells with CSS; `hud-prompts.txt` preserves both exact prompts.
 - `../../static/audio/battle/music-battle-loop.mp3`, `music-result-loop.mp3`: 60 s seamless battle and result music loops (ElevenLabs Music); prompts, loop points and loudness are in `battle-music-prompts.txt`.
-- `../../static/audio/battle/*.mp3` (all but the `music-` files): 17 battle sound effects (ElevenLabs Sound Effects v3); prompts, lengths and loudness are in `battle-sfx-prompts.txt`.
+- `../../static/audio/battle/*.mp3` (excluding `music-` files) contains 19 battle sound effects. ElevenLabs Sound Effects v3 generated the original 17. OpenAI Sound generated the layers for `seal-point.mp3` and `combined-strike.mp3`. See `battle-sfx-prompts.txt` for prompts, lengths and loudness.
 - `characters/`: anime design sheets for the 16 characters, the input for their 3D models; see
   `characters/README.md` and [Character models](#character-models).
 
