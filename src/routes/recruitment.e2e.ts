@@ -389,6 +389,8 @@ test('recruits Lan for Auntie Qin and keeps her through a reload', async ({ page
 	await advanceFrame(page);
 	await expect(page.getByTestId('arts-overlay')).toBeVisible();
 	await expect(page.getByTestId('arts-disciple-lan')).toBeVisible();
+	// The errand's reward is in the pool, not only in its message.
+	await expect(page.getByTestId('arts-cultivation')).toHaveText('20');
 	await attachHudShot(page, testInfo, 'recruit-arts-lan');
 	await page.keyboard.press('Escape');
 	await advanceFrame(page);
@@ -411,6 +413,7 @@ test('recruits Lan for Auntie Qin and keeps her through a reload', async ({ page
 	await page.keyboard.press('u');
 	await advanceFrame(page);
 	await expect(page.getByTestId('arts-disciple-lan')).toBeVisible();
+	await expect(page.getByTestId('arts-cultivation')).toHaveText('20');
 	await page.keyboard.press('Escape');
 	await advanceFrame(page);
 	await expect(page.getByTestId('arts-overlay')).toHaveCount(0);
