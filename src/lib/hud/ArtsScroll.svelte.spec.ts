@@ -1,7 +1,7 @@
 import { page, userEvent } from 'vitest/browser';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { cloneRoster, FULL_ROSTER } from '$lib/game/simulation/battle';
+import { cloneRoster, FULL_ROSTER, type OpenPoints } from '$lib/game/simulation/battle';
 import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
 import type { ArtId, HudArtsSnapshot } from '$lib/game/simulation/types';
 import ArtsScroll from './ArtsScroll.svelte';
@@ -616,8 +616,8 @@ describe('ArtsScroll meridians', () => {
 			expect(open.textContent!.trim()).toBe('Open point for 20');
 			await userEvent.click(open);
 			expect(onOpenPoint).toHaveBeenCalledExactlyOnceWith('hero', 'pericardium', 1);
-			// The button turns off once the point is open, so focus waits on the chart instead.
-			expect(document.activeElement).toBe(byId(host, 'meridian-point-pericardium-1'));
+			// Focus leaves the button for the point that comes next, so Enter cannot buy it unseen.
+			expect(document.activeElement).toBe(byId(host, 'meridian-point-pericardium-2'));
 		} finally {
 			await view.unmount();
 			host.remove();
@@ -636,6 +636,75 @@ describe('ArtsScroll meridians', () => {
 			expect(open.textContent!.trim()).toBe(label);
 			expect(open.disabled).toBe(true);
 			expect(text(host, 'meridian-change')).toBe(change);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('names the point that opens next, not another locked one', async () => {
+		const { view, host } = await mountMeridians({ cultivation: 100 });
+		try {
+			await userEvent.click(byId(host, 'meridian-point-kidney-2'));
+			expect(text(host, 'meridian-open')).toBe('Open Bubbling Spring first');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('moves on to the next point after opening one, and back to the first after a reset', async () => {
+		const { view, host } = await mountMeridians({ cultivation: 100 });
+		const heroWith = (openPoints: OpenPoints) =>
+			view.rerender({
+				arts: artsSnapshot({
+					cultivation: 100,
+					roster: FULL_ROSTER.map((entry) =>
+						entry.discipleId === 'hero' ? { ...entry, openPoints } : entry
+					)
+				})
+			});
+		try {
+			await userEvent.click(byId(host, 'meridian-point-kidney-0'));
+			await userEvent.click(byId(host, 'meridian-open'));
+			expect(text(host, 'meridian-point-title')).toBe('Bubbling Spring');
+			await heroWith({ kidney: 1 });
+			expect(text(host, 'meridian-point-title')).toBe('Great Ravine');
+			expect(text(host, 'meridian-open')).toBe('Open point for 20');
+
+			await userEvent.click(byId(host, 'meridian-reset'));
+			await heroWith({});
+			expect(text(host, 'meridian-point-title')).toBe('Bubbling Spring');
+			expect(document.activeElement).toBe(byId(host, 'meridian-point-kidney-0'));
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('opens one point per double click', async () => {
+		const { view, host, onOpenPoint } = await mountMeridians({ cultivation: 100 });
+		try {
+			await userEvent.dblClick(byId(host, 'meridian-open'));
+			expect(onOpenPoint).toHaveBeenCalledOnce();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('starts each disciple on a point they can open next', async () => {
+		const roster = GROWN_ROSTER.map((entry) =>
+			entry.discipleId === 'mei' ? { ...entry, openPoints: { conception: 3 } } : entry
+		);
+		const { view, host } = await mountMeridians({ roster });
+		try {
+			// The meridian already begun comes first, then the first one that is not whole.
+			expect(text(host, 'meridian-point-title')).toBe('Inner Pass');
+			await userEvent.click(byId(host, 'arts-disciple-lu'));
+			expect(text(host, 'meridian-point-title')).toBe('Origin Pass');
+			await userEvent.click(byId(host, 'arts-disciple-mei'));
+			expect(text(host, 'meridian-point-title')).toBe('Gate of Life');
 		} finally {
 			await view.unmount();
 			host.remove();

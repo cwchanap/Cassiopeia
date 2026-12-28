@@ -17,16 +17,25 @@
 		onResetPoints: (discipleId: DiscipleId) => void;
 	} = $props();
 
-	let selectedId = $state<MeridianId>('conception');
-	let selectedPoint = $state(0);
+	/** The player's choice; until there is one, the meridian this disciple would continue with. */
+	let pickedId = $state<MeridianId | null>(null);
+	/** Null follows the meridian's next point, so opening one moves on to the one after it. */
+	let pickedPoint = $state<number | null>(null);
 	let chartElement = $state<HTMLElement | null>(null);
 
-	const meridian = $derived(card.meridians.find(({ id }) => id === selectedId)!);
+	const meridian = $derived(
+		card.meridians.find(({ id }) => id === pickedId) ??
+			card.meridians.find(({ openCount, points }) => openCount > 0 && openCount < points.length) ??
+			card.meridians.find(({ openCount }) => openCount === 0) ??
+			card.meridians[0]
+	);
+	const lastPoint = $derived(meridian.points.length - 1);
+	const selectedPoint = $derived(pickedPoint ?? Math.min(meridian.openCount, lastPoint));
 	const point = $derived(meridian.points[selectedPoint]);
 	/** The sheet after opening the selected point; only the next closed point can open. */
 	const nextSheet = $derived(point.status === 'next' ? meridian.nextSheet : null);
 	const canOpen = $derived(point.status === 'next' && cultivation >= point.cost);
-	const completes = $derived(selectedPoint === meridian.points.length - 1);
+	const completes = $derived(selectedPoint === lastPoint);
 
 	const STATS: { key: MeridianStat | 'movement'; label: string }[] = [
 		{ key: 'maxHealth', label: MERIDIAN_STAT_LABELS.maxHealth },
@@ -39,7 +48,7 @@
 	const openLabel = $derived.by(() => {
 		if (point.status === 'open') return t('Already open');
 		if (point.status === 'locked') {
-			return t('Open {point} first', { point: meridian.points[selectedPoint - 1].name });
+			return t('Open {point} first', { point: meridian.points[meridian.openCount].name });
 		}
 		return canOpen
 			? t('Open point for {cost}', { cost: point.cost })
@@ -47,23 +56,32 @@
 	});
 
 	function select(meridianId: MeridianId, index: number): void {
-		selectedId = meridianId;
-		selectedPoint = index;
+		pickedId = meridianId;
+		pickedPoint = index;
 	}
 
-	/** Both actions turn their own button off, so focus moves to the selected point first. */
-	function focusSelected(): void {
-		chartElement?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus();
+	/**
+	 * Both actions can turn their own button off, so focus moves to the point that the meridian
+	 * continues with once the action is done.
+	 */
+	function continueAt(index: number): void {
+		pickedId = meridian.id;
+		pickedPoint = null;
+		chartElement
+			?.querySelector<HTMLButtonElement>(`[data-testid="meridian-point-${meridian.id}-${index}"]`)
+			?.focus();
 	}
 
-	function openPoint(): void {
-		focusSelected();
-		onOpenPoint(card.discipleId, selectedId, selectedPoint);
+	function openPoint(event: MouseEvent): void {
+		// The button offers the next point right away; a double click must not buy that one too.
+		if (event.detail > 1) return;
+		onOpenPoint(card.discipleId, meridian.id, selectedPoint);
+		continueAt(Math.min(selectedPoint + 1, lastPoint));
 	}
 
 	function resetPoints(): void {
-		focusSelected();
 		onResetPoints(card.discipleId);
+		continueAt(0);
 	}
 </script>
 
@@ -93,7 +111,7 @@
 				<MeridianFigure
 					{view}
 					meridians={card.meridians}
-					{selectedId}
+					selectedId={meridian.id}
 					{selectedPoint}
 					onSelect={select}
 				/>

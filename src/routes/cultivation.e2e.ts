@@ -96,10 +96,8 @@ test('earns cultivation, opens a point, keeps it through a reload and fights wit
 	await attachHudShot(page, testInfo, 'cultivation-before-opening');
 	await open.click();
 	await pollFrames(page, pacer, () => amount.textContent()).toBe('10');
-	await expect(health).toHaveText('Health 120');
-	await expect(open).toBeDisabled();
-	// The second point costs 20 and only 10 are left.
-	await page.getByTestId('meridian-point-governing-1').click();
+	// The scroll moves on to the second point, which costs 20 with only 10 left.
+	await expect(health).toHaveText('Health 120 → 130');
 	await expect(open).toHaveText('Needs 20 cultivation');
 	await expect(open).toBeDisabled();
 	await attachHudShot(page, testInfo, 'cultivation-point-open');

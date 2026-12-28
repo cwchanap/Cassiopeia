@@ -86,7 +86,7 @@ export const MERIDIANS: Readonly<Record<MeridianId, Meridian>> = deepFreeze<
 			{ name: 'Yin Valley', hanzi: '阴谷', bonus: 4 }
 		],
 		// The third point completes +10 agility, which is one more movement by the normal rule.
-		description: 'Agility +10 in all, so 1 more move',
+		description: 'Agility +10 in all, so 1 more movement',
 		effect: {}
 	}
 });

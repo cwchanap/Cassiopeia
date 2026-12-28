@@ -165,7 +165,7 @@
 	background-repeat: no-repeat;
 }
 
-/* Items without an atlas cell (manuals) draw a single Hanzi on the same ink medallion. */
+/* Progress marks: a filled dot per open acupoint. */
 .hud-layer .dots {
 	display: inline-flex;
 	gap: 2px;
@@ -183,6 +183,7 @@
 	background: var(--open);
 }
 
+/* Items without an atlas cell (manuals) draw a single Hanzi on the same ink medallion. */
 .hud-layer .item-medallion {
 	display: grid;
 	place-items: center;

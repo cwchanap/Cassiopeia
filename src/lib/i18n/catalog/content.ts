@@ -263,7 +263,7 @@ export const CONTENT: Catalog = {
 		zh: '反擊威力由 50% 升為 75%',
 		ja: '反撃の威力が 50% から 75% に'
 	},
-	'Agility +10 in all, so 1 more move': {
+	'Agility +10 in all, so 1 more movement': {
 		zh: '身法共 +10，移動多一格',
 		ja: '敏捷が計 +10、移動が一歩伸びる'
 	},
