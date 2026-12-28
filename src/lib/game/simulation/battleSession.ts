@@ -2,8 +2,6 @@ import { msg, type Message } from '$lib/i18n/message';
 import {
 	DISCIPLES,
 	ENCOUNTERS,
-	EXTERNAL_ARTS,
-	MOVES,
 	applyBattleCommand,
 	cellWithin,
 	getMoveTargets,
@@ -316,17 +314,16 @@ export function selectBattle(
 		}
 		case 'selectMove': {
 			if (battle.hasActed) return rejected(selection, 'You have already acted this turn');
-			const moveId = EXTERNAL_ARTS[actor.externalArtId].moves[intent.slot];
-			const move = MOVES[moveId];
+			const move = actor.moves[intent.slot];
 			if (actor.qi < move.qiCost) return rejected(selection, 'Not enough qi');
-			const targets = getMoveTargets(battle, moveId);
+			const targets = getMoveTargets(battle, move.id);
 			if (targets.length === 0) return rejected(selection, 'No target in range');
 			const aim = targets[0].aim;
 			return {
 				selection: {
 					mode: 'aim',
 					cursor: { ...aim },
-					moveId,
+					moveId: move.id,
 					aim: { ...aim },
 					facing: actor.facing,
 					confirmed: false

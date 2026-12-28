@@ -1,5 +1,6 @@
 import { DISCIPLES, joinDisciple } from './battle';
 import type { EncounterId } from './battle';
+import { CULTIVATION_REWARDS } from './cultivation';
 import {
 	DASH_MARKERS,
 	QUEST_LINES,
@@ -193,16 +194,18 @@ export function lineStepFor(state: GameState, villagerId: VillagerId): LineStep 
 	return null;
 }
 
-export type LineAdvance = { advanced: boolean; joinedName: string | null };
+export type LineAdvance = { advanced: boolean; joinedName: string | null; cultivation: number };
 
 /**
- * Applies the event to every open line's current step, mutating only `state.questLines` and
- * `state.roster`. Every completing line joins its disciple; the first joined name is enough for
- * the single feedback channel. Callers own the feedback channel.
+ * Applies the event to every open line's current step, mutating only `state.questLines`,
+ * `state.roster` and `state.cultivation`. Every completing line joins its disciple and pays its
+ * errand cultivation; the first joined name is enough for the single feedback channel, which
+ * callers own.
  */
 export function advanceOpenLines(state: GameState, event: QuestEvent): LineAdvance {
 	let advanced = false;
 	let joinedName: string | null = null;
+	let cultivation = 0;
 	for (const line of openQuestLines(state)) {
 		const progress = state.questLines[line.id];
 		const next = advanceSteps(line.steps, progress, event);
@@ -211,12 +214,17 @@ export function advanceOpenLines(state: GameState, event: QuestEvent): LineAdvan
 		}
 		state.questLines[line.id] = next;
 		advanced = true;
-		if (next.stepIndex >= line.steps.length && line.joins) {
+		if (next.stepIndex < line.steps.length) {
+			continue;
+		}
+		cultivation += CULTIVATION_REWARDS.questLine[line.id] ?? 0;
+		if (line.joins) {
 			state.roster = joinDisciple(state.roster, line.joins);
 			joinedName ??= DISCIPLES[line.joins].name;
 		}
 	}
-	return { advanced, joinedName };
+	state.cultivation += cultivation;
+	return { advanced, joinedName, cultivation };
 }
 
 export const FIRST_DAY_CHAIN_TITLE = 'First Day at the Sect';

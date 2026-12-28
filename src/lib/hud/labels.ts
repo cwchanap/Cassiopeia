@@ -1,4 +1,10 @@
-import type { BattleSide, MoveId, Terrain, WeaponId } from '$lib/game/simulation/battle';
+import type {
+	BattleSide,
+	MeridianStat,
+	MoveId,
+	Terrain,
+	WeaponId
+} from '$lib/game/simulation/battle';
 import type { ArtId, ItemId, VillagerId } from '$lib/game/simulation/types';
 
 export const HUD_HANZI_LABELS = {
@@ -9,8 +15,27 @@ export const HUD_HANZI_LABELS = {
 	bag: '行囊',
 	dialogue: '对话',
 	north: '北',
-	manual: '秘'
+	manual: '秘',
+	arts: '武学',
+	meridians: '经脉',
+	cultivation: '修为',
+	cultivationSeal: '修'
 } as const;
+
+/** The stat a meridian raises, and what one of its points adds. */
+export const MERIDIAN_STAT_LABELS: Record<MeridianStat, string> = {
+	maxHealth: 'Health',
+	maxQi: 'Qi',
+	power: 'Power',
+	agility: 'Agility'
+};
+
+export const MERIDIAN_BONUS_LABELS: Record<MeridianStat, string> = {
+	maxHealth: '+{amount} health',
+	maxQi: '+{amount} max qi',
+	power: '+{amount} power',
+	agility: '+{amount} agility'
+};
 
 export const VILLAGER_TITLES: Partial<Record<VillagerId, string>> = {
 	elder_shen: '沈长老',

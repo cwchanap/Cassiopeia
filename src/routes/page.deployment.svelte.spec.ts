@@ -37,6 +37,8 @@ vi.mock('$lib/game/runtime/createGameRuntime', () => ({
 			readManual: () => {},
 			equipArt: () => {},
 			inspectArt: () => {},
+			openPoint: () => {},
+			resetPoints: () => {},
 			equipItem: () => {},
 			assignQuickSlot: () => {}
 		};

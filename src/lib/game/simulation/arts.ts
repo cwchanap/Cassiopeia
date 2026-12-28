@@ -1,5 +1,12 @@
 import { msg, type Message } from '$lib/i18n/message';
 import { EXTERNAL_ARTS, INTERNAL_ARTS, MOVES } from './battle/content';
+import {
+	MERIDIANS,
+	MERIDIAN_POINT_COSTS,
+	openPointCount,
+	spentCultivation
+} from './battle/meridians';
+import type { Meridian } from './battle/meridians';
 import { canUseArt, DISCIPLES, projectAllySheet } from './battle/squadContent';
 import type { DiscipleId, RosterEntry } from './battle/squadContent';
 import type {
@@ -12,6 +19,7 @@ import type {
 	MoveSlot,
 	MoveTargeting
 } from './battle/types';
+import { accept, reject, type CommandResult } from './commandResult';
 import { ITEM_CATALOG } from './items';
 import { MOVE_DIAGRAMS } from './moveDiagrams';
 import type {
@@ -24,6 +32,7 @@ import type {
 	HudArtsPractitioner,
 	HudArtsSheet,
 	HudArtsSnapshot,
+	HudMeridian,
 	ItemDefinition,
 	ItemId,
 	ItemProgress
@@ -38,12 +47,6 @@ export type ArtsProgress = {
 	learnedArtIds: ArtId[];
 	seenArtIds: ArtId[];
 	items: ItemProgress;
-};
-
-/** Command feedback plus whether the mutation was accepted; rejections change nothing. */
-export type ArtsCommandResult = {
-	accepted: boolean;
-	message: Message;
 };
 
 type CatalogArt =
@@ -95,13 +98,15 @@ export function isNewArt(
 
 /**
  * The arts scroll read model: joined cards with current and candidate sheets, plus the known
- * library and its practitioners. Pure projection; every value is copied from the catalogs.
+ * library, its practitioners and the meridian charts. Pure projection; every value is copied
+ * from the catalogs.
  */
 export function createHudArtsSnapshot(
 	roster: readonly RosterEntry[],
 	items: ItemProgress,
 	known: ReadonlySet<ArtId>,
-	seenArtIds: readonly ArtId[]
+	seenArtIds: readonly ArtId[],
+	cultivation: number
 ): HudArtsSnapshot {
 	const knownInternalIds = CATALOG_ART_IDS.filter(
 		(artId): artId is InternalArtId => known.has(artId) && hasOwn(INTERNAL_ARTS, artId)
@@ -122,7 +127,9 @@ export function createHudArtsSnapshot(
 				artId,
 				name: INTERNAL_ARTS[artId].name,
 				sheet: sheetFor({ ...entry, internalArtId: artId }, items)
-			}))
+			})),
+			meridians: Object.values(MERIDIANS).map((meridian) => meridianFor(entry, items, meridian)),
+			cultivationSpent: spentCultivation(entry.openPoints)
 		};
 	});
 
@@ -156,7 +163,7 @@ export function createHudArtsSnapshot(
 		}
 	}
 
-	return { roster: cards, library: { external, internal } };
+	return { cultivation, roster: cards, library: { external, internal } };
 }
 
 const MOVE_SLOTS: readonly MoveSlot[] = ['basic', 'technique', 'finisher'];
@@ -183,8 +190,31 @@ const ART_DESCRIPTIONS: Readonly<Record<ArtId, string>> = {
 };
 
 function sheetFor(entry: RosterEntry, items: ItemProgress): HudArtsSheet {
-	const sheet = projectAllySheet(entry, items);
-	return { ...sheet, ...passiveOf(INTERNAL_ARTS[entry.internalArtId]) };
+	const { passives, ...stats } = projectAllySheet(entry, items);
+	const { qiRegen, gatherBonus, damageTakenPercent, moveBonus } = passives;
+	return { ...stats, qiRegen, gatherBonus, damageTakenPercent, moveBonus };
+}
+
+function meridianFor(entry: RosterEntry, items: ItemProgress, meridian: Meridian): HudMeridian {
+	const { id, name, hanzi, stat, description, points } = meridian;
+	const openCount = openPointCount(entry.openPoints, id);
+	return {
+		id,
+		name,
+		hanzi,
+		stat,
+		description,
+		openCount,
+		points: points.map((point, index) => ({
+			...point,
+			cost: MERIDIAN_POINT_COSTS[index],
+			status: index < openCount ? 'open' : index === openCount ? 'next' : 'locked'
+		})),
+		nextSheet:
+			openCount < points.length
+				? sheetFor({ ...entry, openPoints: { ...entry.openPoints, [id]: openCount + 1 } }, items)
+				: null
+	};
 }
 
 function passiveOf(art: InternalArtDefinition): HudArtsPassive {
@@ -255,7 +285,7 @@ function targetingText(targeting: MoveTargeting): Message {
 }
 
 /** Reads one owned manual: learns its art and consumes exactly one copy. Never equips. */
-export function readManual(progress: ArtsProgress, itemId: ItemId): ArtsCommandResult {
+export function readManual(progress: ArtsProgress, itemId: ItemId): CommandResult {
 	const item: ItemDefinition | undefined = ITEM_CATALOG[itemId];
 	if (!item) {
 		return reject('Unknown manual');
@@ -292,7 +322,7 @@ export function equipArt(
 	progress: ArtsProgress,
 	discipleId: DiscipleId,
 	artId: ArtId
-): ArtsCommandResult {
+): CommandResult {
 	const index = progress.roster.findIndex((entry) => entry.discipleId === discipleId);
 	if (index < 0) {
 		return reject(
@@ -333,7 +363,7 @@ export function equipArt(
 }
 
 /** Marks a known art seen so its New badge clears; a repeat stays silent and writes nothing. */
-export function inspectArt(progress: ArtsProgress, artId: ArtId): ArtsCommandResult {
+export function inspectArt(progress: ArtsProgress, artId: ArtId): CommandResult {
 	const found = findArt(artId);
 	if (!found) {
 		return reject('Unknown art');
@@ -367,12 +397,4 @@ function artName(artId: ArtId): string {
 
 function hasOwn(catalog: object, key: string): boolean {
 	return Object.prototype.hasOwnProperty.call(catalog, key);
-}
-
-function accept(message: Message): ArtsCommandResult {
-	return { accepted: true, message };
-}
-
-function reject(message: Message): ArtsCommandResult {
-	return { accepted: false, message };
 }

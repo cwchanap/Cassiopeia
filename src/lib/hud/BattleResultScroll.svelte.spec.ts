@@ -40,6 +40,26 @@ function resultBattle(outcome: 'victory' | 'defeat' = 'victory'): HudBattle {
 }
 
 describe('BattleResultScroll', () => {
+	it.each([
+		{ name: 'a victory that paid cultivation', cultivation: 20, text: 'Cultivation +20' },
+		{ name: 'a defeat, which pays none', cultivation: undefined, text: undefined }
+	])('shows the cultivation of $name', async ({ cultivation, text }) => {
+		const host = createHudHost(1180, 720);
+		const battle = resultBattle(cultivation ? 'victory' : 'defeat');
+		battle.result!.cultivation = cultivation;
+		const view = render(BattleResultScroll, {
+			target: host,
+			props: { battle, isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+		try {
+			const row = host.querySelector('[data-testid="battle-result-cultivation"]');
+			expect(row?.querySelector('.reward-copy')?.textContent?.trim()).toBe(text);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('shows the real outcome, rounds, reward and quest update over a dim board', async () => {
 		const host = createHudHost(1180, 720);
 		const view = render(BattleResultScroll, {

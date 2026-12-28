@@ -54,6 +54,8 @@ export type VillagerContent = {
 	questLines: string[];
 	/** Offered at the village post once the first-day quest is complete. */
 	practiceLines?: string[];
+	/** Said instead of the ambient lines once the first-day quest is complete; starts nothing. */
+	afterFirstDayLines?: string[];
 	ambientLines: string[];
 };
 
@@ -87,6 +89,7 @@ export const VILLAGERS: VillagerContent[] = [
 			'Good. From today you train beneath this roof.',
 			'The gate markers on the north road come first — dash through all three in order.'
 		],
+		// CASSIO-29 writes his cultivation lines; they go here as `afterFirstDayLines`.
 		ambientLines: ['The mountain rewards those who keep climbing.']
 	},
 	{

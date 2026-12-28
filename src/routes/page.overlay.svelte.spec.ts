@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
 import { grantItem } from '$lib/game/simulation/items';
-import type { GameOverlay, HudSnapshot } from '$lib/game/simulation/types';
+import type { GameOverlay, GameState, HudSnapshot } from '$lib/game/simulation/types';
 import type { GameRuntime } from '$lib/game/runtime/createGameRuntime';
 import Page from './+page.svelte';
 
@@ -28,14 +28,17 @@ vi.mock('$lib/game/runtime/createGameRuntime', () => ({
 			readManual: (itemId: string) => holder.calls.push(`readManual:${itemId}`),
 			equipArt: (discipleId, artId) => holder.calls.push(`equipArt:${discipleId}:${artId}`),
 			inspectArt: (artId) => holder.calls.push(`inspectArt:${artId}`),
+			openPoint: (discipleId, meridianId, point) =>
+				holder.calls.push(`openPoint:${discipleId}:${meridianId}:${point}`),
+			resetPoints: (discipleId) => holder.calls.push(`resetPoints:${discipleId}`),
 			equipItem: () => {},
 			assignQuickSlot: () => {}
 		};
 	}
 }));
 
-function publishOverlay(overlay: GameOverlay | null): void {
-	const state = createInitialGameState();
+function publishOverlay(overlay: GameOverlay | null, progress: Partial<GameState> = {}): void {
+	const state = { ...createInitialGameState(), ...progress };
 	state.overlay = overlay;
 	holder.publish!(toHudSnapshot(state));
 }
@@ -165,10 +168,12 @@ describe('village overlay modal', () => {
 			await expect.element(page.getByTestId('arts-scroll')).toBeInTheDocument();
 			await expect
 				.poll(() => document.activeElement?.getAttribute('data-testid'))
-				.toBe('arts-close');
+				.toBe('arts-tab-arts');
 
-			await userEvent.keyboard('{Tab}');
-			expect(document.activeElement?.getAttribute('data-testid')).toBe('arts-disciple-hero');
+			for (const next of ['arts-tab-meridians', 'arts-close', 'arts-disciple-hero']) {
+				await userEvent.keyboard('{Tab}');
+				expect(document.activeElement?.getAttribute('data-testid')).toBe(next);
+			}
 		} finally {
 			await view.unmount();
 		}
@@ -190,6 +195,25 @@ describe('village overlay modal', () => {
 				'inspectArt:sect_sword_form',
 				'equipArt:hero:sect_sword_form'
 			]);
+		} finally {
+			await view.unmount();
+		}
+	});
+
+	it('sends an opened point and a reset through the runtime', async () => {
+		const view = render(Page);
+		try {
+			const [hero] = createInitialGameState().roster;
+			publishOverlay('arts', {
+				cultivation: 20,
+				roster: [{ ...hero, openPoints: { conception: 1 } }]
+			});
+			await page.getByTestId('arts-tab-meridians').click();
+			await page.getByTestId('meridian-point-kidney-0').click();
+			await page.getByTestId('meridian-open').click();
+			await page.getByTestId('meridian-reset').click();
+
+			expect(holder.calls).toEqual(['openPoint:hero:kidney:0', 'resetPoints:hero']);
 		} finally {
 			await view.unmount();
 		}

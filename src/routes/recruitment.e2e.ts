@@ -284,6 +284,7 @@ test('recruits Lan for Auntie Qin and keeps her through a reload', async ({ page
 		roster,
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],
+		cultivation: 0,
 		firstWinsClaimed: []
 	};
 	await seedV5(page, progress);
@@ -380,7 +381,7 @@ test('recruits Lan for Auntie Qin and keeps her through a reload', async ({ page
 				.getByTestId('item-feedback')
 				.textContent()
 				.catch(() => null)) ?? ''
-	).toBe(`${DISCIPLES.lan.name} joined the squad`);
+	).toBe(`${DISCIPLES.lan.name} joined the squad · +20 cultivation`);
 
 	// The arts scroll carries the new roster card.
 	await page.getByTestId('scene-host').focus();
@@ -432,6 +433,7 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 		roster: cloneRoster(FULL_ROSTER),
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],
+		cultivation: 0,
 		firstWinsClaimed: []
 	};
 	await seedV5(page, progress);
@@ -643,6 +645,7 @@ test("tracks Mei's errand in the village and captures her post, the next dart an
 		roster: joinDisciple(cloneRoster(DEFAULT_HERO_ROSTER), 'lu'),
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],
+		cultivation: 0,
 		firstWinsClaimed: []
 	};
 	await seedV5(page, progress);

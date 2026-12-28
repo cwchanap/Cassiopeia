@@ -42,6 +42,8 @@
 	--cinnabar-bright: color-mix(in srgb, var(--cinnabar) 30%, var(--paper));
 	--health: #c4402f;
 	--qi: #4fa58f;
+	/* Qi green for text and marks on paper. */
+	--open: #2f7566;
 	--gold: #e9c46a;
 	--wood: #3a2a1c;
 	--font-latin: 'Cormorant Garamond', Georgia, serif;
@@ -164,6 +166,23 @@
 }
 
 /* Items without an atlas cell (manuals) draw a single Hanzi on the same ink medallion. */
+.hud-layer .dots {
+	display: inline-flex;
+	gap: 2px;
+}
+
+.hud-layer .dot {
+	width: 7px;
+	height: 7px;
+	border: 1px solid var(--ink-soft);
+	border-radius: 50%;
+}
+
+.hud-layer .dot.open {
+	border-color: var(--open);
+	background: var(--open);
+}
+
 .hud-layer .item-medallion {
 	display: grid;
 	place-items: center;

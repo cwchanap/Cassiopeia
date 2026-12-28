@@ -38,6 +38,19 @@ describe('dialogueLinesFor', () => {
 		expect(practiceLinesFor(complete, getVillager('elder_shen'))).toBeNull();
 	});
 
+	it('swaps a villager to their after-first-day lines once every quest step is complete', () => {
+		const elder = getVillager('elder_shen');
+		const villager = { ...elder, afterFirstDayLines: ['Later lesson one.', 'Later lesson two.'] };
+		const complete = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
+
+		expect(dialogueLinesFor(complete, villager)).toBe(villager.afterFirstDayLines);
+		expect(dialogueLinesFor({ stepIndex: 1, stepProgress: 0 }, villager)).toBe(
+			villager.ambientLines
+		);
+		// Unlike practice lines, finishing these starts no spar.
+		expect(practiceLinesFor(complete, villager)).toBeNull();
+	});
+
 	it('keeps every other villager on ambient lines after quest completion', () => {
 		const complete = { stepIndex: QUEST_STEPS.length, stepProgress: 0 };
 

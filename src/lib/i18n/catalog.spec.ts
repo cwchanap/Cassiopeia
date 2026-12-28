@@ -58,6 +58,7 @@ const TEXT_KEYS = new Set([
 	'lines',
 	'questLines',
 	'practiceLines',
+	'afterFirstDayLines',
 	'ambientLines'
 ]);
 
@@ -82,6 +83,7 @@ const AUTHORED = authoredText([
 	battle.EXTERNAL_ARTS,
 	battle.MOVES,
 	battle.INTERNAL_ARTS,
+	battle.MERIDIANS,
 	labels.WEAPON_LABELS,
 	labels.ART_ICON,
 	labels.ITEM_ART,
@@ -101,6 +103,9 @@ const DYNAMIC = [
 	HUD_HANZI_LABELS.qi,
 	HUD_HANZI_LABELS.rankSeal,
 	HUD_HANZI_LABELS.north,
+	HUD_HANZI_LABELS.cultivationSeal,
+	...Object.values(labels.MERIDIAN_STAT_LABELS),
+	...Object.values(labels.MERIDIAN_BONUS_LABELS),
 	BATTLE_HANZI_LABELS.victory,
 	BATTLE_HANZI_LABELS.guard,
 	BATTLE_HANZI_LABELS.side,

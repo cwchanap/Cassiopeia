@@ -1,4 +1,4 @@
-import { AI_ARCHETYPES, AI_SHARED_WEIGHTS, EXTERNAL_ARTS, INTERNAL_ARTS, MOVES } from './content';
+import { AI_ARCHETYPES, AI_SHARED_WEIGHTS } from './content';
 import {
 	CARDINAL_FACINGS,
 	affectedCells,
@@ -184,14 +184,11 @@ export function buildActorExcludedThreatMap(
 			movementBudget(hostile),
 			occupied
 		);
-		const qiAfterRegen = Math.min(
-			hostile.maxQi,
-			hostile.qi + INTERNAL_ARTS[hostile.internalArtId].qiRegen
-		);
+		const qiAfterRegen = Math.min(hostile.maxQi, hostile.qi + hostile.passives.qiRegen);
 		const affordableTargeting: MoveTargeting[] = [];
 		const seenTargeting = new Set<string>();
 		for (const slot of MOVE_SLOTS) {
-			const move = MOVES[EXTERNAL_ARTS[hostile.externalArtId].moves[slot]];
+			const move = hostile.moves[slot];
 			if (move.qiCost > qiAfterRegen) {
 				continue;
 			}
@@ -432,9 +429,8 @@ function enumerateActions(
 	ruleCache: BattleRuleCache
 ): BattleCommand[] {
 	const actions: BattleCommand[] = [];
-	const art = EXTERNAL_ARTS[actor.externalArtId];
 	for (const slot of MOVE_SLOTS) {
-		const moveId = art.moves[slot];
+		const moveId = actor.moves[slot].id;
 		for (const target of getMoveTargetsWithRuleCache(state, moveId, ruleCache)) {
 			actions.push({
 				type: 'useMove',
@@ -678,12 +674,11 @@ function cachedClearShot(
 
 /** The longest single-target scan subsumes shorter scans because every single move hits nearer cells. */
 function clearShotTargeting(actor: BattleFighter): readonly MoveTargeting[] {
-	const art = EXTERNAL_ARTS[actor.externalArtId];
 	const targetings: MoveTargeting[] = [];
 	const seenTargeting = new Set<string>();
 	let maximumSingleRange = 0;
 	for (const slot of MOVE_SLOTS) {
-		const targeting = MOVES[art.moves[slot]].targeting;
+		const targeting = actor.moves[slot].targeting;
 		if (targeting.shape === 'single') {
 			maximumSingleRange = Math.max(maximumSingleRange, targeting.range);
 			continue;
@@ -721,10 +716,9 @@ function hasClearShot(
 
 /** Maximum geometrical reach over equipped moves; arc sweeps reach Manhattan distance two. */
 function maximumMoveReach(actor: BattleFighter): number {
-	const art = EXTERNAL_ARTS[actor.externalArtId];
 	let maximum = 0;
 	for (const slot of MOVE_SLOTS) {
-		const targeting = MOVES[art.moves[slot]].targeting;
+		const targeting = actor.moves[slot].targeting;
 		if (targeting.shape === 'single') {
 			maximum = Math.max(maximum, targeting.range);
 		} else if (targeting.shape === 'line') {

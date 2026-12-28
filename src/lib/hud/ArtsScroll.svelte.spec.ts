@@ -9,14 +9,22 @@ import './hud.css';
 
 /** The real projection, not a hand-built fixture; only the roster and seen arts vary. */
 function artsSnapshot(
-	options: { roster?: typeof FULL_ROSTER; seen?: ArtId[]; learned?: ArtId[] } = {}
+	options: {
+		roster?: typeof FULL_ROSTER;
+		seen?: ArtId[];
+		learned?: ArtId[];
+		cultivation?: number;
+	} = {}
 ): HudArtsSnapshot {
 	const state = createInitialGameState(
 		undefined,
 		undefined,
 		options.roster ? cloneRoster(options.roster) : undefined,
 		options.learned ?? [],
-		options.seen
+		options.seen,
+		undefined,
+		undefined,
+		options.cultivation
 	);
 	state.overlay = 'arts';
 	return toHudSnapshot(state).arts!;
@@ -34,11 +42,13 @@ function mount(arts: HudArtsSnapshot, host = createHost()) {
 	const onClose = vi.fn();
 	const onEquip = vi.fn();
 	const onInspect = vi.fn();
+	const onOpenPoint = vi.fn();
+	const onResetPoints = vi.fn();
 	const view = render(ArtsScroll, {
 		target: host,
-		props: { arts, onClose, onEquip, onInspect }
+		props: { arts, onClose, onEquip, onInspect, onOpenPoint, onResetPoints }
 	});
-	return { view, host, onClose, onEquip, onInspect };
+	return { view, host, onClose, onEquip, onInspect, onOpenPoint, onResetPoints };
 }
 
 describe('ArtsScroll', () => {
@@ -541,6 +551,183 @@ describe('ArtsScroll', () => {
 				await view.unmount();
 				host.remove();
 			}
+		}
+	});
+});
+
+describe('ArtsScroll meridians', () => {
+	beforeAll(async () => {
+		await page.viewport(1280, 900);
+	});
+
+	const byId = (host: HTMLElement, id: string) =>
+		host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
+	const text = (host: HTMLElement, id: string) =>
+		byId(host, id).textContent!.replaceAll(/\s+/g, ' ').trim();
+
+	/** The hero as in the mockup: Conception whole and the first Pericardium point open. */
+	const GROWN_ROSTER = FULL_ROSTER.map((entry) =>
+		entry.discipleId === 'hero'
+			? { ...entry, openPoints: { conception: 3, pericardium: 1 } }
+			: entry
+	);
+
+	async function mountMeridians(options: Parameters<typeof artsSnapshot>[0] = {}) {
+		const mounted = mount(artsSnapshot(options));
+		await userEvent.click(byId(mounted.host, 'arts-tab-meridians'));
+		return mounted;
+	}
+
+	it('switches between the two tabs and keeps the shared cultivation in view', async () => {
+		const { view, host } = mount(artsSnapshot({ cultivation: 50 }));
+		try {
+			expect(byId(host, 'arts-tab-arts').getAttribute('aria-pressed')).toBe('true');
+			expect(byId(host, 'arts-sheet')).not.toBeNull();
+			expect(byId(host, 'meridian-chart')).toBeNull();
+			expect(text(host, 'arts-cultivation')).toBe('50');
+
+			await userEvent.click(byId(host, 'arts-tab-meridians'));
+			expect(byId(host, 'arts-tab-meridians').getAttribute('aria-pressed')).toBe('true');
+			expect(byId(host, 'arts-sheet')).toBeNull();
+			expect(byId(host, 'meridian-chart')).not.toBeNull();
+			expect(text(host, 'arts-cultivation')).toBe('50');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('opens the selected point for its cost and shows the stat before and after', async () => {
+		const { view, host, onOpenPoint } = await mountMeridians({
+			roster: GROWN_ROSTER,
+			cultivation: 50
+		});
+		try {
+			await userEvent.click(byId(host, 'meridian-point-pericardium-1'));
+			expect(text(host, 'meridian-point-title')).toBe('Inner Pass');
+			expect(byId(host, 'meridian-point-card').textContent).toContain(
+				'Pericardium meridian, point 2 of 3'
+			);
+			expect(text(host, 'meridian-change')).toBe('Power 13 → 14');
+			expect(text(host, 'meridian-stat-power')).toBe('Power 13 → 14');
+			expect(text(host, 'meridian-stat-maxQi')).toBe('Qi 130');
+
+			const open = byId(host, 'meridian-open');
+			expect(open.textContent!.trim()).toBe('Open point for 20');
+			await userEvent.click(open);
+			expect(onOpenPoint).toHaveBeenCalledExactlyOnceWith('hero', 'pericardium', 1);
+			// The button turns off once the point is open, so focus waits on the chart instead.
+			expect(document.activeElement).toBe(byId(host, 'meridian-point-pericardium-1'));
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it.each([
+		{ point: 'conception-0', label: 'Already open', change: 'Qi +10' },
+		{ point: 'pericardium-2', label: 'Open Inner Pass first', change: 'Power +1' },
+		{ point: 'pericardium-1', label: 'Needs 20 cultivation', change: 'Power 13 → 14' }
+	])('refuses $point with the reason "$label"', async ({ point, label, change }) => {
+		const { view, host } = await mountMeridians({ roster: GROWN_ROSTER, cultivation: 19 });
+		try {
+			await userEvent.click(byId(host, `meridian-point-${point}`));
+			const open = byId(host, 'meridian-open');
+			expect(open.textContent!.trim()).toBe(label);
+			expect(open.disabled).toBe(true);
+			expect(text(host, 'meridian-change')).toBe(change);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('names what the third point also completes', async () => {
+		const { view, host } = await mountMeridians();
+		try {
+			await userEvent.click(byId(host, 'meridian-point-governing-1'));
+			expect(byId(host, 'meridian-point-card').textContent).not.toContain('Take 10% less damage');
+			await userEvent.click(byId(host, 'meridian-point-governing-2'));
+			expect(byId(host, 'meridian-point-card').textContent).toContain('Take 10% less damage');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('shows each disciple their own points and marks the whole meridians', async () => {
+		const { view, host } = await mountMeridians({ roster: GROWN_ROSTER });
+		try {
+			const open = () =>
+				host.querySelectorAll('[data-testid^="meridian-point-"][data-status="open"]').length;
+			expect(open()).toBe(4);
+			expect(byId(host, 'meridian-effect-conception').dataset.done).toBe('true');
+			expect(byId(host, 'meridian-effect-pericardium').dataset.done).toBe('false');
+			expect(byId(host, 'arts-disciple-hero').getAttribute('aria-label')).toBe(
+				'Initiate, 4 of 12 points open'
+			);
+
+			await userEvent.click(byId(host, 'arts-disciple-lu'));
+			expect(open()).toBe(0);
+			expect(text(host, 'meridian-disciple')).toBe('Senior Brother Lu');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('resets the selected disciple and has nothing to reset without open points', async () => {
+		const { view, host, onResetPoints } = await mountMeridians({ roster: GROWN_ROSTER });
+		try {
+			await userEvent.click(byId(host, 'meridian-reset'));
+			expect(onResetPoints).toHaveBeenCalledExactlyOnceWith('hero');
+
+			await userEvent.click(byId(host, 'arts-disciple-lu'));
+			expect(byId(host, 'meridian-reset').disabled).toBe(true);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it.each([
+		{ width: 1600, height: 900 },
+		{ width: 1180, height: 720 },
+		{ width: 960, height: 720 },
+		{ width: 400, height: 860 }
+	])('keeps the twelve labels apart in a $width x $height window', async ({ width, height }) => {
+		await page.viewport(width, height);
+		const allOpen = FULL_ROSTER.map((entry) => ({
+			...entry,
+			openPoints: { conception: 3, governing: 3, pericardium: 3, kidney: 3 }
+		}));
+		// The page's panel takes this much off the window.
+		const host = createHost(Math.min(width - 28, 1180) - 52, height - 130);
+		const { view } = mount(artsSnapshot({ roster: allOpen }), host);
+		try {
+			byId(host, 'arts-tab-meridians').click();
+			await expect.poll(() => byId(host, 'meridian-chart')).not.toBeNull();
+			const chart = byId(host, 'meridian-chart').getBoundingClientRect();
+			const labels = [...host.querySelectorAll<HTMLElement>('.point-label')].map((label) => ({
+				name: label.textContent!.trim(),
+				box: label.getBoundingClientRect()
+			}));
+			expect(labels).toHaveLength(12);
+			for (const [index, { name, box }] of labels.entries()) {
+				expect(box.left, name).toBeGreaterThanOrEqual(chart.left - 1);
+				expect(box.right, name).toBeLessThanOrEqual(chart.right + 1);
+				for (const other of labels.slice(index + 1)) {
+					const apart =
+						box.right <= other.box.left ||
+						other.box.right <= box.left ||
+						box.bottom <= other.box.top + 1 ||
+						other.box.bottom <= box.top + 1;
+					expect(apart, `${name} / ${other.name}`).toBe(true);
+				}
+			}
+		} finally {
+			await view.unmount();
+			host.remove();
 		}
 	});
 });

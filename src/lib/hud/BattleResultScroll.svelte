@@ -4,7 +4,12 @@
 	import { formatReward } from '$lib/game/simulation/items';
 	import type { BattleIntent, HudBattle } from '$lib/game/simulation/types';
 	import type { Attachment } from 'svelte/attachments';
-	import { BATTLE_HANZI_LABELS, ITEM_ART, atlasBackgroundPosition } from './labels';
+	import {
+		BATTLE_HANZI_LABELS,
+		HUD_HANZI_LABELS,
+		ITEM_ART,
+		atlasBackgroundPosition
+	} from './labels';
 
 	let {
 		battle,
@@ -136,6 +141,15 @@
 			>{t(result.rounds === 1 ? '{count} round' : '{count} rounds', { count: result.rounds })}</span
 		>
 
+		{#if result.cultivation}
+			<div class="result-reward" data-testid="battle-result-cultivation">
+				<span class="reward-art" aria-hidden="true"
+					><span class="item-medallion">{t(HUD_HANZI_LABELS.cultivationSeal)}</span></span
+				>
+				<span class="reward-copy">{t('Cultivation +{amount}', { amount: result.cultivation })}</span
+				>
+			</div>
+		{/if}
 		{#each result.rewards as reward, index (index)}
 			{@const rewardArt = ITEM_ART[reward.itemId]}
 			<div class="result-reward" data-testid="battle-result-reward">

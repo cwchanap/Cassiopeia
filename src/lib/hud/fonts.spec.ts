@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ENCOUNTERS } from '$lib/game/simulation/battle';
+import { ENCOUNTERS, MERIDIANS } from '$lib/game/simulation/battle';
 import { QUEST_LINES, QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import worldLayout from '$lib/game/world-layout.json';
 import {
@@ -97,6 +97,24 @@ describe('wuxia hanzi font subset', () => {
 				.flatMap((itemArt) => cjkChars(itemArt.hanzi))
 		];
 		expect(needed).toContain(HUD_HANZI_LABELS.manual);
+		for (const ch of needed) {
+			expect(manifest, `manifest missing ${ch}`).toContain(ch);
+			expect(coverage.has(ch), `subset font missing ${ch}`).toBe(true);
+		}
+	});
+
+	it('covers every meridian, acupoint and scroll tab label', () => {
+		const needed = [
+			HUD_HANZI_LABELS.arts,
+			HUD_HANZI_LABELS.meridians,
+			HUD_HANZI_LABELS.cultivation,
+			HUD_HANZI_LABELS.cultivationSeal,
+			...Object.values(MERIDIANS).flatMap(({ hanzi, points }) => [
+				hanzi,
+				...points.map((point) => point.hanzi)
+			])
+		].flatMap(cjkChars);
+		expect(needed).toContain('膻');
 		for (const ch of needed) {
 			expect(manifest, `manifest missing ${ch}`).toContain(ch);
 			expect(coverage.has(ch), `subset font missing ${ch}`).toBe(true);
