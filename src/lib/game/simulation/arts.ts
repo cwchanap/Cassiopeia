@@ -6,7 +6,7 @@ import {
 	INTERNAL_ARTS,
 	MASTERY_STAGES
 } from './battle/content';
-import { masteryStage, resolveArtMoves, resolveArtNumbers } from './battle/mastery';
+import { masteryStage, resolveArtMoves } from './battle/mastery';
 import type { ArtMastery, MasteryStage } from './battle/mastery';
 import {
 	MERIDIANS,
@@ -35,7 +35,6 @@ import type {
 	HudArtsExternalEntry,
 	HudArtsInternalEntry,
 	HudArtsMoveCard,
-	HudArtsPassive,
 	HudArtsPractitioner,
 	HudArtsSheet,
 	HudArtsSnapshot,
@@ -177,8 +176,7 @@ export function createHudArtsSnapshot(
 				isNew: isNewArt(art.id, known, seenArtIds),
 				practitioners: practitionersFor(roster, art.id),
 				stage,
-				stages: stagesOf(stage, NOVICE_INTERNAL, ADEPT_INTERNAL, art.master.description),
-				passive: passiveOf(art.id, stage)
+				stages: stagesOf(stage, NOVICE_INTERNAL, ADEPT_INTERNAL, art.master.description)
 			});
 		}
 	}
@@ -256,14 +254,6 @@ function meridianFor(
 				? sheetFor({ ...entry, openPoints: { ...entry.openPoints, [id]: openCount + 1 } })
 				: null
 	};
-}
-
-function passiveOf(artId: InternalArtId, stage: MasteryStage): HudArtsPassive {
-	const { maxQi, qiRegen, gatherBonus, damageTakenPercent, moveBonus } = resolveArtNumbers(
-		artId,
-		stage
-	);
-	return { maxQi, qiRegen, gatherBonus, damageTakenPercent, moveBonus };
 }
 
 function practitionersFor(

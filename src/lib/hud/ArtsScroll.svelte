@@ -89,9 +89,14 @@
 		arts.library.external.filter((entry) => entry.weaponId !== card?.weaponId)
 	);
 
+	/** While only internal arts are listed, the panel opens on the internal slot's art. */
+	function showSlotArt(): void {
+		candidateArtId = libraryFilter === 'internal' ? (card?.internalArtId ?? null) : null;
+	}
+
 	function selectDisciple(discipleId: DiscipleId): void {
 		selectedDiscipleId = discipleId;
-		candidateArtId = null;
+		showSlotArt();
 		// The groups are rebuilt around the new weapon, whose arts come first.
 		libraryElement?.scrollTo({ top: 0 });
 	}
@@ -99,7 +104,7 @@
 	/** Shows the slot's art and only the arts that fit the slot; a second press shows all again. */
 	function changeSlot(category: ArtCategory): void {
 		libraryFilter = libraryFilter === category ? null : category;
-		candidateArtId = libraryFilter === 'internal' ? (card?.internalArtId ?? null) : null;
+		showSlotArt();
 	}
 
 	async function selectArt(artId: ArtId): Promise<void> {
@@ -535,6 +540,11 @@
 									</button>
 									<span class="next-gain" data-testid="arts-next-gain"
 										>{t(nextStage.description)}</span
+									>
+								{:else}
+									{@const master = shown.stages[shown.stage]}
+									<span class="next-gain" data-testid="arts-master-gain"
+										>{@render stageMark(master)} {t(master.description)}</span
 									>
 								{/if}
 								{#if shownExternal && shownExternal.weaponId !== card.weaponId}
