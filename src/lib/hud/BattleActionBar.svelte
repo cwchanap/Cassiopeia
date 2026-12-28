@@ -392,7 +392,7 @@
 		white-space: nowrap;
 	}
 	.move-name {
-		max-width: 64px;
+		max-width: 76px;
 		color: var(--paper);
 		font-size: 9px;
 		line-height: 1.1;
