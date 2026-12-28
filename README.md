@@ -83,8 +83,8 @@ checksum. MaShanZheng comes from `google/fonts` `ofl/mashanzheng` at revision
 
 ## Battle audio
 
-Battle sound effects and music loops live in `static/audio/battle/` (17 SFX + 2 music loops; generation prompts in
-`assets/wuxia/battle-music-prompts.txt` and `assets/wuxia/battle-sfx-prompts.txt`). Playback uses the native Web Audio
+`static/audio/battle/` holds 19 sound effects and 2 music loops. The generation prompts are in
+`assets/wuxia/battle-music-prompts.txt` and `assets/wuxia/battle-sfx-prompts.txt`. Playback uses the native Web Audio
 API through `src/lib/game/audio/`: the simulation and renderer stay free of audio code and audio-related DOM listeners,
 and cues (`battleAudioCues.ts`) map battle state and presentation
 notices onto file-stem `SoundId`s. The lazy `AudioContext` unlocks on the first trusted pointer/key input, music loops
