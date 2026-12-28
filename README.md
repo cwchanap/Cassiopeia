@@ -97,7 +97,8 @@ dropped rather than replayed late, and the prepared music loops have an audible 
 
 ## Continuous integration
 
-Three GitHub Actions workflows run on pull requests and pushes to `main`, and can also be run manually:
+Three GitHub Actions workflows run on pushes to `main` and can also be run manually. The first two
+also run on pull requests; **Playwright E2E** does not, because it is slow:
 
 - **Build and lint** runs type checking, Prettier, ESLint, and the production build.
 - **Unit tests** runs both Vitest projects (Node and Chromium) with V8 coverage and uploads
