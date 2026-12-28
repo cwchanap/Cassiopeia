@@ -294,7 +294,7 @@
 	.arts-label {
 		display: grid;
 		gap: 1px;
-		flex: 0 1 72px;
+		flex: 0 1 92px;
 		min-width: 0;
 		margin: 0;
 		color: color-mix(in srgb, var(--paper) 65%, transparent);
