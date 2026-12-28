@@ -1,0 +1,234 @@
+CASSIO-44 anime icons for the martial arts and their moves.
+Generated with Codex CLI (--model gpt-6-luna, model_reasoning_effort=xhigh, built-in image
+generation). Each output is saved unchanged as arts-icons/sheet-<n>.png.
+Image 1 of every prompt: cells 0-7 of static/images/wuxia/ink-icons-battle.png (its top 2048 x 1024).
+Sheet 6 also had sheet-1.png and sheet-4.png attached, in that order.
+
+Cell order is the contract with PAINTED_ARTS and PAINTED_MOVES in src/lib/hud/labels.ts; do not
+reorder without updating it.
+
+Arts atlas (static/images/wuxia/ink-icons-arts.png, 4 x 11 cells of 256 px), sheet/tile in brackets,
+tiles counted from 1, left to right and top to bottom:
+   0 Pine Wind Sword [1/1]
+   1 Flowing Water Sabre [6/1]
+   2 Breaking Sabre [1/3]
+   3 Flying Locust Stones [6/3]
+   4 Drifting Wind Staff [1/5]
+   5 Cotton Palm [1/6]
+   6 Vanguard Spear [1/7]
+   7 Wandering Dragon Spear [1/8]
+   8 Still Lake Method [1/9]
+   9 Needles on Snow [2/1]
+  10 Wind Through Pines [2/2]
+  11 Roar of the Pines [2/3]
+  12 Drawn Blade [2/4]
+  13 Cut the Stream [2/5]
+  14 Cross the River [2/6]
+  15 Split the Hill [2/7]
+  16 Cleave Armour [2/8]
+  17 Sweep the Field [2/9]
+  18 Dart Toss [3/1]
+  19 Twin Darts [3/2]
+  20 Falling Willow [3/3]
+  21 Testing Stone [3/4]
+  22 Flying Locust [3/5]
+  23 String of Stones [3/6]
+  24 Staff Sweep [3/7]
+  25 Crossing Staff [3/8]
+  26 Whirling Staff [3/9]
+  27 Part the Grass [4/1]
+  28 Face the Wind [6/7]
+  29 Returning Wind [6/4]
+  30 Palm Strike [4/4]
+  31 Iron Palm [4/5]
+  32 Stone Breaker [4/6]
+  33 Brushing Willow [4/7]
+  34 Silk Winding [4/8]
+  35 Melting Snow [4/9]
+  36 Lift the Curtain [5/1]
+  37 Long Drive [5/2]
+  38 Break the Ranks [5/3]
+  39 Probe the Sea [5/4]
+  40 Pierce the Clouds [5/5]
+  41 Tail Sweep [5/6]
+  42-43 plain cream
+
+Unused tiles: 1/2 and 1/4 looked too much like Cut the Stream and String of Stones, 4/2 too much like
+Drifting Wind Staff and 4/3 too much like Whirling Staff, so sheet 6 repaints those four. Sheet 5
+tiles 7-9 and sheet 6 tiles 2, 5, 6, 8 and 9 are alternatives that were not needed.
+
+Runtime preparation: python3 scripts/build_battle_art_atlases.py from the repository root (needs
+Python 3.10 or newer and Pillow). It flattens the painted background to #F1E8D5, finds each icon and
+scales it to fill the round HUD mask.
+
+=== Sheet 1 ===
+
+Use your built-in image generation tool to create ONE new image from the brief below, with the attached image as style reference. Generate it exactly once, then stop. Do not write code, do not edit files, do not draw it with SVG or a script.
+
+Brief:
+A square 1:1 sprite sheet of nine game skill icons for a bright anime wuxia adventure game. Exactly THREE columns and THREE rows of equal square tiles, one icon in each tile, centred at 1/6, 1/2 and 5/6 of the width and height.
+
+Style: match the attached icon sheet exactly. Crisp thin dark-brown outlines, clean two-tone anime cel shading with hard-edged shadows, bright clear colours, small white highlights. The attached sheet is ONLY a style reference: do not copy its subjects or its 4 x 2 layout. No ink wash, no brush texture, no paper grain, no realistic rendering.
+
+Background: one completely flat solid pale cream, #F1E8D5, the same in all nine tiles, edge to edge. No gradient, no scenery behind the subject except what a tile asks for, no shadow on the ground.
+
+Composition: every icon is one bold simple subject that fills about 80 percent of its tile and stays inside a circle centred in the tile, because each tile is cropped to a circle. Tile corners stay empty cream. Wide clear cream gap between neighbours, nothing crosses into the next tile. Large thick shapes and few small details, so each icon still reads at 24 pixels. Weapons are drawn thicker and shorter than in life.
+
+Never include: text, letters, numbers, Chinese characters, signatures, frames, borders, circles drawn around icons, grid lines, faces or whole people. The mood is calm, elegant and heroic.
+
+The nine tiles:
+Nine different martial arts, each with its own silhouette and its own main colour.
+- TOP LEFT, Pine Wind Sword: a slim straight double-edged Chinese jian with a bright silver blade, brass guard and dark green grip, pointing diagonally up to the right, with many deep green pine needles and one small pine sprig streaming past it on the wind.
+- TOP CENTRE, Flowing Water Sabre: a clearly CURVED single-edged Chinese sabre (dao) with a round brass guard and blue-wrapped grip, encircled by one thick swirling ribbon of bright blue water with white foam edges.
+- TOP RIGHT, Breaking Sabre: a very BROAD heavy single-edged sabre standing upright, point up, wide steel blade, gold guard and short dark red grip, in front of a big grey cracked stone slab.
+- MIDDLE LEFT, Flying Locust Stones: exactly three large round smooth grey pebbles flying up to the right, each with short amber speed lines behind it.
+- MIDDLE CENTRE, Drifting Wind Staff: a pale yellow-green BAMBOO staff with clear bamboo joints, lying HORIZONTAL across the tile with a slight tilt, pale mint wind curls and a few green bamboo leaves blowing along it.
+- MIDDLE RIGHT, Cotton Palm: a relaxed open hand, fingers softly spread and pointing up, seen from the side of the palm, with a long soft white silk ribbon flowing loosely around the wrist and fingers. Pale lavender shadows on the silk. Gentle, no burst, no sparks.
+- BOTTOM LEFT, Vanguard Spear: a spear pointing STRAIGHT UP, large bright steel leaf-shaped spearhead at the top, a big full bright red horsehair tassel right under it, dark wooden shaft.
+- BOTTOM CENTRE, Wandering Dragon Spear: a spear placed diagonally with a small green jade Chinese dragon coiled around the shaft, the dragon large and clear with gold horns and mane.
+- BOTTOM RIGHT, Still Lake Method: a calm round deep-blue lake seen from slightly above, one single ripple ring and a bright pale-yellow full moon reflected in the middle, a thin rim of small rocks and reeds around it.
+
+=== Sheet 2 ===
+
+Use your built-in image generation tool to create ONE new image from the brief below, with the attached image as style reference. Generate it exactly once, then stop. Do not write code, do not edit files, do not draw it with SVG or a script.
+
+Brief:
+A square 1:1 sprite sheet of nine game skill icons for a bright anime wuxia adventure game. Exactly THREE columns and THREE rows of equal square tiles, one icon in each tile, centred at 1/6, 1/2 and 5/6 of the width and height.
+
+Style: match the attached icon sheet exactly. Crisp thin dark-brown outlines, clean two-tone anime cel shading with hard-edged shadows, bright clear colours, small white highlights. The attached sheet is ONLY a style reference: do not copy its subjects or its 4 x 2 layout. No ink wash, no brush texture, no paper grain, no realistic rendering.
+
+Background: one completely flat solid pale cream, #F1E8D5, the same in all nine tiles, edge to edge. No gradient, no scenery behind the subject except what a tile asks for, no shadow on the ground.
+
+Composition: every icon is one bold simple subject that fills about 80 percent of its tile and stays inside a circle centred in the tile, because each tile is cropped to a circle. Tile corners stay empty cream. Wide clear cream gap between neighbours, nothing crosses into the next tile. Large thick shapes and few small details, so each icon still reads at 24 pixels. Weapons are drawn thicker and shorter than in life.
+
+Never include: text, letters, numbers, Chinese characters, signatures, frames, borders, circles drawn around icons, grid lines, faces or whole people. The mood is calm, elegant and heroic.
+
+The nine tiles:
+Three rows, one martial art in each row. The three tiles of a row share the same weapon and colours and grow from plain (left) to grand (right).
+- TOP ROW, Pine Wind Sword: the same slim straight silver jian with brass guard and dark green grip, deep green pine needles.
+- TOP LEFT, Needles on Snow: the jian pointing straight down, its tip just touching a small smooth mound of white-blue snow, a few green pine needles lying on the snow.
+- TOP CENTRE, Wind Through Pines: the jian flying horizontally to the right between two small stylised green pine trees, one on the left and one on the right, with one pale mint wind trail.
+- TOP RIGHT, Roar of the Pines: the jian upright in front of a great curling wave made of lush green pine branches, like an ocean wave, filling the tile.
+- MIDDLE ROW, Flowing Water Sabre: the same CURVED single-edged Chinese sabre with round brass guard and blue-wrapped grip, bright blue water with white foam.
+- MIDDLE LEFT, Drawn Blade: the curved sabre drawn half out of its dark blue scabbard, placed diagonally, one white glint on the blade. Almost no water, only two drops.
+- MIDDLE CENTRE, Cut the Stream: the curved sabre with one wide bold crescent arc of blue water sweeping around it.
+- MIDDLE RIGHT, Cross the River: the curved sabre held level, pointing right, with a long straight high wave of blue water rushing ahead of it to the right, white foam crest.
+- BOTTOM ROW, Breaking Sabre: the same very BROAD heavy single-edged steel sabre with gold guard and short dark red grip.
+- BOTTOM LEFT, Split the Hill: the broad sabre pointing straight down above a small green and brown hill that is parted in two halves with a clear gap in the middle.
+- BOTTOM CENTRE, Cleave Armour: an empty bronze Chinese breastplate on its own, like a museum piece, with one bold golden crack running down through it. No sabre, or only a small one behind. Nobody wears it.
+- BOTTOM RIGHT, Sweep the Field: the broad sabre with one huge broad golden crescent of light sweeping low over a strip of green grass.
+
+=== Sheet 3 ===
+
+Use your built-in image generation tool to create ONE new image from the brief below, with the attached image as style reference. Generate it exactly once, then stop. Do not write code, do not edit files, do not draw it with SVG or a script.
+
+Brief:
+A square 1:1 sprite sheet of nine game skill icons for a bright anime wuxia adventure game. Exactly THREE columns and THREE rows of equal square tiles, one icon in each tile, centred at 1/6, 1/2 and 5/6 of the width and height.
+
+Style: match the attached icon sheet exactly. Crisp thin dark-brown outlines, clean two-tone anime cel shading with hard-edged shadows, bright clear colours, small white highlights. The attached sheet is ONLY a style reference: do not copy its subjects or its 4 x 2 layout. No ink wash, no brush texture, no paper grain, no realistic rendering.
+
+Background: one completely flat solid pale cream, #F1E8D5, the same in all nine tiles, edge to edge. No gradient, no scenery behind the subject except what a tile asks for, no shadow on the ground.
+
+Composition: every icon is one bold simple subject that fills about 80 percent of its tile and stays inside a circle centred in the tile, because each tile is cropped to a circle. Tile corners stay empty cream. Wide clear cream gap between neighbours, nothing crosses into the next tile. Large thick shapes and few small details, so each icon still reads at 24 pixels. Weapons are drawn thicker and shorter than in life.
+
+Never include: text, letters, numbers, Chinese characters, signatures, frames, borders, circles drawn around icons, grid lines, faces or whole people. The mood is calm, elegant and heroic.
+
+The nine tiles:
+Three rows, one martial art in each row. The three tiles of a row share the same objects and colours and grow from plain (left) to grand (right).
+- TOP ROW, Willow Darts: steel-silver throwing darts with ring pommels and bright red cord grips, fresh green willow leaves, as in the attached sheet.
+- TOP LEFT, Dart Toss: exactly ONE large dart, diagonal, pointing up to the right, one short white motion line.
+- TOP CENTRE, Twin Darts: exactly TWO large darts side by side, parallel, both pointing straight down.
+- TOP RIGHT, Falling Willow: seven small darts pointing down and falling like rain among many green willow leaves and two hanging willow twigs, filling the tile.
+- MIDDLE ROW, Flying Locust Stones: smooth round grey pebbles, amber-gold light.
+- MIDDLE LEFT, Testing Stone: one large grey pebble dropping into still blue water, two clear ripple rings and a small splash.
+- MIDDLE CENTRE, Flying Locust: one large grey pebble in flight with two pairs of long translucent golden wings of light shaped like the wings of a locust, spread wide.
+- MIDDLE RIGHT, String of Stones: exactly FIVE grey pebbles in one curved line like a rising arc, growing larger toward the front, joined by one golden light trail.
+- BOTTOM ROW, Monk Staff: a thick warm-brown wooden staff with wood grain, bright red cord around the middle, jade-green and white motion trails, as in the attached sheet.
+- BOTTOM LEFT, Staff Sweep: the staff held low and nearly level, with one low flat curved jade-green trail beneath it.
+- BOTTOM CENTRE, Crossing Staff: exactly TWO brown staves crossed in a bold X, red cord on each. No trail.
+- BOTTOM RIGHT, Whirling Staff: the staff spinning like a wheel, diagonal in the middle of a full bold jade-green and white circular motion ring that fills the tile.
+
+=== Sheet 4 ===
+
+Use your built-in image generation tool to create ONE new image from the brief below, with the attached image as style reference. Generate it exactly once, then stop. Do not write code, do not edit files, do not draw it with SVG or a script.
+
+Brief:
+A square 1:1 sprite sheet of nine game skill icons for a bright anime wuxia adventure game. Exactly THREE columns and THREE rows of equal square tiles, one icon in each tile, centred at 1/6, 1/2 and 5/6 of the width and height.
+
+Style: match the attached icon sheet exactly. Crisp thin dark-brown outlines, clean two-tone anime cel shading with hard-edged shadows, bright clear colours, small white highlights. The attached sheet is ONLY a style reference: do not copy its subjects or its 4 x 2 layout. No ink wash, no brush texture, no paper grain, no realistic rendering.
+
+Background: one completely flat solid pale cream, #F1E8D5, the same in all nine tiles, edge to edge. No gradient, no scenery behind the subject except what a tile asks for, no shadow on the ground.
+
+Composition: every icon is one bold simple subject that fills about 80 percent of its tile and stays inside a circle centred in the tile, because each tile is cropped to a circle. Tile corners stay empty cream. Wide clear cream gap between neighbours, nothing crosses into the next tile. Large thick shapes and few small details, so each icon still reads at 24 pixels. Weapons are drawn thicker and shorter than in life.
+
+Never include: text, letters, numbers, Chinese characters, signatures, frames, borders, circles drawn around icons, grid lines, faces or whole people. The mood is calm, elegant and heroic.
+
+The nine tiles:
+Three rows, one martial art in each row. The three tiles of a row share the same objects and colours and grow from plain (left) to grand (right).
+- TOP ROW, Drifting Wind Staff: a pale yellow-green BAMBOO staff with clear bamboo joints, pale mint wind, green bamboo leaves.
+- TOP LEFT, Part the Grass: the bamboo staff pointing straight down the middle, parting tall green grass that bends away to the left and to the right.
+- TOP CENTRE, Face the Wind: the bamboo staff pointing to the left, level, with four bold streaming mint wind lines that split around its tip and flow to the right past it.
+- TOP RIGHT, Returning Wind: a thick mint-white wind that curls back into a full ring with bamboo leaves riding on it, the short bamboo staff diagonal in the middle.
+- MIDDLE ROW, Stone Palm: a strong bare hand with an ivory sleeve cuff, amber-gold and stone-grey accents.
+- MIDDLE LEFT, Palm Strike: an open palm in SIDE VIEW, pushing to the right, fingers up, wrist bent, two small amber push arcs in front of it.
+- MIDDLE CENTRE, Iron Palm: an open hand facing the viewer, fingers together, coloured dark IRON GREY like polished metal, with bright steel highlights and a thin amber glow around it.
+- MIDDLE RIGHT, Stone Breaker: a palm pressed on top of a big round grey boulder that splits into two halves with a bright amber light in the gap and a few stone chips.
+- BOTTOM ROW, Cotton Palm: gentle hands with a soft white silk sleeve, pale lavender shadows.
+- BOTTOM LEFT, Brushing Willow: a soft hand reaching in from the left, brushing one hanging green willow branch aside.
+- BOTTOM CENTRE, Silk Winding: a thick white silk ribbon winding in a clear spiral around two open hands that face each other, one above and one below, like holding an invisible ball.
+- BOTTOM RIGHT, Melting Snow: two cupped hands side by side with a warm orange glow, holding a small mound of white snow that melts into clear blue water dripping between the fingers.
+
+=== Sheet 5 ===
+
+Use your built-in image generation tool to create ONE new image from the brief below, with the attached image as style reference. Generate it exactly once, then stop. Do not write code, do not edit files, do not draw it with SVG or a script.
+
+Brief:
+A square 1:1 sprite sheet of nine game skill icons for a bright anime wuxia adventure game. Exactly THREE columns and THREE rows of equal square tiles, one icon in each tile, centred at 1/6, 1/2 and 5/6 of the width and height.
+
+Style: match the attached icon sheet exactly. Crisp thin dark-brown outlines, clean two-tone anime cel shading with hard-edged shadows, bright clear colours, small white highlights. The attached sheet is ONLY a style reference: do not copy its subjects or its 4 x 2 layout. No ink wash, no brush texture, no paper grain, no realistic rendering.
+
+Background: one completely flat solid pale cream, #F1E8D5, the same in all nine tiles, edge to edge. No gradient, no scenery behind the subject except what a tile asks for, no shadow on the ground.
+
+Composition: every icon is one bold simple subject that fills about 80 percent of its tile and stays inside a circle centred in the tile, because each tile is cropped to a circle. Tile corners stay empty cream. Wide clear cream gap between neighbours, nothing crosses into the next tile. Large thick shapes and few small details, so each icon still reads at 24 pixels. Weapons are drawn thicker and shorter than in life.
+
+Never include: text, letters, numbers, Chinese characters, signatures, frames, borders, circles drawn around icons, grid lines, faces or whole people. The mood is calm, elegant and heroic.
+
+The nine tiles:
+Two martial arts in the first two rows. The three tiles of a row share the same weapon and colours and grow from plain (left) to grand (right). The last row holds three extra icons.
+- TOP ROW, Vanguard Spear: a spear with a large bright steel leaf-shaped spearhead, a big full bright red tassel under it and a dark wooden shaft.
+- TOP LEFT, Lift the Curtain: the spear tip coming from the lower left, lifting aside a hanging curtain of round amber and jade beads.
+- TOP CENTRE, Long Drive: the spear level, pointing right in one long straight thrust, with four bold straight red and gold speed lines beside it.
+- TOP RIGHT, Break the Ranks: the spear flying to the right through a row of three round bronze and red shields, which tip aside. Only shields, nobody holds them.
+- MIDDLE ROW, Wandering Dragon Spear: a spear with a steel spearhead, jade-green shaft and gold fittings, jade-green Chinese dragon motifs.
+- MIDDLE LEFT, Probe the Sea: the jade spear pointing down from the upper right, its tip dipping into curling blue sea waves.
+- MIDDLE CENTRE, Pierce the Clouds: the jade spear rising straight up through a ring of big white and pale-blue Chinese clouds, spearhead above the clouds.
+- MIDDLE RIGHT, Tail Sweep: only the long scaled TAIL of a jade-green dragon with a golden fin tuft at the end, sweeping in one wide bold arc across the tile, a pale jade motion trail behind it. No head, no spear.
+- BOTTOM LEFT, spare icon: a calm round deep-blue lake seen from above, one single ripple ring, a pale-yellow full moon reflected in the middle, thin stone rim.
+- BOTTOM CENTRE, spare icon: a very BROAD heavy upright single-edged sabre, gold guard, dark red grip, in front of a big grey cracked stone slab.
+- BOTTOM RIGHT, spare icon: a relaxed open hand, fingers up, a long soft white silk ribbon with pale lavender shadows flowing loosely around it.
+
+=== Sheet 6 ===
+
+Use your built-in image generation tool to create ONE new image from the brief below, with the attached images as references. Generate it exactly once, then stop. Do not write code, do not edit files, do not draw it with SVG or a script.
+
+Brief:
+A square 1:1 sprite sheet of nine game skill icons for a bright anime wuxia adventure game. Exactly THREE columns and THREE rows of equal square tiles, one icon in each tile, centred at 1/6, 1/2 and 5/6 of the width and height.
+
+Style: match the attached images exactly. Crisp thin dark-brown outlines, clean two-tone anime cel shading with hard-edged shadows, bright clear colours, small white highlights. Image 1 is ONLY a style reference: do not copy its subjects or its 4 x 2 layout. Images 2 and 3 show how the blue-gripped sabre, the pebbles, the darts and the yellow-green bamboo staff of this game look: keep these objects the same, but use the new compositions below. No ink wash, no brush texture, no paper grain, no realistic rendering.
+
+Background: one completely flat solid pale cream, #F1E8D5, the same in all nine tiles, edge to edge. No gradient, no scenery behind the subject except what a tile asks for, no shadow on the ground.
+
+Composition: every icon is one bold simple subject that fills about 80 percent of its tile and stays inside a circle centred in the tile, because each tile is cropped to a circle. Tile corners stay empty cream. Wide clear cream gap between neighbours, nothing crosses into the next tile. Large thick shapes and few small details, so each icon still reads at 24 pixels. Weapons are drawn thicker and shorter than in life.
+
+Never include: text, letters, numbers, Chinese characters, signatures, frames, borders, circles drawn around icons, grid lines, faces or whole people. The mood is calm, elegant and heroic.
+
+The nine tiles:
+- TOP LEFT, Flowing Water Sabre A: the curved sabre standing UPRIGHT in the middle, point up, blue grip at the bottom, with one thick ribbon of bright blue water winding around the blade three times like a spiral staircase. No wave on the sides.
+- TOP CENTRE, Flowing Water Sabre B: the curved sabre upright, point down, in front of a full round disc of swirling blue water with a white foam rim, like a round shield of water.
+- TOP RIGHT, Flying Locust Stones: exactly three large round grey pebbles of the SAME size, in a tight triangle group (one in front on the right, two behind on the left), flying to the right, each with two bold short amber speed lines on its left side.
+- MIDDLE LEFT, Returning Wind A: one very thick mint-green ribbon of wind that rushes in from the lower left, makes one big loop and curls into a snail-shell spiral in the middle, with five green bamboo leaves riding on it. The bamboo staff stands upright through the centre of the spiral. Not a closed ring.
+- MIDDLE CENTRE, Returning Wind B: a thick mint-green wind bending in a bold U-turn, like a horseshoe open to the left, with an arrow-like curled tip pointing back to the left, green bamboo leaves riding on it, and the bamboo staff lying level inside the U.
+- MIDDLE RIGHT, Face the Wind A: the bamboo staff pointing steeply up to the left, and a very broad solid mint-green gust coming down from the upper left that splits in two at the staff's tip, like water at the bow of a ship. The gust is large and bold. No leaves.
+- BOTTOM LEFT, Face the Wind B: the bamboo staff level in the middle, its tip on the left, with a big solid teal and mint gust from the left that parts in two thick curling waves, one above and one below the staff, filling the tile. No leaves.
+- BOTTOM CENTRE, Falling Willow: exactly five darts of medium size pointing straight down at different heights, like rain, with big fresh green willow leaves falling between them. No twigs.
+- BOTTOM RIGHT, Drifting Wind Staff: the bamboo staff lying level across the whole tile, with three large green bamboo leaves above and three below, blown to the right, and only one thin pale wind line.

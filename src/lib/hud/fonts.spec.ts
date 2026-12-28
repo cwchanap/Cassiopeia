@@ -6,7 +6,6 @@ import { ENCOUNTERS, MASTERY_STAGES, MERIDIANS } from '$lib/game/simulation/batt
 import { QUEST_LINES, QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import worldLayout from '$lib/game/world-layout.json';
 import {
-	ART_ICON,
 	BATTLE_FIGHTER_FALLBACK_HANZI,
 	BATTLE_HANZI_LABELS,
 	DEPLOYMENT_HANZI_LABELS,
@@ -128,15 +127,10 @@ describe('wuxia hanzi font subset', () => {
 		}
 	});
 
-	it('covers every weapon badge and art Hanzi medallion', () => {
-		const needed = [
-			...Object.values(WEAPON_LABELS).map((weapon) => weapon.hanzi),
-			...Object.values(ART_ICON).flatMap((art) => (art.kind === 'hanzi' ? [art.hanzi] : []))
-		];
-		expect([...new Set(needed)].sort()).toEqual([...'剑刀暗棍掌枪绵松阵蝗风龙'].sort());
-		for (const ch of needed) {
-			expect(manifest, `manifest missing ${ch}`).toContain(ch);
-			expect(coverage.has(ch), `subset font missing ${ch}`).toBe(true);
+	it('covers every weapon badge', () => {
+		for (const { hanzi } of Object.values(WEAPON_LABELS)) {
+			expect(manifest, `manifest missing ${hanzi}`).toContain(hanzi);
+			expect(coverage.has(hanzi), `subset font missing ${hanzi}`).toBe(true);
 		}
 	});
 

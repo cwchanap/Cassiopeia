@@ -112,15 +112,11 @@
 						onclick={(event) => send(event, { type: 'selectMove', slot: move.slot })}
 					>
 						<span class="move-circle medallion" aria-hidden="true">
-							{#if moveArt?.kind === 'hanzi'}
-								<span class="item-medallion">{t(moveArt.hanzi)}</span>
-							{:else if moveArt}
-								<span
-									class="move-art"
-									data-atlas={moveArt.atlas}
-									style:background-position={atlasBackgroundPosition(moveArt.index)}
-								></span>
-							{/if}
+							<span
+								class="move-art"
+								data-atlas={moveArt.atlas}
+								style:background-position={atlasBackgroundPosition(moveArt.index)}
+							></span>
 							<span class="move-key">{slotKey(move)}</span>
 							<span class="move-qi">{t('{amount} qi', { amount: move.qiCost })}</span>
 						</span>
@@ -390,15 +386,6 @@
 		font-size: 9px;
 		line-height: 1;
 		white-space: nowrap;
-	}
-	/* A hanzi must stay readable, so the key sits on the rim and the glyph clears the qi cost. */
-	.move-circle .item-medallion {
-		padding-bottom: 6px;
-	}
-	.item-medallion ~ .move-key {
-		top: -2px;
-		left: 0;
-		transform: translateX(-20%);
 	}
 	.move-name {
 		max-width: 76px;

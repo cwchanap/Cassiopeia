@@ -10,6 +10,7 @@ import {
 import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
 import type { ArtId, HudArtsSnapshot } from '$lib/game/simulation/types';
 import ArtsScroll from './ArtsScroll.svelte';
+import { MOVE_ART } from './labels';
 import './hud.css';
 
 /** The real projection, not a hand-built fixture; only the roster and seen arts vary. */
@@ -245,22 +246,24 @@ describe('ArtsScroll', () => {
 		}
 	});
 
-	it('draws a Hanzi medallion for an art with no painted icon', async () => {
+	it('draws a painted icon for every art and every move', async () => {
 		const { view, host } = mount(artsSnapshot({ roster: FULL_ROSTER }));
 		try {
-			for (const [artId, hanzi] of [
-				['flowing_water_sabre', '刀'],
-				['cotton_palm', '绵'],
-				['vanguard_spear', '枪'],
-				['pine_wind_sword', '松'],
-				['breaking_sabre', '阵'],
-				['flying_locust_stones', '蝗'],
-				['drifting_wind_staff', '风'],
-				['wandering_dragon_spear', '龙']
-			]) {
-				const icon = host.querySelector<HTMLElement>(`[data-testid="arts-icon-${artId}"]`)!;
-				expect(icon.textContent).toBe(hanzi);
-				expect(icon.dataset.atlas).toBeUndefined();
+			expect(host.querySelector('.item-medallion')).toBeNull();
+			for (const [artId, moveIds] of [
+				['flowing_water_sabre', ['drawn_blade', 'cut_the_stream', 'cross_the_river']],
+				['monk_staff', ['staff_sweep', 'crossing_staff', 'whirling_staff']]
+			] as const) {
+				await page.getByTestId(`arts-library-${artId}`).click();
+				for (const moveId of moveIds) {
+					const icon = host.querySelector<HTMLElement>(
+						`[data-testid="arts-move-${moveId}"] .item-art`
+					)!;
+					expect(icon.dataset.atlas).toBe('arts');
+					expect(getComputedStyle(icon).backgroundImage).toContain('ink-icons-arts.png');
+					const row = Math.floor(MOVE_ART[moveId].index / 4);
+					expect(getComputedStyle(icon).backgroundPositionY).toBe(`${row * 10}%`);
+				}
 			}
 		} finally {
 			await view.unmount();
@@ -413,19 +416,6 @@ describe('ArtsScroll', () => {
 			await expect
 				.element(page.getByTestId('arts-preview'))
 				.toHaveAttribute('data-art-id', 'sect_sword_form');
-		} finally {
-			await view.unmount();
-			host.remove();
-		}
-	});
-
-	it("gives a move its own picture, never a copy of its art's icon", async () => {
-		const { view, host } = mount(artsSnapshot({ roster: FULL_ROSTER }));
-		try {
-			expect(host.querySelectorAll('.move-picture')).toHaveLength(3);
-			await page.getByTestId('arts-library-monk_staff').click();
-			expect(host.querySelectorAll('.move-card')).toHaveLength(3);
-			expect(host.querySelectorAll('.move-picture')).toHaveLength(0);
 		} finally {
 			await view.unmount();
 			host.remove();

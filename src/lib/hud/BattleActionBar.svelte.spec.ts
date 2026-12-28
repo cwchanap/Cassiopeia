@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { battleLayout } from './layout';
 import { createBattleHud, createBattleHudWithForecast, createHudHost } from './battleFixture';
-import { EXTERNAL_ARTS, MOVES, type MoveId } from '$lib/game/simulation/battle';
-import { MOVE_ART, atlasBackgroundPosition } from './labels';
+import { EXTERNAL_ARTS, MOVES } from '$lib/game/simulation/battle';
+import { MOVE_ART, atlasBackgroundPosition, type IconCell } from './labels';
 import BattleActionBar from './BattleActionBar.svelte';
 import './hud.css';
 
@@ -19,12 +19,6 @@ function renderBar(overrides: Partial<ReturnType<typeof createBattleHud>> = {}) 
 		props: { battle, isPaused: false, onIntent, onPause, onPointerActivate }
 	});
 	return { battle, host, view, onIntent, onPause, onPointerActivate };
-}
-
-function atlasIndex(moveId: MoveId): number {
-	const art = MOVE_ART[moveId];
-	if (art?.kind !== 'atlas') throw new Error(`${moveId} has no painted icon`);
-	return art.index;
 }
 
 describe('BattleActionBar', () => {
@@ -74,7 +68,7 @@ describe('BattleActionBar', () => {
 				expect(art).not.toBeNull();
 				expect(art!.closest('.move-circle')?.getAttribute('aria-hidden')).toBe('true');
 				expect(parseFloat(getComputedStyle(art!).backgroundPosition)).toBeCloseTo(
-					parseFloat(atlasBackgroundPosition(atlasIndex(moveId))),
+					parseFloat(atlasBackgroundPosition(MOVE_ART[moveId].index)),
 					3
 				);
 				expect(getComputedStyle(art!).backgroundPositionY).toBe('0%');
@@ -502,12 +496,12 @@ describe('BattleActionBar', () => {
 				const art = host.querySelector<HTMLElement>(
 					`[data-testid="battle-move-${slot}"] .move-art`
 				);
-				expect(art?.dataset.atlas).toBe('battle');
+				expect(art?.dataset.atlas).toBe('arts');
 				expect(parseFloat(getComputedStyle(art!).backgroundPosition)).toBeCloseTo(
-					parseFloat(atlasBackgroundPosition(atlasIndex(moveId))),
+					parseFloat(atlasBackgroundPosition(MOVE_ART[moveId].index)),
 					3
 				);
-				expect(getComputedStyle(art!).backgroundImage).toContain('ink-icons-battle.png');
+				expect(getComputedStyle(art!).backgroundImage).toContain('ink-icons-arts.png');
 			}
 		} finally {
 			await view.unmount();
@@ -516,50 +510,30 @@ describe('BattleActionBar', () => {
 	});
 
 	it.each([
-		[8, '50%'],
-		[12, '75%'],
-		[16, '100%']
-	] as const)('positions battle icon cell %i at the start of its row', (index, y) => {
-		const host = createHudHost(1180, 720);
-		try {
-			const art = document.createElement('span');
-			art.className = 'move-art';
-			art.dataset.atlas = 'battle';
-			art.style.backgroundPosition = atlasBackgroundPosition(index);
-			host.append(art);
+		['battle', 8, '400% 500%', '50%'],
+		['battle', 12, '400% 500%', '75%'],
+		['battle', 16, '400% 500%', '100%'],
+		['arts', 4, '400% 1100%', '10%'],
+		['arts', 40, '400% 1100%', '100%']
+	] satisfies [IconCell['atlas'], number, string, string][])(
+		'positions %s icon cell %i at the start of its row',
+		(atlas, index, size, y) => {
+			const host = createHudHost(1180, 720);
+			try {
+				const art = document.createElement('span');
+				art.className = 'move-art';
+				art.dataset.atlas = atlas;
+				art.style.backgroundPosition = atlasBackgroundPosition(index);
+				host.append(art);
 
-			const style = getComputedStyle(art);
-			expect(style.backgroundSize).toBe('400% 500%');
-			expect(style.backgroundPosition).toBe(`0% ${y}`);
-		} finally {
-			host.remove();
-		}
-	});
-
-	it('draws a Hanzi medallion for the moves of an art with no painted icon', async () => {
-		const battle = createBattleHud();
-		const moveIds = ['drawn_blade', 'silk_winding', 'break_the_ranks'] as const;
-		const moves = battle.moves.map((move, index) => ({ ...move, moveId: moveIds[index] }));
-		const host = createHudHost(1180, 720);
-		const view = render(BattleActionBar, {
-			target: host,
-			props: {
-				battle: { ...battle, moves },
-				isPaused: false,
-				onIntent: () => {},
-				onPause: () => {}
+				const style = getComputedStyle(art);
+				expect(style.backgroundSize).toBe(size);
+				expect(style.backgroundPosition).toBe(`0% ${y}`);
+			} finally {
+				host.remove();
 			}
-		});
-		try {
-			expect(
-				[...host.querySelectorAll('.move-circle .item-medallion')].map((art) => art.textContent)
-			).toEqual(['刀', '绵', '枪']);
-			expect(host.querySelector('.move-circle .move-art')).toBeNull();
-		} finally {
-			await view.unmount();
-			host.remove();
 		}
-	});
+	);
 
 	// These two arts have the longest move name and the longest art name.
 	it.each([
@@ -567,67 +541,16 @@ describe('BattleActionBar', () => {
 		[960, 640, 'wandering_dragon_spear'],
 		[1180, 720, 'pine_wind_sword'],
 		[1180, 720, 'wandering_dragon_spear']
-	] as const)(
-		'keeps Hanzi icons and names readable at %i × %i for %s',
-		async (width, height, id) => {
-			const battle = createBattleHud();
-			const art = EXTERNAL_ARTS[id];
-			const activeId = battle.activeId!;
-			battle.fighters[activeId] = { ...battle.fighters[activeId], externalArtName: art.name };
-			const moves = battle.moves.map((move) => {
-				const { id: moveId, name, qiCost } = MOVES[art.moves[move.slot]];
-				return { ...move, moveId, name, qiCost };
-			});
-			const host = createHudHost(width, height);
-			const view = render(BattleActionBar, {
-				target: host,
-				props: {
-					battle: { ...battle, moves },
-					isPaused: false,
-					onIntent: () => {},
-					onPause: () => {}
-				}
-			});
-			try {
-				await document.fonts.load("9px 'Cormorant Garamond'");
-				const artName = host.querySelector<HTMLElement>('.arts-label span:last-child')!;
-				expect(artName.textContent).toBe(art.name);
-				expect(artName.scrollWidth, art.name).toBeLessThanOrEqual(artName.clientWidth);
-				for (const move of host.querySelectorAll('[data-testid^="battle-move-"]')) {
-					const icon = move.querySelector<HTMLElement>('.item-medallion')!;
-					const box = icon.getBoundingClientRect();
-					const { fontSize, paddingBottom } = getComputedStyle(icon);
-					const size = parseFloat(fontSize);
-					const left = box.x + (box.width - size) / 2;
-					const top = box.y + (box.height - parseFloat(paddingBottom) - size) / 2;
-					let covered = 0;
-					for (const label of move.querySelectorAll('.move-key, .move-qi')) {
-						const rect = label.getBoundingClientRect();
-						const x = Math.min(rect.right, left + size) - Math.max(rect.left, left);
-						const y = Math.min(rect.bottom, top + size) - Math.max(rect.top, top);
-						covered += Math.max(0, x) * Math.max(0, y);
-					}
-					// The key letter and the qi cost may only touch the edge of the glyph.
-					expect(covered / size ** 2).toBeLessThan(0.2);
-
-					const name = move.querySelector<HTMLElement>('.move-name')!;
-					expect(name.scrollWidth, name.textContent!).toBeLessThanOrEqual(name.clientWidth);
-				}
-			} finally {
-				await view.unmount();
-				host.remove();
-			}
-		}
-	);
-
-	it('omits the move art for a move with no atlas mapping', async () => {
+	] as const)('keeps names readable at %i × %i for %s', async (width, height, id) => {
 		const battle = createBattleHud();
-		const moves = battle.moves.map((move, index) =>
-			index === 0
-				? { ...move, moveId: 'unpainted_move' as unknown as typeof move.moveId, enabled: true }
-				: move
-		);
-		const host = createHudHost(1180, 720);
+		const art = EXTERNAL_ARTS[id];
+		const activeId = battle.activeId!;
+		battle.fighters[activeId] = { ...battle.fighters[activeId], externalArtName: art.name };
+		const moves = battle.moves.map((move) => {
+			const { id: moveId, name, qiCost } = MOVES[art.moves[move.slot]];
+			return { ...move, moveId, name, qiCost };
+		});
+		const host = createHudHost(width, height);
 		const view = render(BattleActionBar, {
 			target: host,
 			props: {
@@ -638,9 +561,14 @@ describe('BattleActionBar', () => {
 			}
 		});
 		try {
-			const button = host.querySelector<HTMLElement>('[data-testid="battle-move-basic"]')!;
-			expect(button.querySelector('.move-art')).toBeNull();
-			expect(button.querySelector('.move-key')?.textContent).toContain('J');
+			await document.fonts.load("9px 'Cormorant Garamond'");
+			const artName = host.querySelector<HTMLElement>('.arts-label span:last-child')!;
+			expect(artName.textContent).toBe(art.name);
+			expect(artName.scrollWidth, art.name).toBeLessThanOrEqual(artName.clientWidth);
+			for (const move of host.querySelectorAll('[data-testid^="battle-move-"]')) {
+				const name = move.querySelector<HTMLElement>('.move-name')!;
+				expect(name.scrollWidth, name.textContent!).toBeLessThanOrEqual(name.clientWidth);
+			}
 		} finally {
 			await view.unmount();
 			host.remove();

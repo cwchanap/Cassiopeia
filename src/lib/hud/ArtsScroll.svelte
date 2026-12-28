@@ -185,12 +185,6 @@
 		return slot === 'basic' ? 'Basic' : slot === 'technique' ? 'Technique' : 'Finisher';
 	}
 
-	/** The move's own picture; a copy of its art's icon would only repeat the one above. */
-	function moveArt(move: HudArtsMoveCard, artId: ArtId) {
-		const art = MOVE_ART[move.moveId];
-		return art === ART_ICON[artId] ? undefined : art;
-	}
-
 	function signed(value: number): string {
 		return value > 0 ? `+${value}` : `${value}`;
 	}
@@ -249,8 +243,7 @@
 	</span>
 {/snippet}
 
-{#snippet moveCard(move: HudArtsMoveCard, artId: ArtId)}
-	{@const art = moveArt(move, artId)}
+{#snippet moveCard(move: HudArtsMoveCard)}
 	<li
 		class="move-card"
 		data-testid={`arts-move-${move.moveId}`}
@@ -258,9 +251,7 @@
 		title={t(move.description)}
 	>
 		<span class="sr-only">{t(slotLabel(move.slot))}</span>
-		{#if art}
-			<span class="move-picture"><ArtPicture {art} /></span>
-		{/if}
+		<span class="move-picture"><ArtPicture art={MOVE_ART[move.moveId]} /></span>
 		<strong>{t(move.name)}</strong>
 		<p class="sr-only">{t(move.description)}</p>
 		<div
@@ -509,7 +500,7 @@
 							{#if shownExternal}
 								<ul class="move-list" aria-label={t('{art} moves', { art: shownExternal.name })}>
 									{#each shownExternal.moves as move (move.slot)}
-										{@render moveCard(move, shownExternal.artId)}
+										{@render moveCard(move)}
 									{/each}
 								</ul>
 							{:else if shownSheet}
