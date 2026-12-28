@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { ExternalArtId } from '$lib/game/simulation/battle';
+import { EXTERNAL_ARTS, type ExternalArtId, type WeaponId } from '$lib/game/simulation/battle';
 import type { BattlePose, Vec2 } from '$lib/game/simulation/types';
 import { PLAYER_SPEED } from '$lib/game/simulation/world';
 
@@ -10,19 +10,13 @@ const FADE = 0.1;
 const WALK_RATE = PLAYER_SPEED / 4.7;
 
 const STRIKES = {
-	sect_sword_form: 'strike_sword',
-	pine_wind_sword: 'strike_sword',
-	flowing_water_sabre: 'strike_sword',
-	breaking_sabre: 'strike_sword',
-	willow_darts: 'strike_dart',
-	flying_locust_stones: 'strike_dart',
-	monk_staff: 'strike_staff',
-	drifting_wind_staff: 'strike_staff',
-	stone_palm: 'strike_palm',
-	cotton_palm: 'strike_palm',
-	vanguard_spear: 'strike_staff',
-	wandering_dragon_spear: 'strike_staff'
-} as const satisfies Record<ExternalArtId, string>;
+	sword: 'strike_sword',
+	sabre: 'strike_sword',
+	hidden_weapons: 'strike_dart',
+	staff: 'strike_staff',
+	palm: 'strike_palm',
+	spear: 'strike_staff'
+} as const satisfies Record<WeaponId, string>;
 
 const CLIPS = [
 	'idle',
@@ -38,7 +32,7 @@ type ClipName = (typeof CLIPS)[number];
 /** What the scene knows about one character in one frame. */
 export type CharacterFacts = {
 	pose: BattlePose;
-	/** Combat: the equipped external art, which picks the strike. */
+	/** Combat: the equipped external art, whose weapon picks the strike. */
 	art?: ExternalArtId;
 	/** Combat: a drop while the pose is still `hit` is another hit. */
 	health?: number;
@@ -118,7 +112,10 @@ export function createCharacterAnimator(
 				remaining = LENGTHS[started];
 				heading = started === 'strike' ? aim : null;
 				if (started === 'strike') aim = null;
-				play(started === 'strike' ? STRIKES[facts.art!] : started, LENGTHS[started]);
+				play(
+					started === 'strike' ? STRIKES[EXTERNAL_ARTS[facts.art!].weaponId] : started,
+					LENGTHS[started]
+				);
 			} else if (remaining <= 1e-6) {
 				heading = null;
 				const walking =
