@@ -166,12 +166,12 @@ test('reads the practice manual, equips Stone Palm on Lan alone, and persists it
 	await expect(page.getByTestId('arts-tab-arts')).toBeFocused();
 	await expect(page.getByTestId('mini-map')).toHaveCount(0);
 
-	// New flags the learned-but-uninspected Stone Palm; nothing is previewed until selection.
+	// New flags the learned-but-uninspected Stone Palm; the equipped art is shown until selection.
 	const stoneRow = page.getByTestId('arts-library-stone_palm');
 	await expect(stoneRow).toBeVisible();
 	await expect(stoneRow).toContainText('Stone Palm');
 	await expect(page.getByTestId('arts-new-stone_palm')).toHaveText('New');
-	await expect(preview).toHaveAttribute('data-art-id', '');
+	await expect(preview).toHaveAttribute('data-art-id', 'sect_sword_form');
 	await expect(externalCard).toHaveAttribute('data-art-id', 'sect_sword_form');
 	await expect(externalCard).toContainText('Sect Sword Form');
 
@@ -208,7 +208,7 @@ test('reads the practice manual, equips Stone Palm on Lan alone, and persists it
 	await expect(stoneRow).toContainText('Select');
 	await stoneRow.click();
 	await advanceFrame();
-	await expect(page.getByTestId('arts-equip')).toHaveText('Equip Stone Palm');
+	await expect(page.getByTestId('arts-equip')).toHaveAccessibleName('Equip Stone Palm');
 	await expect(externalCard).toHaveAttribute('data-art-id', 'cotton_palm');
 
 	// The ordinary selection itself reveals the preview and its Equip fully inside the

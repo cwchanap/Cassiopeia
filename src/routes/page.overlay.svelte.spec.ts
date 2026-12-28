@@ -187,14 +187,14 @@ describe('village overlay modal', () => {
 			await expect.element(page.getByTestId('arts-scroll')).toBeInTheDocument();
 
 			await page.getByTestId('arts-close').click();
-			await page.getByTestId('arts-library-sect_sword_form').click();
+			await page.getByTestId('arts-library-pine_wind_sword').click();
 			await expect.element(page.getByTestId('arts-equip')).toBeInTheDocument();
 			await page.getByTestId('arts-equip').click();
 
 			expect(holder.calls).toEqual([
 				'closeArts',
-				'inspectArt:sect_sword_form',
-				'equipArt:hero:sect_sword_form'
+				'inspectArt:pine_wind_sword',
+				'equipArt:hero:pine_wind_sword'
 			]);
 		} finally {
 			await view.unmount();
@@ -265,10 +265,10 @@ describe('village overlay modal', () => {
 			expect(columns().scrollWidth).toBeLessThanOrEqual(columns().clientWidth);
 
 			// The library and its Equip control stay pointer-reachable after stacking.
-			await page.getByTestId('arts-library-sect_sword_form').click();
+			await page.getByTestId('arts-library-pine_wind_sword').click();
 			await expect.element(page.getByTestId('arts-equip')).toBeInTheDocument();
 			await page.getByTestId('arts-equip').click();
-			expect(holder.calls).toContain('equipArt:hero:sect_sword_form');
+			expect(holder.calls).toContain('equipArt:hero:pine_wind_sword');
 
 			// Both reference sizes keep the three non-overlapping, scrollable columns.
 			for (const [width, height] of [

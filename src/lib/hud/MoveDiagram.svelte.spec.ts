@@ -30,10 +30,10 @@ function createHost(): HTMLDivElement {
 	return host;
 }
 
-function mount(moveId: MoveId, options: { mastery?: ArtMastery; showNext?: boolean } = {}) {
+function mount(moveId: MoveId, options: { mastery?: ArtMastery } = {}) {
 	const host = createHost();
 	const move = moveCard(moveId, options.mastery);
-	const view = render(MoveDiagram, { target: host, props: { move, showNext: options.showNext } });
+	const view = render(MoveDiagram, { target: host, props: { move } });
 	return { view, host, move };
 }
 
@@ -161,21 +161,6 @@ describe('MoveDiagram', () => {
 			expect(getComputedStyle(added).borderTopColor).toBe('rgb(168, 44, 34)');
 			expect(getComputedStyle(added).backgroundColor).not.toBe('rgb(168, 44, 34)');
 			expect(captionText(host)).toContain('The next stage also reaches 3 cells north of you.');
-		} finally {
-			await view.unmount();
-			host.remove();
-		}
-	});
-
-	it('leaves the next stage out where only the move of today matters', async () => {
-		const { view, host } = mount('piercing_thrust', {
-			mastery: { sect_sword_form: 1 },
-			showNext: false
-		});
-		try {
-			expect(host.querySelector('[data-mark="added"]')).toBeNull();
-			expect(host.querySelector('[data-cell="2,1"]')?.getAttribute('data-mark')).toBe('empty');
-			expect(captionText(host)).not.toContain('next stage');
 		} finally {
 			await view.unmount();
 			host.remove();

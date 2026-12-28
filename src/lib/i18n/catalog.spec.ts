@@ -95,6 +95,7 @@ const AUTHORED = authoredText([
 const { HUD_HANZI_LABELS, BATTLE_HANZI_LABELS, DEPLOYMENT_HANZI_LABELS } = labels;
 const DYNAMIC = [
 	...Object.values(labels.TERRAIN_LABELS),
+	...Object.values(labels.STAT_CHIPS).map(({ name }) => name),
 	...Object.values(labels.REGION_TITLES),
 	...Object.values(labels.BATTLE_FIGHTER_FALLBACK_HANZI),
 	...toHudSnapshot(createInitialGameState()).inventory.equipmentSlots.map(({ label }) => label),
@@ -105,7 +106,6 @@ const DYNAMIC = [
 	HUD_HANZI_LABELS.rankSeal,
 	HUD_HANZI_LABELS.north,
 	HUD_HANZI_LABELS.cultivationSeal,
-	...Object.values(labels.MERIDIAN_STAT_LABELS),
 	...Object.values(labels.MERIDIAN_BONUS_LABELS),
 	BATTLE_HANZI_LABELS.victory,
 	BATTLE_HANZI_LABELS.guard,
