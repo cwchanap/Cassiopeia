@@ -114,6 +114,7 @@ function freshProgress(): GameProgress {
 		roster: cloneRoster(DEFAULT_HERO_ROSTER),
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],
+		cultivation: 0,
 		firstWinsClaimed: []
 	};
 }

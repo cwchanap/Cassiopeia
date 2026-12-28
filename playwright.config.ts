@@ -45,7 +45,8 @@ export default defineConfig({
 				'**/squad-practice.e2e.{ts,js}',
 				'**/arts-scroll.e2e.{ts,js}',
 				'**/battle-audio.e2e.{ts,js}',
-				'**/recruitment.e2e.{ts,js}'
+				'**/recruitment.e2e.{ts,js}',
+				'**/cultivation.e2e.{ts,js}'
 			]
 		},
 		{
@@ -62,7 +63,7 @@ export default defineConfig({
 		},
 		{
 			name: 'recruitment',
-			testMatch: '**/recruitment.e2e.{ts,js}'
+			testMatch: ['**/recruitment.e2e.{ts,js}', '**/cultivation.e2e.{ts,js}']
 		}
 	]
 });

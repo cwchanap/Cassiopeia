@@ -14,6 +14,9 @@ import type {
 	ExternalArtId,
 	Facing,
 	InternalArtId,
+	Meridian,
+	MeridianId,
+	MeridianPoint,
 	MoveId,
 	MoveSlot,
 	MoveTargeting,
@@ -174,6 +177,8 @@ export type GameCommand =
 	| { type: 'readManual'; itemId: ItemId }
 	| { type: 'equipArt'; discipleId: DiscipleId; artId: ArtId }
 	| { type: 'inspectArt'; artId: ArtId }
+	| { type: 'openPoint'; discipleId: DiscipleId; meridianId: MeridianId; point: number }
+	| { type: 'resetPoints'; discipleId: DiscipleId }
 	| { type: 'toggleArts' }
 	| { type: 'closeArts' }
 	| { type: 'battleIntent'; intent: BattleIntent; sequence: number }
@@ -280,6 +285,8 @@ export type BattleResult = {
 	questAdvanced: boolean;
 	/** Catalog name of the disciple the winning errand joined; a join posts no toast. */
 	joinedName?: string;
+	/** Cultivation this win earned; absent for a defeat. */
+	cultivation?: number;
 	rounds: number;
 };
 
@@ -632,10 +639,29 @@ export type HudArtsCard = {
 	sheet: HudArtsSheet;
 	/** One sheet per known internal art (the current art included), catalog order. */
 	internalSheets: HudArtsInternalSheet[];
+	/** The same four meridians for everyone, with this disciple's progress. */
+	meridians: HudMeridian[];
+	/** What a reset of this disciple returns. */
+	cultivationSpent: number;
+};
+
+export type HudMeridianPoint = MeridianPoint & {
+	cost: number;
+	/** Points open in order: only the first closed one is `next`. */
+	status: 'open' | 'next' | 'locked';
+};
+
+export type HudMeridian = Omit<Meridian, 'points' | 'effect'> & {
+	points: HudMeridianPoint[];
+	openCount: number;
+	/** The disciple's sheet with one more point open; null once the meridian is whole. */
+	nextSheet: HudArtsSheet | null;
 };
 
 /** The arts scroll read model; projected only while the arts overlay owns focus. */
 export type HudArtsSnapshot = {
+	/** The squad's shared pool. */
+	cultivation: number;
 	roster: HudArtsCard[];
 	library: HudArtsLibrary;
 };
@@ -652,7 +678,9 @@ export type GameState = {
 	items: ItemProgress;
 	/** Per-errand step progress, fresh until the first day completes. */
 	questLines: Record<QuestLineId, QuestProgress>;
-	/** Persistent membership and equipped arts; never derived from quest progress on load. */
+	/** One pool the whole squad spends on acupoints. */
+	cultivation: number;
+	/** Persistent membership, equipped arts and open points; never derived from quest progress on load. */
 	roster: RosterEntry[];
 	/** Arts learned from manuals; joined disciples' catalog arts are derived, never stored here. */
 	learnedArtIds: ArtId[];

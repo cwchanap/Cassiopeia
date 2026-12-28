@@ -102,6 +102,7 @@ export function saveLocale(locale: Locale, storage?: Storage): boolean {
 /** Everything the simulation persists; transient menu, battle and feedback state never enters it. */
 export type GameProgress = {
 	items: ItemProgress;
+	cultivation: number;
 	quest: QuestProgress;
 	questLines: Record<QuestLineId, QuestProgress>;
 	roster: RosterEntry[];
@@ -130,6 +131,7 @@ export function progressOf(state: GameState): GameProgress {
 			quickSlots: { ...state.items.quickSlots },
 			lastReward: state.items.lastReward ? { ...state.items.lastReward } : null
 		},
+		cultivation: state.cultivation,
 		quest: { ...state.quest },
 		questLines: cloneQuestLines(state.questLines),
 		roster: state.roster.map((entry) => ({ ...entry })),
@@ -152,6 +154,7 @@ export function loadGameProgress(storage?: Storage): GameProgress {
 		}
 
 		const items = parseItemProgress(parsed.items);
+		const { cultivation } = parsed;
 		const quest = normalizeQuestProgress(parsed.quest);
 		const questLines = parseQuestLines(parsed.questLines);
 		const roster = parseRoster(parsed.roster);
@@ -160,6 +163,7 @@ export function loadGameProgress(storage?: Storage): GameProgress {
 		const firstWinsClaimed = normalizeClaims(parsed.firstWinsClaimed);
 		if (
 			!items ||
+			!isCultivation(cultivation) ||
 			!quest ||
 			!questLines ||
 			!roster ||
@@ -178,7 +182,16 @@ export function loadGameProgress(storage?: Storage): GameProgress {
 			return createFreshGameProgress();
 		}
 
-		return { items, quest, questLines, roster, learnedArtIds, seenArtIds, firstWinsClaimed };
+		return {
+			items,
+			cultivation,
+			quest,
+			questLines,
+			roster,
+			learnedArtIds,
+			seenArtIds,
+			firstWinsClaimed
+		};
 	} catch {
 		return createFreshGameProgress();
 	}
@@ -190,6 +203,7 @@ export function saveGameProgress(progress: GameProgress, storage?: Storage): boo
 			GAME_SAVE_KEY,
 			JSON.stringify({
 				items: cloneItemProgress(progress.items),
+				cultivation: progress.cultivation,
 				quest: {
 					stepIndex: progress.quest.stepIndex,
 					stepProgress: progress.quest.stepProgress
@@ -205,6 +219,10 @@ export function saveGameProgress(progress: GameProgress, storage?: Storage): boo
 	} catch {
 		return false;
 	}
+}
+
+function isCultivation(raw: unknown): raw is number {
+	return Number.isSafeInteger(raw) && (raw as number) >= 0;
 }
 
 /** Keeps only catalog arts, in stable catalog order; unknown IDs are dropped, repeats deduped. */

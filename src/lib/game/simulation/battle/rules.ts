@@ -1,5 +1,6 @@
 import { ITEM_CATALOG } from '../items';
-import { EXTERNAL_ARTS, INTERNAL_ARTS, MOVES } from './content';
+import { INTERNAL_ARTS, MOVES } from './content';
+import { resolveFighter } from './fighter';
 import type { ConsumableEffect } from '../types';
 import {
 	affectedCells,
@@ -38,7 +39,7 @@ import type {
 	ReachableCell
 } from './types';
 
-/** Fixed Gather qi before the internal art's gather bonus. */
+/** Fixed Gather qi before the fighter's gather bonus. */
 const GATHER_QI = 20;
 
 /** The closed shared-bag pill set; the restoration effects come from ITEM_CATALOG. */
@@ -63,7 +64,6 @@ const SIDE_FACING_PERCENT = 125;
 const REAR_FACING_PERCENT = 150;
 const BAMBOO_COVER_PERCENT = 75;
 const GUARD_PERCENT = 50;
-const COUNTER_ATTACK_PERCENT = 50;
 const MAX_MOVE_BASE_DAMAGE = Math.max(...Object.values(MOVES).map((move) => move.baseDamage));
 const MAX_DAMAGE_TAKEN_PERCENT = Math.max(
 	...Object.values(INTERNAL_ARTS).map((art) => art.damageTakenPercent)
@@ -251,10 +251,7 @@ function applyBattleCommandInternal(
 		}
 		case 'gatherQi': {
 			const qiBefore = actor.qi;
-			actor.qi = Math.min(
-				actor.maxQi,
-				actor.qi + GATHER_QI + INTERNAL_ARTS[actor.internalArtId].gatherBonus
-			);
+			actor.qi = Math.min(actor.maxQi, actor.qi + GATHER_QI + actor.passives.gatherBonus);
 			next.hasActed = true;
 			return {
 				accepted: true,
@@ -546,8 +543,8 @@ type OwnedMove = { ok: true; move: MoveDefinition } | { ok: false; reason: Battl
 
 /** Ownership and qi gate shared by the target query and the useMove command. */
 function resolveMove(actor: BattleFighter, moveId: MoveId): OwnedMove {
-	const move = MOVES[moveId];
-	if (!move || move.externalArtId !== actor.externalArtId) {
+	const move = Object.values(actor.moves).find((owned) => owned.id === moveId);
+	if (!move) {
 		return { ok: false, reason: 'moveNotOwned' };
 	}
 	if (actor.qi < move.qiCost) {
@@ -664,8 +661,7 @@ function cachedMoveTargets(
 
 function maximumOwnedSingleRange(actor: BattleFighter): number {
 	let maximum = 0;
-	for (const moveId of Object.values(EXTERNAL_ARTS[actor.externalArtId].moves)) {
-		const targeting = MOVES[moveId].targeting;
+	for (const { targeting } of Object.values(actor.moves)) {
 		if (targeting.shape === 'single') {
 			maximum = Math.max(maximum, targeting.range);
 		}
@@ -746,7 +742,7 @@ function resolveAttack(
 			if (defender.health === 0 || !canCounter(defender, actor)) {
 				continue;
 			}
-			const basic = MOVES[EXTERNAL_ARTS[defender.externalArtId].moves.basic];
+			const basic = defender.moves.basic;
 			events.push({
 				type: 'countered',
 				actorId: defender.id,
@@ -755,7 +751,7 @@ function resolveAttack(
 			});
 			resolveHit(state, events, defender, actor, {
 				baseDamage: basic.baseDamage,
-				attackPercent: COUNTER_ATTACK_PERCENT,
+				attackPercent: defender.passives.counterPercent,
 				ignoreGuard: false,
 				qiDrain: basic.qiDrain,
 				facingPercent: FRONT_FACING_PERCENT
@@ -796,7 +792,7 @@ function resolveHit(
 		options.facingPercent ?? facingPercentFor(target.cell, target.facing, source.cell);
 	const coverPercent = coverPercentFor(state, source.cell, target.cell);
 	const guardPercent = target.guarding && !options.ignoreGuard ? GUARD_PERCENT : 100;
-	const passivePercent = INTERNAL_ARTS[target.internalArtId].damageTakenPercent;
+	const passivePercent = target.passives.damageTakenPercent;
 	const calculated = computeDamage({
 		baseDamage: options.baseDamage,
 		power: source.power,
@@ -926,7 +922,7 @@ function beginTurn(state: BattleState, fighter: BattleFighter, events: BattleEve
 	state.hasActed = false;
 
 	const qiBefore = fighter.qi;
-	fighter.qi = Math.min(fighter.maxQi, fighter.qi + INTERNAL_ARTS[fighter.internalArtId].qiRegen);
+	fighter.qi = Math.min(fighter.maxQi, fighter.qi + fighter.passives.qiRegen);
 	events.push({ type: 'turnStarted', actorId: fighter.id, qiBefore, qiAfter: fighter.qi });
 }
 
@@ -1052,9 +1048,9 @@ function mutableFighter(state: BattleState, source: BattleState, fighterId: stri
 	return copy;
 }
 
-/** Movement points from agility and the internal art; public so the HUD can tag a cell's budget. */
-export function movementBudget(fighter: Pick<BattleFighter, 'agility' | 'internalArtId'>): number {
-	return 2 + Math.floor(fighter.agility / 10) + INTERNAL_ARTS[fighter.internalArtId].moveBonus;
+/** Movement points from agility and the move bonus; public so the HUD can tag a cell's budget. */
+export function movementBudget(fighter: Pick<BattleFighter, 'agility' | 'passives'>): number {
+	return 2 + Math.floor(fighter.agility / 10) + fighter.passives.moveBonus;
 }
 
 /** Planner-local copy: mutable fighters are cloned on write because speculative states never escape. */
@@ -1142,31 +1138,25 @@ function parseTerrain(rows: readonly string[]): BattleMap {
 }
 
 function createFighter(placement: FighterSetup): BattleFighter {
-	const { template } = placement;
-	if (!Number.isSafeInteger(template.maxHealth) || template.maxHealth <= 0) {
+	const resolved = resolveFighter(placement.template);
+	if (!Number.isSafeInteger(resolved.maxHealth) || resolved.maxHealth <= 0) {
 		throw new Error(`invalid stats for fighter ${placement.id}`);
 	}
-	for (const stat of [template.power, template.agility]) {
+	for (const stat of [resolved.power, resolved.agility]) {
 		if (!Number.isInteger(stat) || stat <= 0) {
 			throw new Error(`invalid stats for fighter ${placement.id}`);
 		}
 	}
-	if (template.power > MAX_POWER) {
+	if (resolved.power > MAX_POWER) {
 		throw new Error(`invalid stats for fighter ${placement.id}`);
 	}
 
-	const internalArt = INTERNAL_ARTS[template.internalArtId];
 	return {
 		id: placement.id,
 		side: placement.side,
-		maxHealth: template.maxHealth,
-		health: template.maxHealth,
-		maxQi: internalArt.maxQi,
-		qi: internalArt.maxQi,
-		power: template.power,
-		agility: template.agility,
-		externalArtId: template.externalArtId,
-		internalArtId: template.internalArtId,
+		...resolved,
+		health: resolved.maxHealth,
+		qi: resolved.maxQi,
 		cell: canonicalCell(placement.cell),
 		facing: placement.facing,
 		guarding: false

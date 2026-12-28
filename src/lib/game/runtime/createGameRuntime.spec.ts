@@ -59,6 +59,7 @@ function freshProgress(): GameProgress {
 		roster: cloneRoster(DEFAULT_HERO_ROSTER),
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],
+		cultivation: 0,
 		firstWinsClaimed: []
 	};
 }
@@ -236,6 +237,7 @@ describe('game runtime progress persistence', () => {
 			roster,
 			learnedArtIds: [...learnedArtIds],
 			seenArtIds: [...seenArtIds],
+			cultivation: 0,
 			firstWinsClaimed: [...firstWinsClaimed]
 		});
 		const runtime = createRuntime();
@@ -246,6 +248,7 @@ describe('game runtime progress persistence', () => {
 		expect(saveAdapter.saveGameProgress).toHaveBeenCalledTimes(1);
 		const saved = saveAdapter.saveGameProgress.mock.calls[0][0];
 		expect(Object.keys(saved).sort()).toEqual([
+			'cultivation',
 			'firstWinsClaimed',
 			'items',
 			'learnedArtIds',
@@ -351,6 +354,7 @@ describe('game runtime progress persistence', () => {
 
 		const firstWrite = saveAdapter.saveGameProgress.mock.calls[0][0];
 		expect(Object.keys(firstWrite).sort()).toEqual([
+			'cultivation',
 			'firstWinsClaimed',
 			'items',
 			'learnedArtIds',
@@ -364,7 +368,7 @@ describe('game runtime progress persistence', () => {
 		expect(firstWrite.roster).toEqual(joinDisciple(cloneRoster(DEFAULT_HERO_ROSTER), 'lu'));
 		expect(firstWrite.learnedArtIds).toEqual([]);
 		expect(firstWrite.seenArtIds).toEqual(['sect_sword_form', 'sect_breathing']);
-		expect(firstWrite.firstWinsClaimed).toEqual([]);
+		expect(firstWrite.firstWinsClaimed).toEqual(['first_day_spar']);
 		const reward = firstWrite.items.lastReward;
 		expect(reward).not.toBeNull();
 		expect(firstWrite.items.inventory[reward.itemId]).toBeGreaterThanOrEqual(reward.count);

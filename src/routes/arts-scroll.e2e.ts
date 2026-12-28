@@ -35,6 +35,7 @@ function postPracticeProgress() {
 		roster,
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],
+		cultivation: 0,
 		firstWinsClaimed: ['practice_spar']
 	};
 }
@@ -139,7 +140,7 @@ test('reads the practice manual, equips Stone Palm on Lan alone, and persists it
 	await page.keyboard.press('u');
 	await advanceFrame();
 	await expect(arts).toBeVisible();
-	await expect(page.getByTestId('arts-close')).toBeFocused();
+	await expect(page.getByTestId('arts-tab-arts')).toBeFocused();
 	await page.keyboard.press('Escape');
 	await advanceFrame();
 	await expect(arts).toHaveCount(0);
@@ -161,7 +162,7 @@ test('reads the practice manual, equips Stone Palm on Lan alone, and persists it
 	await page.getByTestId('arts-toggle').click();
 	await advanceFrame();
 	await expect(arts).toBeVisible();
-	await expect(page.getByTestId('arts-close')).toBeFocused();
+	await expect(page.getByTestId('arts-tab-arts')).toBeFocused();
 	await expect(page.getByTestId('mini-map')).toHaveCount(0);
 
 	// New flags the learned-but-uninspected Stone Palm; nothing is previewed until selection.

@@ -246,5 +246,49 @@ export const CONTENT: Catalog = {
 	'Teaches the Still Lake Method internal art.': {
 		zh: '可學會內功「靜湖心法」。',
 		ja: '内功「静湖心法」を学べる。'
-	}
+	},
+
+	// Meridians and acupoints
+	Conception: { zh: '任脈', ja: '任脈' },
+	Governing: { zh: '督脈', ja: '督脈' },
+	Pericardium: { zh: '手厥陰心包經', ja: '手厥陰心包経' },
+	Kidney: { zh: '足少陰腎經', ja: '足少陰腎経' },
+	任脉: { zh: '任脈', ja: '任脈' },
+	督脉: { zh: '督脈', ja: '督脈' },
+	手厥阴: { zh: '手厥陰', ja: '手厥陰' },
+	足少阴: { zh: '足少陰', ja: '足少陰' },
+	'Gather restores 10 more qi': { zh: '聚氣多回復 10 真氣', ja: '練気の回復 +10' },
+	'Take 10% less damage': { zh: '所受傷害減少 10%', ja: '被ダメージ 10% 減' },
+	'Counters hit at 75%, not 50%': {
+		zh: '反擊威力由 50% 升為 75%',
+		ja: '反撃の威力が 50% から 75% に'
+	},
+	'Agility +10 in all, so 1 more move': {
+		zh: '身法共 +10，移動多一格',
+		ja: '敏捷が計 +10、移動が一歩伸びる'
+	},
+	'Origin Pass': { zh: '關元穴', ja: '関元穴' },
+	'Sea of Qi': { zh: '氣海穴', ja: '気海穴' },
+	'Chest Centre': { zh: '膻中穴', ja: '壇中穴' },
+	'Gate of Life': { zh: '命門穴', ja: '命門穴' },
+	'Great Vertebra': { zh: '大椎穴', ja: '大椎穴' },
+	'Crown Meeting': { zh: '百會穴', ja: '百会穴' },
+	'Marsh at the Bend': { zh: '曲澤穴', ja: '曲沢穴' },
+	'Inner Pass': { zh: '內關穴', ja: '内関穴' },
+	'Palace of Toil': { zh: '勞宮穴', ja: '労宮穴' },
+	'Bubbling Spring': { zh: '湧泉穴', ja: '湧泉穴' },
+	'Great Ravine': { zh: '太谿穴', ja: '太渓穴' },
+	'Yin Valley': { zh: '陰谷穴', ja: '陰谷穴' },
+	关元: { zh: '關元', ja: '関元' },
+	气海: { zh: '氣海', ja: '気海' },
+	膻中: { zh: '膻中', ja: '壇中' },
+	命门: { zh: '命門', ja: '命門' },
+	大椎: { zh: '大椎', ja: '大椎' },
+	百会: { zh: '百會', ja: '百会' },
+	曲泽: { zh: '曲澤', ja: '曲沢' },
+	内关: { zh: '內關', ja: '内関' },
+	劳宫: { zh: '勞宮', ja: '労宮' },
+	涌泉: { zh: '湧泉', ja: '湧泉' },
+	太溪: { zh: '太谿', ja: '太渓' },
+	阴谷: { zh: '陰谷', ja: '陰谷' }
 };

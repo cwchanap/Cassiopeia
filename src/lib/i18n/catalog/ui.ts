@@ -225,6 +225,65 @@ export const UI: Catalog = {
 	'Damage taken': { zh: '所受傷害', ja: '被ダメージ' },
 	'Move bonus': { zh: '移動加成', ja: '移動補正' },
 
+	// Cultivation and meridians
+	Meridians: { zh: '經脈', ja: '経脈' },
+	Cultivation: { zh: '修為', ja: '修為' },
+	修: { zh: '修', ja: '修' },
+	'shared by the sect': { zh: '全門派共用', ja: '門派で共有' },
+	'Cultivation +{amount}': { zh: '修為 +{amount}', ja: '修為 +{amount}' },
+	'{name} joined the squad · +{amount} cultivation': {
+		zh: '{name}加入小隊 · 修為 +{amount}',
+		ja: '{name}が仲間に加わった · 修為 +{amount}'
+	},
+	'{name}, {open} of {total} points open': {
+		zh: '{name}，已打通 {open}/{total} 個穴道',
+		ja: '{name}、開いた経穴 {open}/{total}'
+	},
+	'{open} of {total} points open': {
+		zh: '已打通 {open}/{total} 個穴道',
+		ja: '開いた経穴 {open}/{total}'
+	},
+	'Front view': { zh: '正面', ja: '正面' },
+	'Back view': { zh: '背面', ja: '背面' },
+	'Selected point': { zh: '所選穴道', ja: '選んだ経穴' },
+	'{meridian} meridian, point {point} of {count}': {
+		zh: '{meridian}，第 {point} 穴，共 {count} 穴',
+		ja: '{meridian}、{count} 穴のうち {point} 番目'
+	},
+	'Whole meridian: {effect}': { zh: '全脈貫通：{effect}', ja: '全脈開通：{effect}' },
+	'Open, {effect}': { zh: '已通 {effect}', ja: '開通 {effect}' },
+	'+{amount} max qi': { zh: '真氣 +{amount}', ja: '真気 +{amount}' },
+	'+{amount} health': { zh: '氣血 +{amount}', ja: '体力 +{amount}' },
+	'+{amount} power': { zh: '威力 +{amount}', ja: '威力 +{amount}' },
+	'+{amount} agility': { zh: '身法 +{amount}', ja: '敏捷 +{amount}' },
+	'Open point for {cost}': { zh: '衝穴，花費 {cost} 修為', ja: '修為 {cost} で開く' },
+	'Needs {cost} cultivation': { zh: '需要 {cost} 修為', ja: '修為が {cost} 必要' },
+	'Already open': { zh: '已經打通', ja: '開通済み' },
+	'Open {point} first': { zh: '請先打通{point}', ja: '先に{point}を開く' },
+	'Full meridian effects': { zh: '全脈貫通效果', ja: '全脈開通の効果' },
+	"Reset this disciple's points": {
+		zh: '散功，重置這名弟子的穴道',
+		ja: '散功：この弟子の経穴を閉じる'
+	},
+	'Free. All the cultivation comes back.': {
+		zh: '免費，修為全數歸還。',
+		ja: '無料。修為はすべて戻ります。'
+	},
+	'{name} opened {point}': { zh: '{name}打通了{point}', ja: '{name}が{point}を開いた' },
+	'{point} is already open': { zh: '{point}已經打通', ja: '{point}はもう開いている' },
+	'{point} needs {cost} cultivation': {
+		zh: '打通{point}需要 {cost} 修為',
+		ja: '{point}を開くには修為が {cost} 必要'
+	},
+	'{name} has no open points': { zh: '{name}還沒有打通的穴道', ja: '{name}には開いた経穴がない' },
+	'{name} got {amount} cultivation back': {
+		zh: '{name}散功，取回 {amount} 修為',
+		ja: '{name}が散功し、修為 {amount} が戻った'
+	},
+	'Unknown point': { zh: '沒有這個穴道', ja: 'その経穴はない' },
+	'Cannot open points right now': { zh: '現在無法衝穴', ja: '今は経穴を開けない' },
+	'Cannot reset points right now': { zh: '現在無法散功', ja: '今は散功できない' },
+
 	// Move descriptions
 	'{targeting}; {damage}; {cost}; {guard}{drain}': {
 		zh: '{targeting}；{damage}；{cost}；{guard}{drain}',

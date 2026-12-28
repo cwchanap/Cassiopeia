@@ -26,7 +26,8 @@ import {
 	getMoveTargets,
 	sectTrainingYardCellAt,
 	sectTrainingYardCellCentre,
-	type DiscipleId
+	type DiscipleId,
+	type MeridianId
 } from '$lib/game/simulation/battle';
 import type {
 	ArtId,
@@ -48,6 +49,8 @@ export type GameRuntime = {
 	readManual(itemId: ItemId): void;
 	equipArt(discipleId: DiscipleId, artId: ArtId): void;
 	inspectArt(artId: ArtId): void;
+	openPoint(discipleId: DiscipleId, meridianId: MeridianId, point: number): void;
+	resetPoints(discipleId: DiscipleId): void;
 	equipItem(itemId: ItemId): void;
 	assignQuickSlot(slot: QuickSlotNumber, itemId: ItemId | null): void;
 	battleIntent(intent: BattleIntent): void;
@@ -78,7 +81,8 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		savedProgress.learnedArtIds,
 		savedProgress.seenArtIds,
 		savedProgress.firstWinsClaimed,
-		savedProgress.questLines
+		savedProgress.questLines,
+		savedProgress.cultivation
 	);
 	let lastSavedProgress = JSON.stringify(progressOf(state));
 	let input: InputController | null = null;
@@ -335,6 +339,14 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		queueCommand({ type: 'inspectArt', artId });
 	}
 
+	function openPoint(discipleId: DiscipleId, meridianId: MeridianId, point: number): void {
+		queueCommand({ type: 'openPoint', discipleId, meridianId, point });
+	}
+
+	function resetPoints(discipleId: DiscipleId): void {
+		queueCommand({ type: 'resetPoints', discipleId });
+	}
+
 	function equipItem(itemId: ItemId): void {
 		queueCommand({ type: 'equipItem', itemId });
 	}
@@ -382,6 +394,8 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		readManual,
 		equipArt,
 		inspectArt,
+		openPoint,
+		resetPoints,
 		equipItem,
 		assignQuickSlot,
 		battleIntent,

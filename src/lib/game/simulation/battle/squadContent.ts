@@ -10,6 +10,8 @@ import {
 	SECT_TRAINING_YARD_BOARD,
 	SENIOR_BROTHER_LU_TEMPLATE
 } from './content';
+import { resolveFighter } from './fighter';
+import { parseOpenPoints, type OpenPoints } from './meridians';
 import { movementBudget } from './rules';
 import type {
 	BattleBoard,
@@ -18,6 +20,7 @@ import type {
 	Cell,
 	ExternalArtId,
 	Facing,
+	FighterPassives,
 	FighterSetup,
 	FighterTemplate,
 	InternalArtId,
@@ -35,7 +38,7 @@ export type EncounterId =
 	| 'tao_pair_spar'
 	| 'bandits_at_the_gate';
 
-/** Immutable disciple identity; the saved roster stores only the IDs and equipped arts. */
+/** Immutable disciple identity; the saved roster stores only the IDs, equipped arts and open points. */
 export type Disciple = {
 	readonly id: DiscipleId;
 	readonly name: string;
@@ -49,11 +52,13 @@ export type Disciple = {
 	readonly secondArtId?: ExternalArtId;
 };
 
-/** One persistent roster slot: identity plus the arts the disciple currently fields. */
+/** One persistent roster slot: identity, the arts currently fielded and the opened acupoints. */
 export type RosterEntry = {
 	readonly discipleId: DiscipleId;
 	readonly externalArtId: ExternalArtId;
 	readonly internalArtId: InternalArtId;
+	/** Absent while no point is open. */
+	readonly openPoints?: OpenPoints;
 };
 
 /** Authored AI profile with a read-only post; assignable to the engine's BattleAiProfile. */
@@ -256,8 +261,8 @@ function copyRoster(roster: readonly RosterEntry[]): RosterEntry[] {
 
 /**
  * Save-boundary parser: known unique disciple IDs in catalog order, known arts in their own
- * category, external arts of the disciple's own weapon, and the hero always present. Any violation
- * rejects the whole roster.
+ * category, external arts of the disciple's own weapon, possible open points, and the hero always
+ * present. Any violation rejects the whole roster.
  */
 export function parseRoster(raw: unknown): RosterEntry[] | null {
 	if (!Array.isArray(raw) || raw.length === 0) {
@@ -270,16 +275,23 @@ export function parseRoster(raw: unknown): RosterEntry[] | null {
 			return null;
 		}
 		const { discipleId, externalArtId, internalArtId } = slot;
+		const openPoints = parseOpenPoints(slot.openPoints ?? {});
 		if (
 			!isDiscipleId(discipleId) ||
 			!isExternalArtId(externalArtId) ||
 			!isInternalArtId(internalArtId) ||
 			!canUseArt(discipleId, externalArtId) ||
+			!openPoints ||
 			parsed.has(discipleId)
 		) {
 			return null;
 		}
-		parsed.set(discipleId, { discipleId, externalArtId, internalArtId });
+		parsed.set(discipleId, {
+			discipleId,
+			externalArtId,
+			internalArtId,
+			...(Object.keys(openPoints).length > 0 && { openPoints })
+		});
 	}
 
 	if (!parsed.has('hero')) {
@@ -666,7 +678,7 @@ export const ENCOUNTERS: Readonly<Record<EncounterId, Encounter>> = deepFreeze({
 export type EncounterPlacements = Partial<Record<DiscipleId, Cell>>;
 
 /**
- * One roster slot's battle template: catalog stats plus the entry's equipped arts. Equipment is
+ * One roster slot's battle template: catalog stats plus the entry's arts and points. Equipment is
  * hero-only; companions always field their catalog stats.
  */
 export function allyTemplate(entry: RosterEntry, items: ItemProgress): FighterTemplate {
@@ -679,6 +691,7 @@ export function allyTemplate(entry: RosterEntry, items: ItemProgress): FighterTe
 		...disciple.template,
 		externalArtId: entry.externalArtId,
 		internalArtId: entry.internalArtId,
+		openPoints: entry.openPoints,
 		maxHealth: disciple.template.maxHealth + equipment.maxHealthBonus,
 		power: disciple.template.power + equipment.powerBonus
 	};
@@ -691,17 +704,19 @@ export type AllySheet = {
 	readonly power: number;
 	readonly agility: number;
 	readonly movement: number;
+	readonly passives: Readonly<FighterPassives>;
 };
 
 /** Projects one roster slot's next-battle sheet from the same template the setup fields. */
 export function projectAllySheet(entry: RosterEntry, items: ItemProgress): AllySheet {
-	const template = allyTemplate(entry, items);
+	const fighter = resolveFighter(allyTemplate(entry, items));
 	return {
-		maxHealth: template.maxHealth,
-		maxQi: INTERNAL_ARTS[template.internalArtId].maxQi,
-		power: template.power,
-		agility: template.agility,
-		movement: movementBudget(template)
+		maxHealth: fighter.maxHealth,
+		maxQi: fighter.maxQi,
+		power: fighter.power,
+		agility: fighter.agility,
+		movement: movementBudget(fighter),
+		passives: fighter.passives
 	};
 }
 

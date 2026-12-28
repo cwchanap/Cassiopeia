@@ -1,4 +1,5 @@
 import type { ItemId } from '../types';
+import type { OpenPoints } from './meridians';
 
 /**
  * The two consumables the shared battle bag can hold. The effects themselves are read from
@@ -157,6 +158,18 @@ export type FighterTemplate = {
 	readonly agility: number;
 	readonly externalArtId: ExternalArtId;
 	readonly internalArtId: InternalArtId;
+	/** Opened acupoints; opponents have none. */
+	readonly openPoints?: OpenPoints;
+};
+
+/** One fighter's resolved passive numbers: its internal art plus its whole meridians. */
+export type FighterPassives = {
+	qiRegen: number;
+	gatherBonus: number;
+	damageTakenPercent: number;
+	moveBonus: number;
+	/** Strength of a Guard counter. */
+	counterPercent: number;
 };
 
 export type FighterSetup = {
@@ -187,6 +200,9 @@ export type BattleFighter = {
 	agility: number;
 	externalArtId: ExternalArtId;
 	internalArtId: InternalArtId;
+	/** This fighter's own moves and passives; two fighters with one art may differ. */
+	moves: Record<MoveSlot, MoveDefinition>;
+	passives: FighterPassives;
 	cell: Cell;
 	facing: Facing;
 	guarding: boolean;

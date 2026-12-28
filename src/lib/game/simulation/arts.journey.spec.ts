@@ -135,7 +135,7 @@ function winFirstDay(state: GameState): void {
 	expect(combat(state).result?.outcome).toBe('victory');
 	expect(state.roster).toEqual(joinDisciple(cloneRoster(DEFAULT_HERO_ROSTER), 'lu'));
 	expect(state.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
-	expect(state.firstWinsClaimed).toEqual([]);
+	expect(state.firstWinsClaimed).toEqual(['first_day_spar']);
 }
 
 /** Open practice from the position the village returned the hero to and advance the dialogue. */
@@ -274,18 +274,18 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 		});
 		expect(state.items.inventory.manual_stone_palm).toBe(1);
 		expect(state.learnedArtIds).toEqual([]);
-		expect(state.firstWinsClaimed).toEqual(['practice_spar']);
+		expect(state.firstWinsClaimed).toEqual(['first_day_spar', 'practice_spar']);
 
 		// Repeated finalization on the frozen result never pays a second manual.
 		for (let tick = 0; tick < 10; tick += 1) stepGame(state, idleInput, frame);
 		expect(state.items.inventory.manual_stone_palm).toBe(1);
-		expect(state.firstWinsClaimed).toEqual(['practice_spar']);
+		expect(state.firstWinsClaimed).toEqual(['first_day_spar', 'practice_spar']);
 
 		// Replay before reading: a second real victory pays nothing and keeps the claim.
 		replayPractice(state);
 		expect(combat(state).result).toMatchObject({ outcome: 'victory', rewards: [] });
 		expect(state.items.inventory.manual_stone_palm).toBe(1);
-		expect(state.firstWinsClaimed).toEqual(['practice_spar']);
+		expect(state.firstWinsClaimed).toEqual(['first_day_spar', 'practice_spar']);
 
 		// Read once: the art is learned, the copy is consumed, and nothing auto-equips.
 		send(state, [{ type: 'return' }]);
@@ -313,7 +313,7 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 		playTactic(state);
 		expect(combat(state).result).toMatchObject({ outcome: 'victory', rewards: [] });
 		expect(state.items.inventory.manual_stone_palm).toBeUndefined();
-		expect(state.firstWinsClaimed).toEqual(['practice_spar']);
+		expect(state.firstWinsClaimed).toEqual(['first_day_spar', 'practice_spar']);
 		expect(state.learnedArtIds).toEqual(['stone_palm']);
 		expect(state.seenArtIds).toContain('stone_palm');
 
@@ -390,7 +390,7 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 			questAdvanced: false
 		});
 		expect(state.items.inventory.manual_stone_palm).toBeUndefined();
-		expect(state.firstWinsClaimed).toEqual(['practice_spar']);
+		expect(state.firstWinsClaimed).toEqual(['first_day_spar', 'practice_spar']);
 		expect(state.learnedArtIds).toEqual(['stone_palm']);
 		expect(state.seenArtIds).toContain('stone_palm');
 		expect(state.roster.find((entry) => entry.discipleId === 'lan')).toMatchObject({
@@ -407,7 +407,7 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 		const progress = loadGameProgress(storage);
 		expect(progress.learnedArtIds).toEqual(['stone_palm']);
 		expect(progress.seenArtIds).toContain('stone_palm');
-		expect(progress.firstWinsClaimed).toEqual(['practice_spar']);
+		expect(progress.firstWinsClaimed).toEqual(['first_day_spar', 'practice_spar']);
 		expect(progress.items.inventory.manual_stone_palm).toBeUndefined();
 		expect(progress.roster.find((entry) => entry.discipleId === 'lan')).toMatchObject({
 			externalArtId: 'stone_palm'
@@ -424,7 +424,7 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 		);
 		expect(reloaded.mode).toEqual({ kind: 'explore' });
 		expect(reloaded.quest).toEqual(questBefore);
-		expect(reloaded.firstWinsClaimed).toEqual(['practice_spar']);
+		expect(reloaded.firstWinsClaimed).toEqual(['first_day_spar', 'practice_spar']);
 		const reloadedKnown = knownArts(reloaded.roster, reloaded.learnedArtIds);
 		expect(reloadedKnown.has('stone_palm')).toBe(true);
 		expect(isNewArt('stone_palm', reloadedKnown, reloaded.seenArtIds)).toBe(false);

@@ -5,7 +5,6 @@ import {
 	ENCOUNTERS,
 	EXTERNAL_ARTS,
 	INTERNAL_ARTS,
-	MOVES,
 	cloneRoster,
 	createBattle,
 	createEncounterSetup,
@@ -13,6 +12,7 @@ import {
 	forecastMove,
 	getMoveTargets,
 	joinDisciple,
+	meridianStats,
 	movementBudget,
 	sectTrainingYardCellCentre
 } from './battle';
@@ -24,7 +24,8 @@ import {
 	stepBattleSession
 } from './battleSession';
 import { createHudArtsSnapshot, equipArt, inspectArt, knownArts, readManual } from './arts';
-import type { ArtsCommandResult } from './arts';
+import type { CommandResult } from './commandResult';
+import { CULTIVATION_REWARDS, openPoint, resetPoints } from './cultivation';
 import { activeDialogueLine, advanceDialogue, practiceLinesFor } from './dialogue';
 import {
 	createDeploymentSession,
@@ -111,6 +112,7 @@ import type {
 	HudBattleStep,
 	HudSnapshot,
 	InputSnapshot,
+	ItemProgress,
 	MarkerProgress,
 	QuestProgress,
 	QuickSlotNumber,
@@ -147,13 +149,12 @@ export function createInitialGameState(
 		DISCIPLES.hero.template.internalArtId
 	],
 	claimedFirstWins: readonly EncounterId[] = [],
-	questLinesProgress: Record<QuestLineId, QuestProgress> = createInitialQuestLines()
+	questLinesProgress: Record<QuestLineId, QuestProgress> = createInitialQuestLines(),
+	cultivation = 0
 ): GameState {
 	const items = cloneItemProgress(itemProgress);
 	const roster = cloneRoster(rosterProgress);
-	const stats = derivePlayerItemStats(items);
-	const maxHealth = PLAYER_BASE_HEALTH + stats.maxHealthBonus;
-	const maxQi = PLAYER_BASE_QI + stats.maxQiBonus;
+	const { maxHealth, maxQi } = villageStats(items, roster);
 	const state: GameState = {
 		mode: { kind: 'explore' },
 		paused: false,
@@ -173,6 +174,7 @@ export function createInitialGameState(
 		elapsed: 0,
 		nextEffectId: 1,
 		items,
+		cultivation,
 		roster,
 		learnedArtIds: [...learnedArts],
 		seenArtIds: [...seenArts],
@@ -420,9 +422,10 @@ type HudArtsCacheEntry = {
 
 const hudArtsCache = new WeakMap<GameState, HudArtsCacheEntry>();
 
-/** Rebuild only when roster, knowledge, inspection or hero equipment inputs actually change. */
+/** Rebuild only when a persistent input of the scroll actually changes. */
 function cachedHudArtsSnapshot(state: GameState, known: ReadonlySet<ArtId>): HudArtsSnapshot {
 	const key = JSON.stringify([
+		state.cultivation,
 		state.roster,
 		state.learnedArtIds,
 		state.seenArtIds,
@@ -434,7 +437,7 @@ function cachedHudArtsSnapshot(state: GameState, known: ReadonlySet<ArtId>): Hud
 	}
 
 	const snapshot = deepFreeze(
-		createHudArtsSnapshot(state.roster, state.items, known, state.seenArtIds)
+		createHudArtsSnapshot(state.roster, state.items, known, state.seenArtIds, state.cultivation)
 	);
 	hudArtsCache.set(state, { key, snapshot });
 	return snapshot;
@@ -642,9 +645,10 @@ function hudBattle(state: GameState, session: BattleSession, known: ReadonlySet<
 			)
 		: undefined;
 
+	const displayMoves = battle.fighters.find((entry) => entry.id === displayFighter.id)!.moves;
 	const moves: HudBattleMove[] = BATTLE_MOVE_SLOTS.map((slot) => {
-		const moveId = EXTERNAL_ARTS[displayFighter.externalArtId].moves[slot];
-		const move = MOVES[moveId];
+		const move = displayMoves[slot];
+		const moveId = move.id;
 		const affordable = (actor ?? displayFighter).qi >= move.qiCost;
 		const targets =
 			canAct && affordable
@@ -965,12 +969,18 @@ function finishDialogue(state: GameState, villagerId: VillagerId): void {
 	const lineStep = lineStepFor(state, villagerId);
 	if (lineStep) {
 		if (lineStep.step.kind === 'talk') {
-			const { joinedName } = advanceOpenLines(state, {
+			const { joinedName, cultivation } = advanceOpenLines(state, {
 				type: 'dialogueComplete',
 				villagerId
 			});
 			if (joinedName) {
-				setItemFeedback(state, msg('{name} joined the squad', { name: joinedName }));
+				setItemFeedback(
+					state,
+					msg('{name} joined the squad · +{amount} cultivation', {
+						name: joinedName,
+						amount: cultivation
+					})
+				);
 			}
 		} else if (lineStep.step.kind === 'battle') {
 			beginEncounter(state, lineStep.step.encounterId!);
@@ -1056,11 +1066,15 @@ function finalizeBattleIfNeeded(state: GameState): void {
 		}
 	}
 
-	const firstWinRewards = encounter.outcomePolicy.firstWinRewards;
-	if (!firstWinRewards?.length || state.firstWinsClaimed.includes(session.encounterId)) {
+	const isFirstWin = !state.firstWinsClaimed.includes(session.encounterId);
+	session.result.cultivation = isFirstWin
+		? CULTIVATION_REWARDS.firstWin[session.encounterId]
+		: CULTIVATION_REWARDS.repeatWin;
+	state.cultivation += session.result.cultivation;
+	if (!isFirstWin) {
 		return;
 	}
-	for (const reward of firstWinRewards) {
+	for (const reward of encounter.outcomePolicy.firstWinRewards ?? []) {
 		grantItem(state.items, reward.itemId, reward.count);
 		session.result.rewards.push({ ...reward });
 	}
@@ -1147,19 +1161,33 @@ function processInventoryCommands(state: GameState, commands: GameCommand[]): bo
 				if (mutationBlocked(state, 'Cannot read manuals right now')) {
 					break;
 				}
-				applyArtsResult(state, readManual(state, command.itemId));
+				applyResult(state, readManual(state, command.itemId));
 				break;
 			case 'equipArt':
 				if (mutationBlocked(state, 'Cannot equip arts right now')) {
 					break;
 				}
-				applyArtsResult(state, equipArt(state, command.discipleId, command.artId));
+				applyResult(state, equipArt(state, command.discipleId, command.artId));
 				break;
 			case 'inspectArt':
 				if (mutationBlocked(state, 'Cannot inspect arts right now')) {
 					break;
 				}
-				applyArtsResult(state, inspectArt(state, command.artId));
+				applyResult(state, inspectArt(state, command.artId));
+				break;
+			case 'openPoint':
+				if (mutationBlocked(state, 'Cannot open points right now')) {
+					break;
+				}
+				applyResult(state, openPoint(state, command.discipleId, command.meridianId, command.point));
+				refreshPlayerStats(state);
+				break;
+			case 'resetPoints':
+				if (mutationBlocked(state, 'Cannot reset points right now')) {
+					break;
+				}
+				applyResult(state, resetPoints(state, command.discipleId));
+				refreshPlayerStats(state);
 				break;
 			default:
 				assertNever(command);
@@ -1219,7 +1247,7 @@ function mutationBlocked(state: GameState, message: string): boolean {
 	return false;
 }
 
-function applyArtsResult(state: GameState, result: ArtsCommandResult): void {
+function applyResult(state: GameState, result: CommandResult): void {
 	// A silent accepted result (repeat inspection) leaves the current feedback untouched.
 	if (result.message) {
 		setItemFeedback(state, result.message, !result.accepted);
@@ -1241,10 +1269,23 @@ function processOverlayInput(state: GameState, input: InputSnapshot): boolean {
 	return overlayChanged;
 }
 
+/** The hero's bars in the village: base, equipment and open points. */
+function villageStats(
+	items: ItemProgress,
+	roster: readonly RosterEntry[]
+): { maxHealth: number; maxQi: number } {
+	const equipment = derivePlayerItemStats(items);
+	const points = meridianStats(roster.find((entry) => entry.discipleId === 'hero')?.openPoints);
+	return {
+		maxHealth: PLAYER_BASE_HEALTH + equipment.maxHealthBonus + points.maxHealth,
+		maxQi: PLAYER_BASE_QI + equipment.maxQiBonus + points.maxQi
+	};
+}
+
 function refreshPlayerStats(state: GameState): void {
-	const stats = derivePlayerItemStats(state.items);
-	state.player.maxHealth = PLAYER_BASE_HEALTH + stats.maxHealthBonus;
-	state.player.maxQi = PLAYER_BASE_QI + stats.maxQiBonus;
+	const { maxHealth, maxQi } = villageStats(state.items, state.roster);
+	state.player.maxHealth = maxHealth;
+	state.player.maxQi = maxQi;
 	state.player.health = state.player.maxHealth;
 	state.player.qi = state.player.maxQi;
 }

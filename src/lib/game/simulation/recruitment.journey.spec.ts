@@ -148,7 +148,9 @@ describe('recruitment journey', () => {
 		talkTo(state, meiId);
 		finishDialogue(state, engagedLines(state, meiId).length);
 		expect(state.questLines.mei_darts).toEqual({ stepIndex: 3, stepProgress: 0 });
-		expect(english(state.itemFeedback)).toBe('Junior Sister Mei joined the squad');
+		expect(english(state.itemFeedback)).toBe(
+			'Junior Sister Mei joined the squad · +20 cultivation'
+		);
 		expect(state.roster.map((entry) => entry.discipleId)).toEqual(['hero', 'lu', 'mei']);
 		expect(state.roster[2]).toEqual({
 			discipleId: 'mei',
@@ -200,7 +202,7 @@ describe('recruitment journey', () => {
 		talkTo(state, 'sister_lan');
 		finishDialogue(state, engagedLines(state, 'sister_lan').length);
 		expect(state.questLines.lan_medicine).toEqual({ stepIndex: 2, stepProgress: 0 });
-		expect(english(state.itemFeedback)).toBe('Sister Lan joined the squad');
+		expect(english(state.itemFeedback)).toBe('Sister Lan joined the squad · +20 cultivation');
 		expect(state.roster.map((entry) => entry.discipleId)).toEqual(['hero', 'lu', 'lan']);
 	});
 

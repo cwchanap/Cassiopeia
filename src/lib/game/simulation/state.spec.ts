@@ -28,6 +28,7 @@ import {
 	sectTrainingYardCellCentre,
 	type DiscipleId
 } from './battle';
+import { resolveFighter } from './battle/fighter';
 import { createBattleSession } from './battleSession';
 import { createDeploymentSession } from './deployment';
 import { PRACTICE_DEPLOYMENT } from './practiceTactic';
@@ -660,7 +661,7 @@ describe('wuxia simulation state', () => {
 		expect(session.shown.fighters.lu.health).toBe(0);
 		expect(session.result?.outcome).toBe('victory');
 		expect(session.result?.rewards).toEqual([{ itemId: 'reinforced_training_robe', count: 1 }]);
-		expect(state.firstWinsClaimed).toEqual([]);
+		expect(state.firstWinsClaimed).toEqual(['first_day_spar']);
 		expect(session.result?.questAdvanced).toBe(true);
 		expect(session.result?.rounds).toBe(5);
 		expect(toHudSnapshot(state).battle?.remainingFoes).toBe(0);
@@ -2603,6 +2604,7 @@ describe('battle result reward projection', () => {
 				}
 			],
 			questAdvanced: false,
+			cultivation: 30,
 			rounds: 1
 		});
 	});
@@ -2858,6 +2860,7 @@ describe('hud snapshot contract', () => {
 		const state = manualBattle();
 		const lu = battleState(state).battle.fighters.find((fighter) => fighter.id === 'lu')!;
 		lu.externalArtId = 'stone_palm';
+		lu.moves = resolveFighter({ ...lu, externalArtId: 'stone_palm' }).moves;
 		battleState(state).shown.activeId = 'lu';
 
 		const hud = toHudSnapshot(state).battle!;

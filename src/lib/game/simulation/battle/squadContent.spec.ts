@@ -1044,7 +1044,8 @@ describe('ally template and projected sheets', () => {
 						maxQi: fighter.maxQi,
 						power: fighter.power,
 						agility: fighter.agility,
-						movement: movementBudget(fighter)
+						movement: movementBudget(fighter),
+						passives: fighter.passives
 					});
 				}
 			}

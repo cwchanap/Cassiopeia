@@ -11,7 +11,7 @@
 		type AudioSettings
 	} from '$lib/game/runtime/save';
 	import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
-	import type { DiscipleId } from '$lib/game/simulation/battle';
+	import type { DiscipleId, MeridianId } from '$lib/game/simulation/battle';
 	import type { ArtId, HudSnapshot, ItemId, QuickSlotNumber } from '$lib/game/simulation/types';
 	import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 	import type { BattlePhase } from '$lib/game/render/camera';
@@ -353,6 +353,14 @@
 	function inspectArt(artId: ArtId): void {
 		runtime?.inspectArt(artId);
 	}
+
+	function openPoint(discipleId: DiscipleId, meridianId: MeridianId, point: number): void {
+		runtime?.openPoint(discipleId, meridianId, point);
+	}
+
+	function resetPoints(discipleId: DiscipleId): void {
+		runtime?.resetPoints(discipleId);
+	}
 </script>
 
 <svelte:head>
@@ -654,7 +662,7 @@
 					data-testid="arts-panel"
 					role="dialog"
 					aria-modal="true"
-					aria-label={t('Martial arts')}
+					aria-label={t('Sect scroll')}
 					tabindex="-1"
 					{@attach manageOverlayFocus}
 				>
@@ -665,6 +673,8 @@
 								onClose={closeArts}
 								onEquip={equipArt}
 								onInspect={inspectArt}
+								onOpenPoint={openPoint}
+								onResetPoints={resetPoints}
 							/>
 						{/if}
 					</div>

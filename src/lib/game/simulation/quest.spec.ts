@@ -425,18 +425,18 @@ describe('advanceOpenLines', () => {
 			type: 'dialogueComplete',
 			villagerId: 'elder_shen'
 		});
-		expect(miss).toEqual({ advanced: false, joinedName: null });
+		expect(miss).toEqual({ advanced: false, joinedName: null, cultivation: 0 });
 
 		const talked = advanceOpenLines(state, {
 			type: 'dialogueComplete',
 			villagerId: 'junior_sister_mei'
 		});
-		expect(talked).toEqual({ advanced: true, joinedName: null });
+		expect(talked).toEqual({ advanced: true, joinedName: null, cultivation: 0 });
 		expect(state.questLines.mei_darts).toEqual({ stepIndex: 1, stepProgress: 0 });
 		expect(state.roster.map((entry) => entry.discipleId)).toEqual(['hero']);
 
 		const won = advanceOpenLines(state, { type: 'battleWon', encounterId: 'shi_spar' });
-		expect(won).toEqual({ advanced: true, joinedName: 'Brother Shi' });
+		expect(won).toEqual({ advanced: true, joinedName: 'Brother Shi', cultivation: 0 });
 		expect(state.questLines.shi_spar).toEqual({ stepIndex: 1, stepProgress: 0 });
 		expect(state.roster.map((entry) => entry.discipleId)).toEqual(['hero', 'shi']);
 		expect(isQuestLineOpen(QUEST_LINES[1], state)).toBe(false);
@@ -452,7 +452,7 @@ describe('advanceOpenLines', () => {
 
 			const won = advanceOpenLines(state, { type: 'battleWon', encounterId: 'shi_spar' });
 
-			expect(won).toEqual({ advanced: true, joinedName: 'Brother Shi' });
+			expect(won).toEqual({ advanced: true, joinedName: 'Brother Shi', cultivation: 0 });
 			expect(state.questLines.shi_spar).toEqual({ stepIndex: 1, stepProgress: 0 });
 			expect(state.questLines.tao_pair_spar).toEqual({ stepIndex: 1, stepProgress: 0 });
 			expect(state.roster.map((entry) => entry.discipleId)).toEqual(['hero', 'shi', 'tao']);

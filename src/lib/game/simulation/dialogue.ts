@@ -12,7 +12,7 @@ export function practiceLinesFor(
 
 /**
  * Precedence: active first-day step, then the open line step targeting this villager, then
- * practice lines, then ambient lines.
+ * practice lines, then the lines for after the first day, then ambient lines.
  */
 export function dialogueLinesFor(
 	progress: QuestProgress,
@@ -24,7 +24,8 @@ export function dialogueLinesFor(
 		if (lineStep) {
 			return lineStep.step.lines ?? villager.questLines;
 		}
-		return practiceLinesFor(progress, villager) ?? villager.ambientLines;
+		const laterLines = step === null ? villager.afterFirstDayLines : undefined;
+		return practiceLinesFor(progress, villager) ?? laterLines ?? villager.ambientLines;
 	}
 	if (step.kind === 'receiveItem' && progress.stepProgress !== 0) {
 		return villager.ambientLines;
