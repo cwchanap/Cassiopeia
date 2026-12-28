@@ -91,7 +91,6 @@ export function resetPoints(progress: CultivationProgress, discipleId: DiscipleI
 	}
 
 	progress.cultivation += amount;
-	const { discipleId: id, externalArtId, internalArtId } = progress.roster[index];
-	progress.roster[index] = { discipleId: id, externalArtId, internalArtId };
+	progress.roster[index] = { ...progress.roster[index], openPoints: undefined };
 	return accept(msg('{name} got {amount} cultivation back', { name, amount }));
 }

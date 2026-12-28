@@ -504,7 +504,10 @@
 					{/if}
 				</section>
 			{:else}
-				<MeridiansPanel {card} cultivation={arts.cultivation} {onOpenPoint} {onResetPoints} />
+				<!-- Each disciple starts on their own next point, not on the one picked for another. -->
+				{#key card.discipleId}
+					<MeridiansPanel {card} cultivation={arts.cultivation} {onOpenPoint} {onResetPoints} />
+				{/key}
 			{/if}
 		</div>
 	{:else}
