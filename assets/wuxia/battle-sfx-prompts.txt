@@ -76,3 +76,21 @@ Prompt: Short rising phrase on dizi bamboo flute over plucked guqin with a small
 == static/audio/battle/defeat-sting.mp3 ==
 duration_seconds: 4.0   loudness target: -16 LUFS
 Prompt: Short somber falling phrase on solo erhu over a low plucked guqin note, sad Chinese wuxia defeat sting, quiet clean ending, no voices
+
+CASSIO-33 battle sound effects.
+Generated with OpenAI Sound. Each effect combines two takes, prepared as above.
+Durations below are the requested source lengths.
+
+== static/audio/battle/seal-point.mp3 ==
+duration_seconds: 0.7   loudness target: -30 LUFS
+Prompt: Single dry close-up martial arts pressure point seal. At once a tiny sharp two-finger jab on taut cloth, a crisp tactile tap, followed immediately by a low tight vibrating qi hum that cuts off abruptly. Restrained, no heavy thump, no reverb, no voices, no music.
+Hum layer (1.2 s): A sustained low resonant energy hum, tense, softly buzzing with a slight downward pitch bend. A continuous tight vibrating drone, then abruptly silenced. Isolated dry game sound effect, close, no impact, no music, no speech, no reverb.
+Mix: Keep the tap and bring in the low hum just after it. Cut the hum short.
+The seal follows a hit, so it sits about 5 LU below palm-strike.
+
+== static/audio/battle/combined-strike.mp3 ==
+duration_seconds: 1.6   loudness target: -14 LUFS
+Prompt: Dry close-up kung fu combination strike. Two fast overlapping air whooshes cross in quick succession, a high silk sleeve swish then a lower rush of air from the opposite side, converging into ONE heavy deep body impact at one second. Short bassy cloth-covered thud decays naturally. No metal, no weapon ring, no reverb, no voices, no music.
+Impact layer (1.0 s): One huge blunt martial arts body blow, deep weighty bass punch into a leather heavy bag with a punchy cloth smack and a short low thudding decay. Isolated dry close-up foley. No swing, no metal, no echo, no speech, no music.
+Mix: Cross faster and slower copies of the rush, with a reversed high end on
+the first pass. Stretch the pair to 79% speed, then land one pitched-down hit.
