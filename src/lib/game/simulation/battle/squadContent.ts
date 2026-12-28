@@ -45,6 +45,8 @@ export type Disciple = {
 	/** Lifelong discipline: the only external arts this disciple can use are of this weapon. */
 	readonly weaponId: WeaponId;
 	readonly template: FighterTemplate;
+	/** A second art the sect knows from the day this disciple joins; never equipped for them. */
+	readonly secondArtId?: ExternalArtId;
 };
 
 /** One persistent roster slot: identity plus the arts the disciple currently fields. */
@@ -105,7 +107,8 @@ export const DISCIPLES: Readonly<Record<DiscipleId, Disciple>> = deepFreeze({
 		shortName: 'You',
 		tint: 0xf4eee4,
 		weaponId: 'sword',
-		template: SECT_HERO_TEMPLATE
+		template: SECT_HERO_TEMPLATE,
+		secondArtId: 'pine_wind_sword'
 	},
 	lu: {
 		id: 'lu',
@@ -119,7 +122,8 @@ export const DISCIPLES: Readonly<Record<DiscipleId, Disciple>> = deepFreeze({
 			agility: 10,
 			externalArtId: 'flowing_water_sabre',
 			internalArtId: 'iron_body'
-		}
+		},
+		secondArtId: 'breaking_sabre'
 	},
 	mei: {
 		id: 'mei',
@@ -133,7 +137,8 @@ export const DISCIPLES: Readonly<Record<DiscipleId, Disciple>> = deepFreeze({
 			agility: 18,
 			externalArtId: 'willow_darts',
 			internalArtId: 'flowing_cloud_steps'
-		}
+		},
+		secondArtId: 'flying_locust_stones'
 	},
 	shi: {
 		id: 'shi',
@@ -147,7 +152,8 @@ export const DISCIPLES: Readonly<Record<DiscipleId, Disciple>> = deepFreeze({
 			agility: 9,
 			externalArtId: 'monk_staff',
 			internalArtId: 'iron_body'
-		}
+		},
+		secondArtId: 'drifting_wind_staff'
 	},
 	lan: {
 		id: 'lan',
@@ -175,7 +181,8 @@ export const DISCIPLES: Readonly<Record<DiscipleId, Disciple>> = deepFreeze({
 			agility: 14,
 			externalArtId: 'vanguard_spear',
 			internalArtId: 'sect_breathing'
-		}
+		},
+		secondArtId: 'wandering_dragon_spear'
 	}
 });
 

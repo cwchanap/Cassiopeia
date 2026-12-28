@@ -62,6 +62,10 @@ describe('ArtsScroll', () => {
 			);
 			expect(host.querySelector('[data-testid="arts-library-sect_sword_form"]')).not.toBeNull();
 			expect(host.querySelector('[data-testid="arts-library-sect_breathing"]')).not.toBeNull();
+			// The second sword art is in the library from the first day, still New.
+			expect(
+				host.querySelector('[data-testid="arts-library-pine_wind_sword"] .new-pill')
+			).not.toBeNull();
 			expect(host.querySelector('[data-testid="arts-library-monk_staff"]')).toBeNull();
 			expect(host.querySelector('[data-testid="arts-library-willow_darts"]')).toBeNull();
 			// The sword form reuses the hud sword icon; the breathing method has its own battle icon.
@@ -178,12 +182,23 @@ describe('ArtsScroll', () => {
 					'Arts of other weapons',
 					[
 						'sect_sword_form: Sword, for Initiate',
+						'pine_wind_sword: Sword, for Initiate',
 						'flowing_water_sabre: Sabre, for Senior Brother Lu',
+						'breaking_sabre: Sabre, for Senior Brother Lu',
 						'willow_darts: Hidden weapons, for Junior Sister Mei',
+						'flying_locust_stones: Hidden weapons, for Junior Sister Mei',
 						'monk_staff: Staff, for Brother Shi',
-						'vanguard_spear: Spear, for Brother Tao'
+						'drifting_wind_staff: Staff, for Brother Shi',
+						'vanguard_spear: Spear, for Brother Tao',
+						'wandering_dragon_spear: Spear, for Brother Tao'
 					]
 				]
+			]);
+
+			await page.getByTestId('arts-disciple-lu').click();
+			expect(groups()[0]).toEqual([
+				'Sabre arts, for Senior Brother Lu',
+				['flowing_water_sabre: Equipped', 'breaking_sabre: Select']
 			]);
 		} finally {
 			await view.unmount();
@@ -217,7 +232,12 @@ describe('ArtsScroll', () => {
 			for (const [artId, hanzi] of [
 				['flowing_water_sabre', '刀'],
 				['cotton_palm', '绵'],
-				['vanguard_spear', '枪']
+				['vanguard_spear', '枪'],
+				['pine_wind_sword', '松'],
+				['breaking_sabre', '阵'],
+				['flying_locust_stones', '蝗'],
+				['drifting_wind_staff', '风'],
+				['wandering_dragon_spear', '龙']
 			]) {
 				const icon = host.querySelector<HTMLElement>(`[data-testid="arts-icon-${artId}"]`)!;
 				expect(icon.textContent).toBe(hanzi);
@@ -239,14 +259,14 @@ describe('ArtsScroll', () => {
 
 			await page.getByTestId('arts-change-internal').click();
 			expect(host.querySelectorAll('[data-category="internal"]')).toHaveLength(3);
-			expect(host.querySelectorAll('[data-category="external"]')).toHaveLength(6);
+			expect(host.querySelectorAll('[data-category="external"]')).toHaveLength(11);
 			expect(
 				host.querySelector('[data-testid="arts-change-internal"]')?.getAttribute('aria-pressed')
 			).toBe('false');
 
 			await page.getByTestId('arts-change-external').click();
 			await expect.element(page.getByTestId('arts-library-monk_staff')).toBeInTheDocument();
-			expect(host.querySelectorAll('[data-category="external"]')).toHaveLength(6);
+			expect(host.querySelectorAll('[data-category="external"]')).toHaveLength(11);
 			expect(host.querySelectorAll('[data-category="internal"]')).toHaveLength(0);
 		} finally {
 			await view.unmount();

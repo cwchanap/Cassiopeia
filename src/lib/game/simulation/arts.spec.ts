@@ -1,19 +1,19 @@
 import { msg } from '$lib/i18n/message';
 import { describe, expect, it } from 'vitest';
-import { cloneRoster, ENCOUNTERS, FULL_ROSTER, joinDisciple } from './battle';
+import { cloneRoster, ENCOUNTERS, EXTERNAL_ARTS, FULL_ROSTER, joinDisciple } from './battle';
 import { equipArt, inspectArt, isNewArt, knownArts, readManual } from './arts';
 import { grantItem } from './items';
 import { createInitialGameState } from './state';
 import type { ArtId, ItemId } from './types';
 
 describe('arts progression', () => {
-	it('starts the fresh hero with no learned arts and only the starting arts known', () => {
+	it('starts the fresh hero with no learned arts and both sword arts known', () => {
 		const state = createInitialGameState();
 		const known = knownArts(state.roster, state.learnedArtIds);
 
 		expect(state.learnedArtIds).toEqual([]);
 		expect(state.seenArtIds).toEqual(['sect_sword_form', 'sect_breathing']);
-		expect([...known]).toEqual(['sect_sword_form', 'sect_breathing']);
+		expect([...known]).toEqual(['sect_sword_form', 'pine_wind_sword', 'sect_breathing']);
 		expect(isNewArt('sect_sword_form', known, state.seenArtIds)).toBe(false);
 		expect(isNewArt('sect_breathing', known, state.seenArtIds)).toBe(false);
 	});
@@ -26,11 +26,16 @@ describe('arts progression', () => {
 
 		expect([...known]).toEqual([
 			'sect_sword_form',
+			'pine_wind_sword',
 			'flowing_water_sabre',
+			'breaking_sabre',
 			'willow_darts',
+			'flying_locust_stones',
 			'monk_staff',
+			'drifting_wind_staff',
 			'cotton_palm',
 			'vanguard_spear',
+			'wandering_dragon_spear',
 			'sect_breathing',
 			'iron_body',
 			'flowing_cloud_steps'
@@ -40,6 +45,37 @@ describe('arts progression', () => {
 		expect(isNewArt('sect_sword_form', known, state.seenArtIds)).toBe(false);
 		expect(state.learnedArtIds).toEqual([]);
 		expect(state.seenArtIds).toEqual(['sect_sword_form', 'sect_breathing']);
+	});
+
+	it.each([
+		['lu', ['flowing_water_sabre', 'breaking_sabre']],
+		['mei', ['willow_darts', 'flying_locust_stones']],
+		['shi', ['monk_staff', 'drifting_wind_staff']],
+		['lan', ['cotton_palm']],
+		['tao', ['vanguard_spear', 'wandering_dragon_spear']]
+	] as const)('knows %s external arts as New the moment they join', (discipleId, arts) => {
+		const state = createInitialGameState();
+		const before = knownArts(state.roster, state.learnedArtIds);
+		state.roster = joinDisciple(state.roster, discipleId);
+		const known = knownArts(state.roster, state.learnedArtIds);
+
+		const added = [...known].filter((artId) => !before.has(artId) && artId in EXTERNAL_ARTS);
+		expect(added).toEqual(arts);
+		for (const artId of added) {
+			expect(isNewArt(artId, known, state.seenArtIds), artId).toBe(true);
+		}
+	});
+
+	it('badges the hero second art as New in a new game until it is inspected', () => {
+		const state = createInitialGameState();
+		const known = knownArts(state.roster, state.learnedArtIds);
+		expect(isNewArt('pine_wind_sword', known, state.seenArtIds)).toBe(true);
+		expect(state.roster[0].externalArtId).toBe('sect_sword_form');
+
+		expect(inspectArt(state, 'pine_wind_sword').accepted).toBe(true);
+
+		expect(isNewArt('pine_wind_sword', known, state.seenArtIds)).toBe(false);
+		expect(state.learnedArtIds).toEqual([]);
 	});
 
 	it('does not know enemy arts or unjoined disciples starting arts', () => {
@@ -52,6 +88,8 @@ describe('arts progression', () => {
 		);
 		expect(known.has('stone_palm')).toBe(false);
 		expect(known.has('willow_darts')).toBe(false);
+		expect(known.has('flying_locust_stones')).toBe(false);
+		expect(known.has('breaking_sabre')).toBe(false);
 		expect(known.has('monk_staff')).toBe(false);
 		expect(known.has('iron_body')).toBe(false);
 		expect(known.has('flowing_cloud_steps')).toBe(false);
@@ -65,11 +103,16 @@ describe('arts progression', () => {
 		expect(known.filter((artId) => artId === 'sect_sword_form')).toHaveLength(1);
 		expect(known).toEqual([
 			'sect_sword_form',
+			'pine_wind_sword',
 			'flowing_water_sabre',
+			'breaking_sabre',
 			'willow_darts',
+			'flying_locust_stones',
 			'monk_staff',
+			'drifting_wind_staff',
 			'cotton_palm',
 			'vanguard_spear',
+			'wandering_dragon_spear',
 			'sect_breathing',
 			'iron_body',
 			'flowing_cloud_steps'
@@ -78,7 +121,13 @@ describe('arts progression', () => {
 		const learnedOnly = [
 			...knownArts(createInitialGameState().roster, ['willow_darts', 'iron_body'])
 		];
-		expect(learnedOnly).toEqual(['sect_sword_form', 'willow_darts', 'sect_breathing', 'iron_body']);
+		expect(learnedOnly).toEqual([
+			'sect_sword_form',
+			'pine_wind_sword',
+			'willow_darts',
+			'sect_breathing',
+			'iron_body'
+		]);
 	});
 
 	it('keeps starting and learned arts known without any equipped user', () => {

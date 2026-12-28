@@ -246,6 +246,7 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 		expect(state.roster).toEqual(cloneRoster(DEFAULT_HERO_ROSTER));
 		expect([...knownArts(state.roster, state.learnedArtIds)]).toEqual([
 			'sect_sword_form',
+			'pine_wind_sword',
 			'sect_breathing'
 		]);
 		expect(state.learnedArtIds).toEqual([]);

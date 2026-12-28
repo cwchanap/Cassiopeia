@@ -8,6 +8,7 @@ import {
 	EXTERNAL_ARTS,
 	FULL_ROSTER,
 	INTERNAL_ARTS,
+	joinDisciple,
 	parseRoster,
 	type DiscipleId,
 	type ExternalArtId
@@ -45,6 +46,29 @@ describe('weapon disciplines', () => {
 		for (const disciple of Object.values(DISCIPLES)) {
 			expect(canUseArt(disciple.id, disciple.template.externalArtId), disciple.id).toBe(true);
 		}
+	});
+
+	it('gives five disciples a second art of their own weapon, never equipped for them', () => {
+		expect(Object.values(DISCIPLES).map(({ id, secondArtId }) => [id, secondArtId])).toEqual([
+			['hero', 'pine_wind_sword'],
+			['lu', 'breaking_sabre'],
+			['mei', 'flying_locust_stones'],
+			['shi', 'drifting_wind_staff'],
+			['lan', undefined],
+			['tao', 'wandering_dragon_spear']
+		]);
+		const secondArtIds = Object.values(DISCIPLES).flatMap(({ id, secondArtId }) => {
+			if (!secondArtId) return [];
+			expect(canUseArt(id, secondArtId), id).toBe(true);
+			return [secondArtId];
+		});
+
+		const fielded = [
+			...FULL_ROSTER,
+			...discipleIds.flatMap((id) => joinDisciple([], id)),
+			...Object.values(ENCOUNTERS).flatMap(({ enemies }) => enemies.map((enemy) => enemy.template))
+		].map((entry) => entry.externalArtId);
+		expect(fielded.filter((artId) => secondArtIds.includes(artId))).toEqual([]);
 	});
 
 	it('equips an external art only on the disciple who uses its weapon', () => {
@@ -109,6 +133,7 @@ describe('weapon disciplines', () => {
 			arts.library.external.map(({ artId, weaponId, user }) => [artId, weaponId, user])
 		).toEqual([
 			['sect_sword_form', 'sword', { discipleId: 'hero', name: 'Initiate' }],
+			['pine_wind_sword', 'sword', { discipleId: 'hero', name: 'Initiate' }],
 			['stone_palm', 'palm', { discipleId: 'lan', name: 'Sister Lan' }]
 		]);
 	});

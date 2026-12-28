@@ -11,12 +11,17 @@ const WALK_RATE = PLAYER_SPEED / 4.7;
 
 const STRIKES = {
 	sect_sword_form: 'strike_sword',
+	pine_wind_sword: 'strike_sword',
 	flowing_water_sabre: 'strike_sword',
+	breaking_sabre: 'strike_sword',
 	willow_darts: 'strike_dart',
+	flying_locust_stones: 'strike_dart',
 	monk_staff: 'strike_staff',
+	drifting_wind_staff: 'strike_staff',
 	stone_palm: 'strike_palm',
 	cotton_palm: 'strike_palm',
-	vanguard_spear: 'strike_staff'
+	vanguard_spear: 'strike_staff',
+	wandering_dragon_spear: 'strike_staff'
 } as const satisfies Record<ExternalArtId, string>;
 
 const CLIPS = [

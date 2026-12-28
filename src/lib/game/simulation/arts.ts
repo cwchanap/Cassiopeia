@@ -31,7 +31,7 @@ import type {
 
 /**
  * The persistent slices arts commands read or mutate; GameState satisfies this structurally.
- * Knowledge derives from joined roster starting arts plus learnedArtIds, never equipped slots.
+ * Knowledge derives from joined disciples' catalog arts plus learnedArtIds, never equipped slots.
  */
 export type ArtsProgress = {
 	roster: RosterEntry[];
@@ -57,8 +57,9 @@ export const CATALOG_ART_IDS: readonly ArtId[] = [
 ];
 
 /**
- * The sect library: joined disciples' catalog starting arts plus manual-learned arts, deduped and
- * in stable catalog order. Equipped slots never confer knowledge and joining writes nothing.
+ * The sect library: joined disciples' catalog starting and second arts plus manual-learned arts,
+ * deduped and in stable catalog order. Equipped slots never confer knowledge and joining writes
+ * nothing.
  */
 export function knownArts(
 	roster: readonly RosterEntry[],
@@ -66,9 +67,12 @@ export function knownArts(
 ): ReadonlySet<ArtId> {
 	const known = new Set<ArtId>(learnedArtIds);
 	for (const entry of roster) {
-		const template = DISCIPLES[entry.discipleId].template;
+		const { template, secondArtId } = DISCIPLES[entry.discipleId];
 		known.add(template.externalArtId);
 		known.add(template.internalArtId);
+		if (secondArtId) {
+			known.add(secondArtId);
+		}
 	}
 
 	const ordered = new Set<ArtId>();
@@ -160,12 +164,18 @@ const MOVE_SLOTS: readonly MoveSlot[] = ['basic', 'technique', 'finisher'];
 /** Authored scroll copy; combat behavior stays in the engine definitions. */
 const ART_DESCRIPTIONS: Readonly<Record<ArtId, string>> = {
 	sect_sword_form: 'Balanced jian forms: measured cuts, precise thrusts and a sweeping finish.',
+	pine_wind_sword: 'Quick, straight cuts that spend little qi and never sweep.',
 	flowing_water_sabre: 'Flowing cuts that sweep the front and end in one heavy blow along a line.',
+	breaking_sabre: 'Heavy cuts that go straight through Guard.',
 	willow_darts: 'Thrown darts that strike from range and finish with a falling volley.',
+	flying_locust_stones: 'Thrown stones with a shorter reach than darts, for very little qi.',
 	monk_staff: 'Long staff sweeps that control a wide arc and end in a whirling blow.',
+	drifting_wind_staff: 'Straight thrusts that save qi for one wide sweep at the end.',
 	stone_palm: 'Iron palm strikes that trade reach for crushing force and break through Guard.',
 	cotton_palm: 'Soft palms that drain the qi of every foe they hit.',
 	vanguard_spear: 'Long thrusts that run through a whole line of foes.',
+	wandering_dragon_spear:
+		'A long thrust and a wide tail sweep, for less qi than the Vanguard Spear.',
 	sect_breathing: 'Foundational breathing that deepens the qi pool and gathers steadily.',
 	iron_body: 'Hardened breath that softens blows, trading qi capacity for resilience.',
 	flowing_cloud_steps: 'Lightfoot breathing that quickens the feet and adds one step of movement.',
