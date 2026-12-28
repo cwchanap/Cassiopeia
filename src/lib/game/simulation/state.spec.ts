@@ -564,8 +564,10 @@ describe('wuxia simulation state', () => {
 		const known = knownArts(state.roster, state.learnedArtIds);
 
 		expect(state.quest).toEqual({ stepIndex: 0, stepProgress: 0 });
-		expect([...known]).toEqual(['sect_sword_form', 'sect_breathing']);
-		expect([...known].filter((artId) => isNewArt(artId, known, state.seenArtIds))).toEqual([]);
+		expect([...known]).toEqual(['sect_sword_form', 'pine_wind_sword', 'sect_breathing']);
+		expect([...known].filter((artId) => isNewArt(artId, known, state.seenArtIds))).toEqual([
+			'pine_wind_sword'
+		]);
 		expect(known.has('stone_palm')).toBe(false);
 	});
 
@@ -584,7 +586,9 @@ describe('wuxia simulation state', () => {
 		const known = knownArts(state.roster, state.learnedArtIds);
 		expect([...known]).toEqual([
 			'sect_sword_form',
+			'pine_wind_sword',
 			'flowing_water_sabre',
+			'breaking_sabre',
 			'sect_breathing',
 			'iron_body'
 		]);

@@ -41,7 +41,10 @@ describe('hud arts snapshot', () => {
 		state.overlay = 'arts';
 		const arts = toHudSnapshot(state).arts!;
 		expect(arts.roster.map((card) => card.discipleId)).toEqual(['hero']);
-		expect(arts.library.external.map((entry) => entry.artId)).toEqual(['sect_sword_form']);
+		expect(arts.library.external.map(({ artId, isNew }) => [artId, isNew])).toEqual([
+			['sect_sword_form', false],
+			['pine_wind_sword', true]
+		]);
 		expect(arts.library.internal.map((entry) => entry.artId)).toEqual(['sect_breathing']);
 		expect(arts.roster[0]).toMatchObject({
 			name: 'Initiate',
@@ -59,11 +62,16 @@ describe('hud arts snapshot', () => {
 
 		expect(library.external.map((entry) => entry.artId)).toEqual([
 			'sect_sword_form',
+			'pine_wind_sword',
 			'flowing_water_sabre',
+			'breaking_sabre',
 			'willow_darts',
+			'flying_locust_stones',
 			'monk_staff',
+			'drifting_wind_staff',
 			'cotton_palm',
-			'vanguard_spear'
+			'vanguard_spear',
+			'wandering_dragon_spear'
 		]);
 		expect(library.internal.map((entry) => entry.artId)).toEqual([
 			'sect_breathing',
@@ -77,7 +85,7 @@ describe('hud arts snapshot', () => {
 		expect(sword.weaponId).toBe('sword');
 		expect(sword.user).toEqual({ discipleId: 'hero', name: 'Initiate' });
 
-		const willow = library.external[2];
+		const willow = library.external.find((entry) => entry.artId === 'willow_darts')!;
 		expect(willow.isNew).toBe(true);
 		expect(willow.weaponId).toBe('hidden_weapons');
 		expect(willow.user).toEqual({ discipleId: 'mei', name: 'Junior Sister Mei' });

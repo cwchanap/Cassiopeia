@@ -27,12 +27,17 @@ import type { Cell, ExternalArtId, MoveId, MoveTargeting } from './types';
 
 const EXTERNAL_ART_IDS: ExternalArtId[] = [
 	'sect_sword_form',
+	'pine_wind_sword',
 	'flowing_water_sabre',
+	'breaking_sabre',
 	'willow_darts',
+	'flying_locust_stones',
 	'monk_staff',
+	'drifting_wind_staff',
 	'stone_palm',
 	'cotton_palm',
-	'vanguard_spear'
+	'vanguard_spear',
+	'wandering_dragon_spear'
 ];
 
 type ExpectedMove = {
@@ -45,6 +50,126 @@ type ExpectedMove = {
 };
 
 const EXPECTED_MOVES: Record<MoveId, ExpectedMove> = {
+	needles_on_snow: {
+		name: 'Needles on Snow',
+		baseDamage: 10,
+		qiCost: 0,
+		targeting: { shape: 'single', range: 1 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	wind_through_pines: {
+		name: 'Wind Through Pines',
+		baseDamage: 16,
+		qiCost: 12,
+		targeting: { shape: 'line', length: 2 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	roar_of_the_pines: {
+		name: 'Roar of the Pines',
+		baseDamage: 25,
+		qiCost: 32,
+		targeting: { shape: 'line', length: 2 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	split_the_hill: {
+		name: 'Split the Hill',
+		baseDamage: 13,
+		qiCost: 0,
+		targeting: { shape: 'single', range: 1 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	cleave_armour: {
+		name: 'Cleave Armour',
+		baseDamage: 19,
+		qiCost: 20,
+		targeting: { shape: 'single', range: 1 },
+		ignoreGuard: true,
+		qiDrain: 0
+	},
+	sweep_the_field: {
+		name: 'Sweep the Field',
+		baseDamage: 22,
+		qiCost: 50,
+		targeting: { shape: 'arc' },
+		ignoreGuard: true,
+		qiDrain: 0
+	},
+	testing_stone: {
+		name: 'Testing Stone',
+		baseDamage: 8,
+		qiCost: 0,
+		targeting: { shape: 'single', range: 2 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	flying_locust: {
+		name: 'Flying Locust',
+		baseDamage: 13,
+		qiCost: 12,
+		targeting: { shape: 'single', range: 3 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	string_of_stones: {
+		name: 'String of Stones',
+		baseDamage: 18,
+		qiCost: 28,
+		targeting: { shape: 'single', range: 3 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	part_the_grass: {
+		name: 'Part the Grass',
+		baseDamage: 9,
+		qiCost: 0,
+		targeting: { shape: 'line', length: 2 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	face_the_wind: {
+		name: 'Face the Wind',
+		baseDamage: 14,
+		qiCost: 15,
+		targeting: { shape: 'line', length: 2 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	returning_wind: {
+		name: 'Returning Wind',
+		baseDamage: 18,
+		qiCost: 35,
+		targeting: { shape: 'arc' },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	probe_the_sea: {
+		name: 'Probe the Sea',
+		baseDamage: 10,
+		qiCost: 0,
+		targeting: { shape: 'single', range: 1 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	pierce_the_clouds: {
+		name: 'Pierce the Clouds',
+		baseDamage: 13,
+		qiCost: 18,
+		targeting: { shape: 'line', length: 3 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	tail_sweep: {
+		name: 'Tail Sweep',
+		baseDamage: 18,
+		qiCost: 38,
+		targeting: { shape: 'arc' },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
 	sword_cut: {
 		name: 'Sword Cut',
 		baseDamage: 12,
@@ -223,6 +348,23 @@ describe('starter external arts', () => {
 		}
 	});
 
+	it('gives every external art one weapon, a second art listed right after the first', () => {
+		expect(Object.values(EXTERNAL_ARTS).map(({ id, weaponId }) => [id, weaponId])).toEqual([
+			['sect_sword_form', 'sword'],
+			['pine_wind_sword', 'sword'],
+			['flowing_water_sabre', 'sabre'],
+			['breaking_sabre', 'sabre'],
+			['willow_darts', 'hidden_weapons'],
+			['flying_locust_stones', 'hidden_weapons'],
+			['monk_staff', 'staff'],
+			['drifting_wind_staff', 'staff'],
+			['stone_palm', 'palm'],
+			['cotton_palm', 'palm'],
+			['vanguard_spear', 'spear'],
+			['wandering_dragon_spear', 'spear']
+		]);
+	});
+
 	it('gives every external art three distinct moves owned exactly once', () => {
 		const owners = new Map<MoveId, ExternalArtId>();
 
@@ -266,9 +408,12 @@ describe('starter external arts', () => {
 		}
 	});
 
-	it('marks only Stone Breaker as ignoring Guard', () => {
-		expect(MOVES.stone_breaker.ignoreGuard).toBe(true);
-		expect(Object.values(MOVES).filter((move) => move.ignoreGuard)).toHaveLength(1);
+	it('marks only Stone Breaker and the two heavy Breaking Sabre cuts as ignoring Guard', () => {
+		expect(
+			Object.values(MOVES)
+				.filter((move) => move.ignoreGuard)
+				.map((move) => move.id)
+		).toEqual(['cleave_armour', 'sweep_the_field', 'stone_breaker']);
 	});
 });
 

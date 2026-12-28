@@ -80,20 +80,40 @@ export const CONTENT: Catalog = {
 		zh: '攻守均衡的劍式：沉穩的斬擊、精準的刺擊，再以橫掃收尾。',
 		ja: '均整のとれた剣の型。落ち着いた斬り、正確な突き、薙ぎ払いの締め。'
 	},
+	'Pine Wind Sword': { zh: '松風快劍', ja: '松風快剣' },
+	'Quick, straight cuts that spend little qi and never sweep.': {
+		zh: '快而直的劍招，耗真氣少，沒有橫掃。',
+		ja: '速く真っすぐな剣。真気の消費は少なく、薙ぎ払いはない。'
+	},
 	'Flowing Water Sabre': { zh: '流水刀', ja: '流水刀' },
 	'Flowing cuts that sweep the front and end in one heavy blow along a line.': {
 		zh: '刀勢如流水，先橫掃身前，再沿直線劈出重重一刀。',
 		ja: '流れる刀で前方を薙ぎ、最後は一直線に重い一撃を放つ。'
+	},
+	'Breaking Sabre': { zh: '破陣刀', ja: '破陣刀' },
+	'Heavy cuts that go straight through Guard.': {
+		zh: '沉重的刀招，直接破開防禦。',
+		ja: '防御をそのまま断ち割る重い刀。'
 	},
 	'Willow Darts': { zh: '柳葉鏢', ja: '柳葉鏢' },
 	'Thrown darts that strike from range and finish with a falling volley.': {
 		zh: '從遠處擲鏢傷敵，最後以一陣落鏢收尾。',
 		ja: '遠くから鏢を打ち、最後は降り注ぐ連投で締める。'
 	},
+	'Flying Locust Stones': { zh: '飛蝗石', ja: '飛蝗石' },
+	'Thrown stones with a shorter reach than darts, for very little qi.': {
+		zh: '擲出飛石，射程比飛鏢短，但只耗很少真氣。',
+		ja: '石を投げる。鏢より届く距離は短いが、真気の消費はごくわずか。'
+	},
 	'Monk Staff': { zh: '僧棍', ja: '僧棍' },
 	'Long staff sweeps that control a wide arc and end in a whirling blow.': {
 		zh: '長棍橫掃，控制寬闊的弧形，最後以旋風一擊收尾。',
 		ja: '長い棍で広い弧を制し、最後は旋風の一撃を放つ。'
+	},
+	'Drifting Wind Staff': { zh: '隨風棍', ja: '随風棍' },
+	'Straight thrusts that save qi for one wide sweep at the end.': {
+		zh: '直線出棍，省下真氣，最後才橫掃一片。',
+		ja: '真っすぐ突いて真気を温存し、最後に大きく薙ぎ払う。'
 	},
 	'Stone Palm': { zh: '石掌', ja: '石掌' },
 	'Iron palm strikes that trade reach for crushing force and break through Guard.': {
@@ -109,6 +129,11 @@ export const CONTENT: Catalog = {
 	'Long thrusts that run through a whole line of foes.': {
 		zh: '長槍直刺，貫穿整排敵人。',
 		ja: '並んだ敵をまとめて貫く長い突き。'
+	},
+	'Wandering Dragon Spear': { zh: '遊龍槍', ja: '遊龍槍' },
+	'A long thrust and a wide tail sweep, for less qi than the Vanguard Spear.': {
+		zh: '一記長刺，一記寬闊的擺尾，比破軍槍省真氣。',
+		ja: '長い突きと大きな尾払い。破軍槍より真気の消費が少ない。'
 	},
 	'Sect Breathing Method': { zh: '本門吐納法', ja: '本門呼吸法' },
 	'Foundational breathing that deepens the qi pool and gathers steadily.': {
@@ -135,15 +160,27 @@ export const CONTENT: Catalog = {
 	'Sword Cut': { zh: '斬劍', ja: '斬り' },
 	'Piercing Thrust': { zh: '穿刺', ja: '貫き突き' },
 	'Cloud Sweep': { zh: '掃雲', ja: '雲払い' },
+	'Needles on Snow': { zh: '松針點雪', ja: '松針点雪' },
+	'Wind Through Pines': { zh: '風過松林', ja: '松林の風' },
+	'Roar of the Pines': { zh: '萬壑松濤', ja: '万壑松濤' },
 	'Drawn Blade': { zh: '抽刀', ja: '抜刀' },
 	'Cut the Stream': { zh: '斷水', ja: '断水' },
 	'Cross the River': { zh: '橫江', ja: '横江' },
+	'Split the Hill': { zh: '劈山', ja: '劈山' },
+	'Cleave Armour': { zh: '斷甲', ja: '断甲' },
+	'Sweep the Field': { zh: '橫掃千軍', ja: '横掃千軍' },
 	'Dart Toss': { zh: '擲鏢', ja: '鏢打ち' },
 	'Twin Darts': { zh: '雙鏢', ja: '双鏢' },
 	'Falling Willow': { zh: '落柳', ja: '落柳' },
+	'Testing Stone': { zh: '問路', ja: '探り石' },
+	'Flying Locust': { zh: '飛蝗', ja: '飛蝗' },
+	'String of Stones': { zh: '連珠', ja: '連珠' },
 	'Staff Sweep': { zh: '掃棍', ja: '棍払い' },
 	'Crossing Staff': { zh: '攔棍', ja: '交差棍' },
 	'Whirling Staff': { zh: '旋風棍', ja: '旋風棍' },
+	'Part the Grass': { zh: '撥草', ja: '草分け' },
+	'Face the Wind': { zh: '迎風', ja: '迎風' },
+	'Returning Wind': { zh: '迴風', ja: '回風' },
 	'Palm Strike': { zh: '劈掌', ja: '掌打' },
 	'Iron Palm': { zh: '鐵掌', ja: '鉄掌' },
 	'Stone Breaker': { zh: '碎石', ja: '石砕き' },
@@ -153,6 +190,9 @@ export const CONTENT: Catalog = {
 	'Lift the Curtain': { zh: '挑簾', ja: '簾上げ' },
 	'Long Drive': { zh: '長驅', ja: '長駆' },
 	'Break the Ranks': { zh: '破軍', ja: '破軍' },
+	'Probe the Sea': { zh: '探海', ja: '探海' },
+	'Pierce the Clouds': { zh: '穿雲', ja: '穿雲' },
+	'Tail Sweep': { zh: '擺尾', ja: '尾払い' },
 
 	// Items
 	'Lesser Healing Pill': { zh: '小療傷丹', ja: '小回復丹' },

@@ -107,6 +107,11 @@ describe('battle portrait and icon atlas mapping', () => {
 		expect(ART_ICON.flowing_water_sabre).toEqual({ kind: 'hanzi', hanzi: '刀' });
 		expect(ART_ICON.cotton_palm).toEqual({ kind: 'hanzi', hanzi: '绵' });
 		expect(ART_ICON.vanguard_spear).toEqual({ kind: 'hanzi', hanzi: '枪' });
+		expect(ART_ICON.pine_wind_sword).toEqual({ kind: 'hanzi', hanzi: '松' });
+		expect(ART_ICON.breaking_sabre).toEqual({ kind: 'hanzi', hanzi: '阵' });
+		expect(ART_ICON.flying_locust_stones).toEqual({ kind: 'hanzi', hanzi: '蝗' });
+		expect(ART_ICON.drifting_wind_staff).toEqual({ kind: 'hanzi', hanzi: '风' });
+		expect(ART_ICON.wandering_dragon_spear).toEqual({ kind: 'hanzi', hanzi: '龙' });
 	});
 
 	it('labels the weapon of every disciple with its own name and glyph', () => {

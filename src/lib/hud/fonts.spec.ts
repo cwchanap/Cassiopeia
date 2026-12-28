@@ -108,7 +108,7 @@ describe('wuxia hanzi font subset', () => {
 			...Object.values(WEAPON_LABELS).map((weapon) => weapon.hanzi),
 			...Object.values(ART_ICON).flatMap((art) => (art.kind === 'hanzi' ? [art.hanzi] : []))
 		];
-		expect([...new Set(needed)].sort()).toEqual([...'剑刀暗棍掌枪绵'].sort());
+		expect([...new Set(needed)].sort()).toEqual([...'剑刀暗棍掌枪绵松阵蝗风龙'].sort());
 		for (const ch of needed) {
 			expect(manifest, `manifest missing ${ch}`).toContain(ch);
 			expect(coverage.has(ch), `subset font missing ${ch}`).toBe(true);

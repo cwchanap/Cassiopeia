@@ -59,12 +59,17 @@ export type WeaponId = 'sword' | 'sabre' | 'hidden_weapons' | 'staff' | 'palm' |
 
 export type ExternalArtId =
 	| 'sect_sword_form'
+	| 'pine_wind_sword'
 	| 'flowing_water_sabre'
+	| 'breaking_sabre'
 	| 'willow_darts'
+	| 'flying_locust_stones'
 	| 'monk_staff'
+	| 'drifting_wind_staff'
 	| 'stone_palm'
 	| 'cotton_palm'
-	| 'vanguard_spear';
+	| 'vanguard_spear'
+	| 'wandering_dragon_spear';
 
 export type InternalArtId =
 	| 'sect_breathing'
@@ -76,15 +81,27 @@ export type MoveId =
 	| 'sword_cut'
 	| 'piercing_thrust'
 	| 'cloud_sweep'
+	| 'needles_on_snow'
+	| 'wind_through_pines'
+	| 'roar_of_the_pines'
 	| 'drawn_blade'
 	| 'cut_the_stream'
 	| 'cross_the_river'
+	| 'split_the_hill'
+	| 'cleave_armour'
+	| 'sweep_the_field'
 	| 'dart_toss'
 	| 'twin_darts'
 	| 'falling_willow'
+	| 'testing_stone'
+	| 'flying_locust'
+	| 'string_of_stones'
 	| 'staff_sweep'
 	| 'crossing_staff'
 	| 'whirling_staff'
+	| 'part_the_grass'
+	| 'face_the_wind'
+	| 'returning_wind'
 	| 'palm_strike'
 	| 'mountain_palm'
 	| 'stone_breaker'
@@ -93,7 +110,10 @@ export type MoveId =
 	| 'melting_snow'
 	| 'lift_the_curtain'
 	| 'long_drive'
-	| 'break_the_ranks';
+	| 'break_the_ranks'
+	| 'probe_the_sea'
+	| 'pierce_the_clouds'
+	| 'tail_sweep';
 
 export type MoveSlot = 'basic' | 'technique' | 'finisher';
 

@@ -120,6 +120,36 @@ export const MOVES: Readonly<Record<MoveId, MoveDefinition>> = deepFreeze<
 		ignoreGuard: false,
 		qiDrain: 0
 	},
+	needles_on_snow: {
+		id: 'needles_on_snow',
+		name: 'Needles on Snow',
+		externalArtId: 'pine_wind_sword',
+		baseDamage: 10,
+		qiCost: 0,
+		targeting: { shape: 'single', range: 1 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	wind_through_pines: {
+		id: 'wind_through_pines',
+		name: 'Wind Through Pines',
+		externalArtId: 'pine_wind_sword',
+		baseDamage: 16,
+		qiCost: 12,
+		targeting: { shape: 'line', length: 2 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	roar_of_the_pines: {
+		id: 'roar_of_the_pines',
+		name: 'Roar of the Pines',
+		externalArtId: 'pine_wind_sword',
+		baseDamage: 25,
+		qiCost: 32,
+		targeting: { shape: 'line', length: 2 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
 	drawn_blade: {
 		id: 'drawn_blade',
 		name: 'Drawn Blade',
@@ -148,6 +178,36 @@ export const MOVES: Readonly<Record<MoveId, MoveDefinition>> = deepFreeze<
 		qiCost: 45,
 		targeting: { shape: 'line', length: 2 },
 		ignoreGuard: false,
+		qiDrain: 0
+	},
+	split_the_hill: {
+		id: 'split_the_hill',
+		name: 'Split the Hill',
+		externalArtId: 'breaking_sabre',
+		baseDamage: 13,
+		qiCost: 0,
+		targeting: { shape: 'single', range: 1 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	cleave_armour: {
+		id: 'cleave_armour',
+		name: 'Cleave Armour',
+		externalArtId: 'breaking_sabre',
+		baseDamage: 19,
+		qiCost: 20,
+		targeting: { shape: 'single', range: 1 },
+		ignoreGuard: true,
+		qiDrain: 0
+	},
+	sweep_the_field: {
+		id: 'sweep_the_field',
+		name: 'Sweep the Field',
+		externalArtId: 'breaking_sabre',
+		baseDamage: 22,
+		qiCost: 50,
+		targeting: { shape: 'arc' },
+		ignoreGuard: true,
 		qiDrain: 0
 	},
 	dart_toss: {
@@ -180,6 +240,36 @@ export const MOVES: Readonly<Record<MoveId, MoveDefinition>> = deepFreeze<
 		ignoreGuard: false,
 		qiDrain: 0
 	},
+	testing_stone: {
+		id: 'testing_stone',
+		name: 'Testing Stone',
+		externalArtId: 'flying_locust_stones',
+		baseDamage: 8,
+		qiCost: 0,
+		targeting: { shape: 'single', range: 2 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	flying_locust: {
+		id: 'flying_locust',
+		name: 'Flying Locust',
+		externalArtId: 'flying_locust_stones',
+		baseDamage: 13,
+		qiCost: 12,
+		targeting: { shape: 'single', range: 3 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	string_of_stones: {
+		id: 'string_of_stones',
+		name: 'String of Stones',
+		externalArtId: 'flying_locust_stones',
+		baseDamage: 18,
+		qiCost: 28,
+		targeting: { shape: 'single', range: 3 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
 	staff_sweep: {
 		id: 'staff_sweep',
 		name: 'Staff Sweep',
@@ -206,6 +296,36 @@ export const MOVES: Readonly<Record<MoveId, MoveDefinition>> = deepFreeze<
 		externalArtId: 'monk_staff',
 		baseDamage: 21,
 		qiCost: 45,
+		targeting: { shape: 'arc' },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	part_the_grass: {
+		id: 'part_the_grass',
+		name: 'Part the Grass',
+		externalArtId: 'drifting_wind_staff',
+		baseDamage: 9,
+		qiCost: 0,
+		targeting: { shape: 'line', length: 2 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	face_the_wind: {
+		id: 'face_the_wind',
+		name: 'Face the Wind',
+		externalArtId: 'drifting_wind_staff',
+		baseDamage: 14,
+		qiCost: 15,
+		targeting: { shape: 'line', length: 2 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	returning_wind: {
+		id: 'returning_wind',
+		name: 'Returning Wind',
+		externalArtId: 'drifting_wind_staff',
+		baseDamage: 18,
+		qiCost: 35,
 		targeting: { shape: 'arc' },
 		ignoreGuard: false,
 		qiDrain: 0
@@ -299,6 +419,36 @@ export const MOVES: Readonly<Record<MoveId, MoveDefinition>> = deepFreeze<
 		targeting: { shape: 'line', length: 4 },
 		ignoreGuard: false,
 		qiDrain: 0
+	},
+	probe_the_sea: {
+		id: 'probe_the_sea',
+		name: 'Probe the Sea',
+		externalArtId: 'wandering_dragon_spear',
+		baseDamage: 10,
+		qiCost: 0,
+		targeting: { shape: 'single', range: 1 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	pierce_the_clouds: {
+		id: 'pierce_the_clouds',
+		name: 'Pierce the Clouds',
+		externalArtId: 'wandering_dragon_spear',
+		baseDamage: 13,
+		qiCost: 18,
+		targeting: { shape: 'line', length: 3 },
+		ignoreGuard: false,
+		qiDrain: 0
+	},
+	tail_sweep: {
+		id: 'tail_sweep',
+		name: 'Tail Sweep',
+		externalArtId: 'wandering_dragon_spear',
+		baseDamage: 18,
+		qiCost: 38,
+		targeting: { shape: 'arc' },
+		ignoreGuard: false,
+		qiDrain: 0
 	}
 });
 
@@ -311,11 +461,27 @@ export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition
 		weaponId: 'sword',
 		moves: { basic: 'sword_cut', technique: 'piercing_thrust', finisher: 'cloud_sweep' }
 	},
+	pine_wind_sword: {
+		id: 'pine_wind_sword',
+		name: 'Pine Wind Sword',
+		weaponId: 'sword',
+		moves: {
+			basic: 'needles_on_snow',
+			technique: 'wind_through_pines',
+			finisher: 'roar_of_the_pines'
+		}
+	},
 	flowing_water_sabre: {
 		id: 'flowing_water_sabre',
 		name: 'Flowing Water Sabre',
 		weaponId: 'sabre',
 		moves: { basic: 'drawn_blade', technique: 'cut_the_stream', finisher: 'cross_the_river' }
+	},
+	breaking_sabre: {
+		id: 'breaking_sabre',
+		name: 'Breaking Sabre',
+		weaponId: 'sabre',
+		moves: { basic: 'split_the_hill', technique: 'cleave_armour', finisher: 'sweep_the_field' }
 	},
 	willow_darts: {
 		id: 'willow_darts',
@@ -323,11 +489,23 @@ export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition
 		weaponId: 'hidden_weapons',
 		moves: { basic: 'dart_toss', technique: 'twin_darts', finisher: 'falling_willow' }
 	},
+	flying_locust_stones: {
+		id: 'flying_locust_stones',
+		name: 'Flying Locust Stones',
+		weaponId: 'hidden_weapons',
+		moves: { basic: 'testing_stone', technique: 'flying_locust', finisher: 'string_of_stones' }
+	},
 	monk_staff: {
 		id: 'monk_staff',
 		name: 'Monk Staff',
 		weaponId: 'staff',
 		moves: { basic: 'staff_sweep', technique: 'crossing_staff', finisher: 'whirling_staff' }
+	},
+	drifting_wind_staff: {
+		id: 'drifting_wind_staff',
+		name: 'Drifting Wind Staff',
+		weaponId: 'staff',
+		moves: { basic: 'part_the_grass', technique: 'face_the_wind', finisher: 'returning_wind' }
 	},
 	stone_palm: {
 		id: 'stone_palm',
@@ -346,6 +524,12 @@ export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition
 		name: 'Vanguard Spear',
 		weaponId: 'spear',
 		moves: { basic: 'lift_the_curtain', technique: 'long_drive', finisher: 'break_the_ranks' }
+	},
+	wandering_dragon_spear: {
+		id: 'wandering_dragon_spear',
+		name: 'Wandering Dragon Spear',
+		weaponId: 'spear',
+		moves: { basic: 'probe_the_sea', technique: 'pierce_the_clouds', finisher: 'tail_sweep' }
 	}
 });
 

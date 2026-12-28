@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { BattleCommand } from '$lib/game/simulation/battle';
+import type { BattleCommand, ExternalArtId } from '$lib/game/simulation/battle';
 import {
 	applyBattleCommand,
 	createBattle,
 	createEncounterSetup,
 	DEFAULT_HERO_ROSTER,
+	EXTERNAL_ARTS,
 	getTurnOrder,
 	SECT_HERO_TEMPLATE,
 	SENIOR_BROTHER_LU_TEMPLATE,
@@ -198,6 +199,49 @@ describe('cueFor', () => {
 		expect(cueFor(attacked('dart_toss'), battle)).toBe('dart-throw');
 		expect(cueFor(attacked('twin_darts'), battle)).toBe('dart-throw');
 		expect(cueFor(attacked('falling_willow'), battle)).toBe('dart-throw');
+	});
+
+	it('gives each second art the strike sound of its weapon', () => {
+		const strikes = (artId: ExternalArtId) =>
+			Object.values(EXTERNAL_ARTS[artId].moves).map((moveId) => STRIKE[moveId]);
+
+		// Straight line cuts thrust; the rest cut.
+		expect(strikes('pine_wind_sword')).toEqual(['sword-cut', 'sword-thrust', 'sword-thrust']);
+		expect(strikes('breaking_sabre')).toEqual(['sword-cut', 'sword-cut', 'sword-cut']);
+		expect(strikes('flying_locust_stones')).toEqual(['dart-throw', 'dart-throw', 'dart-throw']);
+		expect(strikes('drifting_wind_staff')).toEqual(['staff-sweep', 'staff-sweep', 'staff-sweep']);
+		expect(strikes('wandering_dragon_spear')).toEqual([
+			'staff-sweep',
+			'staff-sweep',
+			'staff-sweep'
+		]);
+	});
+
+	it('plays dart-hit for hits from either hidden weapons art and no other art', () => {
+		for (const artId of Object.keys(EXTERNAL_ARTS) as ExternalArtId[]) {
+			const battle = cueBattle([
+				fighter('hero', 'squad', { x: 2, z: 3 }, { externalArtId: artId }),
+				fighter('lu', 'enemy', { x: 3, z: 3 })
+			]);
+			const hit: BattlePresentationNotice = {
+				type: 'damaged',
+				sourceId: 'hero',
+				targetId: 'lu',
+				calculated: 10,
+				applied: 10,
+				facingPercent: 100,
+				coverPercent: 100,
+				guardPercent: 100,
+				passivePercent: 100,
+				attackPercent: 100,
+				healthBefore: 100,
+				healthAfter: 90,
+				qiBefore: 100,
+				qiAfter: 100
+			};
+			const thrown = artId === 'willow_darts' || artId === 'flying_locust_stones';
+			expect(cueFor(hit, battle), artId).toBe(thrown ? 'dart-hit' : null);
+		}
 	});
 
 	it('maps guarded, dart and ordinary damage independently', () => {

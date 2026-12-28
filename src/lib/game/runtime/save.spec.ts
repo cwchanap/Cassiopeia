@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { equipArt, inspectArt } from '$lib/game/simulation/arts';
 import { createStarterItemProgress } from '$lib/game/simulation/items';
 import {
 	DEFAULT_HERO_ROSTER,
@@ -167,6 +168,29 @@ describe('game progress save adapter', () => {
 		expect(loaded.learnedArtIds).toEqual(['stone_palm']);
 		expect(loaded.seenArtIds).toEqual(['sect_sword_form', 'stone_palm']);
 		expect(loaded.firstWinsClaimed).toEqual(['practice_spar']);
+	});
+
+	it('round-trips equipped second arts that no manual taught', () => {
+		const storage = createMemoryStorage();
+		const state = createInitialGameState();
+		state.roster = cloneRoster(FULL_ROSTER);
+		for (const [discipleId, artId] of [
+			['hero', 'pine_wind_sword'],
+			['lu', 'breaking_sabre'],
+			['mei', 'flying_locust_stones'],
+			['shi', 'drifting_wind_staff'],
+			['tao', 'wandering_dragon_spear']
+		] as const) {
+			expect(equipArt(state, discipleId, artId).accepted, artId).toBe(true);
+		}
+		expect(inspectArt(state, 'pine_wind_sword').accepted).toBe(true);
+
+		expect(saveGameProgress(progressOf(state), storage)).toBe(true);
+		const loaded = loadGameProgress(storage);
+
+		expect(loaded.roster).toEqual(state.roster);
+		expect(loaded.learnedArtIds).toEqual([]);
+		expect(loaded.seenArtIds).toEqual(['sect_sword_form', 'pine_wind_sword', 'sect_breathing']);
 	});
 
 	it('normalizes roster order and drops non-roster fields on write', () => {
