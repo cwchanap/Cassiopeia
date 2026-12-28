@@ -1,3 +1,4 @@
+import { english } from '$lib/i18n/testing';
 import { describe, expect, it } from 'vitest';
 import { createInitialGameState } from './state';
 import { QUEST_LINES, QUEST_STEPS } from './villageContent';
@@ -10,6 +11,7 @@ import {
 	createInitialQuest,
 	createInitialQuestLines,
 	isQuestLineOpen,
+	lineAdvanceMessage,
 	lineStepFor,
 	normalizeQuestProgress,
 	openQuestLines,
@@ -414,6 +416,24 @@ describe('quest line unlocks', () => {
 			'lan_medicine',
 			'tao_pair_spar'
 		]);
+	});
+});
+
+describe('lineAdvanceMessage', () => {
+	it.each([
+		{
+			joinedName: 'Brother Shi',
+			cultivation: 20,
+			text: 'Brother Shi joined the squad · +20 cultivation'
+		},
+		{ joinedName: 'Brother Shi', cultivation: 0, text: 'Brother Shi joined the squad' },
+		{ joinedName: null, cultivation: 20, text: 'Cultivation +20' }
+	])('says "$text"', ({ joinedName, cultivation, text }) => {
+		expect(english(lineAdvanceMessage({ advanced: true, joinedName, cultivation })!)).toBe(text);
+	});
+
+	it('says nothing when a line only moves on', () => {
+		expect(lineAdvanceMessage({ advanced: true, joinedName: null, cultivation: 0 })).toBeNull();
 	});
 });
 

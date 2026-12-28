@@ -275,7 +275,7 @@ export function parseRoster(raw: unknown): RosterEntry[] | null {
 			return null;
 		}
 		const { discipleId, externalArtId, internalArtId } = slot;
-		const openPoints = parseOpenPoints(slot.openPoints ?? {});
+		const openPoints = slot.openPoints === undefined ? {} : parseOpenPoints(slot.openPoints);
 		if (
 			!isDiscipleId(discipleId) ||
 			!isExternalArtId(externalArtId) ||
