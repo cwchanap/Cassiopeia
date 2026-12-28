@@ -532,7 +532,7 @@ describe('wuxia simulation state', () => {
 		expect(fresh.roster).not.toBe(DEFAULT_HERO_ROSTER);
 
 		const saved = cloneRoster(FULL_ROSTER);
-		const state = createInitialGameState(undefined, undefined, saved);
+		const state = createInitialGameState({ roster: saved });
 		expect(state.roster).toEqual(saved);
 		expect(state.roster).not.toBe(saved);
 	});
@@ -546,14 +546,11 @@ describe('wuxia simulation state', () => {
 	});
 
 	it('keeps explicitly restored library, seen arts and claims', () => {
-		const state = createInitialGameState(
-			undefined,
-			undefined,
-			undefined,
-			['stone_palm'],
-			['sect_sword_form', 'stone_palm'],
-			['practice_spar']
-		);
+		const state = createInitialGameState({
+			learnedArtIds: ['stone_palm'],
+			seenArtIds: ['sect_sword_form', 'stone_palm'],
+			firstWinsClaimed: ['practice_spar']
+		});
 
 		expect(state.learnedArtIds).toEqual(['stone_palm']);
 		expect(state.seenArtIds).toEqual(['sect_sword_form', 'stone_palm']);
@@ -1375,7 +1372,7 @@ describe('wuxia simulation state', () => {
 
 		state.items.inventory.jade_breathing_charm = 1;
 		state.items.equipment.accessory = 'jade_breathing_charm';
-		const fresh = createInitialGameState(state.items);
+		const fresh = createInitialGameState({ items: state.items });
 		expect(fresh.player.maxQi).toBe(120);
 		expect(fresh.player.qi).toBe(120);
 
@@ -1996,14 +1993,13 @@ describe('squad practice lifecycle', () => {
 		expect(state.firstWinsClaimed).toEqual(['practice_spar']);
 
 		// A reload carries the persistent claim, so even a rebuilt session never regrants.
-		const reloaded = createInitialGameState(
-			createStarterItemProgress(),
-			{ stepIndex: QUEST_STEPS.length, stepProgress: 0 },
-			cloneRoster(FULL_ROSTER),
-			[],
-			['sect_sword_form', 'sect_breathing'],
-			['practice_spar']
-		);
+		const reloaded = createInitialGameState({
+			quest: { stepIndex: QUEST_STEPS.length, stepProgress: 0 },
+			roster: cloneRoster(FULL_ROSTER),
+			learnedArtIds: [],
+			seenArtIds: ['sect_sword_form', 'sect_breathing'],
+			firstWinsClaimed: ['practice_spar']
+		});
 		expect(reloaded.firstWinsClaimed).toEqual(['practice_spar']);
 		reloaded.mode = {
 			kind: 'battle',
@@ -2249,7 +2245,7 @@ describe('fetch medicine', () => {
 	it('restores a granted pill count and pending assignment from a reload', () => {
 		const items = createStarterItemProgress();
 		items.inventory.lesser_healing_pill = 5;
-		const state = createInitialGameState(items, { stepIndex: 2, stepProgress: 1 });
+		const state = createInitialGameState({ items, quest: { stepIndex: 2, stepProgress: 1 } });
 
 		expect(state.quest).toEqual({ stepIndex: 2, stepProgress: 1 });
 		expect(state.items.inventory.lesser_healing_pill).toBe(5);
@@ -3234,15 +3230,7 @@ describe('partial-progress reload', () => {
 		const storage = createMemoryStorage();
 		expect(saveGameProgress(progressOf(state), storage)).toBe(true);
 		const progress = loadGameProgress(storage);
-		return createInitialGameState(
-			progress.items,
-			progress.quest,
-			progress.roster,
-			progress.learnedArtIds,
-			progress.seenArtIds,
-			progress.firstWinsClaimed,
-			progress.questLines
-		);
+		return createInitialGameState(progress);
 	}
 
 	it('resumes saved marker substeps without losing their ordering', () => {
@@ -3559,7 +3547,7 @@ describe('village overlay state machine', () => {
 	function armedState(): GameState {
 		const items = createStarterItemProgress();
 		grantItem(items, 'manual_stone_palm', 1);
-		return createInitialGameState(items);
+		return createInitialGameState({ items });
 	}
 
 	it('keeps at most one overlay and rejects the other from keyboard and HUD alike', () => {

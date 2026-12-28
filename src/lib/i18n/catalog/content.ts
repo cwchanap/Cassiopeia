@@ -248,6 +248,59 @@ export const CONTENT: Catalog = {
 		ja: '内功「静湖心法」を学べる。'
 	},
 
+	// Art mastery
+	Novice: { zh: '入門', ja: '入門' },
+	Adept: { zh: '小成', ja: '小成' },
+	Master: { zh: '大成', ja: '大成' },
+	入门: { zh: '入門', ja: '入門' },
+	小成: { zh: '小成', ja: '小成' },
+	大成: { zh: '大成', ja: '大成' },
+	'Piercing Thrust reaches a third cell': {
+		zh: '穿刺可及第三格',
+		ja: '貫き突きが三マス目まで届く'
+	},
+	'Roar of the Pines costs 24 qi, not 32': {
+		zh: '萬壑松濤耗 24 真氣，原為 32',
+		ja: '万壑松濤の消費真気が 32 から 24 に'
+	},
+	'Cross the River reaches a third cell': { zh: '橫江可及第三格', ja: '横江が三マス目まで届く' },
+	'Split the Hill also ignores Guard': { zh: '劈山也無視防禦', ja: '劈山も防御を無視する' },
+	'Twin Darts reaches range 5, not 4': {
+		zh: '雙鏢射程由 4 格增為 5 格',
+		ja: '双鏢の射程が 4 から 5 に'
+	},
+	'Testing Stone reaches range 3, not 2': {
+		zh: '問路射程由 2 格增為 3 格',
+		ja: '探り石の射程が 2 から 3 に'
+	},
+	'Whirling Staff costs 30 qi, not 45': {
+		zh: '旋風棍耗 30 真氣，原為 45',
+		ja: '旋風棍の消費真気が 45 から 30 に'
+	},
+	'Returning Wind costs 25 qi, not 35': {
+		zh: '迴風耗 25 真氣，原為 35',
+		ja: '回風の消費真気が 35 から 25 に'
+	},
+	'Iron Palm also ignores Guard': { zh: '鐵掌也無視防禦', ja: '鉄掌も防御を無視する' },
+	'Half of the qi it drains comes to the attacker': {
+		zh: '所化真氣有一半歸自己',
+		ja: '奪った真気の半分が自分に入る'
+	},
+	'Lift the Curtain reaches a third cell': { zh: '挑簾可及第三格', ja: '簾上げが三マス目まで届く' },
+	'Tail Sweep costs 28 qi, not 38': {
+		zh: '擺尾耗 28 真氣，原為 38',
+		ja: '尾払いの消費真気が 38 から 28 に'
+	},
+	'Take 70% of the damage, not 80%': {
+		zh: '所受傷害由 80% 降為 70%',
+		ja: '被ダメージが 80% から 70% に'
+	},
+	'Hits from behind count as hits from the side': {
+		zh: '背擊只算側擊',
+		ja: '背面攻撃を側面攻撃として受ける'
+	},
+	'Qi regen rises by 6 more': { zh: '真氣回復再 +6', ja: '真気回復がさらに +6' },
+
 	// Meridians and acupoints
 	Conception: { zh: '任脈', ja: '任脈' },
 	Governing: { zh: '督脈', ja: '督脈' },

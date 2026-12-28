@@ -1,4 +1,4 @@
-import { EXTERNAL_ARTS, INTERNAL_ARTS, MOVES } from './content';
+import { masteryStage, resolveArtMoves, resolveArtNumbers } from './mastery';
 import { meridianEffects, meridianStats } from './meridians';
 import type { BattleFighter, FighterPassives, FighterTemplate } from './types';
 
@@ -19,20 +19,17 @@ export type ResolvedFighter = Pick<
 >;
 
 /**
- * The one place that turns arts, stats and open points into a fighter's own numbers. Battle rules,
- * forecast, AI, HUD and preview sheets read the result and never look an art up again.
+ * The one place that turns arts, their mastery, stats and open points into a fighter's own numbers.
+ * Battle rules, forecast, AI, HUD and preview sheets read the result and never look an art up again.
  */
 export function resolveFighter(template: FighterTemplate): ResolvedFighter {
-	const { moves } = EXTERNAL_ARTS[template.externalArtId];
-	const internalArt = INTERNAL_ARTS[template.internalArtId];
+	const { externalArtId, internalArtId, mastery } = template;
+	const { maxQi, ...numbers } = resolveArtNumbers(
+		internalArtId,
+		masteryStage(mastery, internalArtId)
+	);
 	const stats = meridianStats(template.openPoints);
-	const passives: FighterPassives = {
-		qiRegen: internalArt.qiRegen,
-		gatherBonus: internalArt.gatherBonus,
-		damageTakenPercent: internalArt.damageTakenPercent,
-		moveBonus: internalArt.moveBonus,
-		counterPercent: COUNTER_ATTACK_PERCENT
-	};
+	const passives: FighterPassives = { ...numbers, counterPercent: COUNTER_ATTACK_PERCENT };
 	for (const effect of meridianEffects(template.openPoints)) {
 		passives.gatherBonus += effect.gatherBonus ?? 0;
 		passives.damageTakenPercent =
@@ -41,16 +38,12 @@ export function resolveFighter(template: FighterTemplate): ResolvedFighter {
 	}
 	return {
 		maxHealth: template.maxHealth + stats.maxHealth,
-		maxQi: internalArt.maxQi + stats.maxQi,
+		maxQi: maxQi + stats.maxQi,
 		power: template.power + stats.power,
 		agility: template.agility + stats.agility,
-		externalArtId: template.externalArtId,
-		internalArtId: template.internalArtId,
-		moves: {
-			basic: MOVES[moves.basic],
-			technique: MOVES[moves.technique],
-			finisher: MOVES[moves.finisher]
-		},
+		externalArtId,
+		internalArtId,
+		moves: resolveArtMoves(externalArtId, masteryStage(mastery, externalArtId)),
 		passives
 	};
 }

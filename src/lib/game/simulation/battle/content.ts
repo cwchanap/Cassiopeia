@@ -452,6 +452,19 @@ export const MOVES: Readonly<Record<MoveId, MoveDefinition>> = deepFreeze<
 	}
 });
 
+/** The three stages of every art, with the cultivation that raises it there from the one before. */
+export const MASTERY_STAGES = deepFreeze([
+	{ name: 'Novice', hanzi: '入门', cost: 0 },
+	{ name: 'Adept', hanzi: '小成', cost: 40 },
+	{ name: 'Master', hanzi: '大成', cost: 100 }
+] as const);
+
+/** What Adept gives every external art: one more damage factor on all three moves. */
+export const ADEPT_DAMAGE_PERCENT = 110;
+
+/** What Adept adds to every internal art. */
+export const ADEPT_INTERNAL_BONUS = deepFreeze({ maxQi: 10, qiRegen: 2 });
+
 export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition>> = deepFreeze<
 	Record<ExternalArtId, ExternalArtDefinition>
 >({
@@ -459,7 +472,11 @@ export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition
 		id: 'sect_sword_form',
 		name: 'Sect Sword Form',
 		weaponId: 'sword',
-		moves: { basic: 'sword_cut', technique: 'piercing_thrust', finisher: 'cloud_sweep' }
+		moves: { basic: 'sword_cut', technique: 'piercing_thrust', finisher: 'cloud_sweep' },
+		master: {
+			description: 'Piercing Thrust reaches a third cell',
+			moves: { technique: { targeting: { shape: 'line', length: 3 } } }
+		}
 	},
 	pine_wind_sword: {
 		id: 'pine_wind_sword',
@@ -469,67 +486,111 @@ export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition
 			basic: 'needles_on_snow',
 			technique: 'wind_through_pines',
 			finisher: 'roar_of_the_pines'
+		},
+		master: {
+			description: 'Roar of the Pines costs 24 qi, not 32',
+			moves: { finisher: { qiCost: 24 } }
 		}
 	},
 	flowing_water_sabre: {
 		id: 'flowing_water_sabre',
 		name: 'Flowing Water Sabre',
 		weaponId: 'sabre',
-		moves: { basic: 'drawn_blade', technique: 'cut_the_stream', finisher: 'cross_the_river' }
+		moves: { basic: 'drawn_blade', technique: 'cut_the_stream', finisher: 'cross_the_river' },
+		master: {
+			description: 'Cross the River reaches a third cell',
+			moves: { finisher: { targeting: { shape: 'line', length: 3 } } }
+		}
 	},
 	breaking_sabre: {
 		id: 'breaking_sabre',
 		name: 'Breaking Sabre',
 		weaponId: 'sabre',
-		moves: { basic: 'split_the_hill', technique: 'cleave_armour', finisher: 'sweep_the_field' }
+		moves: { basic: 'split_the_hill', technique: 'cleave_armour', finisher: 'sweep_the_field' },
+		master: {
+			description: 'Split the Hill also ignores Guard',
+			moves: { basic: { ignoreGuard: true } }
+		}
 	},
 	willow_darts: {
 		id: 'willow_darts',
 		name: 'Willow Darts',
 		weaponId: 'hidden_weapons',
-		moves: { basic: 'dart_toss', technique: 'twin_darts', finisher: 'falling_willow' }
+		moves: { basic: 'dart_toss', technique: 'twin_darts', finisher: 'falling_willow' },
+		master: {
+			description: 'Twin Darts reaches range 5, not 4',
+			moves: { technique: { targeting: { shape: 'single', range: 5 } } }
+		}
 	},
 	flying_locust_stones: {
 		id: 'flying_locust_stones',
 		name: 'Flying Locust Stones',
 		weaponId: 'hidden_weapons',
-		moves: { basic: 'testing_stone', technique: 'flying_locust', finisher: 'string_of_stones' }
+		moves: { basic: 'testing_stone', technique: 'flying_locust', finisher: 'string_of_stones' },
+		master: {
+			description: 'Testing Stone reaches range 3, not 2',
+			moves: { basic: { targeting: { shape: 'single', range: 3 } } }
+		}
 	},
 	monk_staff: {
 		id: 'monk_staff',
 		name: 'Monk Staff',
 		weaponId: 'staff',
-		moves: { basic: 'staff_sweep', technique: 'crossing_staff', finisher: 'whirling_staff' }
+		moves: { basic: 'staff_sweep', technique: 'crossing_staff', finisher: 'whirling_staff' },
+		master: {
+			description: 'Whirling Staff costs 30 qi, not 45',
+			moves: { finisher: { qiCost: 30 } }
+		}
 	},
 	drifting_wind_staff: {
 		id: 'drifting_wind_staff',
 		name: 'Drifting Wind Staff',
 		weaponId: 'staff',
-		moves: { basic: 'part_the_grass', technique: 'face_the_wind', finisher: 'returning_wind' }
+		moves: { basic: 'part_the_grass', technique: 'face_the_wind', finisher: 'returning_wind' },
+		master: {
+			description: 'Returning Wind costs 25 qi, not 35',
+			moves: { finisher: { qiCost: 25 } }
+		}
 	},
 	stone_palm: {
 		id: 'stone_palm',
 		name: 'Stone Palm',
 		weaponId: 'palm',
-		moves: { basic: 'palm_strike', technique: 'mountain_palm', finisher: 'stone_breaker' }
+		moves: { basic: 'palm_strike', technique: 'mountain_palm', finisher: 'stone_breaker' },
+		master: {
+			description: 'Iron Palm also ignores Guard',
+			moves: { technique: { ignoreGuard: true } }
+		}
 	},
 	cotton_palm: {
 		id: 'cotton_palm',
 		name: 'Cotton Palm',
 		weaponId: 'palm',
-		moves: { basic: 'brushing_willow', technique: 'silk_winding', finisher: 'melting_snow' }
+		moves: { basic: 'brushing_willow', technique: 'silk_winding', finisher: 'melting_snow' },
+		master: {
+			description: 'Half of the qi it drains comes to the attacker',
+			moves: { technique: { qiReturnPercent: 50 }, finisher: { qiReturnPercent: 50 } }
+		}
 	},
 	vanguard_spear: {
 		id: 'vanguard_spear',
 		name: 'Vanguard Spear',
 		weaponId: 'spear',
-		moves: { basic: 'lift_the_curtain', technique: 'long_drive', finisher: 'break_the_ranks' }
+		moves: { basic: 'lift_the_curtain', technique: 'long_drive', finisher: 'break_the_ranks' },
+		master: {
+			description: 'Lift the Curtain reaches a third cell',
+			moves: { basic: { targeting: { shape: 'line', length: 3 } } }
+		}
 	},
 	wandering_dragon_spear: {
 		id: 'wandering_dragon_spear',
 		name: 'Wandering Dragon Spear',
 		weaponId: 'spear',
-		moves: { basic: 'probe_the_sea', technique: 'pierce_the_clouds', finisher: 'tail_sweep' }
+		moves: { basic: 'probe_the_sea', technique: 'pierce_the_clouds', finisher: 'tail_sweep' },
+		master: {
+			description: 'Tail Sweep costs 28 qi, not 38',
+			moves: { finisher: { qiCost: 28 } }
+		}
 	}
 });
 
@@ -543,7 +604,8 @@ export const INTERNAL_ARTS: Readonly<Record<InternalArtId, InternalArtDefinition
 		qiRegen: 10,
 		gatherBonus: 10,
 		damageTakenPercent: 100,
-		moveBonus: 0
+		moveBonus: 0,
+		master: { description: 'Gather restores 10 more qi', bonus: { gatherBonus: 10 } }
 	},
 	iron_body: {
 		id: 'iron_body',
@@ -552,7 +614,8 @@ export const INTERNAL_ARTS: Readonly<Record<InternalArtId, InternalArtDefinition
 		qiRegen: 8,
 		gatherBonus: 0,
 		damageTakenPercent: 80,
-		moveBonus: 0
+		moveBonus: 0,
+		master: { description: 'Take 70% of the damage, not 80%', bonus: { damageTakenPercent: -10 } }
 	},
 	flowing_cloud_steps: {
 		id: 'flowing_cloud_steps',
@@ -561,7 +624,11 @@ export const INTERNAL_ARTS: Readonly<Record<InternalArtId, InternalArtDefinition
 		qiRegen: 10,
 		gatherBonus: 0,
 		damageTakenPercent: 100,
-		moveBonus: 1
+		moveBonus: 1,
+		master: {
+			description: 'Hits from behind count as hits from the side',
+			bonus: { rearHitsAsSide: true }
+		}
 	},
 	still_lake_method: {
 		id: 'still_lake_method',
@@ -570,7 +637,8 @@ export const INTERNAL_ARTS: Readonly<Record<InternalArtId, InternalArtDefinition
 		qiRegen: 12,
 		gatherBonus: 15,
 		damageTakenPercent: 100,
-		moveBonus: 0
+		moveBonus: 0,
+		master: { description: 'Qi regen rises by 6 more', bonus: { qiRegen: 6 } }
 	}
 });
 

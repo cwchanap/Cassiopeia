@@ -98,6 +98,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],
 		cultivation: 0,
+		artMastery: {},
 		firstWinsClaimed: []
 	};
 	// The engine's own opening initiative order; the HUD must render this exact sequence.

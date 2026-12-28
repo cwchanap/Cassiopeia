@@ -2,7 +2,14 @@
 	import { currentLocale, t } from '$lib/i18n/locale.svelte';
 	import type { HudArtsMoveCard } from '$lib/game/simulation/types';
 
-	let { move }: { move: HudArtsMoveCard } = $props();
+	/** `showNext` also draws the cells that the art's next mastery stage adds. */
+	let { move, showNext = true }: { move: HudArtsMoveCard; showNext?: boolean } = $props();
+
+	const marks = $derived(
+		move.diagram.marks.map((row) =>
+			row.map((mark) => (mark === 'added' && !showNext ? null : mark))
+		)
+	);
 
 	type MarkedCell = { north: number; side: number };
 
@@ -53,15 +60,18 @@
 
 	// Plain-language offsets derived from the frozen marks and targeting shape.
 	const geometry = $derived.by(() => {
-		const { actor, marks } = move.diagram;
+		const { actor } = move.diagram;
 		const struck: MarkedCell[] = [];
 		const aims: MarkedCell[] = [];
+		const added: MarkedCell[] = [];
 		marks.forEach((row, z) =>
 			row.forEach((mark, x) => {
 				if (mark === 'affected') {
 					struck.push({ north: actor.z - z, side: x - actor.x });
 				} else if (mark === 'aim') {
 					aims.push({ north: actor.z - z, side: x - actor.x });
+				} else if (mark === 'added') {
+					added.push({ north: actor.z - z, side: x - actor.x });
 				}
 			})
 		);
@@ -88,7 +98,11 @@
 							: 'The muted cells {offset} north, between you and the target, are other legal aims.',
 						{ offset: offsetText(aims) }
 					);
-		return [target, muted].filter(Boolean);
+		const next =
+			added.length === 0
+				? ''
+				: t('The next stage also reaches {offset} north of you.', { offset: offsetText(added) });
+		return [target, muted, next].filter(Boolean);
 	});
 
 	const reach = $derived.by(() => {
@@ -124,7 +138,7 @@
 		style:--diagram-columns={move.diagram.columns}
 		data-testid={`move-diagram-board-${move.moveId}`}
 	>
-		{#each move.diagram.marks as row, z (z)}
+		{#each marks as row, z (z)}
 			{#each row as mark, x (x)}
 				<span class="move-diagram-cell" data-mark={mark ?? 'empty'} data-cell={`${x},${z}`}></span>
 			{/each}

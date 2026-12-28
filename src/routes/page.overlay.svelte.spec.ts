@@ -30,6 +30,7 @@ vi.mock('$lib/game/runtime/createGameRuntime', () => ({
 			inspectArt: (artId) => holder.calls.push(`inspectArt:${artId}`),
 			openPoint: (discipleId, meridianId, point) =>
 				holder.calls.push(`openPoint:${discipleId}:${meridianId}:${point}`),
+			raiseArt: (artId, stage) => holder.calls.push(`raiseArt:${artId}:${stage}`),
 			resetPoints: (discipleId) => holder.calls.push(`resetPoints:${discipleId}`),
 			equipItem: () => {},
 			assignQuickSlot: () => {}
@@ -214,6 +215,19 @@ describe('village overlay modal', () => {
 			await page.getByTestId('meridian-reset').click();
 
 			expect(holder.calls).toEqual(['openPoint:hero:kidney:0', 'resetPoints:hero']);
+		} finally {
+			await view.unmount();
+		}
+	});
+
+	it('sends a raised art through the runtime', async () => {
+		const view = render(Page);
+		try {
+			publishOverlay('arts', { cultivation: 40, seenArtIds: ['sect_sword_form'] });
+			await page.getByTestId('arts-library-sect_sword_form').click();
+			await page.getByTestId('arts-raise').click();
+
+			expect(holder.calls).toEqual(['inspectArt:sect_sword_form', 'raiseArt:sect_sword_form:1']);
 		} finally {
 			await view.unmount();
 		}

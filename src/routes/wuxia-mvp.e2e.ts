@@ -757,6 +757,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 				learnedArtIds: [],
 				seenArtIds: ['sect_sword_form', 'sect_breathing'],
 				cultivation: 0,
+				artMastery: {},
 				firstWinsClaimed: []
 			})
 		);
@@ -1121,6 +1122,7 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 			learnedArtIds: [],
 			seenArtIds: ['sect_sword_form', 'sect_breathing'],
 			cultivation: 0,
+			artMastery: {},
 			firstWinsClaimed: []
 		}
 	);

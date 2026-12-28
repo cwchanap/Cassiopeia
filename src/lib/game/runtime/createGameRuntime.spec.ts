@@ -9,7 +9,7 @@ import {
 import { getVillager, QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import { createInitialQuestLines } from '$lib/game/simulation/quest';
 import type { BattleIntent } from '$lib/game/simulation/types';
-import type { GameProgress } from './save';
+import type { GameProgress } from '$lib/game/simulation/types';
 import { createGameRuntime } from './createGameRuntime';
 
 const saveAdapter = vi.hoisted(() => ({
@@ -60,6 +60,7 @@ function freshProgress(): GameProgress {
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],
 		cultivation: 0,
+		artMastery: {},
 		firstWinsClaimed: []
 	};
 }
@@ -238,6 +239,7 @@ describe('game runtime progress persistence', () => {
 			learnedArtIds: [...learnedArtIds],
 			seenArtIds: [...seenArtIds],
 			cultivation: 0,
+			artMastery: {},
 			firstWinsClaimed: [...firstWinsClaimed]
 		});
 		const runtime = createRuntime();
@@ -248,6 +250,7 @@ describe('game runtime progress persistence', () => {
 		expect(saveAdapter.saveGameProgress).toHaveBeenCalledTimes(1);
 		const saved = saveAdapter.saveGameProgress.mock.calls[0][0];
 		expect(Object.keys(saved).sort()).toEqual([
+			'artMastery',
 			'cultivation',
 			'firstWinsClaimed',
 			'items',
@@ -354,6 +357,7 @@ describe('game runtime progress persistence', () => {
 
 		const firstWrite = saveAdapter.saveGameProgress.mock.calls[0][0];
 		expect(Object.keys(firstWrite).sort()).toEqual([
+			'artMastery',
 			'cultivation',
 			'firstWinsClaimed',
 			'items',

@@ -11,6 +11,7 @@ import {
 	SENIOR_BROTHER_LU_TEMPLATE
 } from './content';
 import { resolveFighter } from './fighter';
+import type { ArtMastery } from './mastery';
 import { parseOpenPoints, type OpenPoints } from './meridians';
 import { movementBudget } from './rules';
 import type {
@@ -681,7 +682,11 @@ export type EncounterPlacements = Partial<Record<DiscipleId, Cell>>;
  * One roster slot's battle template: catalog stats plus the entry's arts and points. Equipment is
  * hero-only; companions always field their catalog stats.
  */
-export function allyTemplate(entry: RosterEntry, items: ItemProgress): FighterTemplate {
+export function allyTemplate(
+	entry: RosterEntry,
+	items: ItemProgress,
+	mastery?: ArtMastery
+): FighterTemplate {
 	const disciple = DISCIPLES[entry.discipleId];
 	const equipment =
 		entry.discipleId === 'hero'
@@ -692,6 +697,7 @@ export function allyTemplate(entry: RosterEntry, items: ItemProgress): FighterTe
 		externalArtId: entry.externalArtId,
 		internalArtId: entry.internalArtId,
 		openPoints: entry.openPoints,
+		mastery,
 		maxHealth: disciple.template.maxHealth + equipment.maxHealthBonus,
 		power: disciple.template.power + equipment.powerBonus
 	};
@@ -708,8 +714,12 @@ export type AllySheet = {
 };
 
 /** Projects one roster slot's next-battle sheet from the same template the setup fields. */
-export function projectAllySheet(entry: RosterEntry, items: ItemProgress): AllySheet {
-	const fighter = resolveFighter(allyTemplate(entry, items));
+export function projectAllySheet(
+	entry: RosterEntry,
+	items: ItemProgress,
+	mastery?: ArtMastery
+): AllySheet {
+	const fighter = resolveFighter(allyTemplate(entry, items, mastery));
 	return {
 		maxHealth: fighter.maxHealth,
 		maxQi: fighter.maxQi,
@@ -723,13 +733,15 @@ export function projectAllySheet(entry: RosterEntry, items: ItemProgress): AllyS
 /**
  * Fresh battle setup for one authored encounter. Only deployable encounters read placements;
  * the hero always starts (at the authored default cell when none is given) and companions join
- * in roster order. Hero equipment adds its bonuses; companions use their catalog templates.
+ * in roster order. Hero equipment adds its bonuses, companions use their catalog templates, and
+ * the sect's mastery serves the squad only.
  */
 export function createEncounterSetup(
 	encounterId: EncounterId,
 	placements: EncounterPlacements,
 	roster: readonly RosterEntry[],
-	items: ItemProgress
+	items: ItemProgress,
+	mastery?: ArtMastery
 ): BattleSetup {
 	const encounter = ENCOUNTERS[encounterId];
 	const deployed = encounter.deploy ? placements : (encounter.fixedAllies ?? {});
@@ -751,7 +763,7 @@ export function createEncounterSetup(
 		fighters.push({
 			id: entry.discipleId,
 			side: 'squad',
-			template: allyTemplate(entry, items),
+			template: allyTemplate(entry, items, mastery),
 			cell: { x: cell.x, z: cell.z },
 			facing: 'E'
 		});

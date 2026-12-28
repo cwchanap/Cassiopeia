@@ -1,4 +1,5 @@
 import type { ItemId } from '../types';
+import type { ArtMastery } from './mastery';
 import type { OpenPoints } from './meridians';
 
 /**
@@ -131,8 +132,29 @@ export type MoveDefinition = {
 	readonly qiCost: number;
 	readonly targeting: MoveTargeting;
 	readonly ignoreGuard: boolean;
-	/** Qi each target hit loses, Guard or not; nobody gains it. */
+	/** Qi each target hit loses, Guard or not. */
 	readonly qiDrain: number;
+};
+
+/** A move as one fighter performs it: the authored move at that fighter's mastery of the art. */
+export type ResolvedMove = MoveDefinition & {
+	/** One more damage factor: 100 at Novice, more from Adept on. */
+	readonly masteryPercent: number;
+	/** The part of the drained qi that goes to the attacker. */
+	readonly qiReturnPercent: number;
+};
+
+/** What Master adds to an external art: the new values of the moves it changes. */
+export type ExternalArtMaster = {
+	readonly description: string;
+	readonly moves: Readonly<
+		Partial<
+			Record<
+				MoveSlot,
+				Partial<Pick<ResolvedMove, 'qiCost' | 'targeting' | 'ignoreGuard' | 'qiReturnPercent'>>
+			>
+		>
+	>;
 };
 
 export type ExternalArtDefinition = {
@@ -140,16 +162,30 @@ export type ExternalArtDefinition = {
 	readonly name: string;
 	readonly weaponId: WeaponId;
 	readonly moves: Readonly<Record<MoveSlot, MoveId>>;
+	readonly master: ExternalArtMaster;
 };
 
-export type InternalArtDefinition = {
-	readonly id: InternalArtId;
-	readonly name: string;
+/** The numbers an internal art gives whoever equips it. */
+export type InternalArtNumbers = {
 	readonly maxQi: number;
 	readonly qiRegen: number;
 	readonly gatherBonus: number;
 	readonly damageTakenPercent: number;
 	readonly moveBonus: number;
+	/** Hits from behind count as hits from the side. */
+	readonly rearHitsAsSide: boolean;
+};
+
+export type InternalArtDefinition = Omit<InternalArtNumbers, 'rearHitsAsSide'> & {
+	readonly id: InternalArtId;
+	readonly name: string;
+	/** What Master adds to the numbers, on top of what Adept gives every internal art. */
+	readonly master: {
+		readonly description: string;
+		readonly bonus: Partial<
+			Pick<InternalArtNumbers, 'qiRegen' | 'gatherBonus' | 'damageTakenPercent' | 'rearHitsAsSide'>
+		>;
+	};
 };
 
 export type FighterTemplate = {
@@ -160,6 +196,8 @@ export type FighterTemplate = {
 	readonly internalArtId: InternalArtId;
 	/** Opened acupoints; opponents have none. */
 	readonly openPoints?: OpenPoints;
+	/** The sect's mastery of its arts; opponents have none, so they fight at Novice. */
+	readonly mastery?: ArtMastery;
 };
 
 /** One fighter's resolved passive numbers: its internal art plus its whole meridians. */
@@ -168,6 +206,8 @@ export type FighterPassives = {
 	gatherBonus: number;
 	damageTakenPercent: number;
 	moveBonus: number;
+	/** Hits from behind count as hits from the side. */
+	rearHitsAsSide: boolean;
 	/** Strength of a Guard counter. */
 	counterPercent: number;
 };
@@ -201,7 +241,7 @@ export type BattleFighter = {
 	externalArtId: ExternalArtId;
 	internalArtId: InternalArtId;
 	/** This fighter's own moves and passives; two fighters with one art may differ. */
-	moves: Record<MoveSlot, MoveDefinition>;
+	moves: Record<MoveSlot, ResolvedMove>;
 	passives: FighterPassives;
 	cell: Cell;
 	facing: Facing;
@@ -307,11 +347,14 @@ export type BattleEvent =
 			guardPercent: number;
 			passivePercent: number;
 			attackPercent: number;
+			masteryPercent: number;
 			healthBefore: number;
 			healthAfter: number;
 			/** The target's qi around this hit; equal unless the move drains. */
 			qiBefore: number;
 			qiAfter: number;
+			/** Drained qi the attacker gained. */
+			qiReturned: number;
 	  }
 	| { type: 'guarded'; actorId: string }
 	| { type: 'qiGathered'; actorId: string; qiBefore: number; qiAfter: number }
@@ -351,10 +394,12 @@ export type BattleForecastHit = {
 	guardPercent: number;
 	passivePercent: number;
 	attackPercent: number;
+	masteryPercent: number;
 	healthBefore: number;
 	healthAfter: number;
 	qiBefore: number;
 	qiAfter: number;
+	qiReturned: number;
 	defeated: boolean;
 };
 
@@ -365,6 +410,7 @@ export type BattleForecast = {
 	/** Qi the attack event debited, excluding any later turn-start regeneration. */
 	qiCost: number;
 	qiBefore: number;
+	/** The actor's qi after the whole attack, with any drained qi it gained. */
 	qiAfter: number;
 	/** Primary hits in resolution order. */
 	hits: BattleForecastHit[];

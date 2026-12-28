@@ -6,7 +6,6 @@ import {
 	DEFAULT_HERO_ROSTER
 } from '$lib/game/simulation/battle';
 import { createBattleSession } from '$lib/game/simulation/battleSession';
-import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
 import { createInputController } from '$lib/game/input/createInputController';
 import { battleLayout } from './layout';
@@ -136,7 +135,7 @@ describe('BattleForecast', () => {
 		const base = createHudHost(1180, 720);
 		const hud = toHudSnapshot(
 			(() => {
-				const state = createInitialGameState(createStarterItemProgress());
+				const state = createInitialGameState();
 				state.mode = {
 					kind: 'battle',
 					session: createBattleSession(
@@ -321,6 +320,35 @@ describe('BattleForecast', () => {
 			expect(host.querySelector('[data-testid="battle-forecast-hit"]')?.textContent).toContain(
 				'stray_blade'
 			);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('names the mastery bonus and the drained qi that comes back', async () => {
+		const hud = createBattleHudWithForecast();
+		const hit = { ...hud.forecast!.hits[0], healthAfter: 40, defeated: false };
+		const battle = {
+			...hud,
+			forecast: {
+				...hud.forecast!,
+				hits: [
+					{ ...hit, masteryPercent: 110, qiReturned: 10 },
+					{ ...hit, masteryPercent: 110, qiReturned: 4 }
+				]
+			}
+		};
+		const host = createHudHost(1180, 720);
+		const view = render(BattleForecast, { target: host, props: { battle: hud } });
+		try {
+			const card = host.querySelector<HTMLElement>('[data-testid="battle-forecast"]')!;
+			expect(card.textContent).not.toContain('Mastery');
+			expect(card.querySelector('.qi-returned')).toBeNull();
+
+			await view.rerender({ battle });
+			expect(card.querySelector('.mods')?.textContent).toContain('Mastery +10%');
+			expect(card.querySelector('.qi-returned')?.textContent).toBe('+14 qi back');
 		} finally {
 			await view.unmount();
 			host.remove();

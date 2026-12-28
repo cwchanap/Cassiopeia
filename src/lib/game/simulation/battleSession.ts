@@ -691,6 +691,8 @@ function applyBattleEvent(session: BattleSession, event: BattleSession['pending'
 			if (!target) return;
 			target.health = event.healthAfter;
 			target.qi = event.qiAfter;
+			const source = session.shown.fighters[event.sourceId];
+			if (source) source.qi += event.qiReturned;
 			target.pose = 'hit';
 			session.effects.push({
 				id: session.nextEffectId,

@@ -10,7 +10,6 @@ import {
 	DEFAULT_HERO_ROSTER
 } from '$lib/game/simulation/battle';
 import { createBattleSession } from '$lib/game/simulation/battleSession';
-import { createStarterItemProgress } from '$lib/game/simulation/items';
 import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
 import type { HudSnapshot } from '$lib/game/simulation/types';
 import type { GameRuntime } from '$lib/game/runtime/createGameRuntime';
@@ -41,6 +40,7 @@ vi.mock('$lib/game/runtime/createGameRuntime', () => ({
 		equipArt: () => {},
 		inspectArt: () => {},
 		openPoint: () => {},
+		raiseArt: () => {},
 		resetPoints: () => {},
 		equipItem: () => {},
 		assignQuickSlot: () => {}
@@ -48,7 +48,7 @@ vi.mock('$lib/game/runtime/createGameRuntime', () => ({
 }));
 
 function battleHarness(width = 1180, height = 720) {
-	const state = createInitialGameState(createStarterItemProgress());
+	const state = createInitialGameState();
 	state.mode = {
 		kind: 'battle',
 		session: createBattleSession(

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { affectedCells, legalAimCells, MOVES } from './battle';
 import type { BattleMap, Cell, MoveId, MoveTargeting, Terrain } from './battle/types';
-import { MOVE_DIAGRAMS } from './moveDiagrams';
+import { createMoveDiagram } from './moveDiagrams';
 import type { MoveDiagramMark } from './moveDiagrams';
 
 const MAX_RANGE = Math.max(
@@ -70,19 +70,14 @@ function marksAround(moveId: MoveId): MoveDiagramMark[][] {
 	return marks;
 }
 
-describe('MOVE_DIAGRAMS', () => {
-	it('covers every move with a frozen north-facing diagram', () => {
+const diagramOf = (moveId: MoveId) => createMoveDiagram(MOVES[moveId].targeting);
+
+describe('move diagrams', () => {
+	it('draws every move north-facing on the same 5 x 5 board', () => {
 		expect(MAX_RANGE).toBe(4);
-		expect(Object.keys(MOVE_DIAGRAMS).sort()).toEqual([...MOVE_IDS].sort());
-		expect(Object.isFrozen(MOVE_DIAGRAMS)).toBe(true);
 
 		for (const moveId of MOVE_IDS) {
-			const diagram = MOVE_DIAGRAMS[moveId];
-			expect(Object.isFrozen(diagram)).toBe(true);
-			expect(Object.isFrozen(diagram.marks)).toBe(true);
-			for (const row of diagram.marks) {
-				expect(Object.isFrozen(row)).toBe(true);
-			}
+			const diagram = diagramOf(moveId);
 			expect(diagram).toMatchObject({ columns: 5, rows: MAX_RANGE + 1, actor: ACTOR });
 			expect(diagram.marks).toHaveLength(MAX_RANGE + 1);
 			for (const row of diagram.marks) {
@@ -94,7 +89,7 @@ describe('MOVE_DIAGRAMS', () => {
 
 	it('matches engine aims and affected cells for every move after projection', () => {
 		for (const moveId of MOVE_IDS) {
-			expect(MOVE_DIAGRAMS[moveId].marks).toEqual(marksAround(moveId));
+			expect(diagramOf(moveId).marks).toEqual(marksAround(moveId));
 		}
 	});
 
@@ -112,7 +107,9 @@ describe('MOVE_DIAGRAMS', () => {
 			expect(rays).toEqual({ N: reach, E: reach, S: reach, W: reach });
 
 			const aim = representativeAim(targeting);
-			const muted = MOVE_DIAGRAMS[moveId].marks.flat().filter((mark) => mark === 'aim');
+			const muted = diagramOf(moveId)
+				.marks.flat()
+				.filter((mark) => mark === 'aim');
 			expect(muted).toHaveLength(northAims(targeting).length - 1);
 			expect(aim).toEqual({
 				x: ORIGIN.x,
@@ -123,7 +120,7 @@ describe('MOVE_DIAGRAMS', () => {
 
 	it('hits only the chosen cell for range-4 darts', () => {
 		for (const moveId of ['twin_darts', 'falling_willow'] as const) {
-			const marks = MOVE_DIAGRAMS[moveId].marks;
+			const marks = diagramOf(moveId).marks;
 			expect(markAt(marks, { x: 2, z: 0 })).toBe('affected');
 			expect(markAt(marks, { x: 2, z: 1 })).toBe('aim');
 			expect(markAt(marks, { x: 2, z: 2 })).toBe('aim');
@@ -139,7 +136,7 @@ describe('MOVE_DIAGRAMS', () => {
 			'crossing_staff',
 			'whirling_staff'
 		] as const) {
-			const marks = MOVE_DIAGRAMS[moveId].marks;
+			const marks = diagramOf(moveId).marks;
 			expect(markAt(marks, { x: 2, z: 3 })).toBe('affected');
 			expect(markAt(marks, { x: 1, z: 3 })).toBe('affected');
 			expect(markAt(marks, { x: 3, z: 3 })).toBe('affected');
@@ -148,7 +145,7 @@ describe('MOVE_DIAGRAMS', () => {
 	});
 
 	it('draws both line cells and no clipping in the compact window', () => {
-		const line = MOVE_DIAGRAMS.piercing_thrust.marks;
+		const line = diagramOf('piercing_thrust').marks;
 		expect(markAt(line, { x: 2, z: 3 })).toBe('affected');
 		expect(markAt(line, { x: 2, z: 2 })).toBe('affected');
 
@@ -165,9 +162,29 @@ describe('MOVE_DIAGRAMS', () => {
 				expect(display.z).toBeGreaterThanOrEqual(0);
 				expect(display.z).toBeLessThan(MAX_RANGE + 1);
 			}
-			for (const row of MOVE_DIAGRAMS[moveId].marks) {
+			for (const row of diagramOf(moveId).marks) {
 				expect(row).toHaveLength(5);
 			}
 		}
+	});
+
+	it('marks only the cells the next stage adds', () => {
+		const line = createMoveDiagram(
+			{ shape: 'line', length: 2 },
+			{ shape: 'line', length: 3 }
+		).marks.map((row) => row[2]);
+		expect(line).toEqual([null, 'added', 'affected', 'affected', 'actor']);
+
+		const same = createMoveDiagram({ shape: 'arc' }, { shape: 'arc' });
+		expect(same).toEqual(createMoveDiagram({ shape: 'arc' }));
+	});
+
+	it('grows a row when a move reaches beyond the usual board', () => {
+		const { rows, actor, marks } = createMoveDiagram(
+			{ shape: 'single', range: 4 },
+			{ shape: 'single', range: 5 }
+		);
+		expect({ rows, actor }).toEqual({ rows: 6, actor: { x: 2, z: 5 } });
+		expect(marks.map((row) => row[2])).toEqual(['added', 'affected', 'aim', 'aim', 'aim', 'actor']);
 	});
 });

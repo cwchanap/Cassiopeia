@@ -278,15 +278,7 @@ describe('recruitment save round trips', () => {
 		const storage = memoryStorage();
 		expect(saveGameProgress(progressOf(state), storage)).toBe(true);
 		const progress = loadGameProgress(storage);
-		return createInitialGameState(
-			progress.items,
-			progress.quest,
-			progress.roster,
-			progress.learnedArtIds,
-			progress.seenArtIds,
-			progress.firstWinsClaimed,
-			progress.questLines
-		);
+		return createInitialGameState(progress);
 	}
 
 	it('round-trips a mid-errand save: Mei at two of three darts keeps the tracked quest', () => {

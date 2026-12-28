@@ -12,8 +12,6 @@ import { createDeploymentSession } from '$lib/game/simulation/deployment';
 import { createInputController } from '$lib/game/input/createInputController';
 import { computeWuxiaCameraPose } from '$lib/game/render/camera';
 import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
-import { createStarterItemProgress } from '$lib/game/simulation/items';
-import { createInitialQuest } from '$lib/game/simulation/quest';
 import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simulation/state';
 import type {
 	BattleIntent,
@@ -47,11 +45,7 @@ const IDLE_INPUT: InputSnapshot = {
 let intentSequence = 0;
 
 function createDeploymentState(): { game: GameState; session: DeploymentSession } {
-	const game = createInitialGameState(
-		createStarterItemProgress(),
-		createInitialQuest(),
-		cloneRoster(FULL_ROSTER)
-	);
+	const game = createInitialGameState({ roster: cloneRoster(FULL_ROSTER) });
 	game.mode = { kind: 'battle', session: createDeploymentSession('practice_spar') };
 	if (game.mode.session.phase !== 'deployment') throw new Error('expected a deployment session');
 	return { game, session: game.mode.session };
@@ -688,11 +682,7 @@ describe('DeploymentHud', () => {
 		scene.style.cssText = 'position:absolute;inset:0';
 		host.append(scene);
 		const input = createInputController(scene);
-		const state = createInitialGameState(
-			createStarterItemProgress(),
-			createInitialQuest(),
-			cloneRoster(FULL_ROSTER)
-		);
+		const state = createInitialGameState({ roster: cloneRoster(FULL_ROSTER) });
 		state.mode = { kind: 'battle', session: createDeploymentSession('practice_spar') };
 		const session = state.mode.session;
 		if (session.phase !== 'deployment') throw new Error('expected a deployment session');

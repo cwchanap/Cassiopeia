@@ -413,15 +413,7 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 			externalArtId: 'stone_palm'
 		});
 
-		const reloaded = createInitialGameState(
-			progress.items,
-			progress.quest,
-			progress.roster,
-			progress.learnedArtIds,
-			progress.seenArtIds,
-			progress.firstWinsClaimed,
-			progress.questLines
-		);
+		const reloaded = createInitialGameState(progress);
 		expect(reloaded.mode).toEqual({ kind: 'explore' });
 		expect(reloaded.quest).toEqual(questBefore);
 		expect(reloaded.firstWinsClaimed).toEqual(['first_day_spar', 'practice_spar']);

@@ -181,10 +181,12 @@ function expectForecastToMirror(
 			guardPercent: event.guardPercent,
 			passivePercent: event.passivePercent,
 			attackPercent: event.attackPercent,
+			masteryPercent: event.masteryPercent,
 			healthBefore: event.healthBefore,
 			healthAfter: event.healthAfter,
 			qiBefore: event.qiBefore,
 			qiAfter: event.qiAfter,
+			qiReturned: event.qiReturned,
 			defeated: event.healthAfter === 0
 		});
 	}
@@ -225,10 +227,12 @@ describe('single-hit projection', () => {
 					guardPercent: 100,
 					passivePercent: 100,
 					attackPercent: 100,
+					masteryPercent: 100,
 					healthBefore: 100,
 					healthAfter: 88,
 					qiBefore: 100,
 					qiAfter: 100,
+					qiReturned: 0,
 					defeated: false
 				}
 			],
@@ -396,10 +400,12 @@ describe('area projection', () => {
 				guardPercent: 100,
 				passivePercent: 100,
 				attackPercent: 50,
+				masteryPercent: 100,
 				healthBefore: 100,
 				healthAfter: 95,
 				qiBefore: 55,
 				qiAfter: 55,
+				qiReturned: 0,
 				defeated: false
 			}
 		]);
@@ -437,10 +443,12 @@ describe('lethal projections', () => {
 				guardPercent: 100,
 				passivePercent: 100,
 				attackPercent: 100,
+				masteryPercent: 100,
 				healthBefore: 12,
 				healthAfter: 0,
 				qiBefore: 100,
 				qiAfter: 100,
+				qiReturned: 0,
 				defeated: true
 			}
 		]);
@@ -480,10 +488,12 @@ describe('lethal projections', () => {
 				guardPercent: 50,
 				passivePercent: 100,
 				attackPercent: 100,
+				masteryPercent: 100,
 				healthBefore: 100,
 				healthAfter: 92,
 				qiBefore: 100,
 				qiAfter: 100,
+				qiReturned: 0,
 				defeated: false
 			}
 		]);
@@ -499,10 +509,12 @@ describe('lethal projections', () => {
 				guardPercent: 100,
 				passivePercent: 100,
 				attackPercent: 50,
+				masteryPercent: 100,
 				healthBefore: 5,
 				healthAfter: 0,
 				qiBefore: 75,
 				qiAfter: 75,
+				qiReturned: 0,
 				defeated: true
 			}
 		]);
@@ -576,6 +588,7 @@ describe('lethal projections', () => {
 			healthAfter: 0,
 			qiBefore: 75,
 			qiAfter: 75,
+			qiReturned: 0,
 			defeated: true
 		});
 

@@ -7,6 +7,7 @@
  */
 export type * from './types';
 export * from './content';
+export * from './mastery';
 export * from './meridians';
 export * from './squadContent';
 export { affectedCells, cellDistance, cellWithin, legalAimCells, TERRAIN_BY_CHAR } from './grid';

@@ -84,6 +84,7 @@ const AUTHORED = authoredText([
 	battle.MOVES,
 	battle.INTERNAL_ARTS,
 	battle.MERIDIANS,
+	battle.MASTERY_STAGES,
 	labels.WEAPON_LABELS,
 	labels.ART_ICON,
 	labels.ITEM_ART,

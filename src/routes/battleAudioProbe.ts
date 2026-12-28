@@ -505,6 +505,7 @@ export const sparProgress = () => {
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],
 		cultivation: 0,
+		artMastery: {},
 		firstWinsClaimed: []
 	};
 };
@@ -524,6 +525,7 @@ export const squadProgress = () => ({
 	learnedArtIds: [],
 	seenArtIds: ['sect_sword_form', 'sect_breathing'],
 	cultivation: 0,
+	artMastery: {},
 	firstWinsClaimed: []
 });
 

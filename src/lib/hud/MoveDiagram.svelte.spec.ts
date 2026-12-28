@@ -4,13 +4,13 @@ import { render } from 'vitest-browser-svelte';
 import { cloneRoster, FULL_ROSTER } from '$lib/game/simulation/battle';
 import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
 import type { HudArtsMoveCard } from '$lib/game/simulation/types';
-import type { MoveId } from '$lib/game/simulation/battle';
+import type { ArtMastery, MoveId } from '$lib/game/simulation/battle';
 import MoveDiagram from './MoveDiagram.svelte';
 import './hud.css';
 
 /** The real frozen projection, so a diagram test proves what the scroll actually receives. */
-function moveCard(moveId: MoveId): HudArtsMoveCard {
-	const state = createInitialGameState(undefined, undefined, cloneRoster(FULL_ROSTER), []);
+function moveCard(moveId: MoveId, artMastery: ArtMastery = {}): HudArtsMoveCard {
+	const state = createInitialGameState({ roster: cloneRoster(FULL_ROSTER), artMastery });
 	state.overlay = 'arts';
 	const arts = toHudSnapshot(state).arts!;
 	for (const entry of arts.library.external) {
@@ -30,10 +30,10 @@ function createHost(): HTMLDivElement {
 	return host;
 }
 
-function mount(moveId: MoveId) {
+function mount(moveId: MoveId, options: { mastery?: ArtMastery; showNext?: boolean } = {}) {
 	const host = createHost();
-	const move = moveCard(moveId);
-	const view = render(MoveDiagram, { target: host, props: { move } });
+	const move = moveCard(moveId, options.mastery);
+	const view = render(MoveDiagram, { target: host, props: { move, showNext: options.showNext } });
 	return { view, host, move };
 }
 
@@ -146,6 +146,36 @@ describe('MoveDiagram', () => {
 			expect(getComputedStyle(aim).backgroundColor).not.toBe(
 				getComputedStyle(affected).backgroundColor
 			);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('dashes the cell the next stage adds, in cinnabar and not as a hit', async () => {
+		const { view, host } = mount('piercing_thrust', { mastery: { sect_sword_form: 1 } });
+		try {
+			const added = host.querySelector<HTMLElement>('[data-mark="added"]')!;
+			expect(added.dataset.cell).toBe('2,1');
+			expect(getComputedStyle(added).borderStyle).toBe('dashed');
+			expect(getComputedStyle(added).borderTopColor).toBe('rgb(168, 44, 34)');
+			expect(getComputedStyle(added).backgroundColor).not.toBe('rgb(168, 44, 34)');
+			expect(captionText(host)).toContain('The next stage also reaches 3 cells north of you.');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('leaves the next stage out where only the move of today matters', async () => {
+		const { view, host } = mount('piercing_thrust', {
+			mastery: { sect_sword_form: 1 },
+			showNext: false
+		});
+		try {
+			expect(host.querySelector('[data-mark="added"]')).toBeNull();
+			expect(host.querySelector('[data-cell="2,1"]')?.getAttribute('data-mark')).toBe('empty');
+			expect(captionText(host)).not.toContain('next stage');
 		} finally {
 			await view.unmount();
 			host.remove();

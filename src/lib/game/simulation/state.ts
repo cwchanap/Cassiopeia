@@ -23,7 +23,14 @@ import {
 	createBattleSession,
 	stepBattleSession
 } from './battleSession';
-import { createHudArtsSnapshot, equipArt, inspectArt, knownArts, readManual } from './arts';
+import {
+	createHudArtsSnapshot,
+	equipArt,
+	inspectArt,
+	knownArts,
+	raiseArt,
+	readManual
+} from './arts';
 import type { CommandResult } from './commandResult';
 import { CULTIVATION_REWARDS, openPoint, resetPoints } from './cultivation';
 import { activeDialogueLine, advanceDialogue, practiceLinesFor } from './dialogue';
@@ -101,6 +108,7 @@ import type {
 	BattleSession,
 	GameCommand,
 	GameOverlay,
+	GameProgress,
 	GameState,
 	HudArtsSnapshot,
 	HudBattle,
@@ -116,12 +124,10 @@ import type {
 	InputSnapshot,
 	ItemProgress,
 	MarkerProgress,
-	QuestProgress,
 	QuickSlotNumber,
 	Vec2,
 	VillagerId
 } from './types';
-import type { QuestLineId } from './villageContent';
 
 const QUEST_COMPLETE_OBJECTIVE = 'Village at peace — free roam';
 export const ITEM_FEEDBACK_DURATION = 3;
@@ -141,27 +147,16 @@ function battleFighterIdentity(
 		: { name: fighter.id, shortName: fighter.id };
 }
 
-export function createInitialGameState(
-	itemProgress = createStarterItemProgress(),
-	questProgress = createInitialQuest(),
-	rosterProgress: readonly RosterEntry[] = DEFAULT_HERO_ROSTER,
-	learnedArts: readonly ArtId[] = [],
-	seenArts: readonly ArtId[] = [
-		DISCIPLES.hero.template.externalArtId,
-		DISCIPLES.hero.template.internalArtId
-	],
-	claimedFirstWins: readonly EncounterId[] = [],
-	questLinesProgress: Record<QuestLineId, QuestProgress> = createInitialQuestLines(),
-	cultivation = 0
-): GameState {
-	const items = cloneItemProgress(itemProgress);
-	const roster = cloneRoster(rosterProgress);
+/** A fresh game, or the saved parts of one on top of it. */
+export function createInitialGameState(saved: Partial<GameProgress> = {}): GameState {
+	const items = cloneItemProgress(saved.items ?? createStarterItemProgress());
+	const roster = cloneRoster(saved.roster ?? DEFAULT_HERO_ROSTER);
 	const { maxHealth, maxQi } = villageStats(items, roster);
 	const state: GameState = {
 		mode: { kind: 'explore' },
 		paused: false,
-		quest: { ...questProgress },
-		questLines: cloneQuestLines(questLinesProgress),
+		quest: { ...(saved.quest ?? createInitialQuest()) },
+		questLines: cloneQuestLines(saved.questLines ?? createInitialQuestLines()),
 		prompt: null,
 		player: {
 			position: { ...PLAYER_SPAWN },
@@ -176,11 +171,17 @@ export function createInitialGameState(
 		elapsed: 0,
 		nextEffectId: 1,
 		items,
-		cultivation,
+		cultivation: saved.cultivation ?? 0,
 		roster,
-		learnedArtIds: [...learnedArts],
-		seenArtIds: [...seenArts],
-		firstWinsClaimed: [...claimedFirstWins],
+		learnedArtIds: [...(saved.learnedArtIds ?? [])],
+		seenArtIds: [
+			...(saved.seenArtIds ?? [
+				DISCIPLES.hero.template.externalArtId,
+				DISCIPLES.hero.template.internalArtId
+			])
+		],
+		artMastery: { ...saved.artMastery },
+		firstWinsClaimed: [...(saved.firstWinsClaimed ?? [])],
 		overlay: null,
 		itemFeedback: null,
 		itemFeedbackRemaining: 0,
@@ -431,6 +432,7 @@ function cachedHudArtsSnapshot(state: GameState, known: ReadonlySet<ArtId>): Hud
 		state.roster,
 		state.learnedArtIds,
 		state.seenArtIds,
+		state.artMastery,
 		state.items.equipment
 	]);
 	const cached = hudArtsCache.get(state);
@@ -438,9 +440,7 @@ function cachedHudArtsSnapshot(state: GameState, known: ReadonlySet<ArtId>): Hud
 		return cached.snapshot;
 	}
 
-	const snapshot = deepFreeze(
-		createHudArtsSnapshot(state.roster, state.items, known, state.seenArtIds, state.cultivation)
-	);
+	const snapshot = deepFreeze(createHudArtsSnapshot(state, known));
 	hudArtsCache.set(state, { key, snapshot });
 	return snapshot;
 }
@@ -1005,7 +1005,7 @@ function startCombat(
 	placements: EncounterPlacements
 ): void {
 	const creation = createBattle(
-		createEncounterSetup(encounterId, placements, state.roster, state.items)
+		createEncounterSetup(encounterId, placements, state.roster, state.items, state.artMastery)
 	);
 	state.mode = {
 		kind: 'battle',
@@ -1185,6 +1185,12 @@ function processInventoryCommands(state: GameState, commands: GameCommand[]): bo
 					break;
 				}
 				applyPointsResult(state, command.discipleId, resetPoints(state, command.discipleId));
+				break;
+			case 'raiseArt':
+				if (mutationBlocked(state, 'Cannot raise arts right now')) {
+					break;
+				}
+				applyResult(state, raiseArt(state, command.artId, command.stage));
 				break;
 			default:
 				assertNever(command);
