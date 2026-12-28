@@ -561,53 +561,64 @@ describe('BattleActionBar', () => {
 		}
 	});
 
+	// These two arts have the longest move name and the longest art name.
 	it.each([
-		[960, 640],
-		[1180, 720]
-	])('keeps Hanzi icons and long move names readable at %i × %i', async (width, height) => {
-		const battle = createBattleHud();
-		const { pine_wind_sword: art } = EXTERNAL_ARTS;
-		const moves = battle.moves.map((move) => {
-			const { id, name, qiCost } = MOVES[art.moves[move.slot]];
-			return { ...move, moveId: id, name, qiCost };
-		});
-		const host = createHudHost(width, height);
-		const view = render(BattleActionBar, {
-			target: host,
-			props: {
-				battle: { ...battle, moves },
-				isPaused: false,
-				onIntent: () => {},
-				onPause: () => {}
-			}
-		});
-		try {
-			await document.fonts.ready;
-			for (const move of host.querySelectorAll('[data-testid^="battle-move-"]')) {
-				const icon = move.querySelector<HTMLElement>('.item-medallion')!;
-				const box = icon.getBoundingClientRect();
-				const { fontSize, paddingBottom } = getComputedStyle(icon);
-				const size = parseFloat(fontSize);
-				const left = box.x + (box.width - size) / 2;
-				const top = box.y + (box.height - parseFloat(paddingBottom) - size) / 2;
-				let covered = 0;
-				for (const label of move.querySelectorAll('.move-key, .move-qi')) {
-					const rect = label.getBoundingClientRect();
-					const x = Math.min(rect.right, left + size) - Math.max(rect.left, left);
-					const y = Math.min(rect.bottom, top + size) - Math.max(rect.top, top);
-					covered += Math.max(0, x) * Math.max(0, y);
+		[960, 640, 'pine_wind_sword'],
+		[960, 640, 'wandering_dragon_spear'],
+		[1180, 720, 'pine_wind_sword'],
+		[1180, 720, 'wandering_dragon_spear']
+	] as const)(
+		'keeps Hanzi icons and names readable at %i × %i for %s',
+		async (width, height, id) => {
+			const battle = createBattleHud();
+			const art = EXTERNAL_ARTS[id];
+			const activeId = battle.activeId!;
+			battle.fighters[activeId] = { ...battle.fighters[activeId], externalArtName: art.name };
+			const moves = battle.moves.map((move) => {
+				const { id: moveId, name, qiCost } = MOVES[art.moves[move.slot]];
+				return { ...move, moveId, name, qiCost };
+			});
+			const host = createHudHost(width, height);
+			const view = render(BattleActionBar, {
+				target: host,
+				props: {
+					battle: { ...battle, moves },
+					isPaused: false,
+					onIntent: () => {},
+					onPause: () => {}
 				}
-				// The key letter and the qi cost may only touch the edge of the glyph.
-				expect(covered / size ** 2).toBeLessThan(0.2);
+			});
+			try {
+				await document.fonts.load("9px 'Cormorant Garamond'");
+				const artName = host.querySelector<HTMLElement>('.arts-label span:last-child')!;
+				expect(artName.textContent).toBe(art.name);
+				expect(artName.scrollWidth, art.name).toBeLessThanOrEqual(artName.clientWidth);
+				for (const move of host.querySelectorAll('[data-testid^="battle-move-"]')) {
+					const icon = move.querySelector<HTMLElement>('.item-medallion')!;
+					const box = icon.getBoundingClientRect();
+					const { fontSize, paddingBottom } = getComputedStyle(icon);
+					const size = parseFloat(fontSize);
+					const left = box.x + (box.width - size) / 2;
+					const top = box.y + (box.height - parseFloat(paddingBottom) - size) / 2;
+					let covered = 0;
+					for (const label of move.querySelectorAll('.move-key, .move-qi')) {
+						const rect = label.getBoundingClientRect();
+						const x = Math.min(rect.right, left + size) - Math.max(rect.left, left);
+						const y = Math.min(rect.bottom, top + size) - Math.max(rect.top, top);
+						covered += Math.max(0, x) * Math.max(0, y);
+					}
+					// The key letter and the qi cost may only touch the edge of the glyph.
+					expect(covered / size ** 2).toBeLessThan(0.2);
 
-				const name = move.querySelector<HTMLElement>('.move-name')!;
-				expect(name.scrollWidth, name.textContent!).toBeLessThanOrEqual(name.clientWidth);
+					const name = move.querySelector<HTMLElement>('.move-name')!;
+					expect(name.scrollWidth, name.textContent!).toBeLessThanOrEqual(name.clientWidth);
+				}
+			} finally {
+				await view.unmount();
+				host.remove();
 			}
-		} finally {
-			await view.unmount();
-			host.remove();
 		}
-	});
+	);
 
 	it('omits the move art for a move with no atlas mapping', async () => {
 		const battle = createBattleHud();
