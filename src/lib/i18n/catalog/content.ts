@@ -178,7 +178,7 @@ export const CONTENT: Catalog = {
 	'Staff Sweep': { zh: '掃棍', ja: '棍払い' },
 	'Crossing Staff': { zh: '攔棍', ja: '交差棍' },
 	'Whirling Staff': { zh: '旋風棍', ja: '旋風棍' },
-	'Part the Grass': { zh: '撥草', ja: '草分け' },
+	'Part the Grass': { zh: '撥草', ja: '草払い' },
 	'Face the Wind': { zh: '迎風', ja: '迎風' },
 	'Returning Wind': { zh: '迴風', ja: '回風' },
 	'Palm Strike': { zh: '劈掌', ja: '掌打' },
