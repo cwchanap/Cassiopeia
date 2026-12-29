@@ -5,6 +5,7 @@ import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/stat
 import { grantItem } from '$lib/game/simulation/items';
 import type { GameOverlay, GameState, HudSnapshot } from '$lib/game/simulation/types';
 import type { GameRuntime } from '$lib/game/runtime/createGameRuntime';
+import { setLocale } from '$lib/i18n/locale.svelte';
 import Page from './+page.svelte';
 
 const holder = vi.hoisted(() => ({
@@ -350,6 +351,44 @@ describe('village overlay modal', () => {
 			const feedbackBox = page.getByTestId('item-feedback').element().getBoundingClientRect();
 			expect(scroller.getBoundingClientRect().bottom).toBeLessThanOrEqual(feedbackBox.top + 1);
 		} finally {
+			await page.viewport(original.width, original.height);
+			await view.unmount();
+		}
+	});
+
+	it.each(['en', 'ja'] as const)('keeps the move cards apart at 320px in %s', async (locale) => {
+		const original = { width: window.innerWidth, height: window.innerHeight };
+		const view = render(Page);
+		try {
+			await page.viewport(320, 640);
+			setLocale(locale);
+			const state = createInitialGameState();
+			state.overlay = 'arts';
+			state.artMastery = { sect_sword_form: 1 };
+			holder.publish!(toHudSnapshot(state));
+			await expect.element(page.getByTestId('arts-preview')).toBeInTheDocument();
+			const detail = page.getByTestId('arts-preview').element();
+			// The Japanese font has wider numbers, and it only loads once its text is on the page.
+			detail.getBoundingClientRect();
+			await document.fonts.ready;
+			for (const selector of ['.stage-seal', '.move-diagram-board', '.move-card']) {
+				const boxes = [...detail.querySelectorAll(selector)].map((element) =>
+					element.getBoundingClientRect()
+				);
+				expect(boxes).toHaveLength(3);
+				for (const [index, box] of boxes.entries()) {
+					const left = index === 0 ? detail.getBoundingClientRect().left : boxes[index - 1].right;
+					expect(box.left, `${selector} ${index}`).toBeGreaterThan(left);
+				}
+			}
+			for (const chip of detail.querySelectorAll('.move-card .stat-chip')) {
+				const card = chip.closest('.move-card')!.getBoundingClientRect();
+				expect(chip.getBoundingClientRect().right, chip.textContent!).toBeLessThanOrEqual(
+					card.right
+				);
+			}
+		} finally {
+			setLocale('en');
 			await page.viewport(original.width, original.height);
 			await view.unmount();
 		}
