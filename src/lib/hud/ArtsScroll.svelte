@@ -1230,6 +1230,7 @@
 			height: 88px;
 		}
 		.move-card {
+			gap: 4px;
 			padding-block: 6px;
 		}
 		.move-picture {
