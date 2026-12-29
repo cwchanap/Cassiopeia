@@ -437,6 +437,7 @@ export function raiseArt(
 
 	progress.cultivation -= cost;
 	progress.artMastery = { ...progress.artMastery, [artId]: stage };
+	markSeen(progress, artId);
 	return accept(msg('The sect raised {art} to {stage}', { art, stage: name }));
 }
 
@@ -451,12 +452,18 @@ export function inspectArt(progress: ArtsProgress, artId: ArtId): CommandResult 
 		return reject(msg('The sect has not learned {art}', { art: found.definition.name }));
 	}
 
-	if (progress.seenArtIds.includes(artId)) {
-		return accept('');
-	}
+	return accept(
+		markSeen(progress, artId) ? msg('Inspected {art}', { art: found.definition.name }) : ''
+	);
+}
 
+/** Returns false, and writes nothing, when the art was already seen. */
+function markSeen(progress: ArtsProgress, artId: ArtId): boolean {
+	if (progress.seenArtIds.includes(artId)) {
+		return false;
+	}
 	progress.seenArtIds.push(artId);
-	return accept(msg('Inspected {art}', { art: found.definition.name }));
+	return true;
 }
 
 function findArt(artId: ArtId): CatalogArt | null {

@@ -182,6 +182,21 @@ describe('raising arts', () => {
 		expect(english(state.itemFeedback)).toBe('Cannot raise arts right now');
 	});
 
+	it('clears the New mark of an art it raises, and only of that one', () => {
+		const state = squad(40);
+		state.seenArtIds = [];
+		raise(state, 'flowing_water_sabre', 2);
+		expect(state.seenArtIds).toEqual([]);
+
+		raise(state, 'flowing_water_sabre', 1);
+		expect(state.seenArtIds).toEqual(['flowing_water_sabre']);
+		expect(english(state.itemFeedback)).toBe('The sect raised Flowing Water Sabre to Adept');
+
+		state.cultivation = 100;
+		raise(state, 'flowing_water_sabre', 2);
+		expect(state.seenArtIds).toEqual(['flowing_water_sabre']);
+	});
+
 	it('changes the next battle for everyone who equips the art, never for the opponents', () => {
 		const state = squad(40);
 		raise(state, 'iron_body', 1);

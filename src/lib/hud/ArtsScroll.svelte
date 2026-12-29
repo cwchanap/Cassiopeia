@@ -1272,5 +1272,34 @@
 			width: 64px;
 			height: 64px;
 		}
+		/* The stages take a full row below the picture and the name. */
+		.detail-head {
+			flex-wrap: wrap;
+			gap: 8px 16px;
+		}
+		.detail-copy {
+			display: contents;
+		}
+		.detail-copy header {
+			flex: 1 1 0;
+			min-width: 0;
+		}
+		.stages {
+			flex: 1 0 100%;
+			margin-top: 0;
+		}
+		.move-list {
+			gap: 6px;
+		}
+		.move-card {
+			grid-template-columns: minmax(0, 1fr);
+			padding: 8px 2px;
+		}
+		.move-numbers {
+			font-size: 13px;
+		}
+		.move-diagram-slot {
+			--diagram-cell: 9px;
+		}
 	}
 </style>
