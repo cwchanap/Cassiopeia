@@ -243,6 +243,18 @@ describe('hud arts snapshot', () => {
 		expect(thrustAt(2)).toMatchObject({ targeting: { shape: 'line', length: 3 }, added: 0 });
 	});
 
+	it('carries the share of drained qi that Master Cotton Palm gives back', () => {
+		const returnsAt = (stage: MasteryStage) => {
+			const state = fullRosterState();
+			state.artMastery = stage > 0 ? { cotton_palm: stage } : {};
+			return toHudSnapshot(state)
+				.arts!.library.external.find(({ artId }) => artId === 'cotton_palm')!
+				.moves.map(({ qiReturnPercent }) => qiReturnPercent);
+		};
+		expect(returnsAt(1)).toEqual([0, 0, 0]);
+		expect(returnsAt(2)).toEqual([0, 50, 50]);
+	});
+
 	it('says how much of the drained qi a Cotton Palm Master gets', () => {
 		const state = fullRosterState();
 		state.artMastery = { cotton_palm: 2 };

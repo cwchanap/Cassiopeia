@@ -33,6 +33,19 @@ describe('computeDamage', () => {
 		).toBe(21);
 	});
 
+	it('stays exact when the product passes the largest safe integer', () => {
+		// 36 * 1000001 * 1.5 * 1.1 / 10 = 5940005.94
+		expect(
+			computeDamage({
+				...NEUTRAL,
+				baseDamage: 36,
+				power: 1_000_001,
+				facingPercent: 150,
+				masteryPercent: 110
+			})
+		).toBe(5_940_005);
+	});
+
 	it('reads front, side and rear facing percentages', () => {
 		const attack = (facingPercent: number) =>
 			computeDamage({ ...NEUTRAL, baseDamage: 12, power: 10, facingPercent });

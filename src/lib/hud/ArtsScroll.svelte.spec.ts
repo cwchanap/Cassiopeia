@@ -683,9 +683,9 @@ describe('ArtsScroll mastery', () => {
 		}
 	});
 
-	it('marks the cell that Master adds and says what is missing to pay for it', async () => {
+	it('marks the cell that Master adds and names what it gives', async () => {
 		const { view, host } = mount(
-			artsSnapshot({ cultivation: 50, mastery: { sect_sword_form: 1 } })
+			artsSnapshot({ cultivation: 100, mastery: { sect_sword_form: 1 } })
 		);
 		try {
 			await userEvent.click(byId(host, 'arts-library-sect_sword_form'));
@@ -695,10 +695,44 @@ describe('ArtsScroll mastery', () => {
 			expect(thrust.querySelectorAll('[data-mark="added"]')).toHaveLength(1);
 			expect(thrust.textContent).toContain('17 base damage +10%');
 			expect(text(byId(host, 'arts-next-gain'))).toBe('Piercing Thrust reaches a third cell');
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
 
+	it('lets a Raise the sect cannot pay for take focus and explain itself', async () => {
+		const { view, host, onRaiseArt } = mount(
+			artsSnapshot({ cultivation: 50, mastery: { sect_sword_form: 1 } })
+		);
+		try {
 			const raise = byId(host, 'arts-raise');
-			expect(raise.disabled).toBe(true);
+			expect(raise.getAttribute('aria-disabled')).toBe('true');
 			expect(raise.title).toBe('Master needs 100, the sect has 50');
+
+			raise.focus();
+			expect(document.activeElement).toBe(raise);
+			// The simulation refuses the command and shows the reason, so nothing moves here.
+			await userEvent.keyboard('{Enter}');
+			expect(onRaiseArt).toHaveBeenCalledExactlyOnceWith('sect_sword_form', 2);
+			expect(document.activeElement).toBe(raise);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('shows on the move cards what Master Cotton Palm gives back', async () => {
+		const { view, host } = mount(
+			artsSnapshot({ roster: FULL_ROSTER, mastery: { cotton_palm: 2 } })
+		);
+		try {
+			await userEvent.click(byId(host, 'arts-library-cotton_palm'));
+			const returned = (moveId: string) =>
+				text(host.querySelector(`[data-testid="arts-move-${moveId}"] [data-stat="qiReturn"]`));
+			expect(returned('brushing_willow')).toBe('');
+			expect(returned('silk_winding')).toBe('Drained qi gained 50%');
+			expect(returned('melting_snow')).toBe('Drained qi gained 50%');
 		} finally {
 			await view.unmount();
 			host.remove();

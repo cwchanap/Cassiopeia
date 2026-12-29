@@ -326,14 +326,14 @@ describe('invalid authored setup', () => {
 				])
 		},
 		{
-			name: 'power beyond the exact damage range',
+			name: 'unsafe integer power',
 			setup: () =>
 				setup([
 					placement(
 						'hero',
 						{ x: 0, z: 0 },
 						{
-							template: { ...SECT_HERO_TEMPLATE, power: Number.MAX_SAFE_INTEGER }
+							template: { ...SECT_HERO_TEMPLATE, power: 2 ** 60 }
 						}
 					),
 					placement('lu', { x: 4, z: 4 }, { side: 'enemy' })

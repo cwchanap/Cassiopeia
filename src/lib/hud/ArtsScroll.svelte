@@ -130,9 +130,10 @@
 
 	function raise(event: MouseEvent): void {
 		// The button offers the stage after it right away; a double click must not buy that one too.
-		if (event.detail > 1 || !shown) return;
+		if (event.detail > 1 || !shown || !nextStage) return;
 		onRaiseArt(shown.artId, (shown.stage + 1) as MasteryStage);
-		focusLibrary(shown.artId);
+		// Without enough cultivation the command is refused with the reason, and the button stays.
+		if (arts.cultivation >= nextStage.cost) focusLibrary(shown.artId);
 	}
 
 	function stageNote(stage: HudMasteryStage): string {
@@ -281,6 +282,9 @@
 			{/if}
 			{#if move.qiDrain > 0}
 				<StatChip stat="qiDrain" value={move.qiDrain} />
+			{/if}
+			{#if move.qiReturnPercent > 0}
+				<StatChip stat="qiReturn" value={`${move.qiReturnPercent}%`} />
 			{/if}
 		</div>
 	</li>
@@ -531,7 +535,7 @@
 										data-testid="arts-raise"
 										aria-label={label}
 										title={label}
-										disabled={!affordable}
+										aria-disabled={!affordable}
 										onclick={raise}
 									>
 										{t('Raise')}
@@ -1097,7 +1101,7 @@
 		height: 22px;
 		font-size: 13px;
 	}
-	.raise:disabled {
+	.raise[aria-disabled='true'] {
 		border-color: transparent;
 		background: color-mix(in srgb, var(--ink) 18%, transparent);
 		color: color-mix(in srgb, var(--ink) 62%, transparent);

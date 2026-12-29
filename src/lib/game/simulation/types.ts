@@ -590,6 +590,8 @@ export type HudArtsMoveCard = {
 	targeting: MoveTargeting;
 	ignoreGuard: boolean;
 	qiDrain: number;
+	/** The share of the drained qi that the attacker gains. */
+	qiReturnPercent: number;
 	description: Message;
 	diagram: MoveDiagram;
 };

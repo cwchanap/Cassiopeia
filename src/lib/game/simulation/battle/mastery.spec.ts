@@ -21,6 +21,7 @@ import {
 	type ExternalArtId,
 	type Facing,
 	type FighterTemplate,
+	type InternalArtId,
 	type MasteryStage,
 	type MoveId
 } from './index';
@@ -154,6 +155,20 @@ describe('Adept', () => {
 			});
 		}
 	);
+});
+
+it('keeps every percentage a whole number, as the exact damage formula needs', () => {
+	for (const id of Object.keys(INTERNAL_ARTS)) {
+		for (const stage of [0, 1, 2] as const) {
+			for (const openPoints of [{}, { governing: 3 }]) {
+				const { passives } = duel({
+					hero: { internalArtId: id as InternalArtId, mastery: { [id]: stage }, openPoints }
+				}).fighters[0];
+				expect(Number.isInteger(passives.damageTakenPercent)).toBe(true);
+				expect(Number.isInteger(passives.counterPercent)).toBe(true);
+			}
+		}
+	}
 });
 
 describe('Master of an external art', () => {
