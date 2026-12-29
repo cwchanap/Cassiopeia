@@ -194,7 +194,8 @@ export const STAT_CHIPS = {
 	baseDamage: { icon: 'power', name: 'Base damage' },
 	qiCost: { icon: 'qi', name: 'Qi cost' },
 	ignoreGuard: { icon: 'pierce', name: 'ignores Guard' },
-	qiDrain: { icon: 'drain', name: 'Qi drained' }
+	qiDrain: { icon: 'drain', name: 'Qi drained' },
+	qiReturn: { icon: 'qiRegen', name: 'Drained qi gained' }
 } as const satisfies Record<string, { icon: StatIconName; name: string }>;
 
 export type StatChipId = keyof typeof STAT_CHIPS;

@@ -282,6 +282,7 @@ function moveCard(slot: MoveSlot, move: ResolvedMove, next: ResolvedMove): HudAr
 		targeting: move.targeting,
 		ignoreGuard: move.ignoreGuard,
 		qiDrain: move.qiDrain,
+		qiReturnPercent: move.qiReturnPercent,
 		description: describeMove(move),
 		diagram: createMoveDiagram(move.targeting, next.targeting)
 	};

@@ -1283,12 +1283,12 @@ describe('terminal and side behavior', () => {
 				placement(
 					'champion',
 					{ x: 3, z: 2 },
-					{ template: { maxHealth: 310, agility: 10 }, facing: 'E' }
+					{ template: { maxHealth: 400, agility: 10 }, facing: 'E' }
 				),
 				placement(
 					'raider',
 					{ x: 2, z: 2 },
-					{ side: 'enemy', template: luTemplate({ power: 150, agility: 30 }), facing: 'N' }
+					{ side: 'enemy', template: luTemplate({ power: 200, agility: 30 }), facing: 'N' }
 				)
 			])
 		);
@@ -1308,7 +1308,7 @@ describe('terminal and side behavior', () => {
 			expect.objectContaining({
 				type: 'damaged',
 				targetId: 'champion',
-				applied: 270,
+				applied: 360,
 				healthAfter: 40
 			})
 		);

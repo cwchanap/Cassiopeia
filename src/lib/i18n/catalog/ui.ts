@@ -250,6 +250,7 @@ export const UI: Catalog = {
 	'Base damage': { zh: '基本傷害', ja: '基本ダメージ' },
 	'Qi cost': { zh: '消耗真氣', ja: '消費真気' },
 	'Qi drained': { zh: '化去真氣', ja: '奪う真気' },
+	'Drained qi gained': { zh: '回收真氣', ja: '戻る真気' },
 	'Sect library': { zh: '門派武學庫', ja: '門派の書庫' },
 	'{weapon} arts': { zh: '{weapon}類武學', ja: '{weapon}の武術' },
 	'Internal arts': { zh: '內功', ja: '内功' },

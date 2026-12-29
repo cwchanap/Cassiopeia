@@ -364,6 +364,17 @@ describe('game progress save adapter', () => {
 		}
 	});
 
+	it('rejects mastery of an art the sect does not know', () => {
+		const load = (overrides: Record<string, unknown>) =>
+			loadGameProgress(
+				createMemoryStorage({ [GAME_SAVE_KEY]: JSON.stringify(validSave(overrides)) })
+			);
+		expectFreshStart(load({ artMastery: { stone_palm: 2 } }));
+
+		const learned = load({ artMastery: { stone_palm: 2 }, learnedArtIds: ['stone_palm'] });
+		expect(learned.artMastery).toEqual({ stone_palm: 2 });
+	});
+
 	it('rejects a roster whose equipped art is absent from the derived library', () => {
 		const unknownEquip = validSave({
 			roster: [

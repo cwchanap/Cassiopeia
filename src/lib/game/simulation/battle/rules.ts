@@ -1,5 +1,4 @@
 import { ITEM_CATALOG } from '../items';
-import { ADEPT_DAMAGE_PERCENT, INTERNAL_ARTS, MOVES } from './content';
 import { resolveFighter } from './fighter';
 import type { ConsumableEffect } from '../types';
 import {
@@ -58,25 +57,12 @@ const BATTLE_COMMAND_TYPES: Readonly<Record<BattleCommand['type'], true>> = {
 };
 
 /** One division for every hit: base, power and six integer percentage factors. */
-const DAMAGE_DENOMINATOR = 10 * 100 ** 6;
+const DAMAGE_DENOMINATOR = 10n * 100n ** 6n;
 const FRONT_FACING_PERCENT = 100;
 const SIDE_FACING_PERCENT = 125;
 const REAR_FACING_PERCENT = 150;
 const BAMBOO_COVER_PERCENT = 75;
 const GUARD_PERCENT = 50;
-const MAX_MOVE_BASE_DAMAGE = Math.max(...Object.values(MOVES).map((move) => move.baseDamage));
-const MAX_DAMAGE_TAKEN_PERCENT = Math.max(
-	...Object.values(INTERNAL_ARTS).map((art) => art.damageTakenPercent)
-);
-/** Keeps every authored hit's whole numerator an exact integer before the single division. */
-const MAX_POWER = Math.floor(
-	Number.MAX_SAFE_INTEGER /
-		(MAX_MOVE_BASE_DAMAGE *
-			REAR_FACING_PERCENT *
-			100 ** 3 *
-			MAX_DAMAGE_TAKEN_PERCENT *
-			ADEPT_DAMAGE_PERCENT)
-);
 
 export type DamageFactors = {
 	baseDamage: number;
@@ -99,18 +85,21 @@ export function createBattleRuleCache(): BattleRuleCache {
 	return { reachable: new WeakMap(), moveTargets: new WeakMap() };
 }
 
-/** Single pure damage formula shared by every primary hit and every counter. */
+/**
+ * Single pure damage formula shared by every primary hit and every counter. BigInt keeps the whole
+ * product exact however many percentage factors join it; every factor must be a whole number.
+ */
 export function computeDamage(factors: DamageFactors): number {
 	const numerator =
-		factors.baseDamage *
-		factors.power *
-		factors.facingPercent *
-		factors.coverPercent *
-		factors.guardPercent *
-		factors.passivePercent *
-		factors.attackPercent *
-		factors.masteryPercent;
-	return Math.max(1, Math.floor(numerator / DAMAGE_DENOMINATOR));
+		BigInt(factors.baseDamage) *
+		BigInt(factors.power) *
+		BigInt(factors.facingPercent) *
+		BigInt(factors.coverPercent) *
+		BigInt(factors.guardPercent) *
+		BigInt(factors.passivePercent) *
+		BigInt(factors.attackPercent) *
+		BigInt(factors.masteryPercent);
+	return Math.max(1, Number(numerator / DAMAGE_DENOMINATOR));
 }
 
 /** Validates authored setup, copies it and starts round one with its first turn. */
@@ -1158,16 +1147,10 @@ function parseTerrain(rows: readonly string[]): BattleMap {
 
 function createFighter(placement: FighterSetup): BattleFighter {
 	const resolved = resolveFighter(placement.template);
-	if (!Number.isSafeInteger(resolved.maxHealth) || resolved.maxHealth <= 0) {
-		throw new Error(`invalid stats for fighter ${placement.id}`);
-	}
-	for (const stat of [resolved.power, resolved.agility]) {
-		if (!Number.isInteger(stat) || stat <= 0) {
+	for (const stat of [resolved.maxHealth, resolved.power, resolved.agility]) {
+		if (!Number.isSafeInteger(stat) || stat <= 0) {
 			throw new Error(`invalid stats for fighter ${placement.id}`);
 		}
-	}
-	if (resolved.power > MAX_POWER) {
-		throw new Error(`invalid stats for fighter ${placement.id}`);
 	}
 
 	return {

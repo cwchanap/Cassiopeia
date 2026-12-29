@@ -172,7 +172,8 @@ export function loadGameProgress(storage?: Storage): GameProgress {
 		const equippedEverywhere = roster.every(
 			(entry) => known.has(entry.externalArtId) && known.has(entry.internalArtId)
 		);
-		if (!equippedEverywhere) {
+		const masteredKnown = Object.keys(artMastery).every((artId) => known.has(artId as ArtId));
+		if (!equippedEverywhere || !masteredKnown) {
 			return createFreshGameProgress();
 		}
 
