@@ -781,30 +781,6 @@ describe('ArtsScroll mastery', () => {
 			host.remove();
 		}
 	});
-
-	it('keeps the whole selected art in view at the smaller reference size', async () => {
-		const host = createHost(1100, 640);
-		const { view } = mount(
-			artsSnapshot({ roster: FULL_ROSTER, mastery: { flying_locust_stones: 1 } }),
-			host
-		);
-		try {
-			await userEvent.click(byId(host, 'arts-disciple-mei'));
-			await userEvent.click(byId(host, 'arts-library-flying_locust_stones'));
-			await expect
-				.element(page.getByTestId('arts-preview'))
-				.toHaveAttribute('data-art-id', 'flying_locust_stones');
-			const sheet = byId(host, 'arts-sheet').getBoundingClientRect();
-			for (const id of ['arts-preview', 'arts-raise', 'arts-equip']) {
-				const box = byId(host, id).getBoundingClientRect();
-				expect(box.top).toBeGreaterThanOrEqual(sheet.top - 0.5);
-				expect(box.bottom).toBeLessThanOrEqual(sheet.bottom + 0.5);
-			}
-		} finally {
-			await view.unmount();
-			host.remove();
-		}
-	});
 });
 
 describe('ArtsScroll meridians', () => {

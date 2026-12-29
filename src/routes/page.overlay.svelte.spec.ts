@@ -1,6 +1,7 @@
 import { page, userEvent } from 'vitest/browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { cloneRoster, FULL_ROSTER } from '$lib/game/simulation/battle';
 import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
 import { grantItem } from '$lib/game/simulation/items';
 import type { GameOverlay, GameState, HudSnapshot } from '$lib/game/simulation/types';
@@ -393,6 +394,50 @@ describe('village overlay modal', () => {
 			await view.unmount();
 		}
 	});
+
+	it.each(['en', 'zh', 'ja'] as const)(
+		'fits the whole picked art at 1180 x 720 in %s',
+		async (locale) => {
+			const original = { width: window.innerWidth, height: window.innerHeight };
+			const view = render(Page);
+			try {
+				await page.viewport(1180, 720);
+				setLocale(locale);
+				publishOverlay('arts', {
+					roster: cloneRoster(FULL_ROSTER),
+					artMastery: { flying_locust_stones: 1, willow_darts: 1, cotton_palm: 1 }
+				});
+				const sheet = page.getByTestId('arts-sheet');
+				await expect.element(sheet).toBeInTheDocument();
+
+				// The tallest arts, whose text or numbers wrap, and one that is not equipped yet.
+				for (const [disciple, artId, controls] of [
+					['mei', 'flying_locust_stones', ['arts-raise', 'arts-equip']],
+					['mei', 'willow_darts', ['arts-raise']],
+					['lan', 'cotton_palm', ['arts-raise']]
+				] as const) {
+					await page.getByTestId(`arts-disciple-${disciple}`).click();
+					await page.getByTestId(`arts-library-${artId}`).click();
+					await expect
+						.element(page.getByTestId('arts-preview'))
+						.toHaveAttribute('data-art-id', artId);
+					await document.fonts.ready;
+					const column = sheet.element();
+					expect(column.scrollHeight, artId).toBeLessThanOrEqual(column.clientHeight);
+					const { top, bottom } = column.getBoundingClientRect();
+					for (const id of ['arts-preview', ...controls]) {
+						const box = page.getByTestId(id).element().getBoundingClientRect();
+						expect(box.top, `${artId} ${id}`).toBeGreaterThanOrEqual(top - 0.5);
+						expect(box.bottom, `${artId} ${id}`).toBeLessThanOrEqual(bottom + 0.5);
+					}
+				}
+			} finally {
+				setLocale('en');
+				await page.viewport(original.width, original.height);
+				await view.unmount();
+			}
+		}
+	);
 
 	it('lists manuals with Read, a disabled duplicate Read and no assign/equip controls', async () => {
 		const view = render(Page);
