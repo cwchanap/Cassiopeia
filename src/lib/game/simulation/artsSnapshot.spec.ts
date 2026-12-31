@@ -185,7 +185,6 @@ describe('hud arts snapshot', () => {
 			);
 
 		const [sword, pine] = external;
-		expect([sword.level, pine.level]).toEqual([5, 1]);
 		expect(read(sword)).toEqual([
 			'1 | 0 | reached | All three moves, as written in the manual | Novice',
 			'2 | 10 | reached | Damage +3%',

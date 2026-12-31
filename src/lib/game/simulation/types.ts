@@ -611,8 +611,7 @@ export type HudArtsExternalEntry = {
 	weaponId: WeaponId;
 	/** The one disciple who can use this art, joined or not. */
 	user: HudArtsPractitioner;
-	/** The sect's level; everyone who equips the art fights at it. */
-	level: MasteryLevel;
+	/** All ten, with those the sect reached; everyone who equips the art fights at the last one. */
 	levels: HudMasteryLevel[];
 	moves: HudArtsMoveCard[];
 };
@@ -624,7 +623,6 @@ export type HudArtsInternalEntry = {
 	isNew: boolean;
 	/** Joined disciples currently fielding this art, in roster order. */
 	practitioners: HudArtsPractitioner[];
-	level: MasteryLevel;
 	levels: HudMasteryLevel[];
 };
 

@@ -158,7 +158,6 @@ export function createHudArtsSnapshot(
 				isNew: isNewArt(art.id, known, seenArtIds),
 				weaponId: art.weaponId,
 				user: userOf(art.id),
-				level,
 				levels: levelsOf(level, art, externalGain, externalTotal),
 				moves: MOVE_SLOTS.map((slot) => moveCard(slot, moves[slot], nextMoves[slot]))
 			});
@@ -171,7 +170,6 @@ export function createHudArtsSnapshot(
 				description: ART_DESCRIPTIONS[art.id],
 				isNew: isNewArt(art.id, known, seenArtIds),
 				practitioners: practitionersFor(roster, art.id),
-				level,
 				levels: levelsOf(level, art, internalGain, internalTotal)
 			});
 		}
