@@ -9,11 +9,11 @@ import {
 	INTERNAL_ARTS,
 	movementBudget,
 	type EncounterPlacements,
-	type MasteryStage
+	type MasteryLevel
 } from './battle';
 import { createMoveDiagram } from './moveDiagrams';
 import { createInitialGameState, toHudSnapshot } from './state';
-import type { HudArtsSheet } from './types';
+import type { HudArtsSheet, HudMasteryLevel } from './types';
 
 const PRACTICE_CELLS: EncounterPlacements = {
 	hero: { x: 1, z: 2 },
@@ -173,59 +173,58 @@ describe('hud arts snapshot', () => {
 		}
 	});
 
-	it('shows every art at its stage and what each stage gives', () => {
+	it('shows every art at its level and what each level gives', () => {
 		const state = fullRosterState();
-		state.artMastery = { sect_sword_form: 1, iron_body: 2 };
+		state.artMastery = { sect_sword_form: 5, iron_body: 10 };
 		const { external, internal } = toHudSnapshot(state).arts!.library;
+		const read = ({ levels }: { levels: HudMasteryLevel[] }) =>
+			levels.map(({ level, cost, status, gain, milestone }) =>
+				[level, cost, status, english(gain), milestone?.name, english(milestone?.effect ?? '')]
+					.filter((part) => part !== undefined && part !== '')
+					.join(' | ')
+			);
 
 		const [sword, pine] = external;
-		expect([sword.stage, pine.stage]).toEqual([1, 0]);
-		expect(
-			sword.stages.map((stage) => ({ ...stage, description: english(stage.description) }))
-		).toEqual([
-			{
-				name: 'Novice',
-				hanzi: '入门',
-				cost: 0,
-				status: 'reached',
-				description: 'All three moves, as written in the manual'
-			},
-			{
-				name: 'Adept',
-				hanzi: '小成',
-				cost: 40,
-				status: 'reached',
-				description: 'Every move deals 10% more damage'
-			},
-			{
-				name: 'Master',
-				hanzi: '大成',
-				cost: 100,
-				status: 'next',
-				description: 'Piercing Thrust reaches a third cell'
-			}
+		expect([sword.level, pine.level]).toEqual([5, 1]);
+		expect(read(sword)).toEqual([
+			'1 | 0 | reached | All three moves, as written in the manual | Novice',
+			'2 | 10 | reached | Damage +3%',
+			'3 | 15 | reached | Damage +3%',
+			'4 | 20 | reached | Damage +4% | Adept | Every move deals 10% more damage',
+			'5 | 25 | reached | Damage +2%',
+			'6 | 30 | next | Damage +2%',
+			'7 | 40 | locked | Damage +2% | Master | Piercing Thrust reaches a third cell',
+			'8 | 50 | locked | Damage +2%',
+			'9 | 60 | locked | Damage +2%',
+			'10 | 80 | locked | Damage +2% | Perfected | Sword Cut reaches a second cell'
 		]);
-		expect(pine.stages.map(({ status }) => status)).toEqual(['reached', 'next', 'locked']);
+		expect(pine.levels.slice(0, 3).map(({ status }) => status)).toEqual([
+			'reached',
+			'next',
+			'locked'
+		]);
 
 		const iron = internal.find((entry) => entry.artId === 'iron_body')!;
-		expect(iron.stages.map(({ status }) => status)).toEqual(['reached', 'reached', 'reached']);
-		expect(iron.stages.map(({ description }) => english(description))).toEqual([
-			'The breathing, as written in the manual',
-			'Max qi +10, qi regen +2',
-			'Take 70% of the damage, not 80%'
+		expect(read(iron)).toEqual([
+			'1 | 0 | reached | The breathing, as written in the manual | Novice',
+			'2 | 10 | reached | Max qi +3',
+			'3 | 15 | reached | Max qi +3',
+			'4 | 20 | reached | Max qi +4, qi regen +2 | Adept | Max qi +10, qi regen +2',
+			'5 | 25 | reached | Max qi +2',
+			'6 | 30 | reached | Max qi +2',
+			'7 | 40 | reached | Max qi +2 | Master | Take 70% of the damage, not 80%',
+			'8 | 50 | reached | Max qi +2',
+			'9 | 60 | reached | Max qi +2',
+			'10 | 80 | reached | Max qi +2 | Perfected | Take 65% of the damage, not 70%'
 		]);
-		const ironSheet = toHudSnapshot(state).arts!.roster[0].internalSheets.find(
-			({ artId }) => artId === 'iron_body'
-		)!.sheet;
-		expect(ironSheet).toMatchObject({ maxQi: 80, qiRegen: 10, damageTakenPercent: 70 });
 	});
 
-	it('draws the moves as the sect performs them, with the cells Master adds', () => {
-		const thrustAt = (stage: MasteryStage) => {
+	it('draws the moves as the sect performs them, with the cells the next milestone adds', () => {
+		const moveAt = (level: MasteryLevel, index: number) => {
 			const state = fullRosterState();
-			state.artMastery = stage > 0 ? { sect_sword_form: stage } : {};
+			state.artMastery = { sect_sword_form: level };
 			const { damageBonusPercent, targeting, description, diagram } =
-				toHudSnapshot(state).arts!.library.external[0].moves[1];
+				toHudSnapshot(state).arts!.library.external[0].moves[index];
 			return {
 				damageBonusPercent,
 				targeting,
@@ -233,31 +232,41 @@ describe('hud arts snapshot', () => {
 				added: diagram.marks.flat().filter((mark) => mark === 'added').length
 			};
 		};
-		expect(thrustAt(0)).toMatchObject({ damageBonusPercent: 0, added: 0 });
-		expect(thrustAt(1)).toMatchObject({
-			damageBonusPercent: 10,
-			added: 1,
-			description:
-				'Line of 2; 17 base damage +10%, actual varies with combat modifiers; 25 qi; Guard applies'
-		});
-		expect(thrustAt(2)).toMatchObject({ targeting: { shape: 'line', length: 3 }, added: 0 });
+		expect(moveAt(1, 1)).toMatchObject({ damageBonusPercent: 0, added: 0 });
+		// From Adept on, the milestone ahead is Master, also at the levels in between.
+		for (const [level, percent] of [
+			[4, 10],
+			[6, 14]
+		] as const) {
+			expect(moveAt(level, 1)).toMatchObject({
+				damageBonusPercent: percent,
+				added: 1,
+				description: `Line of 2; 17 base damage +${percent}%, actual varies with combat modifiers; 25 qi; Guard applies`
+			});
+		}
+		expect(moveAt(7, 1)).toMatchObject({ targeting: { shape: 'line', length: 3 }, added: 0 });
+		// Then Perfected: Sword Cut reaches a second cell .
+		expect(moveAt(6, 0).added).toBe(0);
+		expect(moveAt(7, 0).added).toBe(1);
+		expect(moveAt(10, 0)).toMatchObject({ targeting: { shape: 'single', range: 2 }, added: 0 });
 	});
 
-	it('carries the share of drained qi that Master Cotton Palm gives back', () => {
-		const returnsAt = (stage: MasteryStage) => {
+	it('carries the share of drained qi that Cotton Palm gives back', () => {
+		const returnsAt = (level: MasteryLevel) => {
 			const state = fullRosterState();
-			state.artMastery = stage > 0 ? { cotton_palm: stage } : {};
+			state.artMastery = { cotton_palm: level };
 			return toHudSnapshot(state)
 				.arts!.library.external.find(({ artId }) => artId === 'cotton_palm')!
 				.moves.map(({ qiReturnPercent }) => qiReturnPercent);
 		};
-		expect(returnsAt(1)).toEqual([0, 0, 0]);
-		expect(returnsAt(2)).toEqual([0, 50, 50]);
+		expect(returnsAt(6)).toEqual([0, 0, 0]);
+		expect(returnsAt(7)).toEqual([0, 50, 50]);
+		expect(returnsAt(10)).toEqual([0, 100, 100]);
 	});
 
 	it('says how much of the drained qi a Cotton Palm Master gets', () => {
 		const state = fullRosterState();
-		state.artMastery = { cotton_palm: 2 };
+		state.artMastery = { cotton_palm: 7 };
 		const palm = toHudSnapshot(state).arts!.library.external.find(
 			(entry) => entry.artId === 'cotton_palm'
 		)!;
@@ -268,9 +277,9 @@ describe('hud arts snapshot', () => {
 
 	it('shows the next battle of a disciple with a raised internal art', () => {
 		const state = fullRosterState();
-		state.artMastery = { iron_body: 2 };
+		state.artMastery = { iron_body: 7 };
 		const lu = toHudSnapshot(state).arts!.roster[1];
-		expect(lu.sheet).toMatchObject({ maxQi: 80, qiRegen: 10, damageTakenPercent: 70 });
+		expect(lu.sheet).toMatchObject({ maxQi: 86, qiRegen: 10, damageTakenPercent: 70 });
 	});
 
 	it('reuses the arts projection until one of its persistent inputs changes', () => {
@@ -284,7 +293,7 @@ describe('hud arts snapshot', () => {
 		expect(seen.library.external.find((entry) => entry.artId === 'monk_staff')?.isNew).toBe(false);
 		expect(toHudSnapshot(state).arts).toBe(seen);
 
-		state.artMastery = { monk_staff: 1 };
+		state.artMastery = { monk_staff: 2 };
 		const raised = toHudSnapshot(state).arts!;
 		expect(raised).not.toBe(seen);
 

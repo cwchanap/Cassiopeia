@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { t } from '$lib/i18n/locale.svelte';
 	import { tick } from 'svelte';
-	import type { DiscipleId, MasteryStage, MeridianId, WeaponId } from '$lib/game/simulation/battle';
+	import type { DiscipleId, MasteryLevel, MeridianId, WeaponId } from '$lib/game/simulation/battle';
 	import type {
 		ArtId,
 		HudArtsCard,
@@ -11,7 +11,7 @@
 		HudArtsMoveCard,
 		HudArtsSheet,
 		HudArtsSnapshot,
-		HudMasteryStage
+		HudMasteryLevel
 	} from '$lib/game/simulation/types';
 	import {
 		ART_ICON,
@@ -43,7 +43,7 @@
 		onEquip: (discipleId: DiscipleId, artId: ArtId) => void;
 		onInspect: (artId: ArtId) => void;
 		onOpenPoint: (discipleId: DiscipleId, meridianId: MeridianId, point: number) => void;
-		onRaiseArt: (artId: ArtId, stage: MasteryStage) => void;
+		onRaiseArt: (artId: ArtId, level: MasteryLevel) => void;
 		onResetPoints: (discipleId: DiscipleId) => void;
 	} = $props();
 
@@ -81,7 +81,14 @@
 			? (card.internalSheets.find((entry) => entry.artId === shownInternal.artId)?.sheet ?? null)
 			: null
 	);
-	const nextStage = $derived(shown?.stages.find(({ status }) => status === 'next') ?? null);
+	const nextLevel = $derived(shown?.levels.find(({ status }) => status === 'next') ?? null);
+	/** The named level ahead, or the last one once the art is Perfected. */
+	const aheadMilestone = $derived(
+		(
+			shown?.levels.find(({ status, milestone }) => status !== 'reached' && milestone) ??
+			shown?.levels.at(-1)
+		)?.milestone ?? null
+	);
 	const weaponArts = $derived(
 		arts.library.external.filter((entry) => entry.weaponId === card?.weaponId)
 	);
@@ -129,29 +136,33 @@
 	}
 
 	function raise(event: MouseEvent): void {
-		// The button offers the stage after it right away; a double click must not buy that one too.
-		if (event.detail > 1 || !shown || !nextStage) return;
-		onRaiseArt(shown.artId, (shown.stage + 1) as MasteryStage);
+		// The button offers the level after it right away; a double click must not buy that one too.
+		if (event.detail > 1 || !shown || !nextLevel) return;
+		onRaiseArt(shown.artId, nextLevel.level);
 		// Without enough cultivation the command is refused with the reason, and the button stays.
-		if (arts.cultivation >= nextStage.cost) focusLibrary(shown.artId);
+		if (arts.cultivation >= nextLevel.cost) focusLibrary(shown.artId);
 	}
 
-	function stageNote(stage: HudMasteryStage): string {
-		switch (stage.status) {
+	function levelNote({ status, cost }: HudMasteryLevel): string {
+		switch (status) {
 			case 'reached':
 				return t('Reached');
 			case 'next':
-				return t('Next, {cost}', { cost: stage.cost });
+				return t('Next, {cost}', { cost });
 			case 'locked':
-				return t('Later, {cost}', { cost: stage.cost });
+				return t('Later, {cost}', { cost });
 		}
 	}
 
-	function stageOf(artId: ArtId): HudMasteryStage | undefined {
+	function levelEffects({ gain, milestone }: HudMasteryLevel): string[] {
+		return [t(gain), ...(milestone?.effect ? [t(milestone.effect)] : [])];
+	}
+
+	function levelsOf(artId: ArtId): HudMasteryLevel[] {
 		const entry = [...arts.library.external, ...arts.library.internal].find(
 			(art) => art.artId === artId
 		);
-		return entry?.stages[entry.stage];
+		return entry?.levels ?? [];
 	}
 
 	function practitionersLabel(entry: HudArtsInternalEntry): string {
@@ -213,11 +224,19 @@
 	<span class="weapon-badge hanzi" aria-hidden="true">{t(WEAPON_LABELS[weaponId].hanzi)}</span>
 {/snippet}
 
-{#snippet stageMark(stage: HudMasteryStage)}
-	<span class="stage-mark" data-raised={stage.cost > 0}>
-		<span class="hanzi" aria-hidden="true">{t(stage.hanzi)}</span>
-		<span class="sr-only">{t(stage.name)}</span>
-	</span>
+<!-- The level number beside the name of the last milestone reached. -->
+{#snippet levelMark(levels: HudMasteryLevel[])}
+	{@const reached = levels.filter(({ status }) => status === 'reached')}
+	{@const milestone = reached.findLast((level) => level.milestone)?.milestone}
+	{#if milestone}
+		<span class="level-mark" data-raised={reached.length > 1}>
+			<span class="level-number" aria-hidden="true">{reached.length}</span>
+			<span class="hanzi" aria-hidden="true">{t(milestone.hanzi)}</span>
+			<span class="sr-only"
+				>{t('Level {level}', { level: reached.length })} {t(milestone.name)}</span
+			>
+		</span>
+	{/if}
 {/snippet}
 
 {#snippet coreStats(sheet: HudArtsSheet, current: HudArtsSheet)}
@@ -281,20 +300,38 @@
 	</li>
 {/snippet}
 
-{#snippet stageTrack(stages: HudMasteryStage[])}
+{#snippet levelTrack(levels: HudMasteryLevel[])}
 	<ol
-		class="stages"
-		aria-label={t('Mastery stages')}
-		title={t('Mastery belongs to the sect. Anyone who equips the art fights at its current stage.')}
+		class="levels"
+		aria-label={t('Mastery levels')}
+		title={t('Mastery belongs to the sect. Anyone who equips the art fights at its current level.')}
 	>
-		{#each stages as stage (stage.name)}
-			<li class="stage" data-status={stage.status} title={t(stage.description)}>
-				<span class="stage-seal hanzi" aria-hidden="true">{t(stage.hanzi)}</span>
-				<strong class="en-only" aria-hidden="true">{t(stage.name)}</strong>
-				<span class="sr-only">{t(stage.name)} {stageNote(stage)} {t(stage.description)}</span>
+		{#each levels as level (level.level)}
+			<li class="level" data-status={level.status} title={levelEffects(level).join(' · ')}>
+				{#if level.milestone}
+					<span class="level-seal hanzi" aria-hidden="true">{t(level.milestone.hanzi)}</span>
+					<strong class="en-only" aria-hidden="true">{t(level.milestone.name)}</strong>
+				{:else}
+					<span class="level-dot" aria-hidden="true">{level.level}</span>
+				{/if}
+				<span class="sr-only">
+					{t('Level {level}', { level: level.level })}
+					{level.milestone ? t(level.milestone.name) : ''}
+					{levelNote(level)}
+					{levelEffects(level).join(' ')}
+				</span>
 			</li>
 		{/each}
 	</ol>
+{/snippet}
+
+<!-- What a named level gives, after its seal. -->
+{#snippet milestoneEffect(milestone: NonNullable<HudMasteryLevel['milestone']>, testid: string)}
+	<span class="milestone-effect" data-testid={testid}>
+		<span class="milestone-seal hanzi" aria-hidden="true">{t(milestone.hanzi)}</span>
+		<span class="sr-only">{t(milestone.name)}</span>
+		{t(milestone.effect ?? '')}
+	</span>
 {/snippet}
 
 {#snippet users(people: HudArtsPractitioner[], label: string)}
@@ -307,7 +344,6 @@
 {/snippet}
 
 {#snippet slot(category: ArtCategory, artId: ArtId, name: string, sheet: HudArtsSheet | null)}
-	{@const stage = stageOf(artId)}
 	<article
 		class={['art-slot', { selected: shownId === artId }]}
 		data-testid={`arts-${category}-card`}
@@ -327,7 +363,7 @@
 				>
 				<strong>{t(name)}</strong>
 				<span class="slot-facts">
-					{#if stage}{@render stageMark(stage)}{/if}
+					{@render levelMark(levelsOf(artId))}
 					{#if sheet}{@render passiveStats(sheet)}{/if}
 				</span>
 			</span>
@@ -375,7 +411,7 @@
 					? userLabel(entry)
 					: t(equipped ? 'Equipped' : 'Select')}</span
 			>
-			{@render stageMark(entry.stages[entry.stage])}
+			{@render levelMark(entry.levels)}
 		</button>
 	</li>
 {/snippet}
@@ -494,7 +530,7 @@
 											)}
 										{/if}
 									</header>
-									{@render stageTrack(shown.stages)}
+									{@render levelTrack(shown.levels)}
 								</div>
 							</div>
 							{#if shownExternal}
@@ -510,16 +546,16 @@
 								</div>
 							{/if}
 							<div class="detail-actions">
-								{#if nextStage}
+								{#if nextLevel}
 									{@const values = {
-										stage: nextStage.name,
-										cost: nextStage.cost,
+										level: nextLevel.level,
+										cost: nextLevel.cost,
 										amount: arts.cultivation
 									}}
-									{@const affordable = arts.cultivation >= nextStage.cost}
+									{@const affordable = arts.cultivation >= nextLevel.cost}
 									{@const label = affordable
-										? t('Raise to {stage} for {cost}', values)
-										: t('{stage} needs {cost}, the sect has {amount}', values)}
+										? t('Raise to level {level} for {cost}', values)
+										: t('Level {level} needs {cost}, the sect has {amount}', values)}
 									<button
 										type="button"
 										class="raise"
@@ -531,16 +567,18 @@
 									>
 										{t('Raise')}
 										{@render cultivationSeal()}
-										{nextStage.cost}
+										{nextLevel.cost}
 									</button>
-									<span class="next-gain" data-testid="arts-next-gain"
-										>{t(nextStage.description)}</span
-									>
-								{:else}
-									{@const master = shown.stages[shown.stage]}
-									<span class="next-gain" data-testid="arts-master-gain"
-										>{@render stageMark(master)} {t(master.description)}</span
-									>
+									<span class="next-gain" data-testid="arts-next-gain">
+										<span class="level-dot" aria-hidden="true">{nextLevel.level}</span>
+										{t(nextLevel.gain)}
+									</span>
+								{/if}
+								{#if aheadMilestone}
+									{@render milestoneEffect(
+										aheadMilestone,
+										nextLevel ? 'arts-next-milestone' : 'arts-last-milestone'
+									)}
 								{/if}
 								{#if shownExternal && shownExternal.weaponId !== card.weaponId}
 									<p class="other-weapon-note">
@@ -720,7 +758,7 @@
 		overscroll-behavior: contain;
 	}
 	.arts-scroll ul,
-	.stages {
+	.levels {
 		margin: 0;
 		padding: 0;
 		list-style: none;
@@ -763,13 +801,30 @@
 		font-size: 14px;
 		line-height: 1;
 	}
-	.stage-mark {
+	.level-mark {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
 		color: color-mix(in srgb, var(--ink) 58%, transparent);
 		font-size: 15px;
 		line-height: 1.25;
 	}
-	.stage-mark[data-raised='true'] {
+	.level-mark[data-raised='true'] {
 		color: var(--open);
+	}
+	.level-number {
+		display: grid;
+		place-items: center;
+		min-width: 17px;
+		height: 17px;
+		border-radius: 9px;
+		background: var(--ink-soft);
+		color: var(--paper);
+		font: 700 12px/1 var(--font-latin);
+		font-variant-numeric: lining-nums;
+	}
+	.level-mark[data-raised='true'] .level-number {
+		background: var(--open);
 	}
 
 	.roster {
@@ -912,7 +967,7 @@
 		gap: 2px 10px;
 		margin-top: 4px;
 	}
-	.slot-facts .stage-mark {
+	.slot-facts .level-mark {
 		font-size: 17px;
 	}
 	.slot-swap {
@@ -967,54 +1022,89 @@
 	.users .portrait-frame + .portrait-frame {
 		margin-left: -7px;
 	}
-	.stages {
+	.levels {
+		--dot: 24px;
+		--seal-height: 42px;
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		/* Four named levels with two plain ones between each pair. */
+		grid-template-columns:
+			minmax(0, 46fr) repeat(2, minmax(0, 40fr)) minmax(0, 46fr) repeat(2, minmax(0, 40fr))
+			minmax(0, 46fr) repeat(2, minmax(0, 40fr)) minmax(0, 46fr);
 		margin-top: 8px;
 	}
-	.stage {
+	.level {
 		position: relative;
 		display: grid;
+		/* The column keeps its width, so a longer name cannot move the seal. */
+		grid-template-columns: minmax(0, 1fr);
+		align-content: start;
 		justify-items: center;
 		gap: 1px;
 	}
-	.stage + .stage::before {
+	/* The line from the level before runs centre to centre, under both opaque marks. */
+	.level + .level::before {
 		content: '';
 		position: absolute;
-		top: 20px;
-		right: calc(50% + 30px);
-		left: calc(-50% + 30px);
+		top: calc(var(--seal-height) / 2 - 1px);
+		right: 50%;
+		left: -50%;
 		border-top: 2px solid color-mix(in srgb, var(--wood) 26%, transparent);
 	}
-	.stage + .stage[data-status='reached']::before {
+	.level + .level[data-status='reached']::before {
 		border-color: var(--open);
 	}
-	.stage + .stage[data-status='next']::before {
+	.level + .level[data-status='next']::before {
 		border-top: 2px dashed var(--cinnabar);
 	}
-	.stage-seal {
+	.level-seal,
+	.level-dot {
+		position: relative;
+		z-index: 1;
 		display: grid;
 		place-items: center;
-		width: 48px;
-		height: 42px;
 		border: 1px solid color-mix(in srgb, var(--wood) 32%, transparent);
-		border-radius: 21px;
-		background: rgb(255 255 255 / 20%);
+		background: var(--paper);
 		color: var(--ink-soft);
-		font-size: 19px;
 		line-height: 1;
 	}
-	.stage[data-status='reached'] .stage-seal {
+	.level-seal {
+		width: 46px;
+		height: var(--seal-height);
+		border-radius: 21px;
+		font-size: 19px;
+	}
+	/* The Chinese and Japanese faces are wider than the English page's brush hanzi. */
+	.level-seal:where(:lang(zh), :lang(ja)) {
+		font-size: 17px;
+	}
+	.level-dot {
+		flex: 0 0 auto;
+		width: var(--dot, 24px);
+		height: var(--dot, 24px);
+		border-radius: 50%;
+		font: 700 13px/1 var(--font-latin);
+		font-variant-numeric: lining-nums;
+	}
+	.level > .level-dot {
+		margin-top: calc((var(--seal-height) - var(--dot)) / 2);
+	}
+	.level[data-status='reached'] > :is(.level-seal, .level-dot) {
 		border-color: var(--open);
 		background: var(--open);
 		color: var(--paper);
 	}
-	.stage[data-status='next'] .stage-seal {
+	.level[data-status='next'] > :is(.level-seal, .level-dot),
+	.next-gain .level-dot {
 		border: 1px dashed var(--cinnabar);
 		color: var(--cinnabar);
 	}
-	.stage strong {
+	.level strong {
 		font: 600 14px/1.1 var(--font-latin);
+		white-space: nowrap;
+	}
+	/* The last name is wider than its seal and stays inside the card. */
+	.level:last-child strong {
+		justify-self: end;
 	}
 
 	.move-list {
@@ -1098,12 +1188,35 @@
 		color: color-mix(in srgb, var(--ink) 62%, transparent);
 		cursor: default;
 	}
-	.next-gain {
-		flex: 1 1 0;
-		min-width: 120px;
-		color: var(--ink-soft);
+	.next-gain,
+	.milestone-effect {
+		display: flex;
+		align-items: center;
+		gap: 7px;
 		font-size: 14px;
 		line-height: 1.2;
+	}
+	.next-gain {
+		font-weight: 600;
+	}
+	.milestone-effect {
+		flex: 1 1 0;
+		gap: 5px;
+		min-width: 110px;
+		color: var(--ink-soft);
+		font-size: 13px;
+	}
+	.next-gain + .milestone-effect {
+		padding-left: 10px;
+		border-left: 1px solid color-mix(in srgb, var(--wood) 25%, transparent);
+	}
+	.milestone-seal {
+		flex: 0 0 auto;
+		padding: 2px 7px;
+		border: 1px solid color-mix(in srgb, var(--wood) 32%, transparent);
+		border-radius: 12px;
+		font-size: 15px;
+		line-height: 1.15;
 	}
 	.equip {
 		margin-left: auto;
@@ -1278,7 +1391,7 @@
 			width: 64px;
 			height: 64px;
 		}
-		/* The stages take a full row below the picture and the name. */
+		/* The levels take a full row below the picture and the name. */
 		.detail-head {
 			flex-wrap: wrap;
 			gap: 8px 16px;
@@ -1290,9 +1403,29 @@
 			flex: 1 1 0;
 			min-width: 0;
 		}
-		.stages {
+		.levels {
+			--dot: 13px;
+			--seal-height: 26px;
 			flex: 1 0 100%;
+			grid-template-columns:
+				minmax(0, 25fr) repeat(2, minmax(0, 13fr)) minmax(0, 25fr) repeat(2, minmax(0, 13fr))
+				minmax(0, 25fr) repeat(2, minmax(0, 13fr)) minmax(0, 25fr);
 			margin-top: 0;
+		}
+		.level-seal {
+			width: 25px;
+			font-size: 11px;
+		}
+		.level > .level-dot {
+			font-size: 10px;
+		}
+		.next-gain + .milestone-effect {
+			flex-basis: 100%;
+			padding-left: 0;
+			border-left: 0;
+		}
+		.level strong {
+			font-size: 11px;
 		}
 		.move-list {
 			gap: 6px;

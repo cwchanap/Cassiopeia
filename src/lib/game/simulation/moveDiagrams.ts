@@ -3,7 +3,7 @@ import type { BattleMap, Cell, MoveTargeting, Terrain } from './battle/types';
 
 /**
  * One compact-diagram cell: the actor, a hit cell, another legal aim, a cell that only the next
- * mastery stage reaches, or empty.
+ * mastery milestone reaches, or empty.
  */
 export type MoveDiagramMark = 'actor' | 'affected' | 'aim' | 'added' | null;
 
@@ -56,7 +56,7 @@ function markCells(targeting: MoveTargeting, reach: number): Map<string, 'affect
 	return marks;
 }
 
-/** North-facing illustration of a move, with the cells its next mastery stage would add. */
+/** North-facing illustration of a move, with the cells its next mastery milestone would add. */
 export function createMoveDiagram(targeting: MoveTargeting, next = targeting): MoveDiagram {
 	const reach = Math.max(MIN_REACH, reachOf(targeting), reachOf(next));
 	const actor: Cell = { x: ACTOR_COLUMN, z: reach };

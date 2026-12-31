@@ -538,7 +538,7 @@ export function seedInitScript(progress: unknown): string {
 		'(() => {',
 		"if (sessionStorage.getItem('battle-audio-seeded') === '1') return;",
 		"sessionStorage.setItem('battle-audio-seeded', '1');",
-		"localStorage.setItem('cassiopeia.gameProgress.v5', " +
+		"localStorage.setItem('cassiopeia.gameProgress.v6', " +
 			JSON.stringify(JSON.stringify(progress)) +
 			');',
 		'})();'

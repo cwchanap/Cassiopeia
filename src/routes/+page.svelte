@@ -11,7 +11,7 @@
 		type AudioSettings
 	} from '$lib/game/runtime/save';
 	import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
-	import type { DiscipleId, MasteryStage, MeridianId } from '$lib/game/simulation/battle';
+	import type { DiscipleId, MasteryLevel, MeridianId } from '$lib/game/simulation/battle';
 	import type { ArtId, HudSnapshot, ItemId, QuickSlotNumber } from '$lib/game/simulation/types';
 	import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 	import type { BattlePhase } from '$lib/game/render/camera';
@@ -358,8 +358,8 @@
 		runtime?.openPoint(discipleId, meridianId, point);
 	}
 
-	function raiseArt(artId: ArtId, stage: MasteryStage): void {
-		runtime?.raiseArt(artId, stage);
+	function raiseArt(artId: ArtId, level: MasteryLevel): void {
+		runtime?.raiseArt(artId, level);
 	}
 
 	function resetPoints(discipleId: DiscipleId): void {

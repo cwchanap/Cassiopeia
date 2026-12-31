@@ -1190,7 +1190,7 @@ function processInventoryCommands(state: GameState, commands: GameCommand[]): bo
 				if (mutationBlocked(state, 'Cannot raise arts right now')) {
 					break;
 				}
-				applyResult(state, raiseArt(state, command.artId, command.stage));
+				applyResult(state, raiseArt(state, command.artId, command.level));
 				break;
 			default:
 				assertNever(command);

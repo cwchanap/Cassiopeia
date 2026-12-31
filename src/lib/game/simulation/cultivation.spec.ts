@@ -14,7 +14,7 @@ import {
 	joinDisciple,
 	projectAllySheet
 } from './battle';
-import type { DiscipleId, EncounterId, MasteryStage, MeridianId } from './battle';
+import type { DiscipleId, EncounterId, MasteryLevel, MeridianId } from './battle';
 import { createBattleSession } from './battleSession';
 import { CULTIVATION_REWARDS } from './cultivation';
 import { createDeploymentSession } from './deployment';
@@ -44,8 +44,8 @@ function open(state: GameState, discipleId: DiscipleId, meridianId: MeridianId, 
 	send(state, { type: 'openPoint', discipleId, meridianId, point });
 }
 
-function raise(state: GameState, artId: ArtId, stage: MasteryStage) {
-	send(state, { type: 'raiseArt', artId, stage });
+function raise(state: GameState, artId: ArtId, level: MasteryLevel) {
+	send(state, { type: 'raiseArt', artId, level });
 }
 
 /** After the first day with every disciple joined; no battle won yet. */
@@ -119,55 +119,60 @@ describe('earning cultivation', () => {
 });
 
 describe('raising arts', () => {
-	it('spends 40 for Adept and 100 more for Master', () => {
-		const state = squad(145);
-		raise(state, 'iron_body', 1);
-		expect(state.cultivation).toBe(105);
-		expect(state.artMastery).toEqual({ iron_body: 1 });
-		expect(english(state.itemFeedback)).toBe('The sect raised Iron Body to Adept');
-
-		raise(state, 'iron_body', 2);
-		expect(state.cultivation).toBe(5);
-		expect(state.artMastery).toEqual({ iron_body: 2 });
-		expect(english(state.itemFeedback)).toBe('The sect raised Iron Body to Master');
+	it('buys one level at a time and names the milestones it reaches', () => {
+		const state = squad(335);
+		const costs = [10, 15, 20, 25, 30, 40, 50, 60, 80];
+		let left = 335;
+		for (const [index, cost] of costs.entries()) {
+			const level = (index + 2) as MasteryLevel;
+			raise(state, 'iron_body', level);
+			left -= cost;
+			expect(state.cultivation).toBe(left);
+			expect(state.artMastery).toEqual({ iron_body: level });
+			const milestone = { 4: ', Adept', 7: ', Master', 10: ', Perfected' }[level as 4 | 7 | 10];
+			expect(english(state.itemFeedback)).toBe(
+				`The sect raised Iron Body to level ${level}${milestone ?? ''}`
+			);
+		}
+		expect(left).toBe(5);
 	});
 
-	it.each<[string, number, ArtId, MasteryStage, string]>([
-		['too little', 39, 'iron_body', 1, 'Adept needs 40 cultivation'],
-		['a skipped stage', 200, 'iron_body', 2, 'Raise Iron Body to Adept first'],
+	it.each<[string, number, ArtId, MasteryLevel, string]>([
+		['too little', 9, 'iron_body', 2, 'Level 2 needs 10 cultivation'],
+		['a skipped level', 400, 'iron_body', 3, 'Raise Iron Body to level 2 first'],
 		[
 			'an art nobody knows',
-			200,
+			400,
 			'still_lake_method',
-			1,
+			2,
 			'The sect has not learned Still Lake Method'
 		],
-		['no such art', 200, 'unknown' as ArtId, 1, 'Unknown art'],
-		['the starting stage', 200, 'iron_body', 0, 'Iron Body is already at Novice']
-	])('refuses %s and changes nothing', (_, cultivation, artId, stage, message) => {
+		['no such art', 400, 'unknown' as ArtId, 2, 'Unknown art'],
+		['the starting level', 400, 'iron_body', 1, 'Iron Body is already at level 1']
+	])('refuses %s and changes nothing', (_, cultivation, artId, level, message) => {
 		const state = squad(cultivation);
-		raise(state, artId, stage);
+		raise(state, artId, level);
 		expect(state.cultivation).toBe(cultivation);
 		expect(state.artMastery).toEqual({});
 		expect(state.itemFeedbackIsRejection).toBe(true);
 		expect(english(state.itemFeedback)).toBe(message);
 	});
 
-	it('never buys Master with a repeated click on Adept', () => {
+	it('never buys the next level with a repeated click', () => {
 		const state = squad(500);
-		raise(state, 'iron_body', 1);
-		raise(state, 'iron_body', 1);
-		expect(state.cultivation).toBe(460);
-		expect(state.artMastery).toEqual({ iron_body: 1 });
+		raise(state, 'iron_body', 2);
+		raise(state, 'iron_body', 2);
+		expect(state.cultivation).toBe(490);
+		expect(state.artMastery).toEqual({ iron_body: 2 });
 	});
 
 	it('is not given back by a reset of the meridians', () => {
-		const state = squad(50);
-		raise(state, 'iron_body', 1);
+		const state = squad(20);
+		raise(state, 'iron_body', 2);
 		open(state, 'lu', 'governing', 0);
 		send(state, { type: 'resetPoints', discipleId: 'lu' });
 		expect(state.cultivation).toBe(10);
-		expect(state.artMastery).toEqual({ iron_body: 1 });
+		expect(state.artMastery).toEqual({ iron_body: 2 });
 	});
 
 	it('waits until the battle is over', () => {
@@ -177,29 +182,27 @@ describe('raising arts', () => {
 			'first_day_spar'
 		);
 		state.mode = { kind: 'battle', session };
-		raise(state, 'iron_body', 1);
+		raise(state, 'iron_body', 2);
 		expect(state.artMastery).toEqual({});
 		expect(english(state.itemFeedback)).toBe('Cannot raise arts right now');
 	});
 
 	it('clears the New mark of an art it raises, and only of that one', () => {
-		const state = squad(40);
+		const state = squad(25);
 		state.seenArtIds = [];
-		raise(state, 'flowing_water_sabre', 2);
+		raise(state, 'flowing_water_sabre', 3);
 		expect(state.seenArtIds).toEqual([]);
 
-		raise(state, 'flowing_water_sabre', 1);
-		expect(state.seenArtIds).toEqual(['flowing_water_sabre']);
-		expect(english(state.itemFeedback)).toBe('The sect raised Flowing Water Sabre to Adept');
-
-		state.cultivation = 100;
 		raise(state, 'flowing_water_sabre', 2);
+		expect(state.seenArtIds).toEqual(['flowing_water_sabre']);
+
+		raise(state, 'flowing_water_sabre', 3);
 		expect(state.seenArtIds).toEqual(['flowing_water_sabre']);
 	});
 
 	it('changes the next battle for everyone who equips the art, never for the opponents', () => {
 		const state = squad(40);
-		raise(state, 'iron_body', 1);
+		raise(state, 'iron_body', 2);
 		state.mode = { kind: 'battle', session: createDeploymentSession('practice_spar') };
 		const { session } = state.mode;
 		if (session.phase !== 'deployment') throw new Error('expected a deployment');
@@ -213,7 +216,7 @@ describe('raising arts', () => {
 		const maxQi = Object.fromEntries(
 			state.mode.session.battle.fighters.map((fighter) => [fighter.id, fighter.maxQi])
 		);
-		expect(maxQi).toMatchObject({ hero: 100, lu: 80, shi: 80, practice_senior: 70 });
+		expect(maxQi).toMatchObject({ hero: 100, lu: 73, shi: 73, practice_senior: 70 });
 	});
 });
 
@@ -419,18 +422,18 @@ describe('saving cultivation', () => {
 
 	it('keeps every raised art through a reload', () => {
 		const storage = memoryStorage();
-		const state = squad(180);
-		raise(state, 'sect_breathing', 1);
+		const state = squad(35);
 		raise(state, 'sect_breathing', 2);
-		raise(state, 'willow_darts', 1);
+		raise(state, 'sect_breathing', 3);
+		raise(state, 'willow_darts', 2);
 		expect(saveGameProgress(progressOf(state), storage)).toBe(true);
 
 		const reloaded = createInitialGameState(loadGameProgress(storage));
 		expect(reloaded.cultivation).toBe(0);
-		expect(reloaded.artMastery).toEqual({ sect_breathing: 2, willow_darts: 1 });
+		expect(reloaded.artMastery).toEqual({ sect_breathing: 3, willow_darts: 2 });
 	});
 
-	it.each([{ raw: undefined }, { raw: [] }, { raw: { iron_body: 3 } }, { raw: { unknown: 1 } }])(
+	it.each([{ raw: undefined }, { raw: [] }, { raw: { iron_body: 11 } }, { raw: { unknown: 1 } }])(
 		'starts fresh on a save with art mastery %j',
 		({ raw }) => {
 			const storage = memoryStorage();
@@ -458,10 +461,9 @@ describe('saving cultivation', () => {
 		const storage = memoryStorage();
 		const progress = progressOf(squad());
 		saveGameProgress(progress, storage);
-		const key = 'cassiopeia.gameProgress.v5';
-		const raw = JSON.parse(storage.getItem(key)!);
+		const raw = JSON.parse(storage.getItem(GAME_SAVE_KEY)!);
 		raw.roster[1].openPoints = openPoints;
-		storage.setItem(key, JSON.stringify(raw));
+		storage.setItem(GAME_SAVE_KEY, JSON.stringify(raw));
 		expect(loadGameProgress(storage).roster).toHaveLength(1);
 	});
 });

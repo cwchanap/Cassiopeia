@@ -168,7 +168,7 @@ describe('move diagrams', () => {
 		}
 	});
 
-	it('marks only the cells the next stage adds', () => {
+	it('marks only the cells the next milestone adds', () => {
 		const line = createMoveDiagram(
 			{ shape: 'line', length: 2 },
 			{ shape: 'line', length: 3 }

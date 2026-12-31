@@ -1,4 +1,4 @@
-import { masteryStage, resolveArtMoves, resolveArtNumbers } from './mastery';
+import { masteryLevel, resolveArtMoves, resolveArtNumbers } from './mastery';
 import { meridianEffects, meridianStats } from './meridians';
 import type { BattleFighter, FighterPassives, FighterTemplate } from './types';
 
@@ -26,14 +26,16 @@ export function resolveFighter(template: FighterTemplate): ResolvedFighter {
 	const { externalArtId, internalArtId, mastery } = template;
 	const { maxQi, ...numbers } = resolveArtNumbers(
 		internalArtId,
-		masteryStage(mastery, internalArtId)
+		masteryLevel(mastery, internalArtId)
 	);
 	const stats = meridianStats(template.openPoints);
 	const passives: FighterPassives = { ...numbers, counterPercent: COUNTER_ATTACK_PERCENT };
 	for (const effect of meridianEffects(template.openPoints)) {
 		passives.gatherBonus += effect.gatherBonus ?? 0;
-		passives.damageTakenPercent =
-			(passives.damageTakenPercent * (effect.damageTakenPercent ?? 100)) / 100;
+		// The damage formula needs whole percentages, and 65% x 90% is 58.5%.
+		passives.damageTakenPercent = Math.round(
+			(passives.damageTakenPercent * (effect.damageTakenPercent ?? 100)) / 100
+		);
 		passives.counterPercent = effect.counterPercent ?? passives.counterPercent;
 	}
 	return {
@@ -43,7 +45,7 @@ export function resolveFighter(template: FighterTemplate): ResolvedFighter {
 		agility: template.agility + stats.agility,
 		externalArtId,
 		internalArtId,
-		moves: resolveArtMoves(externalArtId, masteryStage(mastery, externalArtId)),
+		moves: resolveArtMoves(externalArtId, masteryLevel(mastery, externalArtId)),
 		passives
 	};
 }

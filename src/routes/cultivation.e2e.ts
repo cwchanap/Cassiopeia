@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { openDeployment, seedProgress, walkToLu } from './battleAudioJourney';
 import { sparProgress } from './battleAudioProbe';
 import {
@@ -13,7 +13,7 @@ test.use({ viewport: { width: 1280, height: 720 } });
 
 function readSave(page: Page) {
 	return page.evaluate(() =>
-		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v5') ?? 'null')
+		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v6') ?? 'null')
 	);
 }
 
@@ -31,6 +31,26 @@ async function openFirstSpar(page: Page, pacer: FramePacer): Promise<void> {
 		await pacer.advanceFrame(page);
 	}
 	await expect(page.getByTestId('battle-hud')).toBeVisible();
+}
+
+/** Opens the first spar, walks towards Lu and aims a move at him; returns the forecast hit. */
+async function aimAtLu(
+	page: Page,
+	pacer: FramePacer,
+	{ steps, move }: { steps: number; move: 'j' | 'k' }
+): Promise<Locator> {
+	await openFirstSpar(page, pacer);
+	const hud = page.getByTestId('battle-hud');
+	const hit = page.getByTestId('battle-forecast-hit');
+	await page.keyboard.press('m');
+	for (let step = 0; step < steps; step += 1) await page.keyboard.press('ArrowRight');
+	await page.keyboard.press('Enter');
+	await pollFrames(page, pacer, () => hud.getAttribute('data-hero-cell')).toBe(`${1 + steps},3`);
+	await pollFrames(page, pacer, () => hud.getAttribute('data-phase')).toBe('select');
+	await page.keyboard.press(move);
+	await pollFrames(page, pacer, () => hud.getAttribute('data-selection-mode')).toBe('aim');
+	await pollFrames(page, pacer, () => hit.count()).toBe(1);
+	return hit;
 }
 
 /** Plays the recorded five-turn victory line. */
@@ -152,30 +172,51 @@ test('raises an art to Master, keeps it through a reload and strikes one cell fu
 	const amount = page.getByTestId('arts-cultivation');
 	const swordForm = page.getByTestId('arts-library-sect_sword_form');
 	const preview = page.getByTestId('arts-preview');
+	const reached = preview.locator('.level[data-status="reached"]');
+	const added = preview.locator('[data-mark="added"]');
 	const raise = page.getByTestId('arts-raise');
 	const openArts = async () => {
 		await page.getByTestId('arts-toggle').click();
 		await pollFrames(page, pacer, () => page.getByTestId('arts-scroll').count()).toBe(1);
 	};
+	const raiseThrough = async (levels: { level: number; cost: number }[]) => {
+		for (const { level, cost } of levels) {
+			await expect(raise).toHaveAccessibleName(`Raise to level ${level} for ${cost}`);
+			await raise.click();
+			await pollFrames(page, pacer, () => reached.count()).toBe(level);
+		}
+	};
 	await openArts();
-	await expect(swordForm).toContainText('Novice');
+	await expect(swordForm).toContainText('Level 1 Novice');
 	await swordForm.click();
-	await expect(raise).toHaveAccessibleName('Raise to Adept for 40');
-	await raise.click();
-	await pollFrames(page, pacer, () => amount.textContent()).toBe('110');
-	await expect(swordForm).toContainText('Adept');
+	await expect(reached).toHaveCount(1);
+	await raiseThrough([
+		{ level: 2, cost: 10 },
+		{ level: 3, cost: 15 }
+	]);
+	// A plain level raises the number and keeps the name of the last milestone.
+	await expect(swordForm).toContainText('Level 3 Novice');
+	await expect(preview).toContainText('17 base damage +6%');
+	await expect(added).toHaveCount(0);
+	await raiseThrough([{ level: 4, cost: 20 }]);
+	await expect(amount).toHaveText('105');
+	await expect(swordForm).toContainText('Level 4 Adept');
 	await expect(preview).toContainText('17 base damage +10%');
-	await expect(preview.locator('[data-mark="added"]')).toHaveCount(1);
-	await expect(raise).toHaveAccessibleName('Raise to Master for 100');
+	// Master is the milestone ahead now, so its extra Piercing Thrust cell is dashed.
+	await expect(added).toHaveCount(1);
 	await attachHudShot(page, testInfo, 'mastery-adept');
-	await raise.click();
-	await pollFrames(page, pacer, () => amount.textContent()).toBe('10');
-	await expect(raise).toHaveCount(0);
-	await expect(preview.locator('[data-mark="added"]')).toHaveCount(0);
+	await raiseThrough([
+		{ level: 5, cost: 25 },
+		{ level: 6, cost: 30 },
+		{ level: 7, cost: 40 }
+	]);
+	await expect(amount).toHaveText('10');
+	await expect(swordForm).toContainText('Level 7 Master');
+	await expect(raise).toHaveAccessibleName('Level 8 needs 50, the sect has 10');
 	await attachHudShot(page, testInfo, 'mastery-master');
 	expect(await readSave(page)).toMatchObject({
 		cultivation: 10,
-		artMastery: { sect_sword_form: 2 }
+		artMastery: { sect_sword_form: 7 }
 	});
 
 	await pacer.resumeClock();
@@ -183,25 +224,59 @@ test('raises an art to Master, keeps it through a reload and strikes one cell fu
 	await waitAssetsSettled(page);
 	pacer = await paceFrames(page);
 	await openArts();
-	await expect(swordForm).toContainText('Master');
+	await expect(swordForm).toContainText('Level 7 Master');
+	await expect(reached).toHaveCount(7);
 	await expect(amount).toHaveText('10');
 	await page.keyboard.press('Escape');
 	await pollFrames(page, pacer, () => page.getByTestId('arts-scroll').count()).toBe(0);
 
 	// One step in, Lu stands three cells away: only the Master Piercing Thrust reaches that far.
-	await openFirstSpar(page, pacer);
-	const hud = page.getByTestId('battle-hud');
-	for (const key of ['m', 'ArrowRight', 'Enter']) {
-		await page.keyboard.press(key);
-	}
-	await pollFrames(page, pacer, () => hud.getAttribute('data-hero-cell')).toBe('2,3');
-	await pollFrames(page, pacer, () => hud.getAttribute('data-phase')).toBe('select');
-	await page.keyboard.press('k');
-	await pollFrames(page, pacer, () => hud.getAttribute('data-selection-mode')).toBe('aim');
-	const hit = page.getByTestId('battle-forecast-hit');
-	await pollFrames(page, pacer, () => hit.count()).toBe(1);
+	const hit = await aimAtLu(page, pacer, { steps: 1, move: 'k' });
 	await expect(hit).toContainText('Senior Brother Lu');
-	await expect(hit).toContainText('Mastery +10%');
+	await expect(hit).toContainText('Mastery +16%');
 	await attachHudShot(page, testInfo, 'mastery-forecast');
+	expectNoPageErrors();
+});
+
+test('perfects an art and lands its basic strike from two cells away', async ({
+	page
+}, testInfo) => {
+	test.setTimeout(300_000);
+	const expectNoPageErrors = watchPageErrors(page);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.clock.install();
+	await seedProgress(page, {
+		...sparProgress(),
+		cultivation: 80,
+		artMastery: { sect_sword_form: 9 }
+	});
+	await page.goto('/');
+	await waitAssetsSettled(page);
+	const pacer = await paceFrames(page);
+
+	await page.getByTestId('arts-toggle').click();
+	await pollFrames(page, pacer, () => page.getByTestId('arts-scroll').count()).toBe(1);
+	const swordForm = page.getByTestId('arts-library-sect_sword_form');
+	const preview = page.getByTestId('arts-preview');
+	const raise = page.getByTestId('arts-raise');
+	await swordForm.click();
+	await expect(preview.locator('[data-mark="added"]')).toHaveCount(1);
+	await expect(raise).toHaveAccessibleName('Raise to level 10 for 80');
+	await raise.click();
+	await pollFrames(page, pacer, () => raise.count()).toBe(0);
+	await expect(swordForm).toContainText('Level 10 Perfected');
+	await expect(preview.locator('.level[data-status="reached"]')).toHaveCount(10);
+	await expect(page.getByTestId('arts-last-milestone')).toContainText(
+		'Sword Cut reaches a second cell'
+	);
+	await attachHudShot(page, testInfo, 'mastery-perfected');
+	await page.keyboard.press('Escape');
+	await pollFrames(page, pacer, () => page.getByTestId('arts-scroll').count()).toBe(0);
+
+	// Two steps in, Lu stands two cells away: only the Perfected Sword Cut reaches that far.
+	const hit = await aimAtLu(page, pacer, { steps: 2, move: 'j' });
+	await expect(hit).toContainText('Senior Brother Lu');
+	await expect(hit).toContainText('Mastery +22%');
+	await attachHudShot(page, testInfo, 'mastery-perfected-forecast');
 	expectNoPageErrors();
 });

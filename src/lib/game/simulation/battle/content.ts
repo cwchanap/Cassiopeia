@@ -10,6 +10,7 @@ import type {
 	FighterTemplate,
 	InternalArtDefinition,
 	InternalArtId,
+	MasteryLevelDefinition,
 	MoveDefinition,
 	MoveId
 } from './types';
@@ -452,18 +453,53 @@ export const MOVES: Readonly<Record<MoveId, MoveDefinition>> = deepFreeze<
 	}
 });
 
-/** The three stages of every art, with the cultivation that raises it there from the one before. */
-export const MASTERY_STAGES = deepFreeze([
-	{ name: 'Novice', hanzi: '入门', cost: 0 },
-	{ name: 'Adept', hanzi: '小成', cost: 40 },
-	{ name: 'Master', hanzi: '大成', cost: 100 }
-] as const);
-
-/** What Adept gives every external art: one more damage factor on all three moves. */
-export const ADEPT_DAMAGE_PERCENT = 110;
-
-/** What Adept adds to every internal art. */
-export const ADEPT_INTERNAL_BONUS = deepFreeze({ maxQi: 10, qiRegen: 2 });
+/**
+ * The ten levels of every art, and the one place that holds what a level costs and gives. `cost`
+ * raises an art here from the level before; the numbers are totals at that level. A milestone with
+ * an `effect` also switches on what each art authors under that name, from this level on.
+ */
+export const MASTERY_LEVELS: readonly MasteryLevelDefinition[] = deepFreeze<
+	MasteryLevelDefinition[]
+>([
+	{
+		level: 1,
+		cost: 0,
+		damagePercent: 100,
+		maxQi: 0,
+		qiRegen: 0,
+		milestone: { name: 'Novice', hanzi: '入门', effect: null }
+	},
+	{ level: 2, cost: 10, damagePercent: 103, maxQi: 3, qiRegen: 0, milestone: null },
+	{ level: 3, cost: 15, damagePercent: 106, maxQi: 6, qiRegen: 0, milestone: null },
+	{
+		level: 4,
+		cost: 20,
+		damagePercent: 110,
+		maxQi: 10,
+		qiRegen: 2,
+		milestone: { name: 'Adept', hanzi: '小成', effect: null }
+	},
+	{ level: 5, cost: 25, damagePercent: 112, maxQi: 12, qiRegen: 2, milestone: null },
+	{ level: 6, cost: 30, damagePercent: 114, maxQi: 14, qiRegen: 2, milestone: null },
+	{
+		level: 7,
+		cost: 40,
+		damagePercent: 116,
+		maxQi: 16,
+		qiRegen: 2,
+		milestone: { name: 'Master', hanzi: '大成', effect: 'master' }
+	},
+	{ level: 8, cost: 50, damagePercent: 118, maxQi: 18, qiRegen: 2, milestone: null },
+	{ level: 9, cost: 60, damagePercent: 120, maxQi: 20, qiRegen: 2, milestone: null },
+	{
+		level: 10,
+		cost: 80,
+		damagePercent: 122,
+		maxQi: 22,
+		qiRegen: 2,
+		milestone: { name: 'Perfected', hanzi: '圆满', effect: 'perfected' }
+	}
+]);
 
 export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition>> = deepFreeze<
 	Record<ExternalArtId, ExternalArtDefinition>
@@ -476,6 +512,10 @@ export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition
 		master: {
 			description: 'Piercing Thrust reaches a third cell',
 			moves: { technique: { targeting: { shape: 'line', length: 3 } } }
+		},
+		perfected: {
+			description: 'Sword Cut reaches a second cell',
+			moves: { basic: { targeting: { shape: 'single', range: 2 } } }
 		}
 	},
 	pine_wind_sword: {
@@ -490,6 +530,10 @@ export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition
 		master: {
 			description: 'Roar of the Pines costs 24 qi, not 32',
 			moves: { finisher: { qiCost: 24 } }
+		},
+		perfected: {
+			description: 'Roar of the Pines reaches a third cell',
+			moves: { finisher: { targeting: { shape: 'line', length: 3 } } }
 		}
 	},
 	flowing_water_sabre: {
@@ -500,6 +544,10 @@ export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition
 		master: {
 			description: 'Cross the River reaches a third cell',
 			moves: { finisher: { targeting: { shape: 'line', length: 3 } } }
+		},
+		perfected: {
+			description: 'Cut the Stream costs 12 qi, not 22',
+			moves: { technique: { qiCost: 12 } }
 		}
 	},
 	breaking_sabre: {
@@ -510,6 +558,10 @@ export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition
 		master: {
 			description: 'Split the Hill also ignores Guard',
 			moves: { basic: { ignoreGuard: true } }
+		},
+		perfected: {
+			description: 'Sweep the Field costs 35 qi, not 50',
+			moves: { finisher: { qiCost: 35 } }
 		}
 	},
 	willow_darts: {
@@ -520,6 +572,10 @@ export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition
 		master: {
 			description: 'Twin Darts reaches range 5, not 4',
 			moves: { technique: { targeting: { shape: 'single', range: 5 } } }
+		},
+		perfected: {
+			description: 'Falling Willow also ignores Guard',
+			moves: { finisher: { ignoreGuard: true } }
 		}
 	},
 	flying_locust_stones: {
@@ -530,6 +586,10 @@ export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition
 		master: {
 			description: 'Testing Stone reaches range 3, not 2',
 			moves: { basic: { targeting: { shape: 'single', range: 3 } } }
+		},
+		perfected: {
+			description: 'String of Stones reaches range 4, not 3',
+			moves: { finisher: { targeting: { shape: 'single', range: 4 } } }
 		}
 	},
 	monk_staff: {
@@ -540,6 +600,10 @@ export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition
 		master: {
 			description: 'Whirling Staff costs 30 qi, not 45',
 			moves: { finisher: { qiCost: 30 } }
+		},
+		perfected: {
+			description: 'Whirling Staff also ignores Guard',
+			moves: { finisher: { ignoreGuard: true } }
 		}
 	},
 	drifting_wind_staff: {
@@ -550,6 +614,10 @@ export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition
 		master: {
 			description: 'Returning Wind costs 25 qi, not 35',
 			moves: { finisher: { qiCost: 25 } }
+		},
+		perfected: {
+			description: 'Face the Wind reaches a third cell',
+			moves: { technique: { targeting: { shape: 'line', length: 3 } } }
 		}
 	},
 	stone_palm: {
@@ -560,6 +628,10 @@ export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition
 		master: {
 			description: 'Iron Palm also ignores Guard',
 			moves: { technique: { ignoreGuard: true } }
+		},
+		perfected: {
+			description: 'Stone Breaker costs 25 qi, not 35',
+			moves: { finisher: { qiCost: 25 } }
 		}
 	},
 	cotton_palm: {
@@ -570,6 +642,10 @@ export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition
 		master: {
 			description: 'Half of the qi it drains comes to the attacker',
 			moves: { technique: { qiReturnPercent: 50 }, finisher: { qiReturnPercent: 50 } }
+		},
+		perfected: {
+			description: 'All of the qi it drains comes to the attacker',
+			moves: { technique: { qiReturnPercent: 100 }, finisher: { qiReturnPercent: 100 } }
 		}
 	},
 	vanguard_spear: {
@@ -580,6 +656,10 @@ export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition
 		master: {
 			description: 'Lift the Curtain reaches a third cell',
 			moves: { basic: { targeting: { shape: 'line', length: 3 } } }
+		},
+		perfected: {
+			description: 'Long Drive reaches a fourth cell',
+			moves: { technique: { targeting: { shape: 'line', length: 4 } } }
 		}
 	},
 	wandering_dragon_spear: {
@@ -590,6 +670,10 @@ export const EXTERNAL_ARTS: Readonly<Record<ExternalArtId, ExternalArtDefinition
 		master: {
 			description: 'Tail Sweep costs 28 qi, not 38',
 			moves: { finisher: { qiCost: 28 } }
+		},
+		perfected: {
+			description: 'Probe the Sea reaches a second cell',
+			moves: { basic: { targeting: { shape: 'single', range: 2 } } }
 		}
 	}
 });
@@ -605,7 +689,8 @@ export const INTERNAL_ARTS: Readonly<Record<InternalArtId, InternalArtDefinition
 		gatherBonus: 10,
 		damageTakenPercent: 100,
 		moveBonus: 0,
-		master: { description: 'Gather restores 10 more qi', bonus: { gatherBonus: 10 } }
+		master: { description: 'Gather restores 10 more qi', bonus: { gatherBonus: 10 } },
+		perfected: { description: 'Qi regen rises by 4 more', bonus: { qiRegen: 4 } }
 	},
 	iron_body: {
 		id: 'iron_body',
@@ -615,7 +700,8 @@ export const INTERNAL_ARTS: Readonly<Record<InternalArtId, InternalArtDefinition
 		gatherBonus: 0,
 		damageTakenPercent: 80,
 		moveBonus: 0,
-		master: { description: 'Take 70% of the damage, not 80%', bonus: { damageTakenPercent: -10 } }
+		master: { description: 'Take 70% of the damage, not 80%', bonus: { damageTakenPercent: -10 } },
+		perfected: { description: 'Take 65% of the damage, not 70%', bonus: { damageTakenPercent: -5 } }
 	},
 	flowing_cloud_steps: {
 		id: 'flowing_cloud_steps',
@@ -628,7 +714,8 @@ export const INTERNAL_ARTS: Readonly<Record<InternalArtId, InternalArtDefinition
 		master: {
 			description: 'Hits from behind count as hits from the side',
 			bonus: { rearHitsAsSide: true }
-		}
+		},
+		perfected: { description: 'Move one more cell', bonus: { moveBonus: 1 } }
 	},
 	still_lake_method: {
 		id: 'still_lake_method',
@@ -638,7 +725,8 @@ export const INTERNAL_ARTS: Readonly<Record<InternalArtId, InternalArtDefinition
 		gatherBonus: 15,
 		damageTakenPercent: 100,
 		moveBonus: 0,
-		master: { description: 'Qi regen rises by 6 more', bonus: { qiRegen: 6 } }
+		master: { description: 'Qi regen rises by 6 more', bonus: { qiRegen: 6 } },
+		perfected: { description: 'Gather restores 15 more qi', bonus: { gatherBonus: 15 } }
 	}
 });
 

@@ -1,13 +1,7 @@
 import { msg, type Message } from '$lib/i18n/message';
-import {
-	ADEPT_DAMAGE_PERCENT,
-	ADEPT_INTERNAL_BONUS,
-	EXTERNAL_ARTS,
-	INTERNAL_ARTS,
-	MASTERY_STAGES
-} from './battle/content';
-import { masteryStage, resolveArtMoves } from './battle/mastery';
-import type { ArtMastery, MasteryStage } from './battle/mastery';
+import { EXTERNAL_ARTS, INTERNAL_ARTS, MASTERY_LEVELS } from './battle/content';
+import { levelDefinition, masteryLevel, resolveArtMoves } from './battle/mastery';
+import type { ArtMastery } from './battle/mastery';
 import {
 	MERIDIANS,
 	MERIDIAN_POINT_COSTS,
@@ -22,6 +16,8 @@ import type {
 	ExternalArtId,
 	InternalArtDefinition,
 	InternalArtId,
+	MasteryLevel,
+	MasteryLevelDefinition,
 	MoveSlot,
 	MoveTargeting,
 	ResolvedMove
@@ -38,7 +34,7 @@ import type {
 	HudArtsPractitioner,
 	HudArtsSheet,
 	HudArtsSnapshot,
-	HudMasteryStage,
+	HudMasteryLevel,
 	HudMeridian,
 	ItemDefinition,
 	ItemId,
@@ -152,9 +148,9 @@ export function createHudArtsSnapshot(
 		}
 		if (hasOwn(EXTERNAL_ARTS, artId)) {
 			const art = EXTERNAL_ARTS[artId as ExternalArtId];
-			const stage = masteryStage(artMastery, art.id);
-			const moves = resolveArtMoves(art.id, stage);
-			const nextMoves = resolveArtMoves(art.id, Math.min(stage + 1, 2) as MasteryStage);
+			const level = masteryLevel(artMastery, art.id);
+			const moves = resolveArtMoves(art.id, level);
+			const nextMoves = resolveArtMoves(art.id, nextMilestoneLevel(level));
 			external.push({
 				artId: art.id,
 				name: art.name,
@@ -162,21 +158,21 @@ export function createHudArtsSnapshot(
 				isNew: isNewArt(art.id, known, seenArtIds),
 				weaponId: art.weaponId,
 				user: userOf(art.id),
-				stage,
-				stages: stagesOf(stage, NOVICE_EXTERNAL, ADEPT_EXTERNAL, art.master.description),
+				level,
+				levels: levelsOf(level, art, externalGain, externalTotal),
 				moves: MOVE_SLOTS.map((slot) => moveCard(slot, moves[slot], nextMoves[slot]))
 			});
 		} else if (hasOwn(INTERNAL_ARTS, artId)) {
 			const art = INTERNAL_ARTS[artId as InternalArtId];
-			const stage = masteryStage(artMastery, art.id);
+			const level = masteryLevel(artMastery, art.id);
 			internal.push({
 				artId: art.id,
 				name: art.name,
 				description: ART_DESCRIPTIONS[art.id],
 				isNew: isNewArt(art.id, known, seenArtIds),
 				practitioners: practitionersFor(roster, art.id),
-				stage,
-				stages: stagesOf(stage, NOVICE_INTERNAL, ADEPT_INTERNAL, art.master.description)
+				level,
+				levels: levelsOf(level, art, internalGain, internalTotal)
 			});
 		}
 	}
@@ -186,21 +182,68 @@ export function createHudArtsSnapshot(
 
 const MOVE_SLOTS: readonly MoveSlot[] = ['basic', 'technique', 'finisher'];
 
-const NOVICE_EXTERNAL = 'All three moves, as written in the manual';
-const NOVICE_INTERNAL = 'The breathing, as written in the manual';
-const ADEPT_EXTERNAL = msg('Every move deals {percent}% more damage', {
-	percent: ADEPT_DAMAGE_PERCENT - 100
-});
-const ADEPT_INTERNAL = msg('Max qi +{maxQi}, qi regen +{qiRegen}', ADEPT_INTERNAL_BONUS);
+/** The next named level, whose effect the scroll shows ahead of time; the last level is its own. */
+function nextMilestoneLevel(level: MasteryLevel): MasteryLevel {
+	return MASTERY_LEVELS.find((next) => next.level > level && next.milestone)?.level ?? level;
+}
 
-function stagesOf(stage: MasteryStage, ...descriptions: Message[]): HudMasteryStage[] {
-	return MASTERY_STAGES.map(({ name, hanzi, cost }, index) => ({
-		name,
-		hanzi,
-		cost,
-		description: descriptions[index],
-		status: index <= stage ? 'reached' : index === stage + 1 ? 'next' : 'locked'
-	}));
+type LevelText = (definition: MasteryLevelDefinition) => Message;
+
+function externalGain({ level, damagePercent }: MasteryLevelDefinition): Message {
+	if (level === 1) {
+		return 'All three moves, as written in the manual';
+	}
+	const before = MASTERY_LEVELS[level - 2];
+	return msg('Damage +{percent}%', { percent: damagePercent - before.damagePercent });
+}
+
+function externalTotal({ damagePercent }: MasteryLevelDefinition): Message {
+	return msg('Every move deals {percent}% more damage', { percent: damagePercent - 100 });
+}
+
+function internalGain({ level, maxQi, qiRegen }: MasteryLevelDefinition): Message {
+	if (level === 1) {
+		return 'The breathing, as written in the manual';
+	}
+	const before = MASTERY_LEVELS[level - 2];
+	return qiText(maxQi - before.maxQi, qiRegen - before.qiRegen);
+}
+
+function internalTotal({ maxQi, qiRegen }: MasteryLevelDefinition): Message {
+	return qiText(maxQi, qiRegen);
+}
+
+function qiText(maxQi: number, qiRegen: number): Message {
+	return qiRegen === 0
+		? msg('Max qi +{maxQi}', { maxQi })
+		: msg('Max qi +{maxQi}, qi regen +{qiRegen}', { maxQi, qiRegen });
+}
+
+/** What each level adds, and at a milestone the art's own effect, or the total without one. */
+function levelsOf(
+	reached: MasteryLevel,
+	art: ExternalArtDefinition | InternalArtDefinition,
+	gainOf: LevelText,
+	totalOf: LevelText
+): HudMasteryLevel[] {
+	return MASTERY_LEVELS.map((definition) => {
+		const { level, cost, milestone } = definition;
+		return {
+			level,
+			cost,
+			gain: gainOf(definition),
+			milestone: milestone && {
+				name: milestone.name,
+				hanzi: milestone.hanzi,
+				effect: milestone.effect
+					? art[milestone.effect].description
+					: level === 1
+						? null
+						: totalOf(definition)
+			},
+			status: level <= reached ? 'reached' : level === reached + 1 ? 'next' : 'locked'
+		};
+	});
 }
 
 /** Authored scroll copy; combat behavior stays in the engine definitions. */
@@ -404,13 +447,13 @@ export function equipArt(
 }
 
 /**
- * Raises a known art to its next stage for the whole sect; nobody has to equip it. Naming the
- * stage keeps a repeated click from buying the one after it.
+ * Raises a known art to its next level for the whole sect; nobody has to equip it. Naming the
+ * level keeps a repeated click from buying the one after it.
  */
 export function raiseArt(
 	progress: MasteryProgress,
 	artId: ArtId,
-	stage: MasteryStage
+	level: MasteryLevel
 ): CommandResult {
 	const found = findArt(artId);
 	if (!found) {
@@ -421,24 +464,30 @@ export function raiseArt(
 		return reject(msg('The sect has not learned {art}', { art }));
 	}
 
-	const current = masteryStage(progress.artMastery, artId);
-	if (stage <= current) {
-		return reject(msg('{art} is already at {stage}', { art, stage: MASTERY_STAGES[current].name }));
+	const current = masteryLevel(progress.artMastery, artId);
+	if (level <= current) {
+		return reject(msg('{art} is already at level {level}', { art, level: current }));
 	}
-	if (stage > current + 1) {
-		return reject(
-			msg('Raise {art} to {stage} first', { art, stage: MASTERY_STAGES[current + 1].name })
-		);
+	if (level > current + 1) {
+		return reject(msg('Raise {art} to level {level} first', { art, level: current + 1 }));
 	}
-	const { name, cost } = MASTERY_STAGES[stage];
+	const { cost, milestone } = levelDefinition(level);
 	if (progress.cultivation < cost) {
-		return reject(msg('{stage} needs {cost} cultivation', { stage: name, cost }));
+		return reject(msg('Level {level} needs {cost} cultivation', { level, cost }));
 	}
 
 	progress.cultivation -= cost;
-	progress.artMastery = { ...progress.artMastery, [artId]: stage };
+	progress.artMastery = { ...progress.artMastery, [artId]: level };
 	markSeen(progress, artId);
-	return accept(msg('The sect raised {art} to {stage}', { art, stage: name }));
+	return accept(
+		milestone
+			? msg('The sect raised {art} to level {level}, {milestone}', {
+					art,
+					level,
+					milestone: milestone.name
+				})
+			: msg('The sect raised {art} to level {level}', { art, level })
+	);
 }
 
 /** Marks a known art seen so its New badge clears; a repeat stays silent and writes nothing. */

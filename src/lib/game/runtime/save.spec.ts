@@ -26,6 +26,7 @@ import {
 	saveLocale
 } from './save';
 
+const LEGACY_V5_SAVE_KEY = 'cassiopeia.gameProgress.v5';
 const LEGACY_V4_SAVE_KEY = 'cassiopeia.gameProgress.v4';
 const LEGACY_V3_SAVE_KEY = 'cassiopeia.gameProgress.v3';
 const LEGACY_V2_SAVE_KEY = 'cassiopeia.gameProgress.v2';
@@ -108,7 +109,7 @@ describe('game progress save adapter', () => {
 		expectFreshStart(loadGameProgress(createMemoryStorage()));
 	});
 
-	it('round-trips items, quest, quest lines, roster, library, seen arts and claims through the v5 key', () => {
+	it('round-trips items, quest, quest lines, roster, library, seen arts and claims through the v6 key', () => {
 		const storage = createMemoryStorage();
 		const items = createStarterItemProgress();
 		items.inventory.lesser_healing_pill = 9;
@@ -161,6 +162,7 @@ describe('game progress save adapter', () => {
 		expect(parsed.learnedArtIds).toEqual(learnedArtIds);
 		expect(parsed.seenArtIds).toEqual(seenArtIds);
 		expect(parsed.firstWinsClaimed).toEqual(['practice_spar']);
+		expect(storage.getItem(LEGACY_V5_SAVE_KEY)).toBeNull();
 		expect(storage.getItem(LEGACY_V4_SAVE_KEY)).toBeNull();
 		expect(storage.getItem(LEGACY_V3_SAVE_KEY)).toBeNull();
 		expect(storage.getItem(LEGACY_V2_SAVE_KEY)).toBeNull();
@@ -369,10 +371,10 @@ describe('game progress save adapter', () => {
 			loadGameProgress(
 				createMemoryStorage({ [GAME_SAVE_KEY]: JSON.stringify(validSave(overrides)) })
 			);
-		expectFreshStart(load({ artMastery: { stone_palm: 2 } }));
+		expectFreshStart(load({ artMastery: { stone_palm: 10 } }));
 
-		const learned = load({ artMastery: { stone_palm: 2 }, learnedArtIds: ['stone_palm'] });
-		expect(learned.artMastery).toEqual({ stone_palm: 2 });
+		const learned = load({ artMastery: { stone_palm: 10 }, learnedArtIds: ['stone_palm'] });
+		expect(learned.artMastery).toEqual({ stone_palm: 10 });
 	});
 
 	it('rejects a roster whose equipped art is absent from the derived library', () => {
@@ -398,6 +400,16 @@ describe('game progress save adapter', () => {
 		);
 		expect(progress.roster[1].externalArtId).toBe('stone_palm');
 		expect(progress.learnedArtIds).toEqual(['stone_palm']);
+	});
+
+	// Its mastery stages 1 and 2 would otherwise read as levels 1 and 2.
+	it('ignores the v5 save key without migrating it', () => {
+		const storage = createMemoryStorage({
+			[LEGACY_V5_SAVE_KEY]: JSON.stringify(validSave({ quest: { stepIndex: 3, stepProgress: 0 } }))
+		});
+
+		expectFreshStart(loadGameProgress(storage));
+		expect(storage.getItem(LEGACY_V5_SAVE_KEY)).not.toBeNull();
 	});
 
 	it('ignores the v4 save key without migrating it', () => {

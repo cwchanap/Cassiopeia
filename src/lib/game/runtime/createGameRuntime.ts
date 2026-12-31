@@ -27,7 +27,7 @@ import {
 	sectTrainingYardCellAt,
 	sectTrainingYardCellCentre,
 	type DiscipleId,
-	type MasteryStage,
+	type MasteryLevel,
 	type MeridianId
 } from '$lib/game/simulation/battle';
 import type {
@@ -52,7 +52,7 @@ export type GameRuntime = {
 	inspectArt(artId: ArtId): void;
 	openPoint(discipleId: DiscipleId, meridianId: MeridianId, point: number): void;
 	resetPoints(discipleId: DiscipleId): void;
-	raiseArt(artId: ArtId, stage: MasteryStage): void;
+	raiseArt(artId: ArtId, level: MasteryLevel): void;
 	equipItem(itemId: ItemId): void;
 	assignQuickSlot(slot: QuickSlotNumber, itemId: ItemId | null): void;
 	battleIntent(intent: BattleIntent): void;
@@ -339,8 +339,8 @@ export function createGameRuntime(options: RuntimeOptions): GameRuntime {
 		queueCommand({ type: 'resetPoints', discipleId });
 	}
 
-	function raiseArt(artId: ArtId, stage: MasteryStage): void {
-		queueCommand({ type: 'raiseArt', artId, stage });
+	function raiseArt(artId: ArtId, level: MasteryLevel): void {
+		queueCommand({ type: 'raiseArt', artId, level });
 	}
 
 	function equipItem(itemId: ItemId): void {

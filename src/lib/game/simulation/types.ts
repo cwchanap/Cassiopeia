@@ -15,7 +15,7 @@ import type {
 	ExternalArtId,
 	Facing,
 	InternalArtId,
-	MasteryStage,
+	MasteryLevel,
 	Meridian,
 	MeridianId,
 	MeridianPoint,
@@ -181,7 +181,7 @@ export type GameCommand =
 	| { type: 'inspectArt'; artId: ArtId }
 	| { type: 'openPoint'; discipleId: DiscipleId; meridianId: MeridianId; point: number }
 	| { type: 'resetPoints'; discipleId: DiscipleId }
-	| { type: 'raiseArt'; artId: ArtId; stage: MasteryStage }
+	| { type: 'raiseArt'; artId: ArtId; level: MasteryLevel }
 	| { type: 'toggleArts' }
 	| { type: 'closeArts' }
 	| { type: 'battleIntent'; intent: BattleIntent; sequence: number }
@@ -555,13 +555,15 @@ export type HudDeployment = {
 	cancelEnabled: boolean;
 };
 
-/** One of an art's three mastery stages, in the scroll's words. */
-export type HudMasteryStage = {
-	name: string;
-	hanzi: string;
+/** One of an art's ten mastery levels, in the scroll's words. */
+export type HudMasteryLevel = {
+	level: MasteryLevel;
 	cost: number;
-	description: Message;
-	/** Stages are reached in order: only the first missing one is `next`. */
+	/** What this level adds to the one before. */
+	gain: Message;
+	/** The four named levels; `effect` is the art's own there, and Novice has none. */
+	milestone: { name: string; hanzi: string; effect: Message | null } | null;
+	/** Levels are reached in order: only the first missing one is `next`. */
 	status: 'reached' | 'next' | 'locked';
 };
 
@@ -578,14 +580,14 @@ export type HudArtsSheet = {
 	moveBonus: number;
 };
 
-/** One move at the sect's stage of its art, with the north-facing illustration. */
+/** One move at the sect's level of its art, with the north-facing illustration. */
 export type HudArtsMoveCard = {
 	slot: MoveSlot;
 	moveId: MoveId;
 	name: string;
 	qiCost: number;
 	baseDamage: number;
-	/** What the sect's mastery adds to the damage; 0 at Novice. */
+	/** What the sect's mastery adds to the damage; 0 at level 1. */
 	damageBonusPercent: number;
 	targeting: MoveTargeting;
 	ignoreGuard: boolean;
@@ -609,9 +611,9 @@ export type HudArtsExternalEntry = {
 	weaponId: WeaponId;
 	/** The one disciple who can use this art, joined or not. */
 	user: HudArtsPractitioner;
-	/** The sect's stage; everyone who equips the art fights at it. */
-	stage: MasteryStage;
-	stages: HudMasteryStage[];
+	/** The sect's level; everyone who equips the art fights at it. */
+	level: MasteryLevel;
+	levels: HudMasteryLevel[];
 	moves: HudArtsMoveCard[];
 };
 
@@ -622,8 +624,8 @@ export type HudArtsInternalEntry = {
 	isNew: boolean;
 	/** Joined disciples currently fielding this art, in roster order. */
 	practitioners: HudArtsPractitioner[];
-	stage: MasteryStage;
-	stages: HudMasteryStage[];
+	level: MasteryLevel;
+	levels: HudMasteryLevel[];
 };
 
 /** The available sect library, grouped by category in stable catalog order. */

@@ -18,7 +18,7 @@ import { QUEST_LINES } from '$lib/game/simulation/villageContent';
 import type { ArtId, GameProgress, GameState, QuestProgress } from '$lib/game/simulation/types';
 import type { QuestLineId } from '$lib/game/simulation/villageContent';
 
-export const GAME_SAVE_KEY = 'cassiopeia.gameProgress.v5';
+export const GAME_SAVE_KEY = 'cassiopeia.gameProgress.v6';
 
 export const AUDIO_SETTINGS_KEY = 'cassiopeia.audioSettings.v1';
 

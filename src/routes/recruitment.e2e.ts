@@ -77,14 +77,14 @@ async function seedV5(page: Page, progress: unknown): Promise<void> {
 			// Only the first navigation seeds: a reload must read back the game's own writes.
 			if (sessionStorage.getItem(seed.guard) === '1') return;
 			sessionStorage.setItem(seed.guard, '1');
-			localStorage.setItem('cassiopeia.gameProgress.v5', JSON.stringify(seed.progress));
+			localStorage.setItem('cassiopeia.gameProgress.v6', JSON.stringify(seed.progress));
 		},
 		{ guard: 'recruitment-e2e-seeded', progress }
 	);
 }
 
 const readProgress = (page: Page) =>
-	page.evaluate(() => JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v5') ?? 'null'));
+	page.evaluate(() => JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v6') ?? 'null'));
 
 async function boot(page: Page): Promise<FramePacer> {
 	await waitAssetsSettled(page);

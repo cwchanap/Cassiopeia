@@ -138,14 +138,35 @@ export type MoveDefinition = {
 
 /** A move as one fighter performs it: the authored move at that fighter's mastery of the art. */
 export type ResolvedMove = MoveDefinition & {
-	/** One more damage factor: 100 at Novice, more from Adept on. */
+	/** One more damage factor: 100 at level 1, more at every level after it. */
 	readonly masteryPercent: number;
 	/** The part of the drained qi that goes to the attacker. */
 	readonly qiReturnPercent: number;
 };
 
-/** What Master adds to an external art: the new values of the moves it changes. */
-export type ExternalArtMaster = {
+/** From 1, where every art starts, to 10. */
+export type MasteryLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+
+export type MasteryLevelDefinition = {
+	readonly level: MasteryLevel;
+	/** The cultivation that raises an art here from the level before. */
+	readonly cost: number;
+	/** The damage factor of an external art's three moves. */
+	readonly damagePercent: number;
+	/** Added to an internal art. */
+	readonly maxQi: number;
+	readonly qiRegen: number;
+	/** The four named levels; the six between them only raise numbers. */
+	readonly milestone: {
+		readonly name: string;
+		readonly hanzi: string;
+		/** Which of the art's own effects starts here. */
+		readonly effect: 'master' | 'perfected' | null;
+	} | null;
+};
+
+/** What a milestone adds to an external art: the new values of the moves it changes. */
+export type ExternalArtEffect = {
 	readonly description: string;
 	readonly moves: Readonly<
 		Partial<
@@ -162,7 +183,8 @@ export type ExternalArtDefinition = {
 	readonly name: string;
 	readonly weaponId: WeaponId;
 	readonly moves: Readonly<Record<MoveSlot, MoveId>>;
-	readonly master: ExternalArtMaster;
+	readonly master: ExternalArtEffect;
+	readonly perfected: ExternalArtEffect;
 };
 
 /** The numbers an internal art gives whoever equips it. */
@@ -176,16 +198,17 @@ export type InternalArtNumbers = {
 	readonly rearHitsAsSide: boolean;
 };
 
+/** What a milestone adds to an internal art's numbers, on top of what every level gives. */
+export type InternalArtEffect = {
+	readonly description: string;
+	readonly bonus: Partial<Omit<InternalArtNumbers, 'maxQi'>>;
+};
+
 export type InternalArtDefinition = Omit<InternalArtNumbers, 'rearHitsAsSide'> & {
 	readonly id: InternalArtId;
 	readonly name: string;
-	/** What Master adds to the numbers, on top of what Adept gives every internal art. */
-	readonly master: {
-		readonly description: string;
-		readonly bonus: Partial<
-			Pick<InternalArtNumbers, 'qiRegen' | 'gatherBonus' | 'damageTakenPercent' | 'rearHitsAsSide'>
-		>;
-	};
+	readonly master: InternalArtEffect;
+	readonly perfected: InternalArtEffect;
 };
 
 export type FighterTemplate = {
@@ -196,7 +219,7 @@ export type FighterTemplate = {
 	readonly internalArtId: InternalArtId;
 	/** Opened acupoints; opponents have none. */
 	readonly openPoints?: OpenPoints;
-	/** The sect's mastery of its arts; opponents have none, so they fight at Novice. */
+	/** The sect's mastery of its arts; opponents have none, so they fight at level 1. */
 	readonly mastery?: ArtMastery;
 };
 
