@@ -187,15 +187,15 @@ describe('hud arts snapshot', () => {
 		const [sword, pine] = external;
 		expect(read(sword)).toEqual([
 			'1 | 0 | reached | All three moves, as written in the manual | Novice',
-			'2 | 10 | reached | Damage +3%',
-			'3 | 15 | reached | Damage +3%',
-			'4 | 20 | reached | Damage +4% | Adept | Every move deals 10% more damage',
-			'5 | 25 | reached | Damage +2%',
-			'6 | 30 | next | Damage +2%',
-			'7 | 40 | locked | Damage +2% | Master | Piercing Thrust reaches a third cell',
-			'8 | 50 | locked | Damage +2%',
-			'9 | 60 | locked | Damage +2%',
-			'10 | 80 | locked | Damage +2% | Perfected | Sword Cut reaches a second cell'
+			'2 | 10 | reached | Damage +5%',
+			'3 | 15 | reached | Damage +5%',
+			'4 | 20 | reached | Damage +5% | Adept | Every move deals 15% more damage',
+			'5 | 25 | reached | Damage +5%',
+			'6 | 30 | next | Damage +5%',
+			'7 | 40 | locked | Damage +5% | Master | Piercing Thrust reaches a third cell',
+			'8 | 50 | locked | Damage +5%',
+			'9 | 60 | locked | Damage +5%',
+			'10 | 80 | locked | Damage +5% | Perfected | Sword Cut reaches a second cell'
 		]);
 		expect(pine.levels.slice(0, 3).map(({ status }) => status)).toEqual([
 			'reached',
@@ -234,8 +234,8 @@ describe('hud arts snapshot', () => {
 		expect(moveAt(1, 1)).toMatchObject({ damageBonusPercent: 0, added: 0 });
 		// From Adept on, the milestone ahead is Master, also at the levels in between.
 		for (const [level, percent] of [
-			[4, 10],
-			[6, 14]
+			[4, 15],
+			[6, 25]
 		] as const) {
 			expect(moveAt(level, 1)).toMatchObject({
 				damageBonusPercent: percent,
@@ -244,7 +244,7 @@ describe('hud arts snapshot', () => {
 			});
 		}
 		expect(moveAt(7, 1)).toMatchObject({ targeting: { shape: 'line', length: 3 }, added: 0 });
-		// Then Perfected: Sword Cut reaches a second cell .
+		// Then Perfected: Sword Cut reaches a second cell.
 		expect(moveAt(6, 0).added).toBe(0);
 		expect(moveAt(7, 0).added).toBe(1);
 		expect(moveAt(10, 0)).toMatchObject({ targeting: { shape: 'single', range: 2 }, added: 0 });

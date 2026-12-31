@@ -269,8 +269,8 @@ test('reads the practice manual, equips Stone Palm on Lan alone, and persists it
 	await expect(levels).toHaveCount(10);
 	await expect(stoneRow).toContainText('Level 1 Novice');
 	for (const { level, cost, bonus } of [
-		{ level: 2, cost: 10, bonus: '+3%' },
-		{ level: 3, cost: 15, bonus: '+6%' }
+		{ level: 2, cost: 10, bonus: '+5%' },
+		{ level: 3, cost: 15, bonus: '+10%' }
 	]) {
 		await expect(raise).toHaveAccessibleName(`Raise to level ${level} for ${cost}`);
 		await raise.click();

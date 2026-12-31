@@ -469,32 +469,32 @@ export const MASTERY_LEVELS: readonly MasteryLevelDefinition[] = deepFreeze<
 		qiRegen: 0,
 		milestone: { name: 'Novice', hanzi: '入门', effect: null }
 	},
-	{ level: 2, cost: 10, damagePercent: 103, maxQi: 3, qiRegen: 0, milestone: null },
-	{ level: 3, cost: 15, damagePercent: 106, maxQi: 6, qiRegen: 0, milestone: null },
+	{ level: 2, cost: 10, damagePercent: 105, maxQi: 3, qiRegen: 0, milestone: null },
+	{ level: 3, cost: 15, damagePercent: 110, maxQi: 6, qiRegen: 0, milestone: null },
 	{
 		level: 4,
 		cost: 20,
-		damagePercent: 110,
+		damagePercent: 115,
 		maxQi: 10,
 		qiRegen: 2,
 		milestone: { name: 'Adept', hanzi: '小成', effect: null }
 	},
-	{ level: 5, cost: 25, damagePercent: 112, maxQi: 12, qiRegen: 2, milestone: null },
-	{ level: 6, cost: 30, damagePercent: 114, maxQi: 14, qiRegen: 2, milestone: null },
+	{ level: 5, cost: 25, damagePercent: 120, maxQi: 12, qiRegen: 2, milestone: null },
+	{ level: 6, cost: 30, damagePercent: 125, maxQi: 14, qiRegen: 2, milestone: null },
 	{
 		level: 7,
 		cost: 40,
-		damagePercent: 116,
+		damagePercent: 130,
 		maxQi: 16,
 		qiRegen: 2,
 		milestone: { name: 'Master', hanzi: '大成', effect: 'master' }
 	},
-	{ level: 8, cost: 50, damagePercent: 118, maxQi: 18, qiRegen: 2, milestone: null },
-	{ level: 9, cost: 60, damagePercent: 120, maxQi: 20, qiRegen: 2, milestone: null },
+	{ level: 8, cost: 50, damagePercent: 135, maxQi: 18, qiRegen: 2, milestone: null },
+	{ level: 9, cost: 60, damagePercent: 140, maxQi: 20, qiRegen: 2, milestone: null },
 	{
 		level: 10,
 		cost: 80,
-		damagePercent: 122,
+		damagePercent: 145,
 		maxQi: 22,
 		qiRegen: 2,
 		milestone: { name: 'Perfected', hanzi: '圆满', effect: 'perfected' }

@@ -624,17 +624,17 @@ describe('ArtsScroll mastery', () => {
 			await userEvent.click(byId(host, 'arts-library-sect_sword_form'));
 			expect(levels(host)).toEqual([
 				'reached: 入门 Novice Level 1 Novice Reached All three moves, as written in the manual',
-				'reached: 2 Level 2 Reached Damage +3%',
-				'reached: 3 Level 3 Reached Damage +3%',
-				'reached: 小成 Adept Level 4 Adept Reached Damage +4% Every move deals 10% more damage',
-				'reached: 5 Level 5 Reached Damage +2%',
-				'next: 6 Level 6 Next, 30 Damage +2%',
-				'locked: 大成 Master Level 7 Master Later, 40 Damage +2% Piercing Thrust reaches a third cell',
-				'locked: 8 Level 8 Later, 50 Damage +2%',
-				'locked: 9 Level 9 Later, 60 Damage +2%',
-				'locked: 圆满 Perfected Level 10 Perfected Later, 80 Damage +2% Sword Cut reaches a second cell'
+				'reached: 2 Level 2 Reached Damage +5%',
+				'reached: 3 Level 3 Reached Damage +5%',
+				'reached: 小成 Adept Level 4 Adept Reached Damage +5% Every move deals 15% more damage',
+				'reached: 5 Level 5 Reached Damage +5%',
+				'next: 6 Level 6 Next, 30 Damage +5%',
+				'locked: 大成 Master Level 7 Master Later, 40 Damage +5% Piercing Thrust reaches a third cell',
+				'locked: 8 Level 8 Later, 50 Damage +5%',
+				'locked: 9 Level 9 Later, 60 Damage +5%',
+				'locked: 圆满 Perfected Level 10 Perfected Later, 80 Damage +5% Sword Cut reaches a second cell'
 			]);
-			expect(text(byId(host, 'arts-next-gain'))).toBe('6 Damage +2%');
+			expect(text(byId(host, 'arts-next-gain'))).toBe('6 Damage +5%');
 			expect(text(byId(host, 'arts-next-milestone'))).toBe(
 				'大成 Master Piercing Thrust reaches a third cell'
 			);
@@ -656,7 +656,7 @@ describe('ArtsScroll mastery', () => {
 		try {
 			expect(host.querySelector('[data-mark="added"]')).toBeNull();
 			expect(text(byId(host, 'arts-next-milestone'))).toBe(
-				'小成 Adept Every move deals 10% more damage'
+				'小成 Adept Every move deals 15% more damage'
 			);
 		} finally {
 			await view.unmount();
@@ -706,9 +706,9 @@ describe('ArtsScroll mastery', () => {
 				'[data-testid="arts-preview"] [data-testid="arts-move-piercing_thrust"]'
 			)!;
 			expect(thrust.querySelectorAll('[data-mark="added"]')).toHaveLength(1);
-			expect(thrust.textContent).toContain('17 base damage +14%');
-			expect(text(thrust.querySelector('[data-stat="baseDamage"]'))).toContain('+14%');
-			expect(text(byId(host, 'arts-next-gain'))).toBe('7 Damage +2%');
+			expect(thrust.textContent).toContain('17 base damage +25%');
+			expect(text(thrust.querySelector('[data-stat="baseDamage"]'))).toContain('+25%');
+			expect(text(byId(host, 'arts-next-gain'))).toBe('7 Damage +5%');
 			expect(text(byId(host, 'arts-next-milestone'))).toContain(
 				'Piercing Thrust reaches a third cell'
 			);

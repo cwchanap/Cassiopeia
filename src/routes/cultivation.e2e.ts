@@ -196,12 +196,12 @@ test('raises an art to Master, keeps it through a reload and strikes one cell fu
 	]);
 	// A plain level raises the number and keeps the name of the last milestone.
 	await expect(swordForm).toContainText('Level 3 Novice');
-	await expect(preview).toContainText('17 base damage +6%');
+	await expect(preview).toContainText('17 base damage +10%');
 	await expect(added).toHaveCount(0);
 	await raiseThrough([{ level: 4, cost: 20 }]);
 	await expect(amount).toHaveText('105');
 	await expect(swordForm).toContainText('Level 4 Adept');
-	await expect(preview).toContainText('17 base damage +10%');
+	await expect(preview).toContainText('17 base damage +15%');
 	// Master is the milestone ahead now, so its extra Piercing Thrust cell is dashed.
 	await expect(added).toHaveCount(1);
 	await attachHudShot(page, testInfo, 'mastery-adept');
@@ -233,7 +233,7 @@ test('raises an art to Master, keeps it through a reload and strikes one cell fu
 	// One step in, Lu stands three cells away: only the Master Piercing Thrust reaches that far.
 	const hit = await aimAtLu(page, pacer, { steps: 1, move: 'k' });
 	await expect(hit).toContainText('Senior Brother Lu');
-	await expect(hit).toContainText('Mastery +16%');
+	await expect(hit).toContainText('Mastery +30%');
 	await attachHudShot(page, testInfo, 'mastery-forecast');
 	expectNoPageErrors();
 });
@@ -276,7 +276,7 @@ test('perfects an art and lands its basic strike from two cells away', async ({
 	// Two steps in, Lu stands two cells away: only the Perfected Sword Cut reaches that far.
 	const hit = await aimAtLu(page, pacer, { steps: 2, move: 'j' });
 	await expect(hit).toContainText('Senior Brother Lu');
-	await expect(hit).toContainText('Mastery +22%');
+	await expect(hit).toContainText('Mastery +45%');
 	await attachHudShot(page, testInfo, 'mastery-perfected-forecast');
 	expectNoPageErrors();
 });
