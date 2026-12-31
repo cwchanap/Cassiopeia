@@ -1025,11 +1025,15 @@
 	.levels {
 		--dot: 24px;
 		--seal-height: 42px;
+		--seal-column: 46fr;
+		--dot-column: 40fr;
 		display: grid;
 		/* Four named levels with two plain ones between each pair. */
 		grid-template-columns:
-			minmax(0, 46fr) repeat(2, minmax(0, 40fr)) minmax(0, 46fr) repeat(2, minmax(0, 40fr))
-			minmax(0, 46fr) repeat(2, minmax(0, 40fr)) minmax(0, 46fr);
+			minmax(0, var(--seal-column)) repeat(2, minmax(0, var(--dot-column)))
+			minmax(0, var(--seal-column)) repeat(2, minmax(0, var(--dot-column)))
+			minmax(0, var(--seal-column)) repeat(2, minmax(0, var(--dot-column)))
+			minmax(0, var(--seal-column));
 		margin-top: 8px;
 	}
 	.level {
@@ -1406,10 +1410,9 @@
 		.levels {
 			--dot: 13px;
 			--seal-height: 26px;
+			--seal-column: 25fr;
+			--dot-column: 13fr;
 			flex: 1 0 100%;
-			grid-template-columns:
-				minmax(0, 25fr) repeat(2, minmax(0, 13fr)) minmax(0, 25fr) repeat(2, minmax(0, 13fr))
-				minmax(0, 25fr) repeat(2, minmax(0, 13fr)) minmax(0, 25fr);
 			margin-top: 0;
 		}
 		.level-seal {
