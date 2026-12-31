@@ -196,6 +196,10 @@ export const UI: Catalog = {
 		zh: '真氣上限 +{maxQi}，真氣回復 +{qiRegen}',
 		ja: '真気上限 +{maxQi}、真気回復 +{qiRegen}'
 	},
+	'Max qi +{maxQi} and qi regen +{qiRegen} in all': {
+		zh: '真氣上限共 +{maxQi}，回復共 +{qiRegen}',
+		ja: '真気上限が計 +{maxQi}、回復が計 +{qiRegen}'
+	},
 	'Raise to level {level} for {cost}': {
 		zh: '以 {cost} 修為升至第 {level} 重',
 		ja: '修為 {cost} で第 {level} 段階へ上げる'

@@ -111,7 +111,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 		)
 	).state.turnOrder;
 	await page.addInitScript((seed) => {
-		// Genuinely one-shot across reloads: a reappearing fixture must never repair a v5 save
+		// Genuinely one-shot across reloads: a reappearing fixture must never repair a v6 save
 		// the game deleted during victory or Return. Only the first navigation seeds.
 		if (sessionStorage.getItem('squad-practice-seeded') === '1') return;
 		sessionStorage.setItem('squad-practice-seeded', '1');

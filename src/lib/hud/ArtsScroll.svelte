@@ -1210,6 +1210,10 @@
 		color: var(--ink-soft);
 		font-size: 13px;
 	}
+	/* An internal art's longer text may take a second row: there is room without move cards. */
+	.detail-sheet + .detail-actions .milestone-effect {
+		min-width: 160px;
+	}
 	.next-gain + .milestone-effect {
 		padding-left: 10px;
 		border-left: 1px solid color-mix(in srgb, var(--wood) 25%, transparent);

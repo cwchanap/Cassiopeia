@@ -698,7 +698,7 @@ export type GameState = {
 	learnedArtIds: ArtId[];
 	/** Arts the disciples have inspected; New is derived as known and unseen. */
 	seenArtIds: ArtId[];
-	/** The sect's stage in each art it raised; nobody has to equip it. */
+	/** The sect's level in each art it raised; nobody has to equip it. */
 	artMastery: ArtMastery;
 	/** Encounters whose authored first-win rewards are already granted. */
 	firstWinsClaimed: EncounterId[];
