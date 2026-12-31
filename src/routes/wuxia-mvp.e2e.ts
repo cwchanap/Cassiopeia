@@ -716,7 +716,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 
 	await page.evaluate(() => {
 		localStorage.setItem(
-			'cassiopeia.gameProgress.v5',
+			'cassiopeia.gameProgress.v6',
 			JSON.stringify({
 				items: {
 					version: 1,
@@ -932,7 +932,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	// The solo win joins only Lu now and saves hero + Lu with the completed quest.
 	const earnedRoster = joinDisciple(cloneRoster(DEFAULT_HERO_ROSTER), 'lu');
 	const savedProgress = await page.evaluate(() =>
-		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v5') ?? 'null')
+		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v6') ?? 'null')
 	);
 	expect(savedProgress?.roster).toEqual(earnedRoster);
 	expect(savedProgress?.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
@@ -966,11 +966,11 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId('objective-chip')).toContainText(MEI_ERRAND.objective);
 	markPhase('roster-practice');
 
-	// The earned v5 save is authoritative. A valid, distinguishable v2 save alone (v5 removed)
+	// The earned v6 save is authoritative. A valid, distinguishable v2 save alone (v6 removed)
 	// must still boot the fresh starter village, proving the v2 key is ignored rather than used
-	// as a fallback when v5 is absent.
+	// as a fallback when v6 is absent.
 	await page.evaluate(() => {
-		localStorage.removeItem('cassiopeia.gameProgress.v5');
+		localStorage.removeItem('cassiopeia.gameProgress.v6');
 		localStorage.setItem(
 			'cassiopeia.gameProgress.v2',
 			JSON.stringify({
@@ -999,13 +999,13 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await expect(page.getByTestId(VICTORY_REWARD.testId)).toHaveCount(0);
 	await page.getByTestId('bag-close').click();
 	await expect(page.getByTestId('quick-slot-2')).toContainText('x2');
-	// The v2 key stays untouched and no v5 save is migrated or written for fresh progress.
+	// The v2 key stays untouched and no v6 save is migrated or written for fresh progress.
 	const legacyState = await page.evaluate(() => ({
 		v2: localStorage.getItem('cassiopeia.gameProgress.v2'),
-		v5: localStorage.getItem('cassiopeia.gameProgress.v5')
+		v6: localStorage.getItem('cassiopeia.gameProgress.v6')
 	}));
 	expect(legacyState.v2).not.toBeNull();
-	expect(legacyState.v5).toBeNull();
+	expect(legacyState.v6).toBeNull();
 	markPhase('v2-ignored');
 	expectNoPageErrors();
 });
@@ -1016,7 +1016,7 @@ test('restores the starter village from an invalid save and fits the HUD', async
 	test.setTimeout(120_000);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.addInitScript(() => {
-		localStorage.setItem('cassiopeia.gameProgress.v5', '{');
+		localStorage.setItem('cassiopeia.gameProgress.v6', '{');
 		localStorage.setItem(
 			'cassiopeia.itemProgress.v1',
 			JSON.stringify({
@@ -1106,7 +1106,7 @@ test('plays the spar with the mouse through defeat, retry, and victory', async (
 	items.quickSlots[3] = 'lesser_qi_pill';
 	await page.addInitScript(
 		(progress) => {
-			localStorage.setItem('cassiopeia.gameProgress.v5', JSON.stringify(progress));
+			localStorage.setItem('cassiopeia.gameProgress.v6', JSON.stringify(progress));
 		},
 		{
 			items,

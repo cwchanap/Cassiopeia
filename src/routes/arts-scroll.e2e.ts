@@ -35,7 +35,7 @@ function postPracticeProgress() {
 		roster,
 		learnedArtIds: [],
 		seenArtIds: ['sect_sword_form', 'sect_breathing'],
-		cultivation: 0,
+		cultivation: 25,
 		artMastery: {},
 		firstWinsClaimed: ['practice_spar']
 	};
@@ -49,7 +49,7 @@ async function attachHudShot(page: Page, testInfo: TestInfo, name: string): Prom
 
 function readProgress(page: Page) {
 	return page.evaluate(() =>
-		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v5') ?? 'null')
+		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v6') ?? 'null')
 	);
 }
 
@@ -68,7 +68,7 @@ test('reads the practice manual, equips Stone Palm on Lan alone, and persists it
 			// itself wrote, so a lost learn/inspect/equip still fails the post-reload assertions.
 			if (sessionStorage.getItem(seed.guard) === '1') return;
 			sessionStorage.setItem(seed.guard, '1');
-			localStorage.setItem('cassiopeia.gameProgress.v5', JSON.stringify(seed.progress));
+			localStorage.setItem('cassiopeia.gameProgress.v6', JSON.stringify(seed.progress));
 		},
 		{ guard: SEED_GUARD_KEY, progress }
 	);
@@ -263,6 +263,27 @@ test('reads the practice manual, equips Stone Palm on Lan alone, and persists it
 	);
 	await expect(arts).toBeVisible();
 
+	// Raise it twice: the track, the tile and the damage bonus follow each level.
+	const levels = preview.locator('.level');
+	const raise = page.getByTestId('arts-raise');
+	await expect(levels).toHaveCount(10);
+	await expect(stoneRow).toContainText('Level 1 Novice');
+	for (const { level, cost, bonus } of [
+		{ level: 2, cost: 10, bonus: '+3%' },
+		{ level: 3, cost: 15, bonus: '+6%' }
+	]) {
+		await expect(raise).toHaveAccessibleName(`Raise to level ${level} for ${cost}`);
+		await raise.click();
+		await advanceFrame();
+		await expect(preview.locator('.level[data-status="reached"]')).toHaveCount(level);
+		await expect(levels.nth(level)).toHaveAttribute('data-status', 'next');
+		await expect(stoneRow).toContainText(`Level ${level} Novice`);
+		await expect(preview.locator('[data-stat="baseDamage"]').first()).toContainText(bonus);
+	}
+	await expect(page.getByTestId('arts-cultivation')).toHaveText('0');
+	await expect(raise).toHaveAccessibleName('Level 4 needs 20, the sect has 0');
+	await attachHudShot(page, testInfo, 'arts-scroll-raised');
+
 	// Equip the previewed art: the external slot changes only now.
 	await page.getByTestId('arts-equip').click();
 	await advanceFrame();
@@ -285,6 +306,7 @@ test('reads the practice manual, equips Stone Palm on Lan alone, and persists it
 	expect(earned?.learnedArtIds).toEqual(['stone_palm']);
 	expect(earned?.seenArtIds).toEqual(['sect_sword_form', 'sect_breathing', 'stone_palm']);
 	expect(earned?.firstWinsClaimed).toEqual(['practice_spar']);
+	expect(earned?.artMastery).toEqual({ stone_palm: 3 });
 	expect(earned?.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
 	expect(earned?.roster).toEqual(
 		progress.roster.map((entry) =>
@@ -313,6 +335,7 @@ test('reads the practice manual, equips Stone Palm on Lan alone, and persists it
 	await page.getByTestId('arts-disciple-lan').click();
 	await expect(page.getByTestId('arts-external-card')).toHaveAttribute('data-art-id', 'stone_palm');
 	await expect(page.getByTestId('arts-library-stone_palm')).toContainText('Equipped');
+	await expect(page.getByTestId('arts-library-stone_palm')).toContainText('Level 3 Novice');
 
 	// A real progress change after reload rewrites the save from the loaded state. Inspecting a
 	// still-unseen known art triggers that write, so a claim lost in memory would persist empty.
@@ -321,7 +344,7 @@ test('reads the practice manual, equips Stone Palm on Lan alone, and persists it
 	await expect(page.getByTestId('arts-new-monk_staff')).toHaveCount(0, { timeout: 30_000 });
 	const savedAfterReload = () =>
 		page.evaluate(() => {
-			const saved = JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v5') ?? 'null');
+			const saved = JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v6') ?? 'null');
 			const sorted = (ids: string[] | undefined) => [...(ids ?? [])].sort();
 			return {
 				claimed: sorted(saved?.firstWinsClaimed),

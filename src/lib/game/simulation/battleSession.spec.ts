@@ -488,7 +488,7 @@ describe('stepBattleSession', () => {
 				{ hero: { x: 1, z: 3 }, lan: { x: 1, z: 4 } },
 				cloneRoster(FULL_ROSTER),
 				items,
-				{ cotton_palm: 2 }
+				{ cotton_palm: 7 }
 			)
 		).state;
 		const session = createBattleSession(battle, 'practice_spar');

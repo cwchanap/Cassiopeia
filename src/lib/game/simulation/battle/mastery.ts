@@ -1,44 +1,54 @@
-import {
-	ADEPT_DAMAGE_PERCENT,
-	ADEPT_INTERNAL_BONUS,
-	EXTERNAL_ARTS,
-	INTERNAL_ARTS,
-	MASTERY_STAGES,
-	MOVES
-} from './content';
+import { EXTERNAL_ARTS, INTERNAL_ARTS, MASTERY_LEVELS, MOVES } from './content';
 import type {
 	ExternalArtId,
 	InternalArtId,
 	InternalArtNumbers,
+	MasteryLevel,
+	MasteryLevelDefinition,
 	MoveSlot,
 	ResolvedMove
 } from './types';
 
-/** Novice, Adept or Master. */
-export type MasteryStage = 0 | 1 | 2;
+/** The sect's level in each art; an art without an entry is at level 1. */
+export type ArtMastery = Readonly<Partial<Record<ExternalArtId | InternalArtId, MasteryLevel>>>;
 
-/** The sect's stage in each art; an art without an entry is at Novice. */
-export type ArtMastery = Readonly<Partial<Record<ExternalArtId | InternalArtId, MasteryStage>>>;
-
-export function masteryStage(
+export function masteryLevel(
 	mastery: ArtMastery | undefined,
 	artId: ExternalArtId | InternalArtId
-): MasteryStage {
-	return mastery?.[artId] ?? 0;
+): MasteryLevel {
+	return mastery?.[artId] ?? 1;
 }
 
-/** The three moves of an external art as someone at this stage performs them. */
+export function levelDefinition(level: MasteryLevel): MasteryLevelDefinition {
+	return MASTERY_LEVELS[level - 1];
+}
+
+/** The art's own milestone effects reached at this level, in the order they were reached. */
+function reachedEffects<Effect>(
+	art: { readonly master: Effect; readonly perfected: Effect },
+	level: MasteryLevel
+): Effect[] {
+	return MASTERY_LEVELS.slice(0, level).flatMap(({ milestone }) =>
+		milestone?.effect ? [art[milestone.effect]] : []
+	);
+}
+
+/** The three moves of an external art as someone at this level performs them. */
 export function resolveArtMoves(
 	artId: ExternalArtId,
-	stage: MasteryStage
+	level: MasteryLevel
 ): Record<MoveSlot, ResolvedMove> {
-	const { moves, master } = EXTERNAL_ARTS[artId];
-	const resolve = (slot: MoveSlot): ResolvedMove => ({
-		...MOVES[moves[slot]],
-		masteryPercent: stage >= 1 ? ADEPT_DAMAGE_PERCENT : 100,
-		qiReturnPercent: 0,
-		...(stage === 2 && master.moves[slot])
-	});
+	const art = EXTERNAL_ARTS[artId];
+	const effects = reachedEffects(art, level);
+	const resolve = (slot: MoveSlot): ResolvedMove =>
+		Object.assign(
+			{
+				...MOVES[art.moves[slot]],
+				masteryPercent: levelDefinition(level).damagePercent,
+				qiReturnPercent: 0
+			},
+			...effects.map(({ moves }) => moves[slot])
+		);
 	return {
 		basic: resolve('basic'),
 		technique: resolve('technique'),
@@ -46,33 +56,37 @@ export function resolveArtMoves(
 	};
 }
 
-/** What an internal art gives at this stage. */
-export function resolveArtNumbers(artId: InternalArtId, stage: MasteryStage): InternalArtNumbers {
-	const { maxQi, qiRegen, gatherBonus, damageTakenPercent, moveBonus, master } =
-		INTERNAL_ARTS[artId];
-	const adept = stage >= 1 ? ADEPT_INTERNAL_BONUS : { maxQi: 0, qiRegen: 0 };
-	const bonus = stage === 2 ? master.bonus : {};
-	return {
-		maxQi: maxQi + adept.maxQi,
-		qiRegen: qiRegen + adept.qiRegen + (bonus.qiRegen ?? 0),
-		gatherBonus: gatherBonus + (bonus.gatherBonus ?? 0),
-		damageTakenPercent: damageTakenPercent + (bonus.damageTakenPercent ?? 0),
-		moveBonus,
-		rearHitsAsSide: bonus.rearHitsAsSide ?? false
+/** What an internal art gives at this level. */
+export function resolveArtNumbers(artId: InternalArtId, level: MasteryLevel): InternalArtNumbers {
+	const art = INTERNAL_ARTS[artId];
+	const { maxQi, qiRegen } = levelDefinition(level);
+	const numbers = {
+		maxQi: art.maxQi + maxQi,
+		qiRegen: art.qiRegen + qiRegen,
+		gatherBonus: art.gatherBonus,
+		damageTakenPercent: art.damageTakenPercent,
+		moveBonus: art.moveBonus,
+		rearHitsAsSide: false
 	};
+	for (const { bonus } of reachedEffects(art, level)) {
+		numbers.qiRegen += bonus.qiRegen ?? 0;
+		numbers.gatherBonus += bonus.gatherBonus ?? 0;
+		numbers.damageTakenPercent += bonus.damageTakenPercent ?? 0;
+		numbers.moveBonus += bonus.moveBonus ?? 0;
+		numbers.rearHitsAsSide ||= bonus.rearHitsAsSide ?? false;
+	}
+	return numbers;
 }
 
-/** Save-boundary parser: catalog arts at Adept or Master; anything else is refused. */
+/** Save-boundary parser: catalog arts at one of the ten levels; anything else is refused. */
 export function parseArtMastery(raw: unknown): ArtMastery | null {
 	if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
 		return null;
 	}
 	const valid = Object.entries(raw).every(
-		([artId, stage]) =>
+		([artId, level]) =>
 			(Object.hasOwn(EXTERNAL_ARTS, artId) || Object.hasOwn(INTERNAL_ARTS, artId)) &&
-			Number.isInteger(stage) &&
-			stage >= 1 &&
-			stage < MASTERY_STAGES.length
+			MASTERY_LEVELS.some((definition) => definition.level === level)
 	);
 	return valid ? ({ ...raw } as ArtMastery) : null;
 }

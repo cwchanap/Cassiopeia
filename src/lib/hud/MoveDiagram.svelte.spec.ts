@@ -152,15 +152,15 @@ describe('MoveDiagram', () => {
 		}
 	});
 
-	it('dashes the cell the next stage adds, in cinnabar and not as a hit', async () => {
-		const { view, host } = mount('piercing_thrust', { mastery: { sect_sword_form: 1 } });
+	it('dashes the cell the next milestone adds, in cinnabar and not as a hit', async () => {
+		const { view, host } = mount('piercing_thrust', { mastery: { sect_sword_form: 4 } });
 		try {
 			const added = host.querySelector<HTMLElement>('[data-mark="added"]')!;
 			expect(added.dataset.cell).toBe('2,1');
 			expect(getComputedStyle(added).borderStyle).toBe('dashed');
 			expect(getComputedStyle(added).borderTopColor).toBe('rgb(168, 44, 34)');
 			expect(getComputedStyle(added).backgroundColor).not.toBe('rgb(168, 44, 34)');
-			expect(captionText(host)).toContain('The next stage also reaches 3 cells north of you.');
+			expect(captionText(host)).toContain('The next milestone also reaches 3 cells north of you.');
 		} finally {
 			await view.unmount();
 			host.remove();

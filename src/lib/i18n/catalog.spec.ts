@@ -84,7 +84,7 @@ const AUTHORED = authoredText([
 	battle.MOVES,
 	battle.INTERNAL_ARTS,
 	battle.MERIDIANS,
-	battle.MASTERY_STAGES,
+	battle.MASTERY_LEVELS,
 	labels.WEAPON_LABELS,
 	labels.ITEM_ART,
 	worldLayout.regions.map(({ name }) => ({ name }))

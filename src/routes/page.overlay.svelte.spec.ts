@@ -32,7 +32,7 @@ vi.mock('$lib/game/runtime/createGameRuntime', () => ({
 			inspectArt: (artId) => holder.calls.push(`inspectArt:${artId}`),
 			openPoint: (discipleId, meridianId, point) =>
 				holder.calls.push(`openPoint:${discipleId}:${meridianId}:${point}`),
-			raiseArt: (artId, stage) => holder.calls.push(`raiseArt:${artId}:${stage}`),
+			raiseArt: (artId, level) => holder.calls.push(`raiseArt:${artId}:${level}`),
 			resetPoints: (discipleId) => holder.calls.push(`resetPoints:${discipleId}`),
 			equipItem: () => {},
 			assignQuickSlot: () => {}
@@ -225,11 +225,11 @@ describe('village overlay modal', () => {
 	it('sends a raised art through the runtime', async () => {
 		const view = render(Page);
 		try {
-			publishOverlay('arts', { cultivation: 40, seenArtIds: ['sect_sword_form'] });
+			publishOverlay('arts', { cultivation: 10, seenArtIds: ['sect_sword_form'] });
 			await page.getByTestId('arts-library-sect_sword_form').click();
 			await page.getByTestId('arts-raise').click();
 
-			expect(holder.calls).toEqual(['inspectArt:sect_sword_form', 'raiseArt:sect_sword_form:1']);
+			expect(holder.calls).toEqual(['inspectArt:sect_sword_form', 'raiseArt:sect_sword_form:2']);
 		} finally {
 			await view.unmount();
 		}
@@ -365,18 +365,22 @@ describe('village overlay modal', () => {
 			setLocale(locale);
 			const state = createInitialGameState();
 			state.overlay = 'arts';
-			state.artMastery = { sect_sword_form: 1 };
+			state.artMastery = { sect_sword_form: 4 };
 			holder.publish!(toHudSnapshot(state));
 			await expect.element(page.getByTestId('arts-preview')).toBeInTheDocument();
 			const detail = page.getByTestId('arts-preview').element();
 			// The Japanese font has wider numbers, and it only loads once its text is on the page.
 			detail.getBoundingClientRect();
 			await document.fonts.ready;
-			for (const selector of ['.stage-seal', '.move-diagram-board', '.move-card']) {
+			for (const [selector, count] of [
+				['.levels .level-seal, .levels .level-dot', 10],
+				['.move-diagram-board', 3],
+				['.move-card', 3]
+			] as const) {
 				const boxes = [...detail.querySelectorAll(selector)].map((element) =>
 					element.getBoundingClientRect()
 				);
-				expect(boxes).toHaveLength(3);
+				expect(boxes).toHaveLength(count);
 				for (const [index, box] of boxes.entries()) {
 					const left = index === 0 ? detail.getBoundingClientRect().left : boxes[index - 1].right;
 					expect(box.left, `${selector} ${index}`).toBeGreaterThan(left);
@@ -405,7 +409,7 @@ describe('village overlay modal', () => {
 				setLocale(locale);
 				publishOverlay('arts', {
 					roster: cloneRoster(FULL_ROSTER),
-					artMastery: { flying_locust_stones: 1, willow_darts: 1, cotton_palm: 1 }
+					artMastery: { flying_locust_stones: 4, willow_darts: 9, cotton_palm: 6 }
 				});
 				const sheet = page.getByTestId('arts-sheet');
 				await expect.element(sheet).toBeInTheDocument();

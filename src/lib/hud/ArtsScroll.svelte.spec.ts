@@ -611,30 +611,53 @@ describe('ArtsScroll mastery', () => {
 
 	const byId = (host: HTMLElement, id: string) =>
 		host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
-	const stages = (host: HTMLElement) =>
-		[...host.querySelectorAll<HTMLElement>('[data-testid="arts-preview"] .stage')].map(
-			(stage) => `${stage.dataset.status}: ${text(stage)}`
+	const levels = (host: HTMLElement) =>
+		[...host.querySelectorAll<HTMLElement>('[data-testid="arts-preview"] .level')].map(
+			(level) => `${level.dataset.status}: ${text(level)}`
 		);
 
-	it('shows the three stages of the selected art and raises it for its cost', async () => {
-		const { view, host, onRaiseArt } = mount(artsSnapshot({ cultivation: 40 }));
+	it('shows the ten levels of the selected art and raises it for its cost', async () => {
+		const { view, host, onRaiseArt } = mount(
+			artsSnapshot({ cultivation: 30, mastery: { sect_sword_form: 5 } })
+		);
 		try {
 			await userEvent.click(byId(host, 'arts-library-sect_sword_form'));
-			expect(stages(host)).toEqual([
-				'reached: 入门 Novice Novice Reached All three moves, as written in the manual',
-				'next: 小成 Adept Adept Next, 40 Every move deals 10% more damage',
-				'locked: 大成 Master Master Later, 100 Piercing Thrust reaches a third cell'
+			expect(levels(host)).toEqual([
+				'reached: 入门 Novice Level 1 Novice Reached All three moves, as written in the manual',
+				'reached: 2 Level 2 Reached Damage +3%',
+				'reached: 3 Level 3 Reached Damage +3%',
+				'reached: 小成 Adept Level 4 Adept Reached Damage +4% Every move deals 10% more damage',
+				'reached: 5 Level 5 Reached Damage +2%',
+				'next: 6 Level 6 Next, 30 Damage +2%',
+				'locked: 大成 Master Level 7 Master Later, 40 Damage +2% Piercing Thrust reaches a third cell',
+				'locked: 8 Level 8 Later, 50 Damage +2%',
+				'locked: 9 Level 9 Later, 60 Damage +2%',
+				'locked: 圆满 Perfected Level 10 Perfected Later, 80 Damage +2% Sword Cut reaches a second cell'
 			]);
-			// What Adept changes is damage, so no cell is marked.
-			expect(host.querySelector('[data-mark="added"]')).toBeNull();
-			expect(text(byId(host, 'arts-next-gain'))).toBe('Every move deals 10% more damage');
+			expect(text(byId(host, 'arts-next-gain'))).toBe('6 Damage +2%');
+			expect(text(byId(host, 'arts-next-milestone'))).toBe(
+				'大成 Master Piercing Thrust reaches a third cell'
+			);
 
-			expect(text(byId(host, 'arts-raise'))).toBe('Raise 修 40');
-			expect(byId(host, 'arts-raise').getAttribute('aria-label')).toBe('Raise to Adept for 40');
+			expect(text(byId(host, 'arts-raise'))).toBe('Raise 修 30');
+			expect(byId(host, 'arts-raise').getAttribute('aria-label')).toBe('Raise to level 6 for 30');
 			await userEvent.click(byId(host, 'arts-raise'));
-			expect(onRaiseArt).toHaveBeenCalledExactlyOnceWith('sect_sword_form', 1);
-			// Focus leaves the button, so a held Enter cannot buy the stage after it unseen.
+			expect(onRaiseArt).toHaveBeenCalledExactlyOnceWith('sect_sword_form', 6);
+			// Focus leaves the button, so a held Enter cannot buy the level after it unseen.
 			expect(document.activeElement).toBe(byId(host, 'arts-library-sect_sword_form'));
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it('marks no cell on the way to Adept, which only raises numbers', async () => {
+		const { view, host } = mount(artsSnapshot());
+		try {
+			expect(host.querySelector('[data-mark="added"]')).toBeNull();
+			expect(text(byId(host, 'arts-next-milestone'))).toBe(
+				'小成 Adept Every move deals 10% more damage'
+			);
 		} finally {
 			await view.unmount();
 			host.remove();
@@ -652,8 +675,8 @@ describe('ArtsScroll mastery', () => {
 
 			byId(host, 'arts-raise').focus();
 			await userEvent.keyboard('{Enter}');
-			expect(onRaiseArt).toHaveBeenCalledExactlyOnceWith('iron_body', 1);
-			// Focus leaves the button, so holding Enter cannot buy the stage after it.
+			expect(onRaiseArt).toHaveBeenCalledExactlyOnceWith('iron_body', 2);
+			// Focus leaves the button, so holding Enter cannot buy the level after it.
 			expect(document.activeElement).toBe(byId(host, 'arts-library-iron_body'));
 		} finally {
 			await view.unmount();
@@ -661,12 +684,12 @@ describe('ArtsScroll mastery', () => {
 		}
 	});
 
-	it('does not buy the next stage with the second half of a double click', async () => {
+	it('does not buy the level after with the second half of a double click', async () => {
 		const { view, host, onRaiseArt } = mount(artsSnapshot({ cultivation: 140 }));
 		try {
 			await userEvent.click(byId(host, 'arts-library-sect_breathing'));
 			await userEvent.dblClick(byId(host, 'arts-raise'));
-			expect(onRaiseArt).toHaveBeenCalledExactlyOnceWith('sect_breathing', 1);
+			expect(onRaiseArt).toHaveBeenCalledExactlyOnceWith('sect_breathing', 2);
 		} finally {
 			await view.unmount();
 			host.remove();
@@ -675,7 +698,7 @@ describe('ArtsScroll mastery', () => {
 
 	it('marks the cell that Master adds and names what it gives', async () => {
 		const { view, host } = mount(
-			artsSnapshot({ cultivation: 100, mastery: { sect_sword_form: 1 } })
+			artsSnapshot({ cultivation: 100, mastery: { sect_sword_form: 6 } })
 		);
 		try {
 			await userEvent.click(byId(host, 'arts-library-sect_sword_form'));
@@ -683,8 +706,12 @@ describe('ArtsScroll mastery', () => {
 				'[data-testid="arts-preview"] [data-testid="arts-move-piercing_thrust"]'
 			)!;
 			expect(thrust.querySelectorAll('[data-mark="added"]')).toHaveLength(1);
-			expect(thrust.textContent).toContain('17 base damage +10%');
-			expect(text(byId(host, 'arts-next-gain'))).toBe('Piercing Thrust reaches a third cell');
+			expect(thrust.textContent).toContain('17 base damage +14%');
+			expect(text(thrust.querySelector('[data-stat="baseDamage"]'))).toContain('+14%');
+			expect(text(byId(host, 'arts-next-gain'))).toBe('7 Damage +2%');
+			expect(text(byId(host, 'arts-next-milestone'))).toContain(
+				'Piercing Thrust reaches a third cell'
+			);
 		} finally {
 			await view.unmount();
 			host.remove();
@@ -693,18 +720,18 @@ describe('ArtsScroll mastery', () => {
 
 	it('lets a Raise the sect cannot pay for take focus and explain itself', async () => {
 		const { view, host, onRaiseArt } = mount(
-			artsSnapshot({ cultivation: 50, mastery: { sect_sword_form: 1 } })
+			artsSnapshot({ cultivation: 39, mastery: { sect_sword_form: 6 } })
 		);
 		try {
 			const raise = byId(host, 'arts-raise');
 			expect(raise.getAttribute('aria-disabled')).toBe('true');
-			expect(raise.title).toBe('Master needs 100, the sect has 50');
+			expect(raise.title).toBe('Level 7 needs 40, the sect has 39');
 
 			raise.focus();
 			expect(document.activeElement).toBe(raise);
 			// The simulation refuses the command and shows the reason, so nothing moves here.
 			await userEvent.keyboard('{Enter}');
-			expect(onRaiseArt).toHaveBeenCalledExactlyOnceWith('sect_sword_form', 2);
+			expect(onRaiseArt).toHaveBeenCalledExactlyOnceWith('sect_sword_form', 7);
 			expect(document.activeElement).toBe(raise);
 		} finally {
 			await view.unmount();
@@ -714,7 +741,7 @@ describe('ArtsScroll mastery', () => {
 
 	it('shows on the move cards what Master Cotton Palm gives back', async () => {
 		const { view, host } = mount(
-			artsSnapshot({ roster: FULL_ROSTER, mastery: { cotton_palm: 2 } })
+			artsSnapshot({ roster: FULL_ROSTER, mastery: { cotton_palm: 7 } })
 		);
 		try {
 			await userEvent.click(byId(host, 'arts-library-cotton_palm'));
@@ -729,16 +756,19 @@ describe('ArtsScroll mastery', () => {
 		}
 	});
 
-	it('offers nothing more once an art is at Master, and says what Master gives', async () => {
+	it('offers nothing more once an art is Perfected, and says what that gives', async () => {
 		const { view, host } = mount(
-			artsSnapshot({ cultivation: 500, mastery: { sect_breathing: 2 } })
+			artsSnapshot({ cultivation: 500, mastery: { sect_breathing: 10 } })
 		);
 		try {
 			await userEvent.click(byId(host, 'arts-library-sect_breathing'));
-			expect(stages(host).every((stage) => stage.startsWith('reached: '))).toBe(true);
+			expect(levels(host).every((level) => level.startsWith('reached: '))).toBe(true);
 			expect(byId(host, 'arts-raise')).toBeNull();
 			expect(byId(host, 'arts-next-gain')).toBeNull();
-			expect(text(byId(host, 'arts-master-gain'))).toContain('Gather restores 10 more qi');
+			expect(byId(host, 'arts-next-milestone')).toBeNull();
+			expect(text(byId(host, 'arts-last-milestone'))).toBe(
+				'圆满 Perfected Qi regen rises by 4 more'
+			);
 		} finally {
 			await view.unmount();
 			host.remove();
@@ -753,28 +783,29 @@ describe('ArtsScroll mastery', () => {
 			await userEvent.click(byId(host, 'arts-library-cotton_palm'));
 			expect(byId(host, 'arts-equip')).toBeNull();
 			await userEvent.click(byId(host, 'arts-raise'));
-			expect(onRaiseArt).toHaveBeenCalledExactlyOnceWith('cotton_palm', 1);
+			expect(onRaiseArt).toHaveBeenCalledExactlyOnceWith('cotton_palm', 2);
 		} finally {
 			await view.unmount();
 			host.remove();
 		}
 	});
 
-	it("shows every art's stage in the library, with raised arts in green", async () => {
+	it("shows every art's level in the library and the slots, with raised arts in green", async () => {
 		const { view, host } = mount(
-			artsSnapshot({ mastery: { sect_sword_form: 1, sect_breathing: 2 } })
+			artsSnapshot({ mastery: { sect_sword_form: 5, sect_breathing: 10 } })
 		);
 		try {
-			const stage = (artId: string) =>
-				byId(host, `arts-library-${artId}`).querySelector<HTMLElement>('.stage-mark')!;
-			expect(text(stage('sect_sword_form'))).toBe('小成 Adept');
-			expect(text(stage('sect_breathing'))).toBe('大成 Master');
-			expect(text(stage('pine_wind_sword'))).toBe('入门 Novice');
-			const colour = (artId: string) => getComputedStyle(stage(artId)).color;
+			const mark = (id: string) => byId(host, id).querySelector<HTMLElement>('.level-mark')!;
+			expect(text(mark('arts-library-sect_sword_form'))).toBe('5 小成 Level 5 Adept');
+			expect(text(mark('arts-library-sect_breathing'))).toBe('10 圆满 Level 10 Perfected');
+			expect(text(mark('arts-library-pine_wind_sword'))).toBe('1 入门 Level 1 Novice');
+			expect(text(mark('arts-external-card'))).toBe('5 小成 Level 5 Adept');
+			expect(text(mark('arts-internal-card'))).toBe('10 圆满 Level 10 Perfected');
+			const colour = (artId: string) => getComputedStyle(mark(`arts-library-${artId}`)).color;
 			expect(colour('sect_sword_form')).toBe(colour('sect_breathing'));
 			expect(colour('sect_sword_form')).not.toBe(colour('pine_wind_sword'));
-			expect(host.querySelector<HTMLElement>('.stages')!.title).toBe(
-				'Mastery belongs to the sect. Anyone who equips the art fights at its current stage.'
+			expect(host.querySelector<HTMLElement>('.levels')!.title).toBe(
+				'Mastery belongs to the sect. Anyone who equips the art fights at its current level.'
 			);
 		} finally {
 			await view.unmount();

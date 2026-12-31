@@ -176,15 +176,18 @@ export const UI: Catalog = {
 	'Inspected {art}': { zh: '已查看{art}', ja: '{art}を調べた' },
 
 	// Arts scroll
-	'Mastery stages': { zh: '武學分階', ja: '武術の段階' },
+	'Mastery levels': { zh: '武學十重', ja: '武術の十段階' },
+	'Level {level}': { zh: '第 {level} 重', ja: '第 {level} 段階' },
 	Reached: { zh: '已達', ja: '到達' },
-	'Next, {cost}': { zh: '下一階，{cost}', ja: '次、{cost}' },
+	'Next, {cost}': { zh: '下一重，{cost}', ja: '次、{cost}' },
 	'Later, {cost}': { zh: '其後，{cost}', ja: 'その後、{cost}' },
 	'All three moves, as written in the manual': {
 		zh: '三招照秘笈所載',
 		ja: '三つの技、秘伝書のとおり'
 	},
 	'The breathing, as written in the manual': { zh: '吐納照秘笈所載', ja: '呼吸法、秘伝書のとおり' },
+	'Damage +{percent}%': { zh: '傷害 +{percent}%', ja: 'ダメージ +{percent}%' },
+	'Max qi +{maxQi}': { zh: '真氣上限 +{maxQi}', ja: '真気上限 +{maxQi}' },
 	'Every move deals {percent}% more damage': {
 		zh: '每招傷害增加 {percent}%',
 		ja: 'すべての技のダメージ +{percent}%'
@@ -193,35 +196,42 @@ export const UI: Catalog = {
 		zh: '真氣上限 +{maxQi}，真氣回復 +{qiRegen}',
 		ja: '真気上限 +{maxQi}、真気回復 +{qiRegen}'
 	},
-	'Raise to {stage} for {cost}': {
-		zh: '以 {cost} 修為升至{stage}',
-		ja: '修為 {cost} で{stage}へ上げる'
+	'Raise to level {level} for {cost}': {
+		zh: '以 {cost} 修為升至第 {level} 重',
+		ja: '修為 {cost} で第 {level} 段階へ上げる'
 	},
-	'{stage} needs {cost}, the sect has {amount}': {
-		zh: '{stage}需要 {cost}，門派現有 {amount}',
-		ja: '{stage}には {cost} 必要、門派の修為は {amount}'
+	'Level {level} needs {cost}, the sect has {amount}': {
+		zh: '第 {level} 重需要 {cost}，門派現有 {amount}',
+		ja: '第 {level} 段階には {cost} 必要、門派の修為は {amount}'
 	},
-	'Mastery belongs to the sect. Anyone who equips the art fights at its current stage.': {
-		zh: '武學分階歸全門派所有，誰裝備這門武學，就以目前的階段出戰。',
+	'Mastery belongs to the sect. Anyone who equips the art fights at its current level.': {
+		zh: '武學造詣歸全門派所有，誰裝備這門武學，就以目前的重數出戰。',
 		ja: '武術の段階は門派のもの。その武術を装備した者は誰でも今の段階で戦う。'
 	},
-	'The next stage also reaches {offset} north of you.': {
-		zh: '下一階還會打到你北方{offset}處。',
-		ja: '次の段階では北に{offset}の所にも届く。'
+	'The next milestone also reaches {offset} north of you.': {
+		zh: '下一個境界還會打到你北方{offset}處。',
+		ja: '次の節目では北に{offset}の所にも届く。'
 	},
 	'Cannot raise arts right now': { zh: '現在不能提升武學', ja: '今は武術の段階を上げられない' },
-	'{art} is already at {stage}': { zh: '{art}已是{stage}', ja: '{art}はすでに{stage}' },
-	'Raise {art} to {stage} first': {
-		zh: '請先將{art}升至{stage}',
-		ja: '先に{art}を{stage}へ上げてください'
+	'{art} is already at level {level}': {
+		zh: '{art}已是第 {level} 重',
+		ja: '{art}はすでに第 {level} 段階'
 	},
-	'{stage} needs {cost} cultivation': {
-		zh: '{stage}需要 {cost} 修為',
-		ja: '{stage}には修為が {cost} 必要'
+	'Raise {art} to level {level} first': {
+		zh: '請先將{art}升至第 {level} 重',
+		ja: '先に{art}を第 {level} 段階へ上げてください'
 	},
-	'The sect raised {art} to {stage}': {
-		zh: '門派的{art}升至{stage}',
-		ja: '門派の{art}が{stage}に上がった'
+	'Level {level} needs {cost} cultivation': {
+		zh: '第 {level} 重需要 {cost} 修為',
+		ja: '第 {level} 段階には修為が {cost} 必要'
+	},
+	'The sect raised {art} to level {level}': {
+		zh: '門派的{art}升至第 {level} 重',
+		ja: '門派の{art}が第 {level} 段階に上がった'
+	},
+	'The sect raised {art} to level {level}, {milestone}': {
+		zh: '門派的{art}升至第 {level} 重，已達{milestone}',
+		ja: '門派の{art}が第 {level} 段階、{milestone}に達した'
 	},
 	'{amount} base damage +{percent}%, actual varies with combat modifiers': {
 		zh: '基本傷害 {amount} +{percent}%，實際數值隨戰況增減',

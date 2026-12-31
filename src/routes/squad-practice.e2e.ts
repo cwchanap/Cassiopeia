@@ -24,7 +24,7 @@ import {
 	waitAssetsSettled
 } from './journeyHelpers';
 
-// The one dedicated full-browser five-discipline victory. It seeds a valid v5 completed-quest
+// The one dedicated full-browser five-discipline victory. It seeds a valid v6 completed-quest
 // save only to skip the first-day journey, then deploys, fights and wins through public DOM and
 // keyboard input with the authored stepGame tactic. Software WebGL needs the whole budget.
 const PRACTICE_TEST_TIMEOUT = 900_000;
@@ -115,7 +115,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 		// the game deleted during victory or Return. Only the first navigation seeds.
 		if (sessionStorage.getItem('squad-practice-seeded') === '1') return;
 		sessionStorage.setItem('squad-practice-seeded', '1');
-		localStorage.setItem('cassiopeia.gameProgress.v5', JSON.stringify(seed));
+		localStorage.setItem('cassiopeia.gameProgress.v6', JSON.stringify(seed));
 	}, progress);
 	await page.goto('/');
 
@@ -715,7 +715,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	// The game itself must have persisted the roster, quest and first-win claim before the reload;
 	// the one-shot fixture is already spent, so a missing or rewritten save is a real failure.
 	const earned = await page.evaluate(() =>
-		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v5') ?? 'null')
+		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v6') ?? 'null')
 	);
 	expect(earned?.roster).toEqual(rosterSeed);
 	expect(earned?.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });
@@ -733,7 +733,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	await expect(deployment).toHaveCount(0);
 	await expect(battleHud).toHaveCount(0);
 	const saved = await page.evaluate(() =>
-		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v5') ?? 'null')
+		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v6') ?? 'null')
 	);
 	expect(saved?.roster).toEqual(rosterSeed);
 	expect(saved?.quest).toEqual({ stepIndex: QUEST_STEPS.length, stepProgress: 0 });

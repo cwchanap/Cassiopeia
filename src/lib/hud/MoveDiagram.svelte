@@ -96,7 +96,9 @@
 		const next =
 			added.length === 0
 				? ''
-				: t('The next stage also reaches {offset} north of you.', { offset: offsetText(added) });
+				: t('The next milestone also reaches {offset} north of you.', {
+						offset: offsetText(added)
+					});
 		return [target, muted, next].filter(Boolean);
 	});
 

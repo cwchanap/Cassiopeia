@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ENCOUNTERS, MASTERY_STAGES, MERIDIANS } from '$lib/game/simulation/battle';
+import { ENCOUNTERS, MASTERY_LEVELS, MERIDIANS } from '$lib/game/simulation/battle';
 import { QUEST_LINES, QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import worldLayout from '$lib/game/world-layout.json';
 import {
@@ -120,8 +120,8 @@ describe('wuxia hanzi font subset', () => {
 		}
 	});
 
-	it('covers every mastery stage', () => {
-		for (const ch of MASTERY_STAGES.flatMap(({ hanzi }) => cjkChars(hanzi))) {
+	it('covers every mastery milestone', () => {
+		for (const ch of MASTERY_LEVELS.flatMap(({ milestone }) => cjkChars(milestone?.hanzi ?? ''))) {
 			expect(manifest, `manifest missing ${ch}`).toContain(ch);
 			expect(coverage.has(ch), `subset font missing ${ch}`).toBe(true);
 		}

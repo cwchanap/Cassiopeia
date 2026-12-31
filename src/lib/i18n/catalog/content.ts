@@ -252,9 +252,11 @@ export const CONTENT: Catalog = {
 	Novice: { zh: '入門', ja: '入門' },
 	Adept: { zh: '小成', ja: '小成' },
 	Master: { zh: '大成', ja: '大成' },
+	Perfected: { zh: '圓滿', ja: '円満' },
 	入门: { zh: '入門', ja: '入門' },
 	小成: { zh: '小成', ja: '小成' },
 	大成: { zh: '大成', ja: '大成' },
+	圆满: { zh: '圓滿', ja: '円満' },
 	'Piercing Thrust reaches a third cell': {
 		zh: '穿刺可及第三格',
 		ja: '貫き突きが三マス目まで届く'
@@ -284,7 +286,7 @@ export const CONTENT: Catalog = {
 	'Iron Palm also ignores Guard': { zh: '鐵掌也無視防禦', ja: '鉄掌も防御を無視する' },
 	'Half of the qi it drains comes to the attacker': {
 		zh: '所化真氣有一半歸自己',
-		ja: '奪った真気の半分が自分に入る'
+		ja: '奪った真気の半分を得る'
 	},
 	'Lift the Curtain reaches a third cell': { zh: '挑簾可及第三格', ja: '簾上げが三マス目まで届く' },
 	'Tail Sweep costs 28 qi, not 38': {
@@ -300,6 +302,43 @@ export const CONTENT: Catalog = {
 		ja: '背面攻撃を側面攻撃として受ける'
 	},
 	'Qi regen rises by 6 more': { zh: '真氣回復再 +6', ja: '真気回復がさらに +6' },
+	'Sword Cut reaches a second cell': { zh: '斬劍可及第二格', ja: '斬りが二マス目まで届く' },
+	'Roar of the Pines reaches a third cell': {
+		zh: '萬壑松濤可及第三格',
+		ja: '万壑松濤が三マス目まで届く'
+	},
+	'Cut the Stream costs 12 qi, not 22': {
+		zh: '斷水耗 12 真氣，原為 22',
+		ja: '断水の消費真気が 22 から 12 に'
+	},
+	'Sweep the Field costs 35 qi, not 50': {
+		zh: '橫掃千軍耗 35 真氣，原為 50',
+		ja: '横掃千軍の消費真気が 50 から 35 に'
+	},
+	'Falling Willow also ignores Guard': { zh: '落柳也無視防禦', ja: '落柳も防御を無視する' },
+	'String of Stones reaches range 4, not 3': {
+		zh: '連珠射程由 3 格增為 4 格',
+		ja: '連珠の射程が 3 から 4 に'
+	},
+	'Whirling Staff also ignores Guard': { zh: '旋風棍也無視防禦', ja: '旋風棍も防御を無視する' },
+	'Face the Wind reaches a third cell': { zh: '迎風可及第三格', ja: '迎風が三マス目まで届く' },
+	'Stone Breaker costs 25 qi, not 35': {
+		zh: '碎石耗 25 真氣，原為 35',
+		ja: '石砕きの消費真気が 35 から 25 に'
+	},
+	'All of the qi it drains comes to the attacker': {
+		zh: '所化真氣全數歸自己',
+		ja: '奪った真気をすべて得る'
+	},
+	'Long Drive reaches a fourth cell': { zh: '長驅可及第四格', ja: '長駆が四マス目まで届く' },
+	'Probe the Sea reaches a second cell': { zh: '探海可及第二格', ja: '探海が二マス目まで届く' },
+	'Qi regen rises by 4 more': { zh: '真氣回復再 +4', ja: '真気回復がさらに +4' },
+	'Take 65% of the damage, not 70%': {
+		zh: '所受傷害由 70% 降為 65%',
+		ja: '被ダメージが 70% から 65% に'
+	},
+	'Move one more cell': { zh: '移動再 +1 格', ja: '移動がさらに +1' },
+	'Gather restores 15 more qi': { zh: '聚氣多回復 15 真氣', ja: '練気の回復 +15' },
 
 	// Meridians and acupoints
 	Conception: { zh: '任脈', ja: '任脈' },
