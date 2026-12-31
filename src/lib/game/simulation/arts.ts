@@ -204,17 +204,14 @@ function internalGain({ level, maxQi, qiRegen }: MasteryLevelDefinition): Messag
 		return 'The breathing, as written in the manual';
 	}
 	const before = MASTERY_LEVELS[level - 2];
-	return qiText(maxQi - before.maxQi, qiRegen - before.qiRegen);
+	const gain = { maxQi: maxQi - before.maxQi, qiRegen: qiRegen - before.qiRegen };
+	return gain.qiRegen === 0
+		? msg('Max qi +{maxQi}', { maxQi: gain.maxQi })
+		: msg('Max qi +{maxQi}, qi regen +{qiRegen}', gain);
 }
 
 function internalTotal({ maxQi, qiRegen }: MasteryLevelDefinition): Message {
-	return qiText(maxQi, qiRegen);
-}
-
-function qiText(maxQi: number, qiRegen: number): Message {
-	return qiRegen === 0
-		? msg('Max qi +{maxQi}', { maxQi })
-		: msg('Max qi +{maxQi}, qi regen +{qiRegen}', { maxQi, qiRegen });
+	return msg('Max qi +{maxQi} and qi regen +{qiRegen} in all', { maxQi, qiRegen });
 }
 
 /** What each level adds, and at a milestone the art's own effect, or the total without one. */

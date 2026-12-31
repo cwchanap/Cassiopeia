@@ -70,8 +70,8 @@ async function attachHudShot(
 	await testInfo.attach(name, { path: shotPath, contentType: 'image/png' });
 }
 
-/** One-shot v5 seed across reloads; the sessionStorage guard keeps the saved progress authoritative. */
-async function seedV5(page: Page, progress: unknown): Promise<void> {
+/** One-shot v6 seed across reloads; the sessionStorage guard keeps the saved progress authoritative. */
+async function seedV6(page: Page, progress: unknown): Promise<void> {
 	await page.addInitScript(
 		(seed) => {
 			// Only the first navigation seeds: a reload must read back the game's own writes.
@@ -288,7 +288,7 @@ test('recruits Lan for Auntie Qin and keeps her through a reload', async ({ page
 		artMastery: {},
 		firstWinsClaimed: []
 	};
-	await seedV5(page, progress);
+	await seedV6(page, progress);
 	await page.goto('/');
 	await boot(page);
 
@@ -401,7 +401,7 @@ test('recruits Lan for Auntie Qin and keeps her through a reload', async ({ page
 	await expect(chip).toContainText('Two Against Two');
 	await expect(page.getByTestId('open-quests')).toContainText('Bandits at the Gate');
 
-	// Reload without reseeding: the v5 save keeps Lan, the closed Lan line and the same scroll.
+	// Reload without reseeding: the v6 save keeps Lan, the closed Lan line and the same scroll.
 	await page.reload();
 	await boot(page);
 	await expect(chip).toContainText('Two Against Two');
@@ -441,7 +441,7 @@ test('opens the Bandits at the Gate deployment on the bamboo shrine grove', asyn
 		artMastery: {},
 		firstWinsClaimed: []
 	};
-	await seedV5(page, progress);
+	await seedV6(page, progress);
 	await page.goto('/');
 	const pacer = await boot(page);
 	await expect(page.locator('canvas.wuxia-canvas')).toHaveAttribute('data-characters', 'ready');
@@ -654,7 +654,7 @@ test("tracks Mei's errand in the village and captures her post, the next dart an
 		artMastery: {},
 		firstWinsClaimed: []
 	};
-	await seedV5(page, progress);
+	await seedV6(page, progress);
 	await page.goto('/');
 	await boot(page);
 

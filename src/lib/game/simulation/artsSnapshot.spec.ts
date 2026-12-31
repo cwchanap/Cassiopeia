@@ -208,7 +208,7 @@ describe('hud arts snapshot', () => {
 			'1 | 0 | reached | The breathing, as written in the manual | Novice',
 			'2 | 10 | reached | Max qi +3',
 			'3 | 15 | reached | Max qi +3',
-			'4 | 20 | reached | Max qi +4, qi regen +2 | Adept | Max qi +10, qi regen +2',
+			'4 | 20 | reached | Max qi +4, qi regen +2 | Adept | Max qi +10 and qi regen +2 in all',
 			'5 | 25 | reached | Max qi +2',
 			'6 | 30 | reached | Max qi +2',
 			'7 | 40 | reached | Max qi +2 | Master | Take 70% of the damage, not 80%',

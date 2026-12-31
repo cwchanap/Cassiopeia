@@ -351,11 +351,14 @@ describe('Perfected external art', () => {
 		expect(guarded(10)).toEqual([100]);
 	});
 
-	it('returns all of the qi Cotton Palm drains', () => {
+	it.each([
+		['silk_winding', 100],
+		['melting_snow', 75]
+	] as const)('returns all of the qi Cotton Palm drains with %s', (moveId, qiLeft) => {
 		const state = duel({ hero: withArt('cotton_palm', 10) });
-		const { hero, hits } = strike(state, 'silk_winding')!;
+		const { hero, hits } = strike(state, moveId)!;
 		expect(hits[0]).toMatchObject({ qiBefore: 100, qiAfter: 80, qiReturned: 20 });
-		expect(hero.qi).toBe(100);
+		expect(hero.qi).toBe(qiLeft);
 	});
 
 	it.each([
