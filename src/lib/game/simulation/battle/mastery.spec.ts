@@ -116,15 +116,15 @@ describe('mastery levels', () => {
 			])
 		).toEqual([
 			[1, 0, 100, 0, 0, 'Novice 入门'],
-			[2, 10, 103, 3, 0, null],
-			[3, 15, 106, 6, 0, null],
-			[4, 20, 110, 10, 2, 'Adept 小成'],
-			[5, 25, 112, 12, 2, null],
-			[6, 30, 114, 14, 2, null],
-			[7, 40, 116, 16, 2, 'Master 大成'],
-			[8, 50, 118, 18, 2, null],
-			[9, 60, 120, 20, 2, null],
-			[10, 80, 122, 22, 2, 'Perfected 圆满']
+			[2, 10, 105, 3, 0, null],
+			[3, 15, 110, 6, 0, null],
+			[4, 20, 115, 10, 2, 'Adept 小成'],
+			[5, 25, 120, 12, 2, null],
+			[6, 30, 125, 14, 2, null],
+			[7, 40, 130, 16, 2, 'Master 大成'],
+			[8, 50, 135, 18, 2, null],
+			[9, 60, 140, 20, 2, null],
+			[10, 80, 145, 22, 2, 'Perfected 圆满']
 		]);
 	});
 
@@ -186,19 +186,19 @@ describe('mastery levels', () => {
 
 describe('damage of a raised art', () => {
 	it('rounds once at the end, together with the other factors', () => {
-		// 12 x 1.1 = 13.2 from the front; 12 x 1.25 x 1.1 = 16.5 from the side.
+		// 12 x 1.15 = 13.8 from the front; 12 x 1.25 x 1.15 = 17.25 from the side.
 		const adept = withArt('sect_sword_form', 4);
 		expect(strike(duel({ hero: adept }), 'sword_cut')!.hits[0].calculated).toBe(13);
 		const side = strike(duel({ hero: adept, foeFacing: 'N' }), 'sword_cut')!;
-		expect(side.hits[0]).toMatchObject({ calculated: 16, masteryPercent: 110, facingPercent: 125 });
+		expect(side.hits[0]).toMatchObject({ calculated: 17, masteryPercent: 115, facingPercent: 125 });
 	});
 
 	it('strengthens counters with the defender’s own art', () => {
 		const state = duel({ foe: withArt('stone_palm', 4) });
 		state.fighters[1].guarding = true;
 		const { hits } = strike(state, 'sword_cut')!;
-		// 15 x 0.5 x 1.1 = 8.25
-		expect(hits[1]).toMatchObject({ targetId: 'hero', masteryPercent: 110, calculated: 8 });
+		// 15 x 0.5 x 1.15 = 8.625
+		expect(hits[1]).toMatchObject({ targetId: 'hero', masteryPercent: 115, calculated: 8 });
 	});
 });
 
@@ -412,7 +412,7 @@ describe('whose mastery counts', () => {
 		const fighter = (id: string) => state.fighters.find((candidate) => candidate.id === id)!;
 
 		expect(fighter('lan').moves.technique).toMatchObject({
-			masteryPercent: 116,
+			masteryPercent: 130,
 			ignoreGuard: true
 		});
 		expect([fighter('hero').maxQi, fighter('lu').maxQi]).toEqual([110, 110]);
