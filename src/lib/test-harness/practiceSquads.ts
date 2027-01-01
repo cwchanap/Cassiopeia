@@ -1,4 +1,10 @@
-import { cloneRoster, FULL_ROSTER, getMoveTargets, getTurnOrder, planBattleTurn } from './battle';
+import {
+	cloneRoster,
+	FULL_ROSTER,
+	getMoveTargets,
+	getTurnOrder,
+	planBattleTurn
+} from '$lib/game/simulation/battle';
 import type {
 	ArtMastery,
 	BattleAiProfile,
@@ -8,12 +14,18 @@ import type {
 	EncounterPlacements,
 	OpenPoints,
 	PracticeGradeId
-} from './battle';
-import { battleActorCanAct } from './battleSession';
-import { createDeploymentSession } from './deployment';
-import type { PracticeTacticStep } from './practiceTactic';
-import { stepGame } from './state';
-import type { BattleIntent, BattleSession, GameProgress, GameState, InputSnapshot } from './types';
+} from '$lib/game/simulation/battle';
+import { battleActorCanAct } from '$lib/game/simulation/battleSession';
+import { createDeploymentSession } from '$lib/game/simulation/deployment';
+import type { PracticeTacticStep } from '$lib/game/simulation/practiceTactic';
+import { stepGame } from '$lib/game/simulation/state';
+import type {
+	BattleIntent,
+	BattleSession,
+	GameProgress,
+	GameState,
+	InputSnapshot
+} from '$lib/game/simulation/types';
 
 /** A squad as grown as a player who reaches a grade: formation, art levels and open points. */
 export type PracticeSquad = {

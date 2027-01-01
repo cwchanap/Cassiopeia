@@ -15,7 +15,7 @@ import {
 	PRACTICE_SQUADS,
 	playPracticeGrade,
 	practiceSquadProgress
-} from '$lib/game/simulation/practiceSquads';
+} from '$lib/test-harness/practiceSquads';
 import { PRACTICE_DEPLOYMENT, PRACTICE_TACTIC } from '$lib/game/simulation/practiceTactic';
 import { createInitialQuestLines } from '$lib/game/simulation/quest';
 import { createInitialGameState } from '$lib/game/simulation/state';
@@ -873,6 +873,13 @@ test('wins the second practice grade, replays it for the repeat reward and keeps
 	await page.getByTestId('practice-grade-next').click();
 	await advanceFrame();
 	await expect(gradeCard).toHaveAttribute('data-grade', '2');
+	// A locked dot is `aria-disabled`, which Playwright waits on; a real click says what opens it.
+	await page.getByTestId('practice-grade-3').click({ force: true });
+	await advanceFrame();
+	await expect(gradeCard).toHaveAttribute('data-grade', '2');
+	await expect(page.getByTestId('deployment-prompt')).toHaveText(
+		'Win grade 2 to open the next one'
+	);
 
 	await deploySquad();
 	await attachHudShot(page, testInfo, `practice-grade-2-${VIEWPORT.width}x${VIEWPORT.height}`);

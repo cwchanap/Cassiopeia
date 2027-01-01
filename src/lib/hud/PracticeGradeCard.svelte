@@ -12,7 +12,10 @@
 	}: {
 		practice: HudPracticeGrade;
 		isPaused: boolean;
-		/** An arrow moves one grade, a dot names its own, so a double click never goes past it. */
+		/**
+		 * An arrow moves one grade; a dot names its own, so a double click never goes past it and a
+		 * locked one is refused with what opens it.
+		 */
 		onChange: (intent: BattleIntent) => void;
 	} = $props();
 
@@ -73,7 +76,8 @@
 							aria-label={dotLabel(dot)}
 							aria-current={picked ? 'true' : undefined}
 							title={dotLabel(dot)}
-							disabled={isPaused || picked || dot.status === 'locked'}
+							aria-disabled={dot.status === 'locked'}
+							disabled={isPaused || picked}
 							onclick={() => onChange({ type: 'pickGrade', grade: dot.grade })}
 						>
 							{#if dot.status === 'locked'}<StatIcon name="lock" />{:else}{dot.grade}{/if}
@@ -119,18 +123,6 @@
 
 <style>
 	.practice-grade {
-		position: absolute;
-		z-index: 1;
-		top: calc(
-			var(--deployment-inset, 18px) + var(--deployment-opponents-height, 132px) +
-				var(--deployment-gap, 8px)
-		);
-		right: var(--deployment-inset, 18px);
-		box-sizing: border-box;
-		width: min(
-			var(--deployment-opponents-width, 288px),
-			calc(100% - 2 * var(--deployment-inset, 18px))
-		);
 		container-type: inline-size;
 		color: var(--ink);
 		font-family: var(--font-latin);
@@ -204,7 +196,7 @@
 		font: 700 calc(var(--dot) * 0.53) / 1 var(--font-latin);
 		cursor: pointer;
 	}
-	.grade-dot:disabled {
+	.grade-dot:is(:disabled, .locked) {
 		cursor: default;
 	}
 	.grade-dot.won {
@@ -223,7 +215,7 @@
 			0 0 0 3px var(--paper),
 			0 0 0 5px var(--cinnabar);
 	}
-	:is(.arrow, .grade-dot):not(:disabled):hover {
+	:is(.arrow, .grade-dot):not(:disabled, .locked):hover {
 		border-color: var(--cinnabar);
 	}
 	:is(.arrow, .grade-dot):focus-visible {
