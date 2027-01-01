@@ -399,6 +399,40 @@ describe('village overlay modal', () => {
 		}
 	});
 
+	it.each([1180, 1024, 960, 901, 768, 540, 420])(
+		'keeps the ten level marks and their names apart at %ipx',
+		async (width) => {
+			const original = { width: window.innerWidth, height: window.innerHeight };
+			const view = render(Page);
+			try {
+				await page.viewport(width, 768);
+				publishOverlay('arts', { artMastery: { sect_sword_form: 4 } });
+				await expect.element(page.getByTestId('arts-preview')).toBeInTheDocument();
+				const detail = page.getByTestId('arts-preview').element();
+				await document.fonts.ready;
+				for (const [selector, count] of [
+					['.levels .level-seal, .levels .level-dot', 10],
+					['.levels strong', 4]
+				] as const) {
+					const boxes = [...detail.querySelectorAll(selector)].map((element) =>
+						element.getBoundingClientRect()
+					);
+					expect(boxes).toHaveLength(count);
+					const { left, right } = detail.getBoundingClientRect();
+					for (const [index, box] of boxes.entries()) {
+						expect(box.left, `${selector} ${index}`).toBeGreaterThan(
+							boxes[index - 1]?.right ?? left
+						);
+					}
+					expect(boxes[count - 1].right, selector).toBeLessThan(right);
+				}
+			} finally {
+				await page.viewport(original.width, original.height);
+				await view.unmount();
+			}
+		}
+	);
+
 	it.each(['en', 'zh', 'ja'] as const)(
 		'fits the whole picked art at 1180 x 720 in %s',
 		async (locale) => {
