@@ -608,9 +608,8 @@ describe('DeploymentHud', () => {
 		});
 		try {
 			scene.focus();
-			await userEvent.keyboard('{Tab}');
-			await userEvent.keyboard('{Tab}');
-			await userEvent.keyboard('{Tab}');
+			// Past the four locked grade dots, which stay focusable.
+			for (let tab = 0; tab < 4 + 3; tab += 1) await userEvent.keyboard('{Tab}');
 			expect(document.activeElement).toBe(page.getByTestId('deployment-reserve-lu').element());
 			await userEvent.keyboard('{Enter}');
 			expect(session.placements.lu).toBeUndefined();
@@ -708,7 +707,8 @@ describe('DeploymentHud', () => {
 		});
 		try {
 			scene.focus();
-			await userEvent.keyboard('{Tab}');
+			// Past the four locked grade dots, which stay focusable.
+			for (let tab = 0; tab < 4 + 1; tab += 1) await userEvent.keyboard('{Tab}');
 			expect(document.activeElement).toBe(page.getByTestId('deployment-select-hero').element());
 			await userEvent.keyboard('{Enter}');
 			expect(session.selectedDiscipleId).toBe('hero');
@@ -963,19 +963,22 @@ describe('practice grade card', () => {
 				[{ type: 'pickGrade', grade: 1 }]
 			]);
 			expect(shown.onSceneFocus).toHaveBeenCalledTimes(3);
-			// Neither the picked grade nor a locked one can be chosen.
-			for (const id of ['practice-grade-2', 'practice-grade-4']) {
-				expect((shown.find(id) as HTMLButtonElement).disabled, id).toBe(true);
-			}
+			expect((shown.find('practice-grade-2') as HTMLButtonElement).disabled).toBe(true);
 		} finally {
 			await shown.close();
 		}
 	});
 
-	it('offers nothing to press while only the first grade is open', async () => {
+	it('marks a locked dot as disabled, yet lets a click ask what opens it', async () => {
 		const shown = showCard();
 		try {
-			expect(shown.card.querySelectorAll('button:not(:disabled)')).toHaveLength(0);
+			const pressable = [...shown.card.querySelectorAll('button:not(:disabled)')];
+			expect(pressable.map((button) => button.getAttribute('data-testid'))).toEqual(
+				[2, 3, 4, 5].map((grade) => `practice-grade-${grade}`)
+			);
+			for (const dot of pressable) expect(dot.getAttribute('aria-disabled')).toBe('true');
+			shown.find('practice-grade-3')!.click();
+			expect(shown.onIntent.mock.calls).toEqual([[{ type: 'pickGrade', grade: 3 }]]);
 		} finally {
 			await shown.close();
 		}

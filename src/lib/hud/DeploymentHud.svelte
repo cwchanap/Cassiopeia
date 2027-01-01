@@ -197,32 +197,34 @@
 		</div>
 	</header>
 
-	<aside
-		class="opponents paper-panel"
-		data-testid="deployment-opponents"
-		aria-label={t('Opponents')}
-	>
-		<span class="eyebrow">{t('Opponents')} · {deployment.enemies.length}</span>
-		<ul>
-			{#each opponents as group (group.key)}
-				<li data-testid="deployment-opponent-group">
-					<span class="group-count">{group.count}×</span>
-					<span class="group-copy">
-						<strong>{t(group.name)}</strong>
-						<span
-							>{t(archetypeLabel(group.archetype))} · {t(group.externalArtName)} · {t(
-								group.internalArtName
-							)}</span
-						>
-					</span>
-				</li>
-			{/each}
-		</ul>
-	</aside>
+	<div class="opposition">
+		<aside
+			class="opponents paper-panel"
+			data-testid="deployment-opponents"
+			aria-label={t('Opponents')}
+		>
+			<span class="eyebrow">{t('Opponents')} · {deployment.enemies.length}</span>
+			<ul>
+				{#each opponents as group (group.key)}
+					<li data-testid="deployment-opponent-group">
+						<span class="group-count">{group.count}×</span>
+						<span class="group-copy">
+							<strong>{t(group.name)}</strong>
+							<span
+								>{t(archetypeLabel(group.archetype))} · {t(group.externalArtName)} · {t(
+									group.internalArtName
+								)}</span
+							>
+						</span>
+					</li>
+				{/each}
+			</ul>
+		</aside>
 
-	{#if deployment.practice}
-		<PracticeGradeCard practice={deployment.practice} {isPaused} onChange={changeGrade} />
-	{/if}
+		{#if deployment.practice}
+			<PracticeGradeCard practice={deployment.practice} {isPaused} onChange={changeGrade} />
+		{/if}
+	</div>
 
 	{#if enemyBars.length > 0}
 		<div
@@ -412,16 +414,21 @@
 		text-overflow: ellipsis;
 	}
 
-	.opponents {
+	/* The top right column: who the squad faces and, in Squad Practice, how strong they are. */
+	.opposition {
 		position: absolute;
 		z-index: 1;
 		top: var(--deployment-inset, 18px);
 		right: var(--deployment-inset, 18px);
-		box-sizing: border-box;
+		display: grid;
+		gap: var(--deployment-gap, 8px);
 		width: min(
 			var(--deployment-opponents-width, 288px),
 			calc(100% - 2 * var(--deployment-inset, 18px))
 		);
+	}
+	.opponents {
+		box-sizing: border-box;
 		height: var(--deployment-opponents-height, 132px);
 		padding: 5px 10px;
 		overflow: auto;

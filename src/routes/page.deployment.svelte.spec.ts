@@ -242,7 +242,8 @@ describe('Wuxia MVP deployment route', () => {
 			// The real board key listener would flag a duplicate confirm on any native control.
 			input = createInputController(sceneHost);
 			sceneHost.focus();
-			for (let tab = 0; tab < 3; tab += 1) await userEvent.keyboard('{Tab}');
+			// Past the four locked grade dots, which stay focusable.
+			for (let tab = 0; tab < 4 + 3; tab += 1) await userEvent.keyboard('{Tab}');
 			expect(document.activeElement).toBe(page.getByTestId('deployment-reserve-lu').element());
 			await userEvent.keyboard('{Enter}');
 			expect(holder.battleIntent).toHaveBeenLastCalledWith({

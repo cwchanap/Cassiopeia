@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { MASTERY_LEVELS, PRACTICE_GRADES, firstWinId, spentCultivation } from './battle';
-import { PRACTICE_SQUADS, playPracticeGrade, practiceSquadProgress } from './practiceSquads';
+import {
+	PRACTICE_SQUADS,
+	playPracticeGrade,
+	practiceSquadProgress
+} from '$lib/test-harness/practiceSquads';
 import { createInitialGameState } from './state';
 
 describe('practice grade journeys', () => {

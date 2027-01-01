@@ -1099,8 +1099,8 @@ function finalizeBattleIfNeeded(state: GameState): void {
 		return;
 	}
 	state.firstWinsClaimed.push(winId);
-	// The authored items belong to the encounter itself; a higher practice grade pays cultivation.
-	if (winId !== session.encounterId) {
+	// The authored items belong to the first practice grade; a higher one pays only cultivation.
+	if (session.grade > 1) {
 		return;
 	}
 	for (const reward of encounter.outcomePolicy.firstWinRewards ?? []) {

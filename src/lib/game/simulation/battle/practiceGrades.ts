@@ -11,8 +11,8 @@ export type PracticeGrade = {
 	readonly healthPercent: number;
 	/** Added to every opponent's power. */
 	readonly power: number;
-	/** The level every opponent's two arts are used at; always one of the four milestones. */
-	readonly artLevel: MasteryLevel;
+	/** The level every opponent's two arts are used at: a milestone, because the card names it. */
+	readonly artLevel: Extract<MasteryLevel, 1 | 4 | 7 | 10>;
 	/** Cultivation for the first win at this grade and for every win after it. */
 	readonly firstWin: number;
 	readonly repeatWin: number;
