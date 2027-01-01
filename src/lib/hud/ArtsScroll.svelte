@@ -980,6 +980,7 @@
 	}
 
 	.art-detail {
+		container-type: inline-size;
 		display: grid;
 		gap: 12px;
 		padding: 12px 14px;
@@ -1359,6 +1360,52 @@
 			height: 52px;
 		}
 	}
+	/* In a narrow panel the levels take a full row below the picture and the name. */
+	@container (max-width: 490px) {
+		.detail-picture {
+			width: 64px;
+			height: 64px;
+		}
+		.detail-head {
+			flex-wrap: wrap;
+			gap: 8px 16px;
+		}
+		.detail-copy {
+			display: contents;
+		}
+		.detail-copy header {
+			flex: 1 1 0;
+			min-width: 0;
+		}
+		.levels {
+			--dot: 20px;
+			--seal-height: 35px;
+			flex: 1 0 100%;
+			margin-top: 0;
+		}
+		.level-seal {
+			width: 38px;
+			font-size: 15px;
+		}
+	}
+	@container (max-width: 320px) {
+		.levels {
+			--dot: 13px;
+			--seal-height: 26px;
+			--seal-column: 25fr;
+			--dot-column: 13fr;
+		}
+		.level-seal {
+			width: 25px;
+			font-size: 11px;
+		}
+		.level > .level-dot {
+			font-size: 10px;
+		}
+		.level strong {
+			font-size: 11px;
+		}
+	}
 	@media (max-width: 900px) {
 		.arts-scroll {
 			height: auto;
@@ -1395,44 +1442,10 @@
 		.art-slots {
 			grid-template-columns: minmax(0, 1fr);
 		}
-		.detail-picture {
-			width: 64px;
-			height: 64px;
-		}
-		/* The levels take a full row below the picture and the name. */
-		.detail-head {
-			flex-wrap: wrap;
-			gap: 8px 16px;
-		}
-		.detail-copy {
-			display: contents;
-		}
-		.detail-copy header {
-			flex: 1 1 0;
-			min-width: 0;
-		}
-		.levels {
-			--dot: 13px;
-			--seal-height: 26px;
-			--seal-column: 25fr;
-			--dot-column: 13fr;
-			flex: 1 0 100%;
-			margin-top: 0;
-		}
-		.level-seal {
-			width: 25px;
-			font-size: 11px;
-		}
-		.level > .level-dot {
-			font-size: 10px;
-		}
 		.next-gain + .milestone-effect {
 			flex-basis: 100%;
 			padding-left: 0;
 			border-left: 0;
-		}
-		.level strong {
-			font-size: 11px;
 		}
 		.move-list {
 			gap: 6px;
