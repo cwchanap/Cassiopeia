@@ -374,7 +374,8 @@ export type BattleIntent =
 	| { type: 'selectDisciple'; discipleId: DiscipleId }
 	| { type: 'reserveDisciple'; discipleId: DiscipleId }
 	| { type: 'beginBattle' }
-	| { type: 'stepGrade'; by: number }
+	| { type: 'stepGrade'; by: -1 | 1 }
+	| { type: 'pickGrade'; grade: PracticeGradeId }
 	| { type: 'selectMove'; slot: MoveSlot }
 	| { type: 'guard' }
 	| { type: 'gatherQi' }

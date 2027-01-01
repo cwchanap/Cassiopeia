@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { t } from '$lib/i18n/locale.svelte';
-	import type { HudPracticeGrade } from '$lib/game/simulation/types';
+	import type { BattleIntent, HudPracticeGrade } from '$lib/game/simulation/types';
 	import { HUD_HANZI_LABELS } from './labels';
 	import StatChip from './StatChip.svelte';
 	import StatIcon from './StatIcon.svelte';
@@ -8,12 +8,12 @@
 	let {
 		practice,
 		isPaused,
-		onStep
+		onChange
 	}: {
 		practice: HudPracticeGrade;
 		isPaused: boolean;
-		/** How many grades to move by; the simulation refuses a grade that is not open. */
-		onStep: (by: number) => void;
+		/** An arrow moves one grade, a dot names its own, so a double click never goes past it. */
+		onChange: (intent: BattleIntent) => void;
 	} = $props();
 
 	const openGrades = $derived(practice.dots.filter(({ status }) => status !== 'locked').length);
@@ -43,7 +43,7 @@
 		aria-keyshortcuts={key}
 		title={`${label} (${key})`}
 		disabled={isPaused || !enabled}
-		onclick={() => onStep(by)}
+		onclick={() => onChange({ type: 'stepGrade', by })}
 	>
 		<svg viewBox="0 0 12 12" aria-hidden="true">
 			<path d={by < 0 ? 'M9 1.5v9L2 6Z' : 'M3 1.5v9L10 6Z'} fill="currentColor" />
@@ -74,7 +74,7 @@
 							aria-current={picked ? 'true' : undefined}
 							title={dotLabel(dot)}
 							disabled={isPaused || picked || dot.status === 'locked'}
-							onclick={() => onStep(dot.grade - practice.grade)}
+							onclick={() => onChange({ type: 'pickGrade', grade: dot.grade })}
 						>
 							{#if dot.status === 'locked'}<StatIcon name="lock" />{:else}{dot.grade}{/if}
 							{#if dot.status === 'won'}<span class="tick"><StatIcon name="check" /></span>{/if}

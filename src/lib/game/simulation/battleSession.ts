@@ -74,6 +74,7 @@ type CombatIntent = Exclude<
 	| { type: 'reserveDisciple' }
 	| { type: 'beginBattle' }
 	| { type: 'stepGrade' }
+	| { type: 'pickGrade' }
 >;
 
 type AppliedCommand =
@@ -506,7 +507,8 @@ function stepBattleSessionFrame(
 			intent.type === 'selectDisciple' ||
 			intent.type === 'reserveDisciple' ||
 			intent.type === 'beginBattle' ||
-			intent.type === 'stepGrade'
+			intent.type === 'stepGrade' ||
+			intent.type === 'pickGrade'
 		) {
 			continue;
 		}

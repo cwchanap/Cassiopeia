@@ -47,11 +47,12 @@ jobs:
           retention-days: 14
 
   squad-practice:
-    # The single dedicated five-discipline browser victory has its own 15-minute test budget and
-    # runs isolated from the default suite on the same Ubuntu 24.04 image; one worker at a time.
+    # The five-discipline victory and the practice grade journey declare 30 minutes of test budgets
+    # (900s + 900s) and run isolated from the default suite on the same Ubuntu 24.04 image; one
+    # worker at a time.
     runs-on: ubuntu-24.04
-    # 20-minute initial ceiling: 15 min test budget plus build/preview startup and reports.
-    timeout-minutes: 20
+    # 35-minute ceiling: 30 min test budgets plus build/preview startup and reports.
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v6
         with:

@@ -1786,7 +1786,7 @@ describe('practice deployment', () => {
 			return state;
 		}
 
-		const stepGrade = (by: number) => battleInput([{ type: 'stepGrade', by }]);
+		const stepGrade = (by: -1 | 1) => battleInput([{ type: 'stepGrade', by }]);
 
 		it('opens on the highest open grade', () => {
 			expect(deploymentState(practiceAt()).grade).toBe(1);

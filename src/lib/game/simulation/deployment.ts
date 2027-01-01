@@ -144,9 +144,11 @@ export function stepDeploymentSession(
 				}
 				break;
 			}
-			case 'stepGrade': {
+			case 'stepGrade':
+			case 'pickGrade': {
 				const before = next.grade;
-				feedback = stepGrade(next, intent.by, openGrades) ?? feedback;
+				const target = intent.type === 'pickGrade' ? intent.grade : next.grade + intent.by;
+				feedback = pickGrade(next, target, openGrades) ?? feedback;
 				if (before !== next.grade) notices.push({ type: 'uiSelect' });
 				break;
 			}
@@ -391,14 +393,14 @@ function reserveDisciple(session: DeploymentSession, discipleId: DiscipleId): Me
 	return null;
 }
 
-/** Moves the pick among the open grades; the first locked one says what opens it. */
-function stepGrade(
+/** Picks an open grade; a locked one says what opens it, and past either end nothing happens. */
+function pickGrade(
 	session: DeploymentSession,
-	by: number,
+	grade: number,
 	openGrades: PracticeGradeId
 ): Message | null {
 	if (!hasGrades(session.encounterId)) return null;
-	const target = PRACTICE_GRADES[session.grade - 1 + by]?.grade;
+	const target = PRACTICE_GRADES[grade - 1]?.grade;
 	if (!target) return null;
 	if (target > openGrades) {
 		return msg('Win grade {grade} to open the next one', { grade: openGrades });
