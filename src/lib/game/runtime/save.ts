@@ -3,10 +3,14 @@ import { CATALOG_ART_IDS, knownArts } from '$lib/game/simulation/arts';
 import { cloneItemProgress, parseItemProgress } from '$lib/game/simulation/items';
 import {
 	ENCOUNTERS,
+	PRACTICE_GRADES,
 	cloneRoster,
+	firstWinId,
+	hasGrades,
 	parseArtMastery,
 	parseRoster,
-	type EncounterId
+	type EncounterId,
+	type FirstWinId
 } from '$lib/game/simulation/battle';
 import {
 	cloneQuestLines,
@@ -99,7 +103,9 @@ export function saveLocale(locale: Locale, storage?: Storage): boolean {
 	}
 }
 
-const ENCOUNTER_IDS = Object.keys(ENCOUNTERS) as EncounterId[];
+const FIRST_WIN_IDS: FirstWinId[] = (Object.keys(ENCOUNTERS) as EncounterId[]).flatMap((id) =>
+	hasGrades(id) ? PRACTICE_GRADES.map(({ grade }) => firstWinId(id, grade)) : [id]
+);
 
 function getDefaultStorage(): Storage {
 	return window.localStorage;
@@ -231,13 +237,13 @@ function normalizeArtIds(raw: unknown): ArtId[] | null {
 	return CATALOG_ART_IDS.filter((artId) => saved.has(artId));
 }
 
-/** Keeps only catalog encounters regardless of reward kind, deduped in catalog order. */
-function normalizeClaims(raw: unknown): EncounterId[] | null {
+/** Keeps only catalog first wins regardless of reward kind, deduped in catalog order. */
+function normalizeClaims(raw: unknown): FirstWinId[] | null {
 	if (!Array.isArray(raw)) {
 		return null;
 	}
 	const saved = new Set(raw);
-	return ENCOUNTER_IDS.filter((encounterId) => saved.has(encounterId));
+	return FIRST_WIN_IDS.filter((id) => saved.has(id));
 }
 
 /** Every authored line must parse; a missing or invalid line rejects the whole save. */

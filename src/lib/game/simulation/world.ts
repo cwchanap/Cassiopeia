@@ -1,4 +1,5 @@
-import layout from '../world-layout.json';
+// Node needs the attribute: the browser journeys play battles in the test process too.
+import layout from '../world-layout.json' with { type: 'json' };
 import type { Vec2 } from './types';
 
 export const WORLD_BOUNDS = layout.bounds;

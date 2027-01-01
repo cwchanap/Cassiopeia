@@ -308,6 +308,8 @@ describe('arts manual journey (award to use, replay, defeat and reload)', () => 
 
 		// Replay after reading: still no second grant, and the learned art stays.
 		enterPractice(state);
+		// The first win opened grade 2; the recorded tactic is for grade 1.
+		send(state, [{ type: 'stepGrade', by: -1 }]);
 		deploySquad(state);
 		send(state, [{ type: 'beginBattle' }]);
 		playTactic(state);

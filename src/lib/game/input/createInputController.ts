@@ -128,6 +128,8 @@ export function createInputController(
 		else if (key === 'g') pushBattleIntent({ type: 'guard' });
 		else if (key === 'q') pushBattleIntent({ type: 'gatherQi' });
 		else if (key === 'r') pushBattleIntent({ type: 'retry' });
+		else if (key === '[') pushBattleIntent({ type: 'stepGrade', by: -1 });
+		else if (key === ']') pushBattleIntent({ type: 'stepGrade', by: 1 });
 		else if (key === '1' || key === '2' || key === '3') {
 			pushBattleIntent({ type: 'useQuickSlot', slot: Number(key) as 1 | 2 | 3 });
 		}

@@ -20,6 +20,7 @@
 		atlasBackgroundPosition,
 		battleFallbackHanzi
 	} from './labels';
+	import PracticeGradeCard from './PracticeGradeCard.svelte';
 
 	let {
 		deployment,
@@ -168,6 +169,11 @@
 		// Keyboard Tab activation must hand arrows/WASD/Enter to the board just like a click.
 		onSceneFocus();
 	}
+
+	function stepGrade(by: number): void {
+		onIntent({ type: 'stepGrade', by });
+		onSceneFocus();
+	}
 </script>
 
 <section
@@ -213,6 +219,10 @@
 			{/each}
 		</ul>
 	</aside>
+
+	{#if deployment.practice}
+		<PracticeGradeCard practice={deployment.practice} {isPaused} onStep={stepGrade} />
+	{/if}
 
 	{#if enemyBars.length > 0}
 		<div

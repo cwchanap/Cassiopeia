@@ -11,8 +11,14 @@ import {
 	createEncounterSetup
 } from '$lib/game/simulation/battle';
 import { ITEM_CATALOG, createStarterItemProgress } from '$lib/game/simulation/items';
+import {
+	PRACTICE_SQUADS,
+	playPracticeGrade,
+	practiceSquadProgress
+} from '$lib/game/simulation/practiceSquads';
 import { PRACTICE_DEPLOYMENT, PRACTICE_TACTIC } from '$lib/game/simulation/practiceTactic';
 import { createInitialQuestLines } from '$lib/game/simulation/quest';
+import { createInitialGameState } from '$lib/game/simulation/state';
 import { QUEST_STEPS } from '$lib/game/simulation/villageContent';
 import { holdKeys } from '$lib/test-harness/heldKeys';
 import type { BattleIntent } from '$lib/game/simulation/types';
@@ -51,6 +57,7 @@ const TACTIC_KEYS: Record<BattleIntent['type'], string | undefined> = {
 	selectDisciple: undefined,
 	reserveDisciple: undefined,
 	beginBattle: undefined,
+	stepGrade: undefined,
 	faceMode: 'e',
 	useQuickSlot: undefined,
 	cancel: undefined,
@@ -72,6 +79,117 @@ async function attachHudShot(page: Page, testInfo: TestInfo, name: string): Prom
 	await page.screenshot({ path: shotPath });
 	await testInfo.attach(name, { path: shotPath, contentType: 'image/png' });
 }
+
+/** The live battle as the HUD shows it. */
+const readBoard = (page: Page): Promise<BoardRead> =>
+	page.evaluate(() => {
+		const hud = document.querySelector<HTMLElement>('[data-testid="battle-hud"]');
+		const fighters: BoardRead['fighters'] = {};
+		for (const card of document.querySelectorAll<HTMLElement>(
+			'[data-testid^="battle-plate-card-"]'
+		)) {
+			const id = card.dataset.fighterId ?? '';
+			const meter = card.querySelector<HTMLMeterElement>('meter');
+			const fill = card.querySelector<HTMLElement>('.qi-fill');
+			fighters[id] = {
+				side: card.dataset.side ?? '',
+				health: meter?.value ?? 0,
+				maxHealth: meter?.max ?? 0,
+				qi: fill ? parseFloat(fill.style.width) : 0
+			};
+		}
+		return {
+			round: Number(
+				(document.querySelector('[data-testid="battle-round"]')?.textContent ?? '').replace(
+					/\D/g,
+					''
+				)
+			),
+			active: hud?.dataset.active ?? null,
+			phase: hud?.getAttribute('data-phase') ?? null,
+			selection: hud?.getAttribute('data-selection-mode') ?? null,
+			result:
+				document
+					.querySelector<HTMLElement>('[data-testid="battle-result"]')
+					?.getAttribute('data-outcome') ?? null,
+			fighters
+		};
+	});
+
+/** Approaching Lu through the real village UI opens his completed-quest practice lines. */
+const openPractice = async (page: Page, advanceFrame: () => Promise<void>): Promise<void> => {
+	const prompt = page.getByTestId('game-prompt');
+	await holdKeys(page.keyboard, ['s', 'd'], async () => {
+		await expect
+			.poll(
+				async () => {
+					await advanceFrame();
+					return prompt.count();
+				},
+				{ timeout: 120_000, intervals: [0] }
+			)
+			.toBe(1);
+		await expect(prompt).toHaveText('Press E to speak with Senior Brother Lu');
+	});
+	await page.keyboard.press('e');
+	await advanceFrame();
+	await expect(prompt).toContainText('So the initiate can hold a blade');
+	await page.keyboard.press('e');
+	await advanceFrame();
+	await expect(prompt).toContainText('bring the others and we will drill as a squad');
+	await page.keyboard.press('e');
+	await advanceFrame();
+	await advanceFrame();
+};
+
+const keyForIntent = (intent: BattleIntent): string => {
+	if (intent.type === 'selectMove') {
+		return { basic: 'j', technique: 'k', finisher: 'l' }[intent.slot];
+	}
+	if (intent.type === 'cursor') {
+		if (intent.dx > 0) return 'ArrowRight';
+		if (intent.dx < 0) return 'ArrowLeft';
+		return intent.dz > 0 ? 'ArrowDown' : 'ArrowUp';
+	}
+	const key = TACTIC_KEYS[intent.type];
+	if (!key) throw new Error(`The authored tactic contains unsupported intent ${intent.type}`);
+	return key;
+};
+
+/** Advances frames until this fighter holds the turn in this round. */
+const waitForActor = async (
+	page: Page,
+	advanceFrame: () => Promise<void>,
+	round: number,
+	actor: string
+): Promise<BoardRead> => {
+	let last: BoardRead | null = null;
+	for (let frame = 0; frame < 400; frame++) {
+		last = await readBoard(page);
+		if (last.result) {
+			throw new Error(`battle ended (${last.result}) before ${actor} acted in round ${round}`);
+		}
+		if (last.active === actor && last.round === round) {
+			await expect(page.getByTestId('battle-fighter-panel')).toHaveAttribute('data-fighter', actor);
+			const marker = await page.evaluate(() =>
+				document
+					.querySelector('[data-testid="battle-active-marker"]')
+					?.closest('[data-testid^="battle-plate-card-"]')
+					?.getAttribute('data-fighter-id')
+			);
+			expect(marker).toBe(actor);
+			return last;
+		}
+		await advanceFrame();
+	}
+	throw new Error(`${actor} never became active in round ${round} (last ${JSON.stringify(last)})`);
+};
+
+const gradeStates = (page: Page): Promise<(string | undefined)[]> =>
+	page
+		.getByTestId('practice-grade')
+		.locator('[data-status]')
+		.evaluateAll((dots) => dots.map((dot) => (dot as HTMLElement).dataset.status));
 
 test.use({ viewport: VIEWPORT });
 
@@ -119,7 +237,6 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	}, progress);
 	await page.goto('/');
 
-	const prompt = page.getByTestId('game-prompt');
 	const deployment = page.getByTestId('deployment-hud');
 	const battleHud = page.getByTestId('battle-hud');
 	const result = page.getByTestId('battle-result');
@@ -130,41 +247,6 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	// Pace real RAF/render frames from here on; every documented wait advances one game frame.
 	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 30_000);
 	const advanceFrame = () => page.clock.fastForward(50);
-
-	const readBoard = (): Promise<BoardRead> =>
-		page.evaluate(() => {
-			const hud = document.querySelector<HTMLElement>('[data-testid="battle-hud"]');
-			const fighters: BoardRead['fighters'] = {};
-			for (const card of document.querySelectorAll<HTMLElement>(
-				'[data-testid^="battle-plate-card-"]'
-			)) {
-				const id = card.dataset.fighterId ?? '';
-				const meter = card.querySelector<HTMLMeterElement>('meter');
-				const fill = card.querySelector<HTMLElement>('.qi-fill');
-				fighters[id] = {
-					side: card.dataset.side ?? '',
-					health: meter?.value ?? 0,
-					maxHealth: meter?.max ?? 0,
-					qi: fill ? parseFloat(fill.style.width) : 0
-				};
-			}
-			return {
-				round: Number(
-					(document.querySelector('[data-testid="battle-round"]')?.textContent ?? '').replace(
-						/\D/g,
-						''
-					)
-				),
-				active: hud?.dataset.active ?? null,
-				phase: hud?.getAttribute('data-phase') ?? null,
-				selection: hud?.getAttribute('data-selection-mode') ?? null,
-				result:
-					document
-						.querySelector<HTMLElement>('[data-testid="battle-result"]')
-						?.getAttribute('data-outcome') ?? null,
-				fighters
-			};
-		});
 
 	const settleCanvas = async (size: { width: number; height: number }) => {
 		await expect
@@ -206,28 +288,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 		await advanceFrame();
 	};
 
-	// Approaching Lu through the real village UI opens his completed-quest practice lines.
-	await holdKeys(page.keyboard, ['s', 'd'], async () => {
-		await expect
-			.poll(
-				async () => {
-					await advanceFrame();
-					return prompt.count();
-				},
-				{ timeout: 120_000, intervals: [0] }
-			)
-			.toBe(1);
-		await expect(prompt).toHaveText('Press E to speak with Senior Brother Lu');
-	});
-	await page.keyboard.press('e');
-	await advanceFrame();
-	await expect(prompt).toContainText('So the initiate can hold a blade');
-	await page.keyboard.press('e');
-	await advanceFrame();
-	await expect(prompt).toContainText('bring the others and we will drill as a squad');
-	await page.keyboard.press('e');
-	await advanceFrame();
-	await advanceFrame();
+	await openPractice(page, advanceFrame);
 
 	// Deployment opens on the authored roster with only the hero committed.
 	await expect(deployment).toBeVisible();
@@ -238,6 +299,9 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	await expect(page.getByTestId('deployment-prompt')).toHaveText(
 		'Select an ally · Enter begins the battle'
 	);
+	// A fresh sect fights the first grade; the other four are locked.
+	await expect(page.getByTestId('practice-grade')).toHaveAttribute('data-grade', '1');
+	expect(await gradeStates(page)).toEqual(['open', 'locked', 'locked', 'locked', 'locked']);
 	// No initiative exists before Begin.
 	await expect(page.getByTestId('battle-turn-order')).toHaveCount(0);
 	await expect(page.getByTestId('battle-hud')).toHaveCount(0);
@@ -494,7 +558,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	await expect(page.getByTestId('battle-remaining')).toHaveText('5 foes remaining');
 
 	// Ten health markers and five ally plates are projected for the live board.
-	const plates = await readBoard();
+	const plates = await readBoard(page);
 	expect(Object.keys(plates.fighters)).toHaveLength(10);
 	expect(Object.values(plates.fighters).filter((fighter) => fighter.side === 'squad')).toHaveLength(
 		5
@@ -546,52 +610,10 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	};
 	await expectCombatChrome(VIEWPORT);
 
-	const keyForIntent = (intent: BattleIntent): string => {
-		if (intent.type === 'selectMove') {
-			return { basic: 'j', technique: 'k', finisher: 'l' }[intent.slot];
-		}
-		if (intent.type === 'cursor') {
-			if (intent.dx > 0) return 'ArrowRight';
-			if (intent.dx < 0) return 'ArrowLeft';
-			return intent.dz > 0 ? 'ArrowDown' : 'ArrowUp';
-		}
-		const key = TACTIC_KEYS[intent.type];
-		if (!key) throw new Error(`The authored tactic contains unsupported intent ${intent.type}`);
-		return key;
-	};
-
 	const enemyHealth = (board: BoardRead) =>
 		Object.entries(board.fighters)
 			.filter(([, fighter]) => fighter.side === 'enemy')
 			.reduce((total, [, fighter]) => total + fighter.health, 0);
-
-	const waitForActor = async (round: number, actor: string): Promise<BoardRead> => {
-		let last: BoardRead | null = null;
-		for (let frame = 0; frame < 400; frame++) {
-			last = await readBoard();
-			if (last.result) {
-				throw new Error(`battle ended (${last.result}) before ${actor} acted in round ${round}`);
-			}
-			if (last.active === actor && last.round === round) {
-				await expect(page.getByTestId('battle-fighter-panel')).toHaveAttribute(
-					'data-fighter',
-					actor
-				);
-				const marker = await page.evaluate(() =>
-					document
-						.querySelector('[data-testid="battle-active-marker"]')
-						?.closest('[data-testid^="battle-plate-card-"]')
-						?.getAttribute('data-fighter-id')
-				);
-				expect(marker).toBe(actor);
-				return last;
-			}
-			await advanceFrame();
-		}
-		throw new Error(
-			`${actor} never became active in round ${round} (last ${JSON.stringify(last)})`
-		);
-	};
 
 	// Drive the authored stepGame tactic verbatim through the real keyboard mapping.
 	const acted = new Set<string>();
@@ -610,12 +632,12 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 				})
 			);
 		}
-		const before = await waitForActor(step.round, step.actor);
+		const before = await waitForActor(page, advanceFrame, step.round, step.actor);
 		for (const intent of step.intents) {
 			await page.keyboard.press(keyForIntent(intent));
 		}
 		await advanceFrame();
-		const after = await readBoard();
+		const after = await readBoard(page);
 		const actorBefore = before.fighters[step.actor];
 		const actorAfter = after.fighters[step.actor];
 		// Attribute only effects of the ally's own input in this frame: qi spent, or damage dealt
@@ -638,7 +660,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 
 	let won: BoardRead | null = null;
 	for (let frame = 0; frame < 400; frame++) {
-		won = await readBoard();
+		won = await readBoard(page);
 		if (won.result) break;
 		await advanceFrame();
 	}
@@ -689,6 +711,25 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	).toHaveLength(1);
 	expect(replay.cards.lan).toMatchObject({ placed: false, state: 'Reserve' });
 	await expect(page.getByTestId('battle-turn-order')).toHaveCount(0);
+
+	// The replay stays on the grade just won, which opened the next one: `]` picks it, the
+	// opponents grow, and the grade after it still refuses.
+	const gradeCard = page.getByTestId('practice-grade');
+	await expect(gradeCard).toHaveAttribute('data-grade', '1');
+	expect(await gradeStates(page)).toEqual(['won', 'open', 'locked', 'locked', 'locked']);
+	await page.keyboard.press(']');
+	await advanceFrame();
+	await expect(gradeCard).toHaveAttribute('data-grade', '2');
+	await expect(page.getByTestId('deployment-enemy-health-practice_senior')).toHaveAttribute(
+		'data-max-health',
+		'120'
+	);
+	await page.keyboard.press(']');
+	await advanceFrame();
+	await expect(gradeCard).toHaveAttribute('data-grade', '2');
+	await expect(page.getByTestId('deployment-prompt')).toHaveText(
+		'Win grade 2 to open the next one'
+	);
 
 	// Return to the village: the manual reached the bag once, and the completed quest and roster
 	// are unchanged.
@@ -741,4 +782,134 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	expect(saved?.items.inventory.lesser_healing_pill).toBe(3);
 	expect(saved?.items.inventory.manual_stone_palm).toBe(1);
 	expect(saved?.firstWinsClaimed).toEqual(['practice_spar']);
+});
+
+test('wins the second practice grade, replays it for the repeat reward and keeps it open', async ({
+	page
+}, testInfo) => {
+	test.setTimeout(PRACTICE_TEST_TIMEOUT);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.clock.install();
+	// A sect that has won grade 1 and grown as far as the story and a few replays take it.
+	const progress = {
+		items: createStarterItemProgress(),
+		quest: { stepIndex: QUEST_STEPS.length, stepProgress: 0 },
+		questLines: {
+			...createInitialQuestLines(),
+			bandits_at_the_gate: { stepIndex: 1, stepProgress: 0 }
+		},
+		...practiceSquadProgress(2),
+		learnedArtIds: [],
+		seenArtIds: [],
+		cultivation: 0,
+		firstWinsClaimed: ['practice_spar' as const]
+	};
+	// The same engine fights the battle here first; the browser then presses the same keys.
+	const { steps } = playPracticeGrade(createInitialGameState(progress), 2);
+	await page.addInitScript((seed) => {
+		if (sessionStorage.getItem('practice-grade-seeded') === '1') return;
+		sessionStorage.setItem('practice-grade-seeded', '1');
+		localStorage.setItem('cassiopeia.gameProgress.v6', JSON.stringify(seed));
+	}, progress);
+	await page.goto('/');
+	await waitAssetsSettled(page);
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 30_000);
+	const advanceFrame = () => page.clock.fastForward(50);
+
+	const deployment = page.getByTestId('deployment-hud');
+	const gradeCard = page.getByTestId('practice-grade');
+	const result = page.getByTestId('battle-result');
+
+	const deploySquad = async () => {
+		for (const [discipleId, cell] of Object.entries(PRACTICE_SQUADS[2].placements)) {
+			await page.getByTestId(`deployment-select-${discipleId}`).click();
+			await advanceFrame();
+			await cellClick(page, advanceFrame, cell);
+			await expect(page.getByTestId(`deployment-card-${discipleId}`)).toHaveAttribute(
+				'data-cell',
+				`${cell.x},${cell.z}`
+			);
+		}
+	};
+	const winBattle = async () => {
+		await page.getByTestId('deployment-begin').click();
+		await advanceFrame();
+		await advanceFrame();
+		await page.getByTestId('scene-host').focus();
+		expect((await readBoard(page)).fighters.practice_senior.maxHealth).toBe(120);
+		for (const step of steps) {
+			await waitForActor(page, advanceFrame, step.round, step.actor);
+			for (const intent of step.intents) await page.keyboard.press(keyForIntent(intent));
+			await advanceFrame();
+		}
+		await expect
+			.poll(
+				async () => {
+					await advanceFrame();
+					return (await readBoard(page)).result;
+				},
+				{ timeout: 120_000, intervals: [0] }
+			)
+			.toBe('victory');
+		await expect(page.getByTestId('battle-result-grade')).toHaveText('Grade 2');
+	};
+
+	// The practice opens on the highest open grade, with the first win still to earn.
+	await openPractice(page, advanceFrame);
+	await expect(deployment).toBeVisible();
+	await expect(gradeCard).toHaveAttribute('data-grade', '2');
+	expect(await gradeStates(page)).toEqual(['won', 'open', 'locked', 'locked', 'locked']);
+	await expect(page.getByTestId('practice-grade-health')).toContainText('×1.2');
+	await expect(page.getByTestId('practice-grade-power')).toContainText('+1');
+	await expect(page.getByTestId('practice-grade-stage')).toContainText('小成');
+	await expect(page.getByTestId('practice-first-win')).toContainText('60');
+	await expect(page.getByTestId('practice-repeat-win')).toContainText('15');
+
+	// The pointer changes the grade too: the dot goes back to grade 1, the arrow returns.
+	await page.getByTestId('practice-grade-1').click();
+	await advanceFrame();
+	await expect(gradeCard).toHaveAttribute('data-grade', '1');
+	await page.getByTestId('practice-grade-next').click();
+	await advanceFrame();
+	await expect(gradeCard).toHaveAttribute('data-grade', '2');
+
+	await deploySquad();
+	await attachHudShot(page, testInfo, `practice-grade-2-${VIEWPORT.width}x${VIEWPORT.height}`);
+	await winBattle();
+	await expect(page.getByTestId('battle-result-cultivation')).toContainText('Cultivation +60');
+	await expect(page.getByTestId('battle-result-reward')).toHaveCount(0);
+	await attachHudShot(page, testInfo, 'practice-grade-2-result');
+
+	// Practice again stays on grade 2, which now pays the repeat amount.
+	await page.getByTestId('battle-retry').click();
+	await advanceFrame();
+	await advanceFrame();
+	await expect(gradeCard).toHaveAttribute('data-grade', '2');
+	expect(await gradeStates(page)).toEqual(['won', 'won', 'open', 'locked', 'locked']);
+	await expect(page.getByTestId('practice-first-win')).toHaveAttribute('data-bright', 'false');
+	await expect(page.getByTestId('practice-repeat-win')).toHaveAttribute('data-bright', 'true');
+	await deploySquad();
+	await winBattle();
+	await expect(page.getByTestId('battle-result-cultivation')).toContainText('Cultivation +15');
+
+	// The open grades come back from the save.
+	await result.getByTestId('battle-return').click();
+	await advanceFrame();
+	await advanceFrame();
+	await expect(result).toHaveCount(0);
+	const saved = await page.evaluate(() =>
+		JSON.parse(localStorage.getItem('cassiopeia.gameProgress.v6') ?? 'null')
+	);
+	expect(saved?.firstWinsClaimed).toEqual(['practice_spar', 'practice_spar_2']);
+	expect(saved?.cultivation).toBe(75);
+	await page.clock.resume();
+	await page.reload();
+	await waitAssetsSettled(page);
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 30_000);
+	await openPractice(page, advanceFrame);
+	await expect(gradeCard).toHaveAttribute('data-grade', '3');
+	expect(await gradeStates(page)).toEqual(['won', 'won', 'open', 'locked', 'locked']);
+	await page.keyboard.press('[');
+	await advanceFrame();
+	await expect(gradeCard).toHaveAttribute('data-grade', '2');
 });

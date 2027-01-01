@@ -12,9 +12,10 @@ import {
 	createEncounterSetup,
 	FULL_ROSTER,
 	joinDisciple,
+	PRACTICE_GRADES,
 	projectAllySheet
 } from './battle';
-import type { DiscipleId, EncounterId, MasteryLevel, MeridianId } from './battle';
+import type { DiscipleId, EncounterId, MasteryLevel, MeridianId, PracticeGradeId } from './battle';
 import { createBattleSession } from './battleSession';
 import { CULTIVATION_REWARDS } from './cultivation';
 import { createDeploymentSession } from './deployment';
@@ -61,11 +62,15 @@ function squad(cultivation = 0): GameState {
 function finish(
 	state: GameState,
 	encounterId: EncounterId,
-	outcome: 'victory' | 'defeat' = 'victory'
+	outcome: 'victory' | 'defeat' = 'victory',
+	grade: PracticeGradeId = 1
 ): number | undefined {
 	const session = createBattleSession(
-		createBattle(createEncounterSetup(encounterId, {}, state.roster, state.items)).state,
-		encounterId
+		createBattle(
+			createEncounterSetup(encounterId, {}, state.roster, state.items, state.artMastery, grade)
+		).state,
+		encounterId,
+		grade
 	);
 	session.result = { outcome, rewards: [], questAdvanced: false, rounds: 1 };
 	state.mode = { kind: 'battle', session };
@@ -95,6 +100,37 @@ describe('earning cultivation', () => {
 		expect(state.cultivation).toBe(amount + 10);
 	});
 
+	it.each<[PracticeGradeId, number, number]>([
+		[1, 30, 5],
+		[2, 60, 15],
+		[3, 90, 25],
+		[4, 120, 40],
+		[5, 160, 60]
+	])('pays the first grade %i practice win %i and every repeat %i', (grade, first, repeat) => {
+		const state = squad();
+
+		expect(finish(state, 'practice_spar', 'defeat', grade)).toBeUndefined();
+		expect(finish(state, 'practice_spar', 'victory', grade)).toBe(first);
+		expect(finish(state, 'practice_spar', 'victory', grade)).toBe(repeat);
+		expect(finish(state, 'practice_spar', 'victory', grade)).toBe(repeat);
+		expect(state.cultivation).toBe(first + 2 * repeat);
+	});
+
+	it('pays each practice grade its own first win, and the manual with grade 1 only', () => {
+		const state = squad();
+		for (const { grade, firstWin } of PRACTICE_GRADES) {
+			expect(finish(state, 'practice_spar', 'victory', grade)).toBe(firstWin);
+			expect(state.items.inventory.manual_stone_palm).toBe(1);
+		}
+		expect(state.firstWinsClaimed).toEqual([
+			'practice_spar',
+			'practice_spar_2',
+			'practice_spar_3',
+			'practice_spar_4',
+			'practice_spar_5'
+		]);
+	});
+
 	it('pays a battle once and a defeat nothing', () => {
 		const state = squad();
 		expect(finish(state, 'practice_spar', 'defeat')).toBeUndefined();
@@ -107,7 +143,11 @@ describe('earning cultivation', () => {
 
 	it('is worth 230 for every first win and errand', () => {
 		const { firstWin, questLine } = CULTIVATION_REWARDS;
-		const total = [...Object.values(firstWin), ...Object.values(questLine)];
+		const total = [
+			...Object.values(firstWin),
+			...Object.values(questLine),
+			PRACTICE_GRADES[0].firstWin
+		];
 		expect(total.reduce((sum, amount) => sum + amount, 0)).toBe(230);
 	});
 

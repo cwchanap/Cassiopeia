@@ -10,6 +10,7 @@ import {
 	createEncounterSetup,
 	sectTrainingYardCellCentre,
 	type DiscipleId,
+	type PracticeGradeId,
 	type RosterEntry
 } from './battle';
 import { cancelBattleSelection } from './battleSession';
@@ -743,5 +744,97 @@ describe('deployment ui ticks', () => {
 
 		expect(result.signal).toBeNull();
 		expect(result.notices).toEqual([{ type: 'uiSelect' }, { type: 'uiCancel' }]);
+	});
+});
+
+describe('practice grade', () => {
+	function pick(session: DeploymentSession, by: number, openGrades: PracticeGradeId) {
+		return stepDeploymentSession(
+			session,
+			[{ type: 'stepGrade', by }],
+			cloneRoster(FULL_ROSTER),
+			openGrades
+		);
+	}
+
+	it('steps between open grades and keeps the formation', () => {
+		const { session, roster } = setup();
+		place(session, roster, 'lu', { x: 2, z: 2 });
+
+		const second = pick(session, 1, 3);
+		expect(second.session).toMatchObject({ grade: 2, placements: session.placements });
+		expect(second.notices).toEqual([{ type: 'uiSelect' }]);
+		expect(pick(second.session, 1, 3).session.grade).toBe(3);
+		expect(pick(second.session, -1, 3).session.grade).toBe(1);
+		// A dot names its distance, so one click can cross several grades.
+		expect(pick(session, 2, 3).session.grade).toBe(3);
+	});
+
+	it('refuses a grade that is not open and says how to open it', () => {
+		const { session } = setup();
+		const locked = pick(session, 1, 1);
+		expect(locked.session.grade).toBe(1);
+		expect(locked.signal).toEqual({
+			type: 'feedback',
+			message: msg('Win grade {grade} to open the next one', { grade: 1 })
+		});
+		expect(locked.notices).toEqual([]);
+	});
+
+	it('stays silent at either end', () => {
+		const easiest = pick(createDeploymentSession('practice_spar', 1), -1, 5);
+		const hardest = pick(createDeploymentSession('practice_spar', 5), 1, 5);
+		for (const [result, grade] of [
+			[easiest, 1],
+			[hardest, 5]
+		] as const) {
+			expect(result.session.grade).toBe(grade);
+			expect(result.signal).toBeNull();
+			expect(result.notices).toEqual([]);
+		}
+	});
+
+	it('does nothing in an encounter without grades', () => {
+		const result = pick(createDeploymentSession('bandits_at_the_gate'), 1, 5);
+		expect(result.session.grade).toBe(1);
+		expect(result.signal).toBeNull();
+	});
+
+	it('projects the card: dots, strength and both rewards of the picked grade', () => {
+		const roster = cloneRoster(FULL_ROSTER);
+		const hud = toHudDeployment(createDeploymentSession('practice_spar', 2), roster, [
+			'practice_spar'
+		]);
+		expect(hud.practice).toEqual({
+			grade: 2,
+			dots: [
+				{ grade: 1, status: 'won' },
+				{ grade: 2, status: 'open' },
+				{ grade: 3, status: 'locked' },
+				{ grade: 4, status: 'locked' },
+				{ grade: 5, status: 'locked' }
+			],
+			healthPercent: 120,
+			power: 1,
+			stage: { name: 'Adept', hanzi: '小成' },
+			firstWin: 60,
+			repeatWin: 15,
+			firstWinClaimed: false
+		});
+		expect(hud.enemies.map((enemy) => enemy.maxHealth)).toEqual([120, 90, 90, 90, 84]);
+
+		const won = toHudDeployment(createDeploymentSession('practice_spar', 1), roster, [
+			'practice_spar'
+		]);
+		expect(won.practice?.firstWinClaimed).toBe(true);
+		expect(won.enemies.map((enemy) => enemy.maxHealth)).toEqual([100, 75, 75, 75, 70]);
+	});
+
+	it('shows no card for the bandits', () => {
+		const hud = toHudDeployment(
+			createDeploymentSession('bandits_at_the_gate'),
+			cloneRoster(FULL_ROSTER)
+		);
+		expect(hud.practice).toBeNull();
 	});
 });

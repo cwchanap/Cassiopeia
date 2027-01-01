@@ -41,6 +41,25 @@ function resultBattle(outcome: 'victory' | 'defeat' = 'victory'): HudBattle {
 
 describe('BattleResultScroll', () => {
 	it.each([
+		{ practiceGrade: 2 as const, text: 'Grade 2' },
+		{ practiceGrade: undefined, text: undefined }
+	])('names the practice grade $practiceGrade', async ({ practiceGrade, text }) => {
+		const host = createHudHost(1180, 720);
+		const battle = resultBattle();
+		battle.result!.practiceGrade = practiceGrade;
+		const view = render(BattleResultScroll, {
+			target: host,
+			props: { battle, isPaused: false, onIntent: () => {}, onPause: () => {} }
+		});
+		try {
+			expect(host.querySelector('[data-testid="battle-result-grade"]')?.textContent).toBe(text);
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it.each([
 		{ name: 'a victory that paid cultivation', cultivation: 20, text: 'Cultivation +20' },
 		{ name: 'a defeat, which pays none', cultivation: undefined, text: undefined }
 	])('shows the cultivation of $name', async ({ cultivation, text }) => {

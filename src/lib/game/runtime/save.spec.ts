@@ -331,6 +331,28 @@ describe('game progress save adapter', () => {
 		expect(progress.firstWinsClaimed).toEqual(['first_day_spar', 'practice_spar']);
 	});
 
+	it('restores the first wins of every practice grade in order', () => {
+		const storage = createMemoryStorage({
+			[GAME_SAVE_KEY]: JSON.stringify(
+				validSave({
+					firstWinsClaimed: [
+						'practice_spar_5',
+						'practice_spar_2',
+						'practice_spar',
+						'practice_spar_1',
+						'practice_spar_6'
+					]
+				})
+			)
+		});
+
+		expect(loadGameProgress(storage).firstWinsClaimed).toEqual([
+			'practice_spar',
+			'practice_spar_2',
+			'practice_spar_5'
+		]);
+	});
+
 	it('keeps seen catalog arts without requiring the sect to know them', () => {
 		const storage = createMemoryStorage({
 			[GAME_SAVE_KEY]: JSON.stringify(

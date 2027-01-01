@@ -6,16 +6,31 @@ import {
 	INTERNAL_ARTS,
 	TERRAIN_BY_CHAR,
 	cellWithin,
+	firstWinId,
+	gradedTemplate,
+	hasGrades,
+	openPracticeGrades,
+	PRACTICE_GRADES,
+	practiceGrade,
+	practiceStage,
 	sectTrainingYardCellCentre,
 	sectTrainingYardDimensions
 } from './battle';
-import type { Cell, DiscipleId, EncounterId, RosterEntry } from './battle';
+import type {
+	Cell,
+	DiscipleId,
+	EncounterId,
+	FirstWinId,
+	PracticeGradeId,
+	RosterEntry
+} from './battle';
 import type {
 	BattleIntent,
 	BattlePresentationNotice,
 	DeploymentSession,
 	HudDeployment,
-	HudDeploymentCard
+	HudDeploymentCard,
+	HudPracticeGrade
 } from './types';
 
 /** Maximum deployed fighters, the hero included; one of six disciples stays in reserve. */
@@ -39,11 +54,15 @@ export type DeploymentStepResult = {
 };
 
 /** A fresh deployment: only the hero is placed, at the encounter's authored default cell. */
-export function createDeploymentSession(encounterId: EncounterId): DeploymentSession {
+export function createDeploymentSession(
+	encounterId: EncounterId,
+	grade: PracticeGradeId = 1
+): DeploymentSession {
 	const heroCell = ENCOUNTERS[encounterId].defaultHeroCell;
 	return {
 		phase: 'deployment',
 		encounterId,
+		grade,
 		placements: { hero: { ...heroCell } },
 		selectedDiscipleId: null,
 		cursor: { ...heroCell },
@@ -60,7 +79,8 @@ export function createDeploymentSession(encounterId: EncounterId): DeploymentSes
 export function stepDeploymentSession(
 	session: DeploymentSession,
 	intents: readonly BattleIntent[],
-	roster: readonly RosterEntry[]
+	roster: readonly RosterEntry[],
+	openGrades: PracticeGradeId = 1
 ): DeploymentStepResult {
 	if (intents.length === 0) return { session, signal: null, processed: 0, notices: [] };
 	const next = copyDeploymentSession(session);
@@ -124,6 +144,12 @@ export function stepDeploymentSession(
 				}
 				break;
 			}
+			case 'stepGrade': {
+				const before = next.grade;
+				feedback = stepGrade(next, intent.by, openGrades) ?? feedback;
+				if (before !== next.grade) notices.push({ type: 'uiSelect' });
+				break;
+			}
 			case 'cursor': {
 				const before = { ...next.cursor };
 				moveCursor(next, intent.dx, intent.dz);
@@ -184,6 +210,7 @@ function copyDeploymentSession(session: DeploymentSession): DeploymentSession {
 	return {
 		phase: 'deployment',
 		encounterId: session.encounterId,
+		grade: session.grade,
 		placements,
 		selectedDiscipleId: session.selectedDiscipleId,
 		cursor: { ...session.cursor },
@@ -204,7 +231,8 @@ export function deploymentPrompt(session: DeploymentSession): Message {
 /** Plain deployment HUD data derived from the authored encounter, roster and placements. */
 export function toHudDeployment(
 	session: DeploymentSession,
-	roster: readonly RosterEntry[]
+	roster: readonly RosterEntry[],
+	firstWins: readonly FirstWinId[] = []
 ): HudDeployment {
 	const encounter = ENCOUNTERS[session.encounterId];
 	const count = placementCount(session);
@@ -224,7 +252,7 @@ export function toHudDeployment(
 			shortName: enemy.shortName,
 			cell: { ...enemy.cell },
 			position: sectTrainingYardCellCentre(enemy.cell, encounter.board),
-			maxHealth: enemy.template.maxHealth,
+			maxHealth: gradedTemplate(enemy.template, session.grade).maxHealth,
 			archetype: enemy.profile.archetype,
 			externalArtId: enemy.template.externalArtId,
 			externalArtName: EXTERNAL_ARTS[enemy.template.externalArtId].name,
@@ -239,7 +267,31 @@ export function toHudDeployment(
 		prompt: deploymentPrompt(session),
 		// Begin always starts from committed placements, even while a card is selected.
 		beginEnabled: true,
-		cancelEnabled: session.selectedDiscipleId !== null
+		cancelEnabled: session.selectedDiscipleId !== null,
+		practice: hasGrades(session.encounterId) ? hudPracticeGrade(session, firstWins) : null
+	};
+}
+
+function hudPracticeGrade(
+	{ encounterId, grade }: DeploymentSession,
+	firstWins: readonly FirstWinId[]
+): HudPracticeGrade {
+	const { healthPercent, power, firstWin, repeatWin } = practiceGrade(grade);
+	const { name, hanzi } = practiceStage(grade);
+	const openGrades = openPracticeGrades(firstWins);
+	const isWon = (id: PracticeGradeId) => firstWins.includes(firstWinId(encounterId, id));
+	return {
+		grade,
+		dots: PRACTICE_GRADES.map(({ grade: id }) => ({
+			grade: id,
+			status: id > openGrades ? 'locked' : isWon(id) ? 'won' : 'open'
+		})),
+		healthPercent,
+		power,
+		stage: { name, hanzi },
+		firstWin,
+		repeatWin,
+		firstWinClaimed: isWon(grade)
 	};
 }
 
@@ -336,6 +388,22 @@ function reserveDisciple(session: DeploymentSession, discipleId: DiscipleId): Me
 	delete placements[discipleId];
 	session.placements = placements;
 	if (session.selectedDiscipleId === discipleId) session.selectedDiscipleId = null;
+	return null;
+}
+
+/** Moves the pick among the open grades; the first locked one says what opens it. */
+function stepGrade(
+	session: DeploymentSession,
+	by: number,
+	openGrades: PracticeGradeId
+): Message | null {
+	if (!hasGrades(session.encounterId)) return null;
+	const target = PRACTICE_GRADES[session.grade - 1 + by]?.grade;
+	if (!target) return null;
+	if (target > openGrades) {
+		return msg('Win grade {grade} to open the next one', { grade: openGrades });
+	}
+	session.grade = target;
 	return null;
 }
 

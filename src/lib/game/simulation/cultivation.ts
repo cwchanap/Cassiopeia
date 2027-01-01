@@ -4,25 +4,26 @@ import {
 	MERIDIANS,
 	MERIDIAN_POINT_COSTS,
 	openPointCount,
+	practiceGrade,
 	spentCultivation
 } from './battle';
-import type { DiscipleId, EncounterId, MeridianId, RosterEntry } from './battle';
+import type { DiscipleId, EncounterId, MeridianId, PracticeGradeId, RosterEntry } from './battle';
 import { accept, reject, type CommandResult } from './commandResult';
 import type { QuestLineId } from './villageContent';
 
 /**
- * Everything that earns cultivation; what the points cost is `MERIDIAN_POINT_COSTS`. First wins
- * and errands add up to 230 and one disciple's whole chart costs 280.
+ * Everything that earns cultivation except Squad Practice, whose grades carry their own amounts;
+ * what the points cost is `MERIDIAN_POINT_COSTS`. First wins and errands add up to 230 with the
+ * first practice grade, and one disciple's whole chart costs 280.
  */
 export const CULTIVATION_REWARDS: {
-	readonly firstWin: Readonly<Record<EncounterId, number>>;
+	readonly firstWin: Readonly<Record<Exclude<EncounterId, 'practice_spar'>, number>>;
 	readonly repeatWin: number;
 	/** Errands without a battle; an errand that ends in one is paid by its win. */
 	readonly questLine: Readonly<Partial<Record<QuestLineId, number>>>;
 } = {
 	firstWin: {
 		first_day_spar: 20,
-		practice_spar: 30,
 		shi_spar: 30,
 		tao_pair_spar: 30,
 		bandits_at_the_gate: 80
@@ -30,6 +31,18 @@ export const CULTIVATION_REWARDS: {
 	repeatWin: 5,
 	questLine: { mei_darts: 20, lan_medicine: 20 }
 };
+
+/** What a win pays: the first one, and every one after it. */
+export function battleCultivation(
+	encounterId: EncounterId,
+	grade: PracticeGradeId
+): { firstWin: number; repeatWin: number } {
+	if (encounterId === 'practice_spar') return practiceGrade(grade);
+	return {
+		firstWin: CULTIVATION_REWARDS.firstWin[encounterId],
+		repeatWin: CULTIVATION_REWARDS.repeatWin
+	};
+}
 
 /** The slices the commands change; GameState satisfies this structurally. */
 export type CultivationProgress = {
