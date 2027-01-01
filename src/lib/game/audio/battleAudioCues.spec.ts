@@ -396,6 +396,7 @@ describe('desiredTrack', () => {
 			session: {
 				phase: 'deployment',
 				encounterId: 'practice_spar',
+				grade: 1,
 				placements: {},
 				selectedDiscipleId: null,
 				cursor: { x: 1, z: 3 },

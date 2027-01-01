@@ -4,7 +4,8 @@ import {
 	createEncounterSetup,
 	DEFAULT_HERO_ROSTER,
 	FULL_ROSTER,
-	type EncounterPlacements
+	type EncounterPlacements,
+	type FirstWinId
 } from '$lib/game/simulation/battle';
 import { createBattleSession, stepBattleSession } from '$lib/game/simulation/battleSession';
 import { createDeploymentSession } from '$lib/game/simulation/deployment';
@@ -66,9 +67,10 @@ export function createSquadBattleHud(
 
 /** The real authored practice deployment as a full route snapshot, optionally edited. */
 export function createDeploymentSnapshot(
-	edit: (session: DeploymentSession) => void = () => {}
+	edit: (session: DeploymentSession) => void = () => {},
+	firstWinsClaimed: FirstWinId[] = []
 ): HudSnapshot {
-	const state = createInitialGameState({ roster: cloneRoster(FULL_ROSTER) });
+	const state = createInitialGameState({ roster: cloneRoster(FULL_ROSTER), firstWinsClaimed });
 	const session = createDeploymentSession('practice_spar');
 	edit(session);
 	state.mode = { kind: 'battle', session };
@@ -77,9 +79,10 @@ export function createDeploymentSnapshot(
 
 /** The real authored practice deployment with the full roster, optionally edited. */
 export function createDeploymentHud(
-	edit: (session: DeploymentSession) => void = () => {}
+	edit: (session: DeploymentSession) => void = () => {},
+	firstWinsClaimed: FirstWinId[] = []
 ): HudDeployment {
-	return createDeploymentSnapshot(edit).deployment!;
+	return createDeploymentSnapshot(edit, firstWinsClaimed).deployment!;
 }
 
 /** Hero plus four companions on the authored bandit starting cells: the production cap of five. */

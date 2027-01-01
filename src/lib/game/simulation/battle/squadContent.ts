@@ -13,6 +13,7 @@ import {
 import { resolveFighter } from './fighter';
 import type { ArtMastery } from './mastery';
 import { parseOpenPoints, type OpenPoints } from './meridians';
+import { gradedTemplate, type PracticeGradeId } from './practiceGrades';
 import { movementBudget } from './rules';
 import type {
 	BattleBoard,
@@ -733,15 +734,16 @@ export function projectAllySheet(
 /**
  * Fresh battle setup for one authored encounter. Only deployable encounters read placements;
  * the hero always starts (at the authored default cell when none is given) and companions join
- * in roster order. Hero equipment adds its bonuses, companions use their catalog templates, and
- * the sect's mastery serves the squad only.
+ * in roster order. Hero equipment adds its bonuses, companions use their catalog templates, the
+ * sect's mastery serves the squad only and the practice grade the opponents only.
  */
 export function createEncounterSetup(
 	encounterId: EncounterId,
 	placements: EncounterPlacements,
 	roster: readonly RosterEntry[],
 	items: ItemProgress,
-	mastery?: ArtMastery
+	mastery?: ArtMastery,
+	grade: PracticeGradeId = 1
 ): BattleSetup {
 	const encounter = ENCOUNTERS[encounterId];
 	const deployed = encounter.deploy ? placements : (encounter.fixedAllies ?? {});
@@ -773,7 +775,7 @@ export function createEncounterSetup(
 		fighters.push({
 			id: enemy.id,
 			side: 'enemy',
-			template: enemy.template,
+			template: gradedTemplate(enemy.template, grade),
 			cell: { x: enemy.cell.x, z: enemy.cell.z },
 			facing: enemy.facing
 		});

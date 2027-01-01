@@ -219,7 +219,7 @@ export type FighterTemplate = {
 	readonly internalArtId: InternalArtId;
 	/** Opened acupoints; opponents have none. */
 	readonly openPoints?: OpenPoints;
-	/** The sect's mastery of its arts; opponents have none, so they fight at level 1. */
+	/** The sect's mastery, or the practice grade's art level for opponents; level 1 without it. */
 	readonly mastery?: ArtMastery;
 };
 

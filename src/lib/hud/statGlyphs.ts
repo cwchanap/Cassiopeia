@@ -18,7 +18,8 @@ export const STAT_GLYPHS = {
 	drain:
 		'M9 3C12.2 7.8 14.5 10.5 14.5 13.7A5.6 5.6 0 0 1 3.4 13.7C3.4 10.5 5.8 7.8 9 3ZM18.5 18l-4-5H17V6h3v7h2.5Z',
 	swap: 'M7 3 2 8l5 5V9.7h12V6.3H7ZM17 11l5 5-5 5v-3.3H5v-3.4h12Z',
-	check: 'M9.5 19.5 2.5 12.5 5 10l4.5 4.5L19 5l2.5 2.5Z'
+	check: 'M9.5 19.5 2.5 12.5 5 10l4.5 4.5L19 5l2.5 2.5Z',
+	lock: 'M7 10V7.5a5 5 0 0 1 10 0V10h1.5v11h-13V10Zm2.2 0h5.6V7.5a2.8 2.8 0 0 0-5.6 0Z'
 } as const;
 
 export type StatIconName = keyof typeof STAT_GLYPHS;

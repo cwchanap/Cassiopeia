@@ -17,6 +17,7 @@ import {
 	type BattleState,
 	type Cell,
 	type EncounterId,
+	type PracticeGradeId,
 	type Facing,
 	type MoveSlot,
 	type ReachableCell
@@ -72,6 +73,7 @@ type CombatIntent = Exclude<
 	| { type: 'selectDisciple' }
 	| { type: 'reserveDisciple' }
 	| { type: 'beginBattle' }
+	| { type: 'stepGrade' }
 >;
 
 type AppliedCommand =
@@ -79,10 +81,15 @@ type AppliedCommand =
 	| { ok: false; message: string };
 
 /** Initializes presentation from the already-created state; startup events are not replayed. */
-export function createBattleSession(battle: BattleState, encounterId: EncounterId): BattleSession {
+export function createBattleSession(
+	battle: BattleState,
+	encounterId: EncounterId,
+	grade: PracticeGradeId = 1
+): BattleSession {
 	const session: BattleSession = {
 		phase: 'combat',
 		encounterId,
+		grade,
 		battle,
 		shown: shownFromBattle(battle),
 		pending: [],
@@ -498,7 +505,8 @@ function stepBattleSessionFrame(
 		if (
 			intent.type === 'selectDisciple' ||
 			intent.type === 'reserveDisciple' ||
-			intent.type === 'beginBattle'
+			intent.type === 'beginBattle' ||
+			intent.type === 'stepGrade'
 		) {
 			continue;
 		}

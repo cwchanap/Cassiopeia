@@ -137,6 +137,11 @@
 			<span class="result-seal hanzi" aria-hidden="true">{t(BATTLE_HANZI_LABELS.victory)}</span>
 		{/if}
 		<strong class="result-title">{t(result.outcome === 'victory' ? 'Victory' : 'Defeat')}</strong>
+		{#if result.practiceGrade}
+			<span class="result-grade" data-testid="battle-result-grade"
+				>{t('Grade {grade}', { grade: result.practiceGrade })}</span
+			>
+		{/if}
 		<span class="result-rounds"
 			>{t(result.rounds === 1 ? '{count} round' : '{count} rounds', { count: result.rounds })}</span
 		>
@@ -251,6 +256,10 @@
 	}
 	.result-title {
 		font: 600 clamp(28px, 4vw, 40px) / 1.05 var(--font-latin);
+	}
+	.result-grade {
+		color: var(--cinnabar);
+		font: 600 15px/1.2 var(--font-latin);
 	}
 	.result-rounds {
 		color: var(--ink-soft);

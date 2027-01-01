@@ -250,7 +250,7 @@ describe('input reset', () => {
 	it('queues each spar shortcut exactly once even when the key repeats', () => {
 		const input = createInputController(new FakeElement() as unknown as HTMLElement);
 		const keydown = listeners.get('keydown')!;
-		for (const key of ['m', 'Enter', 'j', 'k', 'l', 'g', 'q', 'e', 'r']) {
+		for (const key of ['m', 'Enter', 'j', 'k', 'l', 'g', 'q', 'e', 'r', '[', ']']) {
 			const preventDefault = () => {};
 			keydown({ key, preventDefault });
 			keydown({ key, repeat: true, preventDefault });
@@ -264,7 +264,9 @@ describe('input reset', () => {
 			{ sequence: 6, intent: { type: 'guard' } },
 			{ sequence: 7, intent: { type: 'gatherQi' } },
 			{ sequence: 8, intent: { type: 'faceMode' } },
-			{ sequence: 9, intent: { type: 'retry' } }
+			{ sequence: 9, intent: { type: 'retry' } },
+			{ sequence: 10, intent: { type: 'stepGrade', by: -1 } },
+			{ sequence: 11, intent: { type: 'stepGrade', by: 1 } }
 		]);
 		expect(input.getSnapshot().battleIntents).toEqual([]);
 		input.dispose();

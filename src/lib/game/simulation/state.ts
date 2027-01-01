@@ -9,11 +9,14 @@ import {
 	createBattle,
 	createEncounterSetup,
 	deepFreeze,
+	firstWinId,
 	forecastMove,
 	getMoveTargets,
+	hasGrades,
 	joinDisciple,
 	meridianStats,
 	movementBudget,
+	openPracticeGrades,
 	sectTrainingYardCellCentre
 } from './battle';
 import {
@@ -32,7 +35,7 @@ import {
 	readManual
 } from './arts';
 import type { CommandResult } from './commandResult';
-import { CULTIVATION_REWARDS, openPoint, resetPoints } from './cultivation';
+import { battleCultivation, openPoint, resetPoints } from './cultivation';
 import { activeDialogueLine, advanceDialogue, practiceLinesFor } from './dialogue';
 import {
 	createDeploymentSession,
@@ -98,6 +101,7 @@ import type {
 	DiscipleId,
 	EncounterId,
 	EncounterPlacements,
+	PracticeGradeId,
 	ReachableCell,
 	RosterEntry
 } from './battle';
@@ -343,12 +347,18 @@ function stepGameFrame(
 		const intents = orderedEvents.map((event) => event.intent);
 
 		if (session.phase === 'deployment') {
-			const step = stepDeploymentSession(session, intents, state.roster);
+			const step = stepDeploymentSession(
+				session,
+				intents,
+				state.roster,
+				openPracticeGrades(state.firstWinsClaimed)
+			);
 			// The reducer's accepted UI ticks join the frame collector, so a Begin confirm reaches
 			// audio after the session-change stop and track set, before the initial squad chime.
 			notices.push(...step.notices);
 			// Apply the reducer's next fields in place so the runtime's session identity stays
 			// stable across placement edits; only Begin/Retry/Return replace the session.
+			session.grade = step.session.grade;
 			session.placements = step.session.placements;
 			session.selectedDiscipleId = step.session.selectedDiscipleId;
 			session.cursor = step.session.cursor;
@@ -363,7 +373,7 @@ function stepGameFrame(
 				// Begin switches session identity; the runtime clears input and projected frames.
 				// Remaining same-frame edges are intentionally discarded with the deployment session.
 				setItemFeedback(state, null);
-				startCombat(state, session.encounterId, session.placements);
+				startCombat(state, session.encounterId, session.placements, session.grade);
 			} else if (signal?.type === 'pause') {
 				// Mirror Escape's pause-edge queue: later ordered edges replay after resume.
 				session.queuedIntents.push(...orderedEvents.slice(step.processed));
@@ -387,7 +397,7 @@ function stepGameFrame(
 		if (signal?.type === 'feedback') {
 			setItemFeedback(state, signal.message, true);
 		} else if (signal?.type === 'retry') {
-			beginEncounter(state, session.encounterId);
+			beginEncounter(state, session.encounterId, session.grade);
 			setItemFeedback(
 				state,
 				ENCOUNTERS[session.encounterId].deploy ? 'Deployment reopened' : 'Spar restarted'
@@ -451,7 +461,9 @@ export function toHudSnapshot(state: GameState): HudSnapshot {
 	const known = knownArts(state.roster, state.learnedArtIds);
 	const battle = session?.phase === 'combat' ? hudBattle(state, session, known) : null;
 	const deployment =
-		session?.phase === 'deployment' ? toHudDeployment(session, state.roster) : null;
+		session?.phase === 'deployment'
+			? toHudDeployment(session, state.roster, state.firstWinsClaimed)
+			: null;
 	return {
 		mode: state.mode.kind,
 		quest: tracked
@@ -739,15 +751,20 @@ function hudBattle(state: GameState, session: BattleSession, known: ReadonlySet<
 			session.pending.length === 0 &&
 			session.result === null &&
 			(selection.mode === 'move' || selection.mode === 'aim'),
-		result: session.result ? hudBattleResult(session.result, known) : null,
+		result: session.result ? hudBattleResult(session, session.result, known) : null,
 		error: session.aiError
 	};
 }
 
 /** Projects the session's actual grants with catalog kind/description and the new-manual flag. */
-function hudBattleResult(result: BattleResult, known: ReadonlySet<ArtId>): HudBattleResult {
+function hudBattleResult(
+	session: BattleSession,
+	result: BattleResult,
+	known: ReadonlySet<ArtId>
+): HudBattleResult {
 	return {
 		...result,
+		...(hasGrades(session.encounterId) ? { practiceGrade: session.grade } : {}),
 		rewards: result.rewards.map((reward) => {
 			const item = ITEM_CATALOG[reward.itemId];
 			return {
@@ -984,32 +1001,44 @@ function finishDialogue(state: GameState, villagerId: VillagerId): void {
 	}
 
 	if (!step && practiceLinesFor(state.quest, getVillager(villagerId))) {
-		beginEncounter(state, 'practice_spar');
+		beginEncounter(state, 'practice_spar', openPracticeGrades(state.firstWinsClaimed));
 	}
 }
 
-function beginEncounter(state: GameState, encounterId: EncounterId): void {
+function beginEncounter(
+	state: GameState,
+	encounterId: EncounterId,
+	grade: PracticeGradeId = 1
+): void {
 	if (ENCOUNTERS[encounterId].deploy) {
 		// Deployable encounters open on the roster screen; no engine state exists until Begin.
-		state.mode = { kind: 'battle', session: createDeploymentSession(encounterId) };
+		state.mode = { kind: 'battle', session: createDeploymentSession(encounterId, grade) };
 		state.interactTarget = null;
 		return;
 	}
-	startCombat(state, encounterId, {});
+	startCombat(state, encounterId, {}, grade);
 }
 
 /** Creates the one authoritative battle from reducer-committed placements. */
 function startCombat(
 	state: GameState,
 	encounterId: EncounterId,
-	placements: EncounterPlacements
+	placements: EncounterPlacements,
+	grade: PracticeGradeId
 ): void {
 	const creation = createBattle(
-		createEncounterSetup(encounterId, placements, state.roster, state.items, state.artMastery)
+		createEncounterSetup(
+			encounterId,
+			placements,
+			state.roster,
+			state.items,
+			state.artMastery,
+			grade
+		)
 	);
 	state.mode = {
 		kind: 'battle',
-		session: createBattleSession(creation.state, encounterId)
+		session: createBattleSession(creation.state, encounterId, grade)
 	};
 	state.interactTarget = null;
 }
@@ -1061,19 +1090,23 @@ function finalizeBattleIfNeeded(state: GameState): void {
 		}
 	}
 
-	const isFirstWin = !state.firstWinsClaimed.includes(session.encounterId);
-	session.result.cultivation = isFirstWin
-		? CULTIVATION_REWARDS.firstWin[session.encounterId]
-		: CULTIVATION_REWARDS.repeatWin;
+	const winId = firstWinId(session.encounterId, session.grade);
+	const isFirstWin = !state.firstWinsClaimed.includes(winId);
+	const { firstWin, repeatWin } = battleCultivation(session.encounterId, session.grade);
+	session.result.cultivation = isFirstWin ? firstWin : repeatWin;
 	state.cultivation += session.result.cultivation;
 	if (!isFirstWin) {
+		return;
+	}
+	state.firstWinsClaimed.push(winId);
+	// The authored items belong to the encounter itself; a higher practice grade pays cultivation.
+	if (winId !== session.encounterId) {
 		return;
 	}
 	for (const reward of encounter.outcomePolicy.firstWinRewards ?? []) {
 		grantItem(state.items, reward.itemId, reward.count);
 		session.result.rewards.push({ ...reward });
 	}
-	state.firstWinsClaimed.push(session.encounterId);
 }
 
 /** Shared pause action for the Escape fallback and the deployment cancel-or-pause rule. */

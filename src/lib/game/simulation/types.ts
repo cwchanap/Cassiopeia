@@ -14,6 +14,7 @@ import type {
 	EncounterPlacements,
 	ExternalArtId,
 	Facing,
+	FirstWinId,
 	InternalArtId,
 	MasteryLevel,
 	Meridian,
@@ -22,6 +23,7 @@ import type {
 	MoveId,
 	MoveSlot,
 	MoveTargeting,
+	PracticeGradeId,
 	ReachableCell,
 	RosterEntry,
 	Terrain,
@@ -314,6 +316,8 @@ export type BattleSession = {
 	phase: 'combat';
 	/** The authored encounter this session started from; Retry restarts the same one. */
 	encounterId: EncounterId;
+	/** The practice grade being fought, which Retry keeps; 1 for a battle without grades. */
+	grade: PracticeGradeId;
 	battle: BattleState;
 	shown: BattleShown;
 	pending: (BattleEvent | { type: 'holdHit' })[];
@@ -336,6 +340,8 @@ export type BattleSession = {
 export type DeploymentSession = {
 	phase: 'deployment';
 	encounterId: EncounterId;
+	/** The picked practice grade, for this session only; 1 for a battle without grades. */
+	grade: PracticeGradeId;
 	/** Committed starting cells keyed by disciple; the hero is always present. */
 	placements: EncounterPlacements;
 	/** The disciple being placed or repositioned; null when nothing is selected. */
@@ -368,6 +374,7 @@ export type BattleIntent =
 	| { type: 'selectDisciple'; discipleId: DiscipleId }
 	| { type: 'reserveDisciple'; discipleId: DiscipleId }
 	| { type: 'beginBattle' }
+	| { type: 'stepGrade'; by: number }
 	| { type: 'selectMove'; slot: MoveSlot }
 	| { type: 'guard' }
 	| { type: 'gatherQi' }
@@ -461,6 +468,8 @@ export type HudBattleReward = ItemReward & {
 /** Granted rewards stay plain `ItemReward[]`; this projection reads them for the HUD. */
 export type HudBattleResult = Omit<BattleResult, 'rewards'> & {
 	rewards: HudBattleReward[];
+	/** The practice grade this battle was fought at; absent for a battle without grades. */
+	practiceGrade?: PracticeGradeId;
 };
 
 /** Plain battle HUD data; legal options come from authoritative state, stats from `shown`. */
@@ -553,6 +562,21 @@ export type HudDeployment = {
 	prompt: Message;
 	beginEnabled: boolean;
 	cancelEnabled: boolean;
+	/** The grade card; null for an encounter without grades. */
+	practice: HudPracticeGrade | null;
+};
+
+/** The picked practice grade among the five, its opponents' strength and what a win pays. */
+export type HudPracticeGrade = {
+	grade: PracticeGradeId;
+	dots: { grade: PracticeGradeId; status: 'won' | 'open' | 'locked' }[];
+	healthPercent: number;
+	power: number;
+	/** The named stage of the opponents' arts. */
+	stage: { name: string; hanzi: string };
+	firstWin: number;
+	repeatWin: number;
+	firstWinClaimed: boolean;
 };
 
 /** One of an art's ten mastery levels, in the scroll's words. */
@@ -700,8 +724,8 @@ export type GameState = {
 	seenArtIds: ArtId[];
 	/** The sect's level in each art it raised; nobody has to equip it. */
 	artMastery: ArtMastery;
-	/** Encounters whose authored first-win rewards are already granted. */
-	firstWinsClaimed: EncounterId[];
+	/** First wins already paid, one for each practice grade; they also decide which grades are open. */
+	firstWinsClaimed: FirstWinId[];
 	/** The one open modal village overlay; at most one owns focus at a time. */
 	overlay: GameOverlay | null;
 	itemFeedback: Message | null;

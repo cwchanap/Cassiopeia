@@ -3,14 +3,18 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import {
 	BAMBOO_SHRINE_GROVE_BOARD,
+	ENCOUNTERS,
 	FULL_ROSTER,
 	boardFrame,
 	cloneRoster,
-	type DiscipleId
+	sectTrainingYardCellCentre,
+	type DiscipleId,
+	type FirstWinId,
+	type PracticeGradeId
 } from '$lib/game/simulation/battle';
 import { createDeploymentSession } from '$lib/game/simulation/deployment';
 import { createInputController } from '$lib/game/input/createInputController';
-import { computeWuxiaCameraPose } from '$lib/game/render/camera';
+import { computeWuxiaCameraPose, projectWorldToScreen } from '$lib/game/render/camera';
 import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 import { createInitialGameState, stepGame, toHudSnapshot } from '$lib/game/simulation/state';
 import type {
@@ -860,4 +864,208 @@ describe('DeploymentHud', () => {
 			}
 		}
 	);
+});
+
+describe('practice grade card', () => {
+	function showCard(
+		options: {
+			grade?: PracticeGradeId;
+			wins?: FirstWinId[];
+			viewport?: { width: number; height: number };
+			frame?: WuxiaProjectionFrame;
+		} = {}
+	) {
+		const viewport = options.viewport ?? { width: 1180, height: 720 };
+		const host = createHudHost(viewport.width, viewport.height, 'deployment');
+		const onIntent = vi.fn();
+		const onSceneFocus = vi.fn();
+		const view = render(DeploymentHud, {
+			target: host,
+			props: {
+				deployment: createDeploymentHud((session) => {
+					session.grade = options.grade ?? 1;
+				}, options.wins),
+				frame: options.frame ?? null,
+				isPaused: false,
+				onIntent,
+				onSceneFocus
+			}
+		});
+		const find = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+		return {
+			onIntent,
+			onSceneFocus,
+			find,
+			card: find('practice-grade')!,
+			async close() {
+				await view.unmount();
+				host.remove();
+			}
+		};
+	}
+
+	it('shows the five dots, the opponents strength and both rewards', async () => {
+		const shown = showCard({ grade: 2, wins: ['practice_spar'] });
+		try {
+			const dots = [...shown.card.querySelectorAll<HTMLElement>('[data-status]')];
+			expect(dots.map((dot) => dot.dataset.status)).toEqual([
+				'won',
+				'open',
+				'locked',
+				'locked',
+				'locked'
+			]);
+			expect(dots.map((dot) => dot.getAttribute('aria-label'))).toEqual([
+				'Grade 1, won',
+				'Grade 2, open',
+				'Grade 3, locked',
+				'Grade 4, locked',
+				'Grade 5, locked'
+			]);
+			expect(dots.map((dot) => dot.getAttribute('aria-current'))).toEqual([
+				null,
+				'true',
+				null,
+				null,
+				null
+			]);
+			expect(shown.find('practice-grade-health')!.textContent).toContain('×1.2');
+			expect(shown.find('practice-grade-power')!.textContent).toContain('+1');
+			expect(shown.find('practice-grade-stage')!.textContent).toContain('小成');
+			expect(shown.find('practice-first-win')!.textContent).toContain('60');
+			expect(shown.find('practice-first-win')!.dataset.bright).toBe('true');
+			expect(shown.find('practice-repeat-win')!.textContent).toContain('15');
+			expect(shown.find('practice-repeat-win')!.dataset.bright).toBe('false');
+		} finally {
+			await shown.close();
+		}
+	});
+
+	it('keeps only the repeat reward bright once the first win is claimed', async () => {
+		const shown = showCard({ grade: 1, wins: ['practice_spar'] });
+		try {
+			expect(shown.find('practice-first-win')!.dataset.bright).toBe('false');
+			expect(shown.find('practice-repeat-win')!.dataset.bright).toBe('true');
+		} finally {
+			await shown.close();
+		}
+	});
+
+	it('steps with the arrows, jumps with a dot and hands the keyboard back to the board', async () => {
+		const shown = showCard({ grade: 2, wins: ['practice_spar', 'practice_spar_2'] });
+		try {
+			for (const id of ['practice-grade-previous', 'practice-grade-next', 'practice-grade-1']) {
+				shown.find(id)!.click();
+			}
+			expect(shown.onIntent.mock.calls).toEqual([
+				[{ type: 'stepGrade', by: -1 }],
+				[{ type: 'stepGrade', by: 1 }],
+				[{ type: 'stepGrade', by: -1 }]
+			]);
+			expect(shown.onSceneFocus).toHaveBeenCalledTimes(3);
+			// Neither the picked grade nor a locked one can be chosen.
+			for (const id of ['practice-grade-2', 'practice-grade-4']) {
+				expect((shown.find(id) as HTMLButtonElement).disabled, id).toBe(true);
+			}
+		} finally {
+			await shown.close();
+		}
+	});
+
+	it('offers nothing to press while only the first grade is open', async () => {
+		const shown = showCard();
+		try {
+			expect(shown.card.querySelectorAll('button:not(:disabled)')).toHaveLength(0);
+		} finally {
+			await shown.close();
+		}
+	});
+
+	it('belongs to Squad Practice only', async () => {
+		const host = createHudHost(1180, 720);
+		const view = render(DeploymentHud, {
+			target: host,
+			props: {
+				deployment: createBanditDeploymentHud(),
+				isPaused: false,
+				onIntent: () => {},
+				onSceneFocus: () => {}
+			}
+		});
+		try {
+			expect(host.querySelector('[data-testid="practice-grade"]')).toBeNull();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
+	it.each([
+		{ width: 1600, height: 900 },
+		{ width: 1180, height: 720 },
+		{ width: 960, height: 640 },
+		{ width: 752, height: 640 }
+	])('covers no panel, starting cell or opponent at $width x $height', async (viewport) => {
+		const { board, startingCells } = ENCOUNTERS.practice_spar;
+		const { centre, width, depth } = boardFrame(board);
+		const pose = computeWuxiaCameraPose({
+			mode: 'battle',
+			playerPosition: { x: 0, z: 0 },
+			viewport,
+			battle: {
+				centre,
+				active: centre,
+				width,
+				depth,
+				insets: getBattleInsets(viewport, 'deployment')
+			}
+		});
+		const shown = showCard({
+			grade: 5,
+			wins: ['practice_spar', 'practice_spar_2', 'practice_spar_3', 'practice_spar_4'],
+			viewport,
+			frame: { pose, viewport }
+		});
+		try {
+			const box = shown.card.getBoundingClientRect();
+			for (const id of ['banner', 'opponents', 'tray', 'prompt']) {
+				const other = shown.find(`deployment-${id}`)!.getBoundingClientRect();
+				expect(overlap(box, other), id).toBe(false);
+			}
+			const bars = [...document.querySelectorAll('.enemy-health')];
+			expect(bars).toHaveLength(5);
+			for (const bar of bars) expect(overlap(box, bar.getBoundingClientRect())).toBe(false);
+
+			const origin = shown.card.closest('.deployment-hud')!.getBoundingClientRect();
+			for (const cell of startingCells) {
+				const { x, y } = projectWorldToScreen(
+					{ ...sectTrainingYardCellCentre(cell, board), y: 0 },
+					pose,
+					viewport
+				);
+				const inside = x + origin.left > box.left && y + origin.top < box.bottom;
+				expect(inside, `${cell.x},${cell.z}`).toBe(false);
+			}
+			// The dots keep their size, in one row between the arrows.
+			const dots = [...shown.card.querySelectorAll('[data-status]')].map((dot) =>
+				dot.getBoundingClientRect()
+			);
+			const size = viewport.width >= 1180 ? 32 : 24;
+			for (const dot of dots)
+				expect([dot.width, dot.height, dot.top]).toEqual([size, size, dots[0].top]);
+			const row = [
+				shown.find('practice-grade-previous')!.getBoundingClientRect(),
+				...dots,
+				shown.find('practice-grade-next')!.getBoundingClientRect()
+			];
+			for (const [index, part] of row.slice(1).entries()) {
+				expect(part.left).toBeGreaterThan(row[index].right);
+			}
+			// Nothing inside the card is clipped or spills over its edge.
+			expect(shown.card.scrollWidth).toBeLessThanOrEqual(shown.card.clientWidth);
+			expect(shown.card.scrollHeight).toBeLessThanOrEqual(shown.card.clientHeight);
+		} finally {
+			await shown.close();
+		}
+	});
 });

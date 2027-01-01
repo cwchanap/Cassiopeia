@@ -26,7 +26,8 @@ import {
 	joinDisciple,
 	INTERNAL_ARTS,
 	sectTrainingYardCellCentre,
-	type DiscipleId
+	type DiscipleId,
+	type FirstWinId
 } from './battle';
 import { resolveFighter } from './battle/fighter';
 import { createBattleSession } from './battleSession';
@@ -1777,6 +1778,81 @@ describe('practice deployment', () => {
 		expect(toHudSnapshot(state).deployment?.count).toBe(1);
 	});
 
+	describe('practice grades', () => {
+		function practiceAt(...wins: FirstWinId[]): GameState {
+			const state = createInitialGameState();
+			state.firstWinsClaimed = wins;
+			enterPracticeDeployment(state);
+			return state;
+		}
+
+		const stepGrade = (by: number) => battleInput([{ type: 'stepGrade', by }]);
+
+		it('opens on the highest open grade', () => {
+			expect(deploymentState(practiceAt()).grade).toBe(1);
+			expect(deploymentState(practiceAt('practice_spar')).grade).toBe(2);
+			expect(deploymentState(practiceAt('practice_spar', 'practice_spar_2')).grade).toBe(3);
+		});
+
+		it('fights the picked grade and names it on the result', () => {
+			const state = practiceAt('practice_spar', 'practice_spar_2');
+			const session = deploymentState(state);
+			stepGame(state, stepGrade(-1), frame);
+			expect(deploymentState(state)).toBe(session);
+			expect(session.grade).toBe(2);
+
+			stepGame(state, battleInput([{ type: 'beginBattle' }]), frame);
+			const combat = battleState(state);
+			expect(combat.grade).toBe(2);
+			expect(
+				combat.battle.fighters
+					.filter((fighter) => fighter.side === 'enemy')
+					.map((fighter) => fighter.maxHealth)
+			).toEqual([120, 90, 90, 90, 84]);
+
+			winPractice(state);
+			while (!combat.finalized) stepGame(state, idleInput, frame);
+			expect(toHudSnapshot(state).battle?.result).toMatchObject({
+				outcome: 'victory',
+				practiceGrade: 2,
+				cultivation: 15
+			});
+		});
+
+		it('keeps the grade on retry and on Practice again', () => {
+			const state = practiceAt('practice_spar');
+			stepGame(state, stepGrade(-1), frame);
+			stepGame(state, battleInput([{ type: 'beginBattle' }]), frame);
+			battleState(state).result = {
+				outcome: 'defeat',
+				rewards: [],
+				questAdvanced: false,
+				rounds: 1
+			};
+			stepGame(state, battleInput([{ type: 'retry' }]), frame);
+			expect(deploymentState(state).grade).toBe(1);
+		});
+
+		it('rejects a locked grade with the reason', () => {
+			const state = practiceAt();
+			stepGame(state, stepGrade(1), frame);
+			expect(deploymentState(state).grade).toBe(1);
+			expect(english(state.itemFeedback)).toBe('Win grade 1 to open the next one');
+			expect(state.itemFeedbackIsRejection).toBe(true);
+		});
+
+		it('names no grade on other battles', () => {
+			const state = manualBattle();
+			battleState(state).result = {
+				outcome: 'victory',
+				rewards: [],
+				questAdvanced: false,
+				rounds: 1
+			};
+			expect(toHudSnapshot(state).battle?.result).not.toHaveProperty('practiceGrade');
+		});
+	});
+
 	it('ticks deployment placement and Begin once each with no duplicate from the new session', () => {
 		const state = createInitialGameState();
 		enterPracticeDeployment(state);
@@ -2601,6 +2677,7 @@ describe('battle result reward projection', () => {
 			],
 			questAdvanced: false,
 			cultivation: 30,
+			practiceGrade: 1,
 			rounds: 1
 		});
 	});

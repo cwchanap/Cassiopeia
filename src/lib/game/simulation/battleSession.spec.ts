@@ -851,6 +851,7 @@ describe('stepBattleSession', () => {
 				[
 					{ type: 'selectDisciple', discipleId: 'lu' },
 					{ type: 'reserveDisciple', discipleId: 'lu' },
+					{ type: 'stepGrade', by: 1 },
 					{ type: 'beginBattle' }
 				],
 				quickSlots
