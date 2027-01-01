@@ -748,7 +748,7 @@ describe('deployment ui ticks', () => {
 });
 
 describe('practice grade', () => {
-	function pick(session: DeploymentSession, by: number, openGrades: PracticeGradeId) {
+	function pick(session: DeploymentSession, by: -1 | 1, openGrades: PracticeGradeId) {
 		return stepDeploymentSession(
 			session,
 			[{ type: 'stepGrade', by }],
@@ -766,8 +766,22 @@ describe('practice grade', () => {
 		expect(second.notices).toEqual([{ type: 'uiSelect' }]);
 		expect(pick(second.session, 1, 3).session.grade).toBe(3);
 		expect(pick(second.session, -1, 3).session.grade).toBe(1);
-		// A dot names its distance, so one click can cross several grades.
-		expect(pick(session, 2, 3).session.grade).toBe(3);
+	});
+
+	it('picks the named grade, so a repeated click never goes further', () => {
+		const { session, roster } = setup();
+		const click = (grade: PracticeGradeId) => ({ type: 'pickGrade', grade }) as const;
+		const picked = stepDeploymentSession(session, [click(2), click(2)], roster, 3);
+		expect(picked.session.grade).toBe(2);
+		expect(picked.notices).toEqual([{ type: 'uiSelect' }]);
+		expect(stepDeploymentSession(session, [click(2), click(3)], roster, 5).session.grade).toBe(3);
+
+		const locked = stepDeploymentSession(session, [click(4)], roster, 2);
+		expect(locked.session.grade).toBe(1);
+		expect(locked.signal).toEqual({
+			type: 'feedback',
+			message: msg('Win grade {grade} to open the next one', { grade: 2 })
+		});
 	});
 
 	it('refuses a grade that is not open and says how to open it', () => {

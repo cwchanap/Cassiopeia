@@ -58,6 +58,7 @@ const TACTIC_KEYS: Record<BattleIntent['type'], string | undefined> = {
 	reserveDisciple: undefined,
 	beginBattle: undefined,
 	stepGrade: undefined,
+	pickGrade: undefined,
 	faceMode: 'e',
 	useQuickSlot: undefined,
 	cancel: undefined,

@@ -960,7 +960,7 @@ describe('practice grade card', () => {
 			expect(shown.onIntent.mock.calls).toEqual([
 				[{ type: 'stepGrade', by: -1 }],
 				[{ type: 'stepGrade', by: 1 }],
-				[{ type: 'stepGrade', by: -1 }]
+				[{ type: 'pickGrade', grade: 1 }]
 			]);
 			expect(shown.onSceneFocus).toHaveBeenCalledTimes(3);
 			// Neither the picked grade nor a locked one can be chosen.

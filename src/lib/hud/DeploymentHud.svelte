@@ -170,8 +170,8 @@
 		onSceneFocus();
 	}
 
-	function stepGrade(by: number): void {
-		onIntent({ type: 'stepGrade', by });
+	function changeGrade(intent: BattleIntent): void {
+		onIntent(intent);
 		onSceneFocus();
 	}
 </script>
@@ -221,7 +221,7 @@
 	</aside>
 
 	{#if deployment.practice}
-		<PracticeGradeCard practice={deployment.practice} {isPaused} onStep={stepGrade} />
+		<PracticeGradeCard practice={deployment.practice} {isPaused} onChange={changeGrade} />
 	{/if}
 
 	{#if enemyBars.length > 0}
