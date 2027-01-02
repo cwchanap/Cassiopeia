@@ -406,15 +406,14 @@ describe('the meridian read model', () => {
 		expect(lu.cultivationSpent).toBe(0);
 		const pericardium = hero.meridians.find((meridian) => meridian.id === 'pericardium')!;
 		expect(pericardium).toMatchObject({
-			hanzi: '手厥阴',
 			description: 'Counters hit at 75%, not 50%',
 			stat: 'power',
 			openCount: 1
 		});
 		expect(pericardium.points).toEqual([
-			{ name: 'Marsh at the Bend', hanzi: '曲泽', bonus: 1, cost: 10, status: 'open' },
-			{ name: 'Inner Pass', hanzi: '内关', bonus: 1, cost: 20, status: 'next' },
-			{ name: 'Palace of Toil', hanzi: '劳宫', bonus: 1, cost: 40, status: 'locked' }
+			{ name: 'Marsh at the Bend', bonus: 1, cost: 10, status: 'open' },
+			{ name: 'Inner Pass', bonus: 1, cost: 20, status: 'next' },
+			{ name: 'Palace of Toil', bonus: 1, cost: 40, status: 'locked' }
 		]);
 		expect(hero.sheet.power).toBe(13);
 		expect(pericardium.nextSheet?.power).toBe(14);

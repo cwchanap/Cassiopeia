@@ -153,21 +153,23 @@ describe('ArtsScroll', () => {
 			const badges = () =>
 				[...host.querySelectorAll('.disciple-row')].map(
 					(row) =>
-						`${row.querySelector('.weapon-badge')?.textContent} ${row.querySelector('.disciple-weapon')?.textContent}`
+						`${row.querySelector<HTMLElement>('.weapon-badge .stat-icon')?.dataset.icon}: ${row.querySelector<HTMLElement>('.weapon-badge')?.title}, ${row.querySelector('.disciple-weapon')?.textContent}`
 				);
 			expect(badges()).toEqual([
-				'剑 Sword',
-				'刀 Sabre',
-				'暗 Hidden weapons',
-				'棍 Staff',
-				'掌 Palm',
-				'枪 Spear'
+				'sword: Sword, Sword',
+				'sabre: Sabre, Sabre',
+				'dart: Hidden weapons, Hidden weapons',
+				'staff: Staff, Staff',
+				'palm: Palm, Palm',
+				'spear: Spear, Spear'
 			]);
 
 			await page.getByTestId('arts-disciple-lu').click();
 			const weapon = host.querySelector<HTMLElement>('[data-testid="arts-weapon"]')!;
 			expect(weapon.textContent).toBe('Weapon: Sabre');
-			expect(host.querySelector('.library-group-title .weapon-badge')?.textContent).toBe('刀');
+			expect(
+				host.querySelector('.library-group-title .weapon-badge [data-icon="sabre"]')
+			).not.toBeNull();
 			const badge = host.querySelector<HTMLElement>(
 				'[data-testid="arts-disciple-lu"] .weapon-badge'
 			)!;
@@ -191,7 +193,7 @@ describe('ArtsScroll', () => {
 		try {
 			await page.getByTestId('arts-disciple-lan').click();
 			expect(groups()).toEqual([
-				['掌 Palm arts', ['stone_palm: Select', 'cotton_palm: Equipped']],
+				['Palm arts', ['stone_palm: Select', 'cotton_palm: Equipped']],
 				[
 					'Internal arts',
 					['sect_breathing: Select', 'iron_body: Select', 'flowing_cloud_steps: Equipped']
@@ -215,7 +217,7 @@ describe('ArtsScroll', () => {
 
 			await page.getByTestId('arts-disciple-lu').click();
 			expect(groups()[0]).toEqual([
-				'刀 Sabre arts',
+				'Sabre arts',
 				['flowing_water_sabre: Equipped', 'breaking_sabre: Select']
 			]);
 		} finally {
@@ -623,23 +625,23 @@ describe('ArtsScroll mastery', () => {
 		try {
 			await userEvent.click(byId(host, 'arts-library-sect_sword_form'));
 			expect(levels(host)).toEqual([
-				'reached: 入门 Novice Level 1 Novice Reached All three moves, as written in the manual',
+				'reached: 1 Novice Level 1 Novice Reached All three moves, as written in the manual',
 				'reached: 2 Level 2 Reached Damage +5%',
 				'reached: 3 Level 3 Reached Damage +5%',
-				'reached: 小成 Adept Level 4 Adept Reached Damage +5% Every move deals 15% more damage',
+				'reached: 4 Adept Level 4 Adept Reached Damage +5% Every move deals 15% more damage',
 				'reached: 5 Level 5 Reached Damage +5%',
 				'next: 6 Level 6 Next, 30 Damage +5%',
-				'locked: 大成 Master Level 7 Master Later, 40 Damage +5% Piercing Thrust reaches a third cell',
+				'locked: 7 Master Level 7 Master Later, 40 Damage +5% Piercing Thrust reaches a third cell',
 				'locked: 8 Level 8 Later, 50 Damage +5%',
 				'locked: 9 Level 9 Later, 60 Damage +5%',
-				'locked: 圆满 Perfected Level 10 Perfected Later, 80 Damage +5% Sword Cut reaches a second cell'
+				'locked: 10 Perfected Level 10 Perfected Later, 80 Damage +5% Sword Cut reaches a second cell'
 			]);
 			expect(text(byId(host, 'arts-next-gain'))).toBe('6 Damage +5%');
 			expect(text(byId(host, 'arts-next-milestone'))).toBe(
-				'大成 Master Piercing Thrust reaches a third cell'
+				'7 Master Piercing Thrust reaches a third cell'
 			);
 
-			expect(text(byId(host, 'arts-raise'))).toBe('Raise 修 30');
+			expect(text(byId(host, 'arts-raise'))).toBe('Raise 30');
 			expect(byId(host, 'arts-raise').getAttribute('aria-label')).toBe('Raise to level 6 for 30');
 			await userEvent.click(byId(host, 'arts-raise'));
 			expect(onRaiseArt).toHaveBeenCalledExactlyOnceWith('sect_sword_form', 6);
@@ -656,7 +658,7 @@ describe('ArtsScroll mastery', () => {
 		try {
 			expect(host.querySelector('[data-mark="added"]')).toBeNull();
 			expect(text(byId(host, 'arts-next-milestone'))).toBe(
-				'小成 Adept Every move deals 15% more damage'
+				'4 Adept Every move deals 15% more damage'
 			);
 		} finally {
 			await view.unmount();
@@ -766,9 +768,7 @@ describe('ArtsScroll mastery', () => {
 			expect(byId(host, 'arts-raise')).toBeNull();
 			expect(byId(host, 'arts-next-gain')).toBeNull();
 			expect(byId(host, 'arts-next-milestone')).toBeNull();
-			expect(text(byId(host, 'arts-last-milestone'))).toBe(
-				'圆满 Perfected Qi regen rises by 4 more'
-			);
+			expect(text(byId(host, 'arts-last-milestone'))).toBe('10 Perfected Qi regen rises by 4 more');
 		} finally {
 			await view.unmount();
 			host.remove();
@@ -796,11 +796,11 @@ describe('ArtsScroll mastery', () => {
 		);
 		try {
 			const mark = (id: string) => byId(host, id).querySelector<HTMLElement>('.level-mark')!;
-			expect(text(mark('arts-library-sect_sword_form'))).toBe('5 小成 Level 5 Adept');
-			expect(text(mark('arts-library-sect_breathing'))).toBe('10 圆满 Level 10 Perfected');
-			expect(text(mark('arts-library-pine_wind_sword'))).toBe('1 入门 Level 1 Novice');
-			expect(text(mark('arts-external-card'))).toBe('5 小成 Level 5 Adept');
-			expect(text(mark('arts-internal-card'))).toBe('10 圆满 Level 10 Perfected');
+			expect(text(mark('arts-library-sect_sword_form'))).toBe('5 Level 5 Adept');
+			expect(text(mark('arts-library-sect_breathing'))).toBe('10 Level 10 Perfected');
+			expect(text(mark('arts-library-pine_wind_sword'))).toBe('1 Level 1 Novice');
+			expect(text(mark('arts-external-card'))).toBe('5 Adept Level 5 Adept');
+			expect(text(mark('arts-internal-card'))).toBe('10 Perfected Level 10 Perfected');
 			const colour = (artId: string) => getComputedStyle(mark(`arts-library-${artId}`)).color;
 			expect(colour('sect_sword_form')).toBe(colour('sect_breathing'));
 			expect(colour('sect_sword_form')).not.toBe(colour('pine_wind_sword'));

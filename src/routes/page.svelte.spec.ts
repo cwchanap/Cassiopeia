@@ -18,7 +18,7 @@ describe('Wuxia MVP route', () => {
 	it('derives the initial objective from the first HUD snapshot', async () => {
 		render(Page);
 
-		await expect.element(page.getByTestId('objective-chip')).toHaveTextContent('拜师 Pay Respects');
+		await expect.element(page.getByTestId('objective-chip')).toHaveTextContent('Pay Respects');
 		await expect
 			.element(page.getByTestId('objective-chip'))
 			.toHaveTextContent('Pay respects to Elder Shen in the courtyard');
@@ -64,7 +64,7 @@ describe('Wuxia MVP route', () => {
 				const medallion = document.querySelector<HTMLElement>(
 					'[data-testid="bag-currency"] .item-medallion'
 				);
-				expect(medallion?.textContent).toBe('玉');
+				expect(medallion?.querySelector('[data-icon="coin"]')).not.toBeNull();
 			} finally {
 				await view.unmount();
 				localStorage.removeItem(GAME_SAVE_KEY);

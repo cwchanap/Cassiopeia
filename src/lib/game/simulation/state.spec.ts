@@ -2866,10 +2866,9 @@ describe('hud snapshot contract', () => {
 		expect(toHudSnapshot(state).questTarget?.id).toBe('junior_sister_mei');
 	});
 
-	it('projects the encounter name and hanzi beside the battle objective', () => {
+	it('projects the encounter name beside the battle objective', () => {
 		const spar = toHudSnapshot(manualBattle()).battle!;
 		expect(spar.name).toBe('First-Day Spar');
-		expect(spar.hanzi).toBe('切磋');
 		expect(spar.objective).toBe('Win the spar');
 
 		const bandits = createInitialGameState();
@@ -2896,7 +2895,6 @@ describe('hud snapshot contract', () => {
 		};
 		const battle = toHudSnapshot(bandits).battle!;
 		expect(battle.name).toBe('Bandits at the Gate');
-		expect(battle.hanzi).toBe('敌');
 	});
 
 	it('lists every villager id, name and authored position through the HUD boundary', () => {

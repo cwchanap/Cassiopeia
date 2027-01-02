@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as battle from '$lib/game/simulation/battle';
 import { CARDINAL_FACINGS } from '$lib/game/simulation/battle/grid';
@@ -54,7 +54,6 @@ const TEXT_KEYS = new Set([
 	'objective',
 	'retryLabel',
 	'replayLabel',
-	'hanzi',
 	'lines',
 	'questLines',
 	'practiceLines',
@@ -86,32 +85,17 @@ const AUTHORED = authoredText([
 	battle.MERIDIANS,
 	battle.MASTERY_LEVELS,
 	labels.WEAPON_LABELS,
-	labels.ITEM_ART,
 	worldLayout.regions.map(({ name }) => ({ name }))
 ]);
 
 /** Labels that reach `t()` through a variable, so the scan of the source below misses them. */
-const { HUD_HANZI_LABELS, BATTLE_HANZI_LABELS, DEPLOYMENT_HANZI_LABELS } = labels;
 const DYNAMIC = [
 	...Object.values(labels.TERRAIN_LABELS),
 	...Object.values(labels.STAT_CHIPS).map(({ name }) => name),
-	...Object.values(labels.REGION_TITLES),
-	...Object.values(labels.BATTLE_FIGHTER_FALLBACK_HANZI),
 	...toHudSnapshot(createInitialGameState()).inventory.equipmentSlots.map(({ label }) => label),
 	...Object.values(OVERLAY_TEXT).map(({ name }) => name),
 	...CARDINAL_FACINGS,
-	HUD_HANZI_LABELS.health,
-	HUD_HANZI_LABELS.qi,
-	HUD_HANZI_LABELS.rankSeal,
-	HUD_HANZI_LABELS.north,
-	HUD_HANZI_LABELS.cultivationSeal,
 	...Object.values(labels.MERIDIAN_BONUS_LABELS),
-	BATTLE_HANZI_LABELS.victory,
-	BATTLE_HANZI_LABELS.guard,
-	BATTLE_HANZI_LABELS.side,
-	BATTLE_HANZI_LABELS.rear,
-	BATTLE_HANZI_LABELS.enemy,
-	DEPLOYMENT_HANZI_LABELS.deployment,
 	// The active name once a battle is over, and the runtime's fallback error.
 	'Complete',
 	'Unable to initialize the 3D scene.'
@@ -135,6 +119,36 @@ const WRITTEN = (() => {
 	].flatMap((code) => literals(code.replaceAll(comparison, '')));
 })();
 
+describe('English text', () => {
+	const HAN = /\p{Script=Han}/u;
+
+	it('holds no Chinese character in any text that reaches the screen', () => {
+		const english = [...AUTHORED, ...DYNAMIC, ...WRITTEN, ...Object.keys(CATALOG)];
+		expect([...new Set(english)].filter((text) => HAN.test(text))).toEqual([]);
+	});
+
+	// The list above misses a character drawn without `t()`. Only the catalog and the language
+	// names of the picker, both in this folder, may hold one; signs of the 3D village are no text.
+	it('holds no Chinese character in the code of the screens and the simulation', () => {
+		const comments = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|<!--[\s\S]*?-->/g;
+		const files = ['lib/hud', 'routes', 'lib/game/simulation', 'lib/game/runtime'].flatMap(
+			(directory) =>
+				readdirSync(resolve(SRC, directory), { recursive: true, encoding: 'utf-8' })
+					.filter((name) => /\.(svelte|ts|css|html)$/.test(name) && !/\.(spec|e2e)\./.test(name))
+					.map((name) => resolve(SRC, directory, name))
+		);
+		expect(files.length).toBeGreaterThan(50);
+		const found = files.flatMap((file) =>
+			readFileSync(file, 'utf-8')
+				.replaceAll(comments, '')
+				.split('\n')
+				.filter((line) => HAN.test(line))
+				.map((line) => `${relative(SRC, file)}: ${line.trim()}`)
+		);
+		expect(found).toEqual([]);
+	});
+});
+
 describe('translation catalog', () => {
 	it('translates every name, line and description in the authored content', () => {
 		expect(AUTHORED.length).toBeGreaterThan(150);
@@ -148,8 +162,8 @@ describe('translation catalog', () => {
 	});
 
 	it('translates every message written in the screens and the simulation', () => {
-		// Joiners, key names, and the side argument of `battleFallbackHanzi(…, 'squad')`.
-		const notText = ['', ':', 'squad', 'Enter', 'Escape', 'Space', 'Tab'];
+		// Joiners and key names.
+		const notText = ['', ':', 'Enter', 'Escape', 'Space', 'Tab'];
 		// AI faults are diagnostics for bug reports and stay in English.
 		const diagnostics = ['No active fighter'];
 		expect(WRITTEN).toContain('Move (M) · J/K/L act · Guard (G) · Gather (Q) · Esc');

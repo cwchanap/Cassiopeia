@@ -562,7 +562,7 @@ describe('BattleActionBar', () => {
 		});
 		try {
 			await document.fonts.load("9px 'Cormorant Garamond'");
-			const artName = host.querySelector<HTMLElement>('.arts-label span:last-child')!;
+			const artName = host.querySelector<HTMLElement>('.arts-label')!;
 			expect(artName.textContent).toBe(art.name);
 			expect(artName.scrollWidth, art.name).toBeLessThanOrEqual(artName.clientWidth);
 			for (const move of host.querySelectorAll('[data-testid^="battle-move-"]')) {

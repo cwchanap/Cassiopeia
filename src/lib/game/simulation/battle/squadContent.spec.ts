@@ -264,13 +264,6 @@ describe('authored encounters', () => {
 		}
 	});
 
-	it('marks the spars with the spar glyph and the bandit battle with the enemy glyph', () => {
-		for (const id of ['first_day_spar', 'practice_spar', 'shi_spar', 'tao_pair_spar'] as const) {
-			expect(ENCOUNTERS[id].hanzi).toBe('切磋');
-		}
-		expect(ENCOUNTERS.bandits_at_the_gate.hanzi).toBe('敌');
-	});
-
 	it('pays the Stone Palm manual once on the first practice win only', () => {
 		expect(ENCOUNTERS.first_day_spar.outcomePolicy.firstWinRewards).toBeUndefined();
 

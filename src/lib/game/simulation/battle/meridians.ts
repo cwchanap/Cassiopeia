@@ -8,7 +8,6 @@ export type MeridianStat = 'maxQi' | 'maxHealth' | 'power' | 'agility';
 
 export type MeridianPoint = {
 	readonly name: string;
-	readonly hanzi: string;
 	/** Added to the meridian's stat while the point is open. */
 	readonly bonus: number;
 };
@@ -21,7 +20,6 @@ export type MeridianEffect = Partial<
 export type Meridian = {
 	readonly id: MeridianId;
 	readonly name: string;
-	readonly hanzi: string;
 	readonly stat: MeridianStat;
 	/** Points open in this order only. */
 	readonly points: readonly [MeridianPoint, MeridianPoint, MeridianPoint];
@@ -39,12 +37,11 @@ export const MERIDIANS: Readonly<Record<MeridianId, Meridian>> = deepFreeze<
 	conception: {
 		id: 'conception',
 		name: 'Conception',
-		hanzi: '任脉',
 		stat: 'maxQi',
 		points: [
-			{ name: 'Origin Pass', hanzi: '关元', bonus: 10 },
-			{ name: 'Sea of Qi', hanzi: '气海', bonus: 10 },
-			{ name: 'Chest Centre', hanzi: '膻中', bonus: 10 }
+			{ name: 'Origin Pass', bonus: 10 },
+			{ name: 'Sea of Qi', bonus: 10 },
+			{ name: 'Chest Centre', bonus: 10 }
 		],
 		description: 'Gather restores 10 more qi',
 		effect: { gatherBonus: 10 }
@@ -52,12 +49,11 @@ export const MERIDIANS: Readonly<Record<MeridianId, Meridian>> = deepFreeze<
 	governing: {
 		id: 'governing',
 		name: 'Governing',
-		hanzi: '督脉',
 		stat: 'maxHealth',
 		points: [
-			{ name: 'Gate of Life', hanzi: '命门', bonus: 10 },
-			{ name: 'Great Vertebra', hanzi: '大椎', bonus: 10 },
-			{ name: 'Crown Meeting', hanzi: '百会', bonus: 10 }
+			{ name: 'Gate of Life', bonus: 10 },
+			{ name: 'Great Vertebra', bonus: 10 },
+			{ name: 'Crown Meeting', bonus: 10 }
 		],
 		description: 'Take 10% less damage',
 		effect: { damageTakenPercent: 90 }
@@ -65,12 +61,11 @@ export const MERIDIANS: Readonly<Record<MeridianId, Meridian>> = deepFreeze<
 	pericardium: {
 		id: 'pericardium',
 		name: 'Pericardium',
-		hanzi: '手厥阴',
 		stat: 'power',
 		points: [
-			{ name: 'Marsh at the Bend', hanzi: '曲泽', bonus: 1 },
-			{ name: 'Inner Pass', hanzi: '内关', bonus: 1 },
-			{ name: 'Palace of Toil', hanzi: '劳宫', bonus: 1 }
+			{ name: 'Marsh at the Bend', bonus: 1 },
+			{ name: 'Inner Pass', bonus: 1 },
+			{ name: 'Palace of Toil', bonus: 1 }
 		],
 		description: 'Counters hit at 75%, not 50%',
 		effect: { counterPercent: 75 }
@@ -78,12 +73,11 @@ export const MERIDIANS: Readonly<Record<MeridianId, Meridian>> = deepFreeze<
 	kidney: {
 		id: 'kidney',
 		name: 'Kidney',
-		hanzi: '足少阴',
 		stat: 'agility',
 		points: [
-			{ name: 'Bubbling Spring', hanzi: '涌泉', bonus: 3 },
-			{ name: 'Great Ravine', hanzi: '太溪', bonus: 3 },
-			{ name: 'Yin Valley', hanzi: '阴谷', bonus: 4 }
+			{ name: 'Bubbling Spring', bonus: 3 },
+			{ name: 'Great Ravine', bonus: 3 },
+			{ name: 'Yin Valley', bonus: 4 }
 		],
 		// The third point completes +10 agility, which is one more movement by the normal rule.
 		description: 'Agility +10 in all, so 1 more movement',

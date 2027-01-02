@@ -1,17 +1,11 @@
 <script lang="ts">
 	import { t } from '$lib/i18n/locale.svelte';
 	import type { HudDialogue, HudQuestStep } from '$lib/game/simulation/types';
-	import {
-		HUD_HANZI_LABELS,
-		VILLAGER_PORTRAITS,
-		VILLAGER_TITLES,
-		atlasBackgroundPosition
-	} from './labels';
+	import { VILLAGER_PORTRAITS, atlasBackgroundPosition } from './labels';
 
 	let { dialogue, quest = null }: { dialogue: HudDialogue; quest?: HudQuestStep | null } = $props();
 
 	const portrait = $derived(VILLAGER_PORTRAITS[dialogue.villagerId]);
-	const speakerTitle = $derived(VILLAGER_TITLES[dialogue.villagerId]);
 	const lineIndices = $derived(Array.from({ length: dialogue.lineCount }, (_, i) => i));
 	const portraitPosition = $derived(atlasBackgroundPosition(portrait.index));
 </script>
@@ -40,12 +34,7 @@
 		style:background-position={portraitPosition}
 	></div>
 	<div class="dialogue-text" data-testid="game-prompt" role="status">
-		<div class="speaker-heading">
-			<span class="speaker-title hanzi en-only" lang="zh" aria-hidden="true"
-				>{speakerTitle ?? HUD_HANZI_LABELS.dialogue}</span
-			>
-			<strong class="speaker">{t('{name}:', { name: dialogue.speaker })}</strong>
-		</div>
+		<strong class="speaker">{t('{name}:', { name: dialogue.speaker })}</strong>
 		<p class="line">{t(dialogue.line)}</p>
 	</div>
 	<div class="dialogue-tail">
@@ -75,7 +64,7 @@
 		padding: max(10px, env(safe-area-inset-top)) 26px 10px;
 		background: rgb(27 24 21 / 88%);
 		color: var(--paper);
-		font: 600 14px/1.2 var(--font-latin-cjk);
+		font: 600 14px/1.2 var(--font-latin);
 	}
 	.dialogue-context span {
 		color: color-mix(in srgb, var(--paper) 75%, transparent);
@@ -135,16 +124,6 @@
 		grid-column: 2 / 4;
 		grid-row: 1;
 		min-width: 0;
-	}
-	.speaker-heading {
-		display: flex;
-		align-items: baseline;
-		gap: 10px;
-	}
-	.speaker-title {
-		color: var(--ink);
-		font-size: 22px;
-		line-height: 1;
 	}
 	.speaker {
 		display: block;
@@ -212,9 +191,6 @@
 		}
 		.speaker {
 			font-size: 17px;
-		}
-		.speaker-title {
-			font-size: 18px;
 		}
 		.line {
 			font-size: 13px;

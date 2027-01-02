@@ -113,19 +113,14 @@
 <section class="details" aria-label={t('Selected point')}>
 	<article class="point-card" data-testid="meridian-point-card">
 		<header>
-			<span class="medallion point-medallion hanzi en-only" aria-hidden="true"
-				>{t(point.hanzi)}</span
-			>
-			<div>
-				<h4 data-testid="meridian-point-title">{t(point.name)}</h4>
-				<p>
-					{t('{meridian} meridian, point {point} of {count}', {
-						meridian: meridian.name,
-						point: selectedPoint + 1,
-						count: meridian.points.length
-					})}
-				</p>
-			</div>
+			<h4 data-testid="meridian-point-title">{t(point.name)}</h4>
+			<p>
+				{t('{meridian} meridian, point {point} of {count}', {
+					meridian: meridian.name,
+					point: selectedPoint + 1,
+					count: meridian.points.length
+				})}
+			</p>
 		</header>
 		<p class="change" data-testid="meridian-change">
 			<span>{t(STAT_CHIPS[meridian.stat].name)}</span>
@@ -152,7 +147,6 @@
 		{#each card.meridians as entry (entry.id)}
 			{@const done = entry.openCount === entry.points.length}
 			<li data-testid={`meridian-effect-${entry.id}`} data-done={done}>
-				<span class="effect-hanzi hanzi en-only" aria-hidden="true">{t(entry.hanzi)}</span>
 				<span class="effect-copy">
 					<strong>{t(entry.name)}</strong>
 					<span>{t(entry.description)}</span>
@@ -262,11 +256,6 @@
 		border-radius: 4px;
 		background: rgb(255 255 255 / 20%);
 	}
-	.point-card header {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-	}
 	.point-card h4 {
 		font: 600 18px/1.15 var(--font-latin);
 	}
@@ -275,16 +264,6 @@
 		color: var(--ink-soft);
 		font-size: 12px;
 		line-height: 1.25;
-	}
-	.point-medallion {
-		display: grid;
-		flex: 0 0 auto;
-		place-items: center;
-		width: 54px;
-		height: 54px;
-		color: var(--gold);
-		font-size: 21px;
-		line-height: 1;
 	}
 	.change {
 		display: flex;
@@ -338,13 +317,6 @@
 		gap: 8px;
 		padding: 7px 0;
 		border-top: 1px solid color-mix(in srgb, var(--wood) 24%, transparent);
-	}
-	.effect-hanzi {
-		flex: 0 0 54px;
-		color: var(--cinnabar);
-		font-size: 18px;
-		line-height: 1;
-		white-space: nowrap;
 	}
 	.effect-copy {
 		display: grid;

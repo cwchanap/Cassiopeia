@@ -112,12 +112,8 @@ dialogue scroll portrait and vitals portrait, while `../../static/images/wuxia/h
 combines cell 0 (Initiate) with the seven `ink-icons.png` cells in order — cells 1–7 are
 Qinggong, Strike, Qi burst, healing pill, qi pill, bag and training robe — and supplies the
 `itemArt`/`TechniqueBar` indices in `src/routes/+page.svelte`;
-`rice-paper.png` tiles every `paper-panel`. Hanzi HUD text (vital
-labels, region titles in `src/lib/hud/labels.ts`) renders with the subset
-`../../static/fonts/wuxia/MaShanZheng-hanzi.woff2`; `hanzi-glyphs.txt` is the required glyph
-inventory checked by `src/lib/hud/fonts.spec.ts`, and `scripts/build_wuxia_fonts.py`
-regenerates the subset and `hanzi-subset-coverage.txt`/`hanzi-subset.sha256` from the OFL
-sources.
+`rice-paper.png` tiles every `paper-panel`. Weapon, vital and
+stance icons are code shapes in `src/lib/hud/statGlyphs.ts`, not images.
 
 Check the bundle contract and loader lifecycle with:
 

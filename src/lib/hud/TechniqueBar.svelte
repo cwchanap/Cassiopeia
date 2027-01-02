@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { t } from '$lib/i18n/locale.svelte';
 	import type { GameModeKind, HudQuickSlot, ItemId } from '$lib/game/simulation/types';
-	import { BATTLE_HANZI_LABELS, HUD_HANZI_LABELS, atlasBackgroundPosition } from './labels';
+	import { atlasBackgroundPosition } from './labels';
 	import type { IconArt } from './labels';
+	import StatIcon from './StatIcon.svelte';
 
 	let {
 		mode,
@@ -42,13 +43,12 @@
 			style:background-position={atlasBackgroundPosition(descriptor.index)}
 		></span>
 	{:else}
-		<span class="item-medallion" aria-hidden="true">{t(descriptor.hanzi)}</span>
+		<span class="item-medallion" aria-hidden="true"><StatIcon name={descriptor.icon} /></span>
 	{/if}
 {/snippet}
 
 {#snippet medallion(
 	label: string,
-	hanzi: string,
 	key: string,
 	descriptor: IconArt,
 	status: string,
@@ -64,7 +64,6 @@
 			<kbd>{key}</kbd>
 		</div>
 		<strong>{t(label)}</strong>
-		<span class="hanzi-small technique-hanzi en-only" aria-hidden="true">{hanzi}</span>
 		<small>{status}</small>
 	</div>
 {/snippet}
@@ -73,7 +72,6 @@
 	<section class="techniques" aria-label={t('Keyboard techniques')}>
 		{@render medallion(
 			'Qinggong',
-			HUD_HANZI_LABELS.qinggong,
 			'Space',
 			{ kind: 'atlas', atlas: 'hud', index: 1 },
 			isPaused ? t('Paused') : cooldownText(dashCooldown),
@@ -95,9 +93,6 @@
 				>{@render art({ kind: 'atlas', atlas: 'hud', index: 2 })}<kbd>U</kbd></span
 			>
 			<strong>{t('Arts')}</strong>
-			<span class="hanzi-small technique-hanzi en-only" aria-hidden="true"
-				>{BATTLE_HANZI_LABELS.arts}</span
-			>
 			<small>{t('Open')}</small>
 		</button>
 	</section>
@@ -139,9 +134,6 @@
 			<span class="medallion slot-art"
 				>{@render art({ kind: 'atlas', atlas: 'hud', index: 6 })}<kbd>I</kbd></span
 			><strong>{t('Bag')}</strong>
-			<span class="hanzi-small technique-hanzi en-only" aria-hidden="true"
-				>{HUD_HANZI_LABELS.bag}</span
-			>
 			<small>{t('Open')}</small>
 		</button>
 	</section>
@@ -254,12 +246,6 @@
 		font: 600 12px/1.2 var(--font-latin);
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-	.technique-hanzi {
-		order: 1;
-		color: var(--cinnabar-bright);
-		font-size: 12px;
-		line-height: 1;
 	}
 	.technique > small,
 	.quick-slots small {

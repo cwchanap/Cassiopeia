@@ -2,7 +2,8 @@
 	import { t } from '$lib/i18n/locale.svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import type { HudBattle } from '$lib/game/simulation/types';
-	import { BATTLE_PORTRAITS, atlasBackgroundPosition, battleFallbackHanzi } from './labels';
+	import { BATTLE_PORTRAITS, atlasBackgroundPosition } from './labels';
+	import StatIcon from './StatIcon.svelte';
 
 	let { battle }: { battle: HudBattle } = $props();
 
@@ -57,9 +58,7 @@
 					style:background-position={atlasBackgroundPosition(portrait.index)}
 				></span>
 			{:else}
-				<span class="fallback hanzi" aria-hidden="true"
-					>{t(battleFallbackHanzi(id, fighter?.side))}</span
-				>
+				<span class="fallback"><StatIcon name="figure" /></span>
 			{/if}
 		</span>
 		<span class="unit-name" data-testid={active ? 'battle-turn' : undefined}

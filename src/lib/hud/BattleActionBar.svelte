@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { t } from '$lib/i18n/locale.svelte';
 	import type { BattleIntent, HudBattle, HudBattleMove } from '$lib/game/simulation/types';
-	import { BATTLE_HANZI_LABELS, ITEM_ART, MOVE_ART, atlasBackgroundPosition } from './labels';
+	import { ITEM_ART, MOVE_ART, atlasBackgroundPosition } from './labels';
+	import StatIcon from './StatIcon.svelte';
 
 	let {
 		battle,
@@ -91,10 +92,7 @@
 		</div>
 	{:else}
 		<div class="top-row">
-			<p class="arts-label">
-				<span class="hanzi en-only" aria-hidden="true">{BATTLE_HANZI_LABELS.arts}</span>
-				<span>{t(artName)}</span>
-			</p>
+			<p class="arts-label">{t(artName)}</p>
 			<div class="moves" role="group" aria-label={t('Art moves')}>
 				{#each battle.moves as move (move.slot)}
 					{@const selected = battle.selection.moveId === move.moveId}
@@ -127,10 +125,7 @@
 			</div>
 
 			<div class="item-group" role="group" aria-label={t('Item')}>
-				<span class="group-label"
-					><span class="hanzi en-only" aria-hidden="true">{BATTLE_HANZI_LABELS.medicine}</span>
-					{t('Item')}</span
-				>
+				<span class="group-label">{t('Item')}</span>
 				{#each battle.quickSlots as slot (slot.slot)}
 					<button
 						type="button"
@@ -160,7 +155,7 @@
 										style:background-position={atlasBackgroundPosition(pillArt.index)}
 									></span>
 								{:else}
-									<span class="item-medallion">{t(pillArt.hanzi)}</span>
+									<span class="item-medallion"><StatIcon name={pillArt.icon} /></span>
 								{/if}
 							{:else}
 								<span class="empty-mark">◇</span>
@@ -188,10 +183,7 @@
 				aria-label={t('Guard (G)')}
 				disabled={isPaused || !battle.guardEnabled}
 				onclick={(event) => send(event, { type: 'guard' })}
-				><kbd>G</kbd><span
-					><span class="hanzi en-only" aria-hidden="true">{BATTLE_HANZI_LABELS.guard}</span>
-					{t('Guard')}</span
-				></button
+				><kbd>G</kbd><StatIcon name="guard" /><span>{t('Guard')}</span></button
 			>
 			<button
 				type="button"
@@ -199,10 +191,7 @@
 				aria-label={t('Gather (Q)')}
 				disabled={isPaused || !battle.gatherEnabled}
 				onclick={(event) => send(event, { type: 'gatherQi' })}
-				><kbd>Q</kbd><span
-					><span class="hanzi en-only" aria-hidden="true">{BATTLE_HANZI_LABELS.gather}</span>
-					{t('Gather')}</span
-				></button
+				><kbd>Q</kbd><StatIcon name="gather" /><span>{t('Gather')}</span></button
 			>
 			<button
 				type="button"
@@ -288,24 +277,11 @@
 		min-height: 0;
 	}
 	.arts-label {
-		display: grid;
-		gap: 1px;
 		flex: 0 1 92px;
 		min-width: 0;
 		margin: 0;
-		color: color-mix(in srgb, var(--paper) 65%, transparent);
-		font-size: 9px;
+		font-size: 12px;
 		line-height: 1.15;
-	}
-	.arts-label .hanzi {
-		color: var(--gold);
-		font-size: 15px;
-		line-height: 1;
-	}
-	.arts-label span:last-child {
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
 	}
 	.moves {
 		display: flex;
@@ -416,9 +392,7 @@
 		letter-spacing: 0.12em;
 		text-transform: uppercase;
 	}
-	.group-label .hanzi,
-	.action-row .hanzi {
-		margin-right: 1px;
+	.action-row :global(.stat-icon) {
 		color: var(--gold);
 		font-size: 11px;
 	}

@@ -127,15 +127,15 @@ describe('battle portrait and icon atlas mapping', () => {
 		expect(inOrder.map((id) => MOVE_ART[id].index)).toEqual(inOrder.map((_, i) => 9 + i));
 	});
 
-	it('labels the weapon of every disciple with its own name and glyph', () => {
+	it('labels the weapon of every disciple with its own name and icon', () => {
 		const labels = Object.values(DISCIPLES).map(({ weaponId }) => WEAPON_LABELS[weaponId]);
-		expect(labels.map(({ name, hanzi }) => `${hanzi} ${name}`)).toEqual([
-			'剑 Sword',
-			'刀 Sabre',
-			'暗 Hidden weapons',
-			'棍 Staff',
-			'掌 Palm',
-			'枪 Spear'
+		expect(labels.map(({ name, icon }) => `${icon}: ${name}`)).toEqual([
+			'sword: Sword',
+			'sabre: Sabre',
+			'dart: Hidden weapons',
+			'staff: Staff',
+			'palm: Palm',
+			'spear: Spear'
 		]);
 	});
 });

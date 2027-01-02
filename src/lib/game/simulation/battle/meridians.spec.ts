@@ -81,46 +81,46 @@ describe('meridian catalog', () => {
 	it('authors four meridians of three points, opened in order for 10, 20 and 40', () => {
 		expect(MERIDIAN_POINT_COSTS).toEqual([10, 20, 40]);
 		expect(
-			Object.values(MERIDIANS).map(({ hanzi, stat, points }) => [
-				hanzi,
+			Object.values(MERIDIANS).map(({ name, stat, points }) => [
+				name,
 				stat,
-				points.map((point) => [point.hanzi, point.bonus])
+				points.map((point) => [point.name, point.bonus])
 			])
 		).toEqual([
 			[
-				'任脉',
+				'Conception',
 				'maxQi',
 				[
-					['关元', 10],
-					['气海', 10],
-					['膻中', 10]
+					['Origin Pass', 10],
+					['Sea of Qi', 10],
+					['Chest Centre', 10]
 				]
 			],
 			[
-				'督脉',
+				'Governing',
 				'maxHealth',
 				[
-					['命门', 10],
-					['大椎', 10],
-					['百会', 10]
+					['Gate of Life', 10],
+					['Great Vertebra', 10],
+					['Crown Meeting', 10]
 				]
 			],
 			[
-				'手厥阴',
+				'Pericardium',
 				'power',
 				[
-					['曲泽', 1],
-					['内关', 1],
-					['劳宫', 1]
+					['Marsh at the Bend', 1],
+					['Inner Pass', 1],
+					['Palace of Toil', 1]
 				]
 			],
 			[
-				'足少阴',
+				'Kidney',
 				'agility',
 				[
-					['涌泉', 3],
-					['太溪', 3],
-					['阴谷', 4]
+					['Bubbling Spring', 3],
+					['Great Ravine', 3],
+					['Yin Valley', 4]
 				]
 			]
 		]);

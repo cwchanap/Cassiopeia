@@ -385,7 +385,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 	await Promise.all([
 		expect(page.getByTestId('game-shell')).toBeVisible(),
 		expectCassiopeia(page),
-		expect(page.getByTestId('objective-chip')).toContainText('拜师 Pay Respects'),
+		expect(page.getByTestId('objective-chip')).toContainText('Pay Respects'),
 		expect(page.getByTestId('objective-chip')).toContainText(
 			'Pay respects to Elder Shen in the courtyard'
 		),
@@ -534,8 +534,7 @@ test('plays through the first day quest, turn-based spar, reward, and free roam'
 		expect(prompt).toBeInViewport(),
 		expect(prompt).toContainText('Elder Shen:'),
 		expect(page.getByTestId('dialogue-scroll')).toBeVisible(),
-		expect(page.locator('.dialogue-scroll .speaker-title')).toHaveText('沈长老'),
-		expect(page.getByTestId('dialogue-quest-context')).toContainText('拜师 Pay Respects'),
+		expect(page.getByTestId('dialogue-quest-context')).toContainText('Pay Respects'),
 		expect(page.getByTestId('dialogue-quest-context')).toContainText('Step 1 of 5'),
 		expect(page.getByTestId('objective-chip')).toHaveCount(0),
 		expect(page.getByTestId('mini-map')).toHaveCount(0),
@@ -1077,8 +1076,7 @@ test('restores the starter village from an invalid save and fits the HUD', async
 type BannerProbe = {
 	visible: boolean;
 	opacity: number;
-	hanzi: string | null;
-	name: string | null;
+	name: string;
 } | null;
 
 function probePlaceBanner(page: Page): Promise<BannerProbe> {
@@ -1089,8 +1087,7 @@ function probePlaceBanner(page: Page): Promise<BannerProbe> {
 		return {
 			visible: style.display !== 'none' && style.visibility !== 'hidden',
 			opacity: Number(style.opacity),
-			hanzi: el.querySelector('.place-hanzi')?.textContent ?? null,
-			name: el.querySelector('.place-name')?.textContent ?? null
+			name: el.textContent?.trim() ?? ''
 		};
 	});
 }
@@ -1830,9 +1827,8 @@ test('announces the Jadebank Market arrival banner via the z = 0 bridge route', 
 			close: () => page.close()
 		});
 
-	const arrival: { hanzi: string | null; name: string | null; opacity: number; shot: string } = {
-		hanzi: null,
-		name: null,
+	const arrival = {
+		name: '',
 		opacity: 0,
 		shot: testInfo.outputPath('hud-4-arrival.png')
 	};
@@ -1847,7 +1843,6 @@ test('announces the Jadebank Market arrival banner via the z = 0 bridge route', 
 		async () => {
 			const info = await probePlaceBanner(page);
 			if (info?.visible && info.opacity >= 0.8) {
-				arrival.hanzi = info.hanzi;
 				arrival.name = info.name;
 				arrival.opacity = info.opacity;
 				// Values are captured while visible; the evidence screenshot is taken only after the
@@ -1868,11 +1863,10 @@ test('announces the Jadebank Market arrival banner via the z = 0 bridge route', 
 			`Reached z >= 28 without an opaque Jadebank Market place banner (opacity ${arrival.opacity})`
 		);
 	}
-	expect(arrival.hanzi).toBe('玉岸集');
 	expect(arrival.name).toBe('Jadebank Market');
 	expect(arrival.opacity).toBeGreaterThanOrEqual(0.8);
 
-	if (arrival.hanzi) {
+	{
 		// The banner is a 5 s wall-clock transient. On software WebGL a full-page screenshot can
 		// itself take longer than that, so its survival after the capture is not a product
 		// assertion; visibility/opacity/text above were captured before it.

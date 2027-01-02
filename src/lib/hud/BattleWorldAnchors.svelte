@@ -9,7 +9,8 @@
 	import type { WuxiaProjectionFrame } from '$lib/game/render/createWuxiaScene';
 	import type { HudBattle, HudBattleCellTag, HudBattleFighter } from '$lib/game/simulation/types';
 	import { battleLayout } from './layout';
-	import { BATTLE_HANZI_LABELS, TERRAIN_LABELS } from './labels';
+	import { TERRAIN_LABELS } from './labels';
+	import StatIcon from './StatIcon.svelte';
 
 	let { battle, frame }: { battle: HudBattle; frame: WuxiaProjectionFrame | null } = $props();
 
@@ -283,12 +284,12 @@
 		return layouts;
 	});
 	const flanks = $derived.by(() => {
-		const seals: Record<string, { glyph: string; label: string }> = {};
+		const seals: Record<string, { text: string; label: string }> = {};
 		for (const hit of battle.forecast?.hits ?? []) {
 			if (hit.facingPercent >= 150) {
-				seals[hit.targetId] = { glyph: BATTLE_HANZI_LABELS.rear, label: 'Rear strike' };
+				seals[hit.targetId] = { text: 'Rear', label: 'Rear strike' };
 			} else if (hit.facingPercent >= 125) {
-				seals[hit.targetId] = { glyph: BATTLE_HANZI_LABELS.side, label: 'Side strike' };
+				seals[hit.targetId] = { text: 'Side', label: 'Side strike' };
 			}
 		}
 		return seals;
@@ -429,22 +430,18 @@
 				{/if}
 				{#if flank}
 					<span
-						class="flank-seal hanzi"
+						class="flank-seal"
 						data-testid={`battle-flank-${fighter.id}`}
-						aria-label={t(flank.label)}>{t(flank.glyph)}</span
+						aria-label={t(flank.label)}>{t(flank.text)}</span
 					>
 				{/if}
 				<div class="plate-head">
 					<strong>{t(fighter.name)}</strong>
 					{#if detailed}
 						<span class="plate-meta"
-							>{t(fighter.facing)}{#if fighter.guarding}<span
-									class="meta-separator"
-									aria-hidden="true">·</span
-								>{t(BATTLE_HANZI_LABELS.guard)}{/if}
-							{#if fighter.side === 'squad'}
-								· <span class="hanzi-small" aria-hidden="true">{t(BATTLE_HANZI_LABELS.qi)}</span>
-							{/if}
+							>{t(fighter.facing)}{#if fighter.guarding}<StatIcon name="guard" /><span
+									class="sr-only">{t('Guarding')}</span
+								>{/if}
 						</span>
 					{/if}
 				</div>
@@ -596,14 +593,14 @@
 	}
 	.plate-meta {
 		color: color-mix(in srgb, var(--paper) 62%, transparent);
+		display: flex;
+		align-items: center;
+		gap: 3px;
 		font-size: 8px;
 		white-space: nowrap;
 	}
-	.meta-separator {
-		margin: 0 2px;
-	}
-	.plate-meta .hanzi-small {
-		color: var(--qi);
+	.plate-meta :global(.stat-icon) {
+		color: var(--gold);
 	}
 	.health-row,
 	.qi-row {
@@ -688,7 +685,7 @@
 	}
 	.flank-seal {
 		position: absolute;
-		top: -4px;
+		top: -11px;
 		right: -18px;
 		padding: 1px 4px;
 		border: 1px solid var(--cinnabar-bright);
@@ -697,6 +694,7 @@
 		color: var(--paper);
 		font-size: 10px;
 		line-height: 1.2;
+		white-space: nowrap;
 		transform: rotate(-4deg);
 	}
 	.plate.anchor-left .flank-seal {

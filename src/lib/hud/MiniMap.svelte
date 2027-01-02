@@ -2,7 +2,6 @@
 	import { t } from '$lib/i18n/locale.svelte';
 	import type { HudQuestTarget, Vec2 } from '$lib/game/simulation/types';
 	import { avoidHud } from './avoidHud';
-	import { HUD_HANZI_LABELS } from './labels';
 	import {
 		mapStatics,
 		mapTarget,
@@ -150,9 +149,7 @@
 			</g>
 		{/if}
 		<circle class="map-north-badge" cx={north.x} cy={north.y - 3} r="8"></circle>
-		<text class="map-north hanzi-small" x={north.x} y={north.y} text-anchor="middle"
-			>{t(HUD_HANZI_LABELS.north)}</text
-		>
+		<text class="map-north" x={north.x} y={north.y} text-anchor="middle">{t('N')}</text>
 		<circle class="map-rim-line" cx="0" cy="0" r={RADIUS}></circle>
 	</svg>
 </div>
@@ -215,7 +212,7 @@
 	}
 	.map-north {
 		fill: var(--paper);
-		font-size: 11px;
+		font: 600 11px var(--font-latin);
 	}
 	.map-rim-line {
 		fill: none;

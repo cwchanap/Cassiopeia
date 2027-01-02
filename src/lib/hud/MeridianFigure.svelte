@@ -42,10 +42,12 @@
 	}
 
 	function labelStyle({ x, y, labelX, labelY }: ChartPoint): string {
+		const edge = artLeft + labelX;
 		const top = `top: calc(50% + ${chartUnits(labelY - y)})`;
+		// A long name wraps at the edge of the figure; the bonus below it stays on one line.
 		return labelX > x
-			? `left: calc(50% + ${chartUnits(labelX - x)}); ${top}`
-			: `right: calc(50% + ${chartUnits(x - labelX)}); ${top}`;
+			? `left: calc(50% + ${chartUnits(labelX - x)}); ${top}; --name-room: ${chartUnits(FIGURE_BOX.width - edge)}`
+			: `right: calc(50% + ${chartUnits(x - labelX)}); ${top}; --name-room: ${chartUnits(edge)}`;
 	}
 </script>
 
@@ -91,7 +93,7 @@
 				onclick={() => onSelect(meridian.id, index)}
 			>
 				<span class="point-label" style={labelStyle(layout.points[index])}>
-					<span class="point-hanzi hanzi">{t(point.hanzi)}</span>
+					<span class="point-name">{t(point.name)}</span>
 					<span class="point-effect">{effect(meridian, point)}</span>
 				</span>
 			</button>
@@ -160,19 +162,23 @@
 		position: absolute;
 		display: grid;
 		gap: 1px;
+		box-sizing: border-box;
 		padding: 0 3px;
 		transform: translateY(-50%);
+		width: max-content;
+		justify-items: start;
 		text-align: left;
-		white-space: nowrap;
 	}
 	.left .point-label {
+		justify-items: end;
 		text-align: right;
 	}
-	.point-hanzi {
-		font-size: clamp(14px, 5.4cqw, 20px);
-		line-height: 1;
+	.point-name {
+		max-width: calc(var(--name-room) - 6px);
+		font: 600 clamp(12px, 4.4cqw, 17px) / 1 var(--font-latin);
 	}
 	.point-effect {
+		white-space: nowrap;
 		color: var(--ink-soft);
 		font: 500 clamp(9px, 3.2cqw, 12px) / 1.1 var(--font-latin);
 	}
@@ -183,8 +189,8 @@
 	.point[data-status='locked'] .point-label {
 		opacity: 0.68;
 	}
-	.point:hover .point-hanzi,
-	.point.selected .point-hanzi {
+	.point:hover .point-name,
+	.point.selected .point-name {
 		color: var(--cinnabar);
 	}
 	.point.selected .point-label {

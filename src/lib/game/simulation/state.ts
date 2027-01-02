@@ -725,7 +725,6 @@ function hudBattle(state: GameState, session: BattleSession, known: ReadonlySet<
 		nextRound: [...session.shown.nextRound],
 		objective: ENCOUNTERS[session.encounterId].objective,
 		name: ENCOUNTERS[session.encounterId].name,
-		hanzi: ENCOUNTERS[session.encounterId].hanzi,
 		retryLabel: ENCOUNTERS[session.encounterId].retryLabel,
 		replayLabel: ENCOUNTERS[session.encounterId].replayLabel,
 		remainingFoes,

@@ -2,7 +2,7 @@
 	import { t } from '$lib/i18n/locale.svelte';
 	import { msg, type Message } from '$lib/i18n/message';
 	import type { HudBattle } from '$lib/game/simulation/types';
-	import { BATTLE_HANZI_LABELS } from './labels';
+	import StatIcon from './StatIcon.svelte';
 
 	type ForecastHit = NonNullable<HudBattle['forecast']>['hits'][number];
 
@@ -65,13 +65,13 @@
 		tabindex="0"
 	>
 		<header>
-			<span class="hanzi en-only" aria-hidden="true">{BATTLE_HANZI_LABELS.arts}</span>
 			<strong>{t(move?.name ?? forecast.moveId)}</strong>
 			<span class="eyebrow">{t('Forecast')}</span>
 		</header>
 
 		<div class="qi" data-testid="battle-forecast-qi">
-			<span class="hanzi-small" aria-hidden="true">{t(BATTLE_HANZI_LABELS.qi)}</span>
+			<StatIcon name="qi" />
+			<span class="sr-only">{t('Qi')}</span>
 			<span>{forecast.qiBefore} → {forecast.qiAfter}</span>
 			<span class="qi-cost">{t('−{amount} qi', { amount: forecast.qiCost })}</span>
 			{#if qiReturned > 0}
@@ -179,11 +179,6 @@
 		padding-bottom: 5px;
 		border-bottom: 1px solid color-mix(in srgb, var(--wood) 35%, transparent);
 	}
-	header .hanzi {
-		color: var(--cinnabar);
-		font-size: 15px;
-		line-height: 1;
-	}
 	header strong {
 		font: 600 16px/1.1 var(--font-latin);
 	}
@@ -196,12 +191,9 @@
 	}
 	.qi {
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		gap: 5px;
 		font-size: 10px;
-	}
-	.qi .hanzi-small {
-		color: var(--qi);
 	}
 	.qi-cost {
 		margin-left: auto;

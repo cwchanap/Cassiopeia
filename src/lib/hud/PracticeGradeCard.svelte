@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { t } from '$lib/i18n/locale.svelte';
 	import type { BattleIntent, HudPracticeGrade } from '$lib/game/simulation/types';
-	import { HUD_HANZI_LABELS } from './labels';
 	import StatChip from './StatChip.svelte';
 	import StatIcon from './StatIcon.svelte';
 
@@ -30,7 +29,7 @@
 
 {#snippet reward(amount: number, label: string, bright: boolean, testid: string)}
 	<span class={['reward', { dim: !bright }]} data-testid={testid} data-bright={bright}>
-		<span class="seal hanzi" aria-hidden="true">{t(HUD_HANZI_LABELS.cultivationSeal)}</span>
+		<span class="seal"><StatIcon name="cultivation" /></span>
 		<span class="sr-only">{t('Cultivation')}</span>
 		<strong>{amount}</strong>
 		<span>{label}</span>
@@ -100,7 +99,9 @@
 				data-testid="practice-grade-stage"
 				title={t('Opponent arts: {stage}', { stage: practice.stage.name })}
 			>
-				<span class="stage hanzi" aria-hidden="true">{t(practice.stage.hanzi)}</span>
+				<span class="stage" aria-hidden="true"
+					><span class="stage-level">{practice.stage.level}</span>{t(practice.stage.name)}</span
+				>
 				<span class="sr-only">{t('Opponent arts: {stage}', { stage: practice.stage.name })}</span>
 			</span>
 		</div>
@@ -251,7 +252,24 @@
 		line-height: 1.2;
 	}
 	.stage {
+		display: flex;
+		align-items: center;
+		gap: 5px;
 		color: var(--open);
+		font-weight: 600;
+		white-space: nowrap;
+	}
+	.stage-level {
+		display: grid;
+		place-items: center;
+		min-width: 1.15em;
+		height: 1.15em;
+		border-radius: 1em;
+		background: var(--open);
+		color: var(--paper);
+		font-size: 0.8em;
+		line-height: 1;
+		font-variant-numeric: lining-nums;
 	}
 	.rewards {
 		display: flex;

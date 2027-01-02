@@ -229,7 +229,6 @@ function levelsOf(
 			gain: gainOf(definition),
 			milestone: milestone && {
 				name: milestone.name,
-				hanzi: milestone.hanzi,
 				effect: milestone.effect
 					? art[milestone.effect].description
 					: level === 1
@@ -273,12 +272,11 @@ function meridianFor(
 	meridian: Meridian,
 	sheetFor: (entry: RosterEntry) => HudArtsSheet
 ): HudMeridian {
-	const { id, name, hanzi, stat, description, points } = meridian;
+	const { id, name, stat, description, points } = meridian;
 	const openCount = openPointCount(entry.openPoints, id);
 	return {
 		id,
 		name,
-		hanzi,
 		stat,
 		description,
 		openCount,

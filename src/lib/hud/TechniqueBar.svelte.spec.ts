@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { GameModeKind, HudQuickSlot } from '$lib/game/simulation/types';
-import { BATTLE_ICON_CELLS, HUD_HANZI_LABELS, ITEM_ART, atlasBackgroundPosition } from './labels';
+import { BATTLE_ICON_CELLS, ITEM_ART, atlasBackgroundPosition } from './labels';
 import type { IconArt } from './labels';
 import TechniqueBar from './TechniqueBar.svelte';
 import './hud.css';
@@ -124,14 +124,14 @@ describe('TechniqueBar', () => {
 		}
 	});
 
-	it('draws a Hanzi medallion for an item that has no painted icon yet', async () => {
+	it('draws the plain item shape for an item that has no painted icon yet', async () => {
 		const { host, view } = renderBar('explore', false, {
 			...ITEM_ART,
-			manual_stone_palm: { kind: 'hanzi', hanzi: HUD_HANZI_LABELS.manual }
+			manual_stone_palm: { kind: 'glyph', icon: 'item' }
 		});
 		try {
 			const slot = host.querySelector('[data-testid="quick-slot-2"]')!;
-			expect(slot.querySelector('.item-medallion')?.textContent).toBe(HUD_HANZI_LABELS.manual);
+			expect(slot.querySelector('.item-medallion [data-icon="item"]')).not.toBeNull();
 			expect(slot.querySelector('.item-art')).toBeNull();
 		} finally {
 			await view.unmount();

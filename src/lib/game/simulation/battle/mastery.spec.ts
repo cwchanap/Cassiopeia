@@ -112,19 +112,19 @@ describe('mastery levels', () => {
 				damagePercent,
 				maxQi,
 				qiRegen,
-				milestone && `${milestone.name} ${milestone.hanzi}`
+				milestone && milestone.name
 			])
 		).toEqual([
-			[1, 0, 100, 0, 0, 'Novice 入门'],
+			[1, 0, 100, 0, 0, 'Novice'],
 			[2, 10, 105, 3, 0, null],
 			[3, 15, 110, 6, 0, null],
-			[4, 20, 115, 10, 2, 'Adept 小成'],
+			[4, 20, 115, 10, 2, 'Adept'],
 			[5, 25, 120, 12, 2, null],
 			[6, 30, 125, 14, 2, null],
-			[7, 40, 130, 16, 2, 'Master 大成'],
+			[7, 40, 130, 16, 2, 'Master'],
 			[8, 50, 135, 18, 2, null],
 			[9, 60, 140, 20, 2, null],
-			[10, 80, 145, 22, 2, 'Perfected 圆满']
+			[10, 80, 145, 22, 2, 'Perfected']
 		]);
 	});
 

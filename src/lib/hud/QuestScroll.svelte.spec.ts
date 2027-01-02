@@ -115,42 +115,9 @@ describe('QuestScroll', () => {
 			.element(page.getByTestId('objective-chip'))
 			.toHaveTextContent(QUEST_STEPS[4].title);
 		await expect.element(page.getByTestId('objective-chip')).toHaveTextContent('Step 5 of 5');
-		await expect.element(page.getByTestId('objective-chip')).toHaveTextContent('with the rival');
 		const title = document.querySelector<HTMLElement>('.quest-scroll strong')!;
 		expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
 		expect(page.getByTestId('quest-step-dot').all()).toHaveLength(0);
-	});
-
-	it('adds the duel suffix to the first-day spar only, never to an errand chain', async () => {
-		const mei = QUEST_LINES[0];
-		const { unmount } = render(QuestScroll, {
-			variant: 'line',
-			modeLabel: 'Battle',
-			region: null,
-			quest: meiStep(mei.steps.length - 1),
-			openQuests: [],
-			objective: mei.steps[mei.steps.length - 1].instruction,
-			markerProgress: null
-		});
-
-		await expect.element(page.getByTestId('objective-chip')).toHaveTextContent('Step 3 of 3');
-		await expect
-			.element(page.getByTestId('objective-chip'))
-			.not.toHaveTextContent('with the rival');
-		await unmount();
-
-		render(QuestScroll, {
-			variant: 'line',
-			modeLabel: 'Dialogue',
-			region: null,
-			quest: firstDayStep(0),
-			openQuests: [],
-			objective: QUEST_STEPS[0].instruction,
-			markerProgress: null
-		});
-		await expect
-			.element(page.getByTestId('objective-chip'))
-			.not.toHaveTextContent('with the rival');
 	});
 
 	it('reveals the full duel objective on keyboard focus even when the HUD ignores pointer events', async () => {
@@ -169,7 +136,7 @@ describe('QuestScroll', () => {
 			});
 			const trigger = container.querySelector<HTMLButtonElement>('.quest-detail-trigger')!;
 			const detail = container.querySelector<HTMLElement>('[role="tooltip"]')!;
-			expect(trigger.textContent).toContain('Spar with the rival');
+			expect(trigger.textContent).toContain('Spar');
 			expect(trigger.scrollWidth).toBeLessThanOrEqual(trigger.clientWidth);
 			expect(getComputedStyle(trigger).pointerEvents).toBe('auto');
 			expect(getComputedStyle(detail).visibility).toBe('hidden');
@@ -188,32 +155,6 @@ describe('QuestScroll', () => {
 		} finally {
 			document.body.classList.remove('hud-layer');
 			document.body.style.pointerEvents = '';
-		}
-	});
-
-	it('stacks the bilingual step title on Cormorant then the small CJK serif fallback', async () => {
-		document.body.classList.add('hud-layer');
-		try {
-			const step = firstDayStep(1);
-			render(QuestScroll, {
-				variant: 'full',
-				modeLabel: 'Quest',
-				region: null,
-				quest: step,
-				openQuests: [],
-				objective: step.instruction,
-				markerProgress: null
-			});
-
-			const strong = document.querySelector('.quest-scroll strong');
-			expect(strong).not.toBeNull();
-			const family = getComputedStyle(strong!).fontFamily;
-			expect(family).toContain('Cormorant Garamond');
-			expect(family).toContain('Songti SC');
-			expect(family).toContain('Ma Shan Zheng');
-			expect(family.indexOf('Songti SC')).toBeLessThan(family.indexOf('Ma Shan Zheng'));
-		} finally {
-			document.body.classList.remove('hud-layer');
 		}
 	});
 

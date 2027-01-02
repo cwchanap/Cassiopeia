@@ -21,13 +21,9 @@
 		hudLayout,
 		isBattleViewportSupported
 	} from '$lib/hud/layout';
-	import {
-		BATTLE_HANZI_LABELS,
-		DEPLOYMENT_HANZI_LABELS,
-		ITEM_ART,
-		atlasBackgroundPosition
-	} from '$lib/hud/labels';
+	import { ITEM_ART, atlasBackgroundPosition } from '$lib/hud/labels';
 	import type { IconArt } from '$lib/hud/labels';
+	import StatIcon from '$lib/hud/StatIcon.svelte';
 	import Vitals from '$lib/hud/Vitals.svelte';
 	import TechniqueBar from '$lib/hud/TechniqueBar.svelte';
 	import BattleHud from '$lib/hud/BattleHud.svelte';
@@ -384,7 +380,7 @@
 			style:background-position={atlasBackgroundPosition(descriptor.index)}
 		></span>
 	{:else}
-		<span class="item-medallion" aria-hidden="true">{t(descriptor.hanzi)}</span>
+		<span class="item-medallion" aria-hidden="true"><StatIcon name={descriptor.icon} /></span>
 	{/if}
 {/snippet}
 
@@ -441,13 +437,7 @@
 		{#if showBattleFallback}
 			<div class="viewport-fallback" data-testid="battle-viewport-fallback" role="alert">
 				<div class="paper-panel">
-					<span class="eyebrow hanzi-small" aria-hidden="true"
-						>{t(
-							battlePhase === 'deployment'
-								? DEPLOYMENT_HANZI_LABELS.deployment
-								: (hud.battle?.hanzi ?? BATTLE_HANZI_LABELS.enemy)
-						)}</span
-					>
+					<span class="eyebrow">{t(hud.deployment?.name ?? hud.battle?.name ?? '')}</span>
 					<strong
 						>{t(
 							battlePhase === 'deployment'
@@ -1190,7 +1180,7 @@
 	}
 	.panel-seal {
 		color: var(--cinnabar);
-		font: 42px/1 var(--font-hanzi);
+		font: 42px/1 var(--font-latin);
 	}
 	button {
 		padding: 10px 16px;

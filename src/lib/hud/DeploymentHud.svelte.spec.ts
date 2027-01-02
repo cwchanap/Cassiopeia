@@ -122,7 +122,6 @@ describe('DeploymentHud', () => {
 			}
 		});
 		try {
-			await expect.element(page.getByTestId('deployment-banner')).toHaveTextContent('布阵');
 			await expect.element(page.getByTestId('deployment-banner')).toHaveTextContent('Deployment');
 			await expect
 				.element(page.getByTestId('deployment-banner'))
@@ -931,7 +930,7 @@ describe('practice grade card', () => {
 			]);
 			expect(shown.find('practice-grade-health')!.textContent).toContain('×1.2');
 			expect(shown.find('practice-grade-power')!.textContent).toContain('+1');
-			expect(shown.find('practice-grade-stage')!.textContent).toContain('小成');
+			expect(shown.find('practice-grade-stage')!.textContent).toMatch(/4\s*Adept/);
 			expect(shown.find('practice-first-win')!.textContent).toContain('60');
 			expect(shown.find('practice-first-win')!.dataset.bright).toBe('true');
 			expect(shown.find('practice-repeat-win')!.textContent).toContain('15');
