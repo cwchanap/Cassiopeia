@@ -109,6 +109,34 @@ function card(id: DiscipleId): HTMLElement {
 }
 
 describe('DeploymentHud', () => {
+	it('draws a plain figure for a disciple who has no portrait yet', async () => {
+		const deployment = createDeploymentHud();
+		const view = render(DeploymentHud, {
+			props: {
+				deployment: {
+					...deployment,
+					roster: deployment.roster.map((entry) =>
+						entry.discipleId === 'tao'
+							? { ...entry, discipleId: 'new_recruit' as DiscipleId }
+							: entry
+					)
+				},
+				frame: null,
+				isPaused: false,
+				onIntent: () => {},
+				onSceneFocus: () => {}
+			}
+		});
+		try {
+			expect(
+				card('new_recruit' as DiscipleId).querySelector('[data-icon="figure"]')
+			).not.toBeNull();
+			expect(card('lu').querySelector('[data-icon="figure"]')).toBeNull();
+		} finally {
+			await view.unmount();
+		}
+	});
+
 	it('renders the banner, grouped opponents and all six cards with both arts and states', async () => {
 		const deployment = createDeploymentHud((session) => {
 			session.placements.lu = { x: 2, z: 2 };

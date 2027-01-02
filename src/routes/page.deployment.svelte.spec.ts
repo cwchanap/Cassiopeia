@@ -187,6 +187,7 @@ describe('Wuxia MVP deployment route', () => {
 			)!;
 			expect(fallback.getAttribute('role')).toBe('alert');
 			expect(fallback.textContent).toContain('960 × 640');
+			expect(fallback.querySelector('.eyebrow')?.textContent).toBe('Squad Practice');
 
 			publish(createSquadBattleSnapshot(), 375, 640, 'combat');
 			await expect.element(page.getByTestId('battle-viewport-fallback')).toBeInTheDocument();

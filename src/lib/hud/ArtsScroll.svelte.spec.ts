@@ -5,6 +5,7 @@ import {
 	cloneRoster,
 	FULL_ROSTER,
 	type ArtMastery,
+	type DiscipleId,
 	type OpenPoints
 } from '$lib/game/simulation/battle';
 import { createInitialGameState, toHudSnapshot } from '$lib/game/simulation/state';
@@ -98,6 +99,25 @@ describe('ArtsScroll', () => {
 		} finally {
 			await view.unmount();
 			host.remove();
+		}
+	});
+
+	it('draws a plain figure for a disciple who has no portrait yet', async () => {
+		const arts = artsSnapshot();
+		const view = mount({
+			...arts,
+			roster: arts.roster.map((card) => ({
+				...card,
+				discipleId: 'new_recruit' as DiscipleId
+			}))
+		});
+		try {
+			const picture = view.host.querySelector('.disciple-row .portrait-frame')!;
+			expect(picture.querySelector('.portrait')).toBeNull();
+			expect(picture.querySelector('.fallback [data-icon="figure"]')).not.toBeNull();
+		} finally {
+			await view.view.unmount();
+			view.host.remove();
 		}
 	});
 

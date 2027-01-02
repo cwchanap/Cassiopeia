@@ -120,6 +120,21 @@ describe('QuestScroll', () => {
 		expect(page.getByTestId('quest-step-dot').all()).toHaveLength(0);
 	});
 
+	it('shows the objective itself in the line variant when no quest is tracked', async () => {
+		render(QuestScroll, {
+			variant: 'line',
+			modeLabel: 'Battle',
+			region: null,
+			quest: null,
+			objective: 'Village at peace',
+			markerProgress: null
+		});
+
+		await expect
+			.element(page.getByTestId('objective-chip').getByRole('button'))
+			.toHaveTextContent('Village at peace');
+	});
+
 	it('reveals the full duel objective on keyboard focus even when the HUD ignores pointer events', async () => {
 		document.body.classList.add('hud-layer');
 		document.body.style.pointerEvents = 'none';

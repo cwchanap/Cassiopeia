@@ -445,6 +445,31 @@ describe('BattleActionBar', () => {
 		}
 	});
 
+	it('draws the glyph of a quick slot item that has no painted icon', async () => {
+		const battle = createBattleHud();
+		const quickSlots = battle.quickSlots.map((slot, index) =>
+			index === 0 ? { ...slot, pillId: 'jade_coin' as NonNullable<typeof slot.pillId> } : slot
+		);
+		const host = createHudHost(1180, 720);
+		const view = render(BattleActionBar, {
+			target: host,
+			props: {
+				battle: { ...battle, quickSlots },
+				isPaused: false,
+				onIntent: () => {},
+				onPause: () => {}
+			}
+		});
+		try {
+			const [first, second] = host.querySelectorAll('[data-testid^="battle-quick-slot-"]');
+			expect(first.querySelector('.item-medallion [data-icon="coin"]')).not.toBeNull();
+			expect(second.querySelector('.item-art')).not.toBeNull();
+		} finally {
+			await view.unmount();
+			host.remove();
+		}
+	});
+
 	it('sends useQuickSlot when a usable quick slot is clicked', async () => {
 		const battle = createBattleHud();
 		const quickSlots = battle.quickSlots.map((slot, index) =>
