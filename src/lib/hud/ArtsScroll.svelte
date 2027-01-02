@@ -219,7 +219,7 @@
 
 {#snippet weaponBadge(weaponId: WeaponId)}
 	{@const { name, icon } = WEAPON_LABELS[weaponId]}
-	<span class="weapon-badge" title={t(name)}><StatIcon name={icon} /></span>
+	<span class="weapon-badge" title={t(name)} aria-hidden="true"><StatIcon name={icon} /></span>
 {/snippet}
 
 <!-- The level number, beside the name of the last milestone reached where there is room for it. -->

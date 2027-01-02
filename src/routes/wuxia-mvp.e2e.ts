@@ -1866,13 +1866,11 @@ test('announces the Jadebank Market arrival banner via the z = 0 bridge route', 
 	expect(arrival.name).toBe('Jadebank Market');
 	expect(arrival.opacity).toBeGreaterThanOrEqual(0.8);
 
-	{
-		// The banner is a 5 s wall-clock transient. On software WebGL a full-page screenshot can
-		// itself take longer than that, so its survival after the capture is not a product
-		// assertion; visibility/opacity/text above were captured before it.
-		await page.screenshot({ path: arrival.shot });
-		await testInfo.attach('hud-4-arrival', { path: arrival.shot, contentType: 'image/png' });
-	}
+	// The banner is a 5 s wall-clock transient. On software WebGL a full-page screenshot can
+	// itself take longer than that, so its survival after the capture is not a product
+	// assertion; visibility/opacity/text above were captured before it.
+	await page.screenshot({ path: arrival.shot });
+	await testInfo.attach('hud-4-arrival', { path: arrival.shot, contentType: 'image/png' });
 	await expect(page.getByTestId('mini-map')).toBeVisible();
 	await expect(page.getByTestId('map-rim-target')).toBeVisible();
 	const metres = (await page.getByTestId('map-rim-metres').textContent()) ?? '';

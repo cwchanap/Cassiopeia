@@ -194,6 +194,9 @@ describe('ArtsScroll', () => {
 				'[data-testid="arts-disciple-lu"] .weapon-badge'
 			)!;
 			expect(getComputedStyle(badge).backgroundColor).toBe('rgb(168, 44, 34)');
+			// The weapon is named in the text beside it, so the badge only has a tooltip.
+			expect(badge.title).toBe('Sabre');
+			expect(badge.getAttribute('aria-hidden')).toBe('true');
 		} finally {
 			await view.unmount();
 			host.remove();
