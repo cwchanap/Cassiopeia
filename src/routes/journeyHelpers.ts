@@ -16,6 +16,7 @@ import {
 } from '$lib/game/simulation/battle';
 import { getBattleInsets } from '$lib/hud/layout';
 import type { Vec2 } from '$lib/game/simulation/types';
+import type { Locale } from '$lib/i18n/translate';
 
 /**
  * Helpers shared by the Playwright journey specs (HPA-1320 task 7 review): the minimap position
@@ -50,6 +51,37 @@ export function watchPageErrors(page: Page): () => void {
 	});
 	page.on('pageerror', (error) => errors.push(error.message));
 	return () => expect(errors, 'console and page errors').toEqual([]);
+}
+
+/**
+ * Every text, tooltip and screen-reader name on the page is in the chosen language: no Chinese or
+ * Japanese character in English, no Latin word but a key name in the other two. The language
+ * picker is left out, because it names each language in its own script.
+ */
+export async function expectOneLanguage(page: Page, locale: Locale, screen: string): Promise<void> {
+	const shown = await page.evaluate(() => {
+		const texts: string[] = [document.title.replace('Cassiopeia', '')];
+		const skipped = '[data-testid="locale-setting"], kbd, script, style';
+		for (const element of document.body.querySelectorAll('*')) {
+			if (element.closest(skipped)) continue;
+			for (const name of ['title', 'aria-label', 'aria-valuetext', 'alt']) {
+				texts.push(element.getAttribute(name) ?? '');
+			}
+			for (const node of element.childNodes) {
+				if (node.nodeType === Node.TEXT_NODE) texts.push(node.textContent ?? '');
+			}
+		}
+		return texts.map((text) => text.trim()).filter(Boolean);
+	});
+	expect(shown.length, `${screen} shows text`).toBeGreaterThan(5);
+	const foreign =
+		locale === 'en'
+			? /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
+			: /(?!\b(?:Enter|Esc|Shift|Space)\b)\b[A-Za-z]{2,}/;
+	expect(
+		shown.filter((text) => foreign.test(text)),
+		`${screen} in ${locale}`
+	).toEqual([]);
 }
 
 /**

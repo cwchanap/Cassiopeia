@@ -294,7 +294,6 @@ export const UI: Catalog = {
 	// Cultivation and meridians
 	Meridians: { zh: '經脈', ja: '経脈' },
 	Cultivation: { zh: '修為', ja: '修為' },
-	修: { zh: '修', ja: '修' },
 	'shared by the sect': { zh: '全門派共用', ja: '門派で共有' },
 	'Cultivation +{amount}': { zh: '修為 +{amount}', ja: '修為 +{amount}' },
 	'{name} joined the squad · +{amount} cultivation': {
@@ -527,6 +526,8 @@ export const UI: Catalog = {
 	Bamboo: { zh: '竹林', ja: '竹林' },
 	Start: { zh: '起點', ja: '開始点' },
 	Blocked: { zh: '不可到達', ja: '移動不可' },
+	Side: { zh: '側擊', ja: '側面' },
+	Rear: { zh: '背擊', ja: '背面' },
 	'Rear strike': { zh: '背擊', ja: '背面攻撃' },
 	'Side strike': { zh: '側擊', ja: '側面攻撃' },
 	'Battle actions': { zh: '戰鬥行動', ja: '戦闘の行動' },
@@ -643,33 +644,5 @@ export const UI: Catalog = {
 	'{count} round': { zh: '{count} 回合', ja: '{count} ラウンド' },
 	'{count} rounds': { zh: '{count} 回合', ja: '{count} ラウンド' },
 	'New art': { zh: '新武學', ja: '新しい武術' },
-	'Objective complete': { zh: '目標達成', ja: '目標達成' },
-
-	// Hanzi that stand alone as a label, seal or badge. English keeps the Simplified glyph.
-	气血: { zh: '氣血', ja: '体力' },
-	内力: { zh: '真氣', ja: '真気' },
-	初: { zh: '初', ja: '初' },
-	北: { zh: '北', ja: '北' },
-	布阵: { zh: '布陣', ja: '布陣' },
-	切磋: { zh: '切磋', ja: '試合' },
-	敌: { zh: '敵', ja: '敵' },
-	胜: { zh: '勝', ja: '勝' },
-	守: { zh: '守', ja: '守' },
-	侧: { zh: '側', ja: '側' },
-	背: { zh: '背', ja: '背' },
-	陆: { zh: '陸', ja: '陸' },
-	梅: { zh: '梅', ja: '梅' },
-	石: { zh: '石', ja: '石' },
-	岚: { zh: '嵐', ja: '嵐' },
-	陶: { zh: '陶', ja: '陶' },
-	剑: { zh: '劍', ja: '剣' },
-	刀: { zh: '刀', ja: '刀' },
-	暗: { zh: '暗', ja: '暗' },
-	棍: { zh: '棍', ja: '棍' },
-	掌: { zh: '掌', ja: '掌' },
-	枪: { zh: '槍', ja: '槍' },
-	玉: { zh: '玉', ja: '玉' },
-	竹语祠: { zh: '竹語祠', ja: '竹語祠' },
-	云栖寺: { zh: '雲棲寺', ja: '雲棲寺' },
-	玉岸集: { zh: '玉岸集', ja: '玉岸市場' }
+	'Objective complete': { zh: '目標達成', ja: '目標達成' }
 };

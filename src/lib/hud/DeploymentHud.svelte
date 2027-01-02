@@ -14,13 +14,9 @@
 		HudDeploymentCard,
 		HudDeploymentEnemy
 	} from '$lib/game/simulation/types';
-	import {
-		BATTLE_PORTRAITS,
-		DEPLOYMENT_HANZI_LABELS,
-		atlasBackgroundPosition,
-		battleFallbackHanzi
-	} from './labels';
+	import { BATTLE_PORTRAITS, atlasBackgroundPosition } from './labels';
 	import PracticeGradeCard from './PracticeGradeCard.svelte';
+	import StatIcon from './StatIcon.svelte';
 
 	let {
 		deployment,
@@ -186,9 +182,6 @@
 	data-paused={isPaused}
 >
 	<header class="banner ink-panel" data-testid="deployment-banner">
-		<span class="banner-hanzi hanzi" aria-hidden="true"
-			>{t(DEPLOYMENT_HANZI_LABELS.deployment)}</span
-		>
 		<div class="banner-copy">
 			<strong>{t(deployment.name)}</strong>
 			<span
@@ -300,9 +293,7 @@
 									style:background-position={atlasBackgroundPosition(portrait.index)}
 								></span>
 							{:else}
-								<span class="fallback hanzi"
-									>{t(battleFallbackHanzi(card.discipleId, 'squad'))}</span
-								>
+								<span class="fallback"><StatIcon name="figure" /></span>
 							{/if}
 						</span>
 						<span class="card-copy">
@@ -387,16 +378,11 @@
 		transform: translateX(-50%);
 		overflow: hidden;
 	}
-	.banner-hanzi {
-		color: var(--gold);
-		font-size: 26px;
-		line-height: 1;
-		white-space: nowrap;
-	}
 	.banner-copy {
 		display: grid;
 		gap: 1px;
 		min-width: 0;
+		text-align: center;
 	}
 	.banner-copy strong {
 		font: 600 16px/1.1 var(--font-latin);

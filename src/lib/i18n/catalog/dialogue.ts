@@ -186,27 +186,27 @@ export const DIALOGUE: Catalog = {
 
 	// The first day
 	'First Day at the Sect': { zh: '入門首日', ja: '入門初日' },
-	'拜师 Pay Respects': { zh: '拜師', ja: '入門の礼' },
+	'Pay Respects': { zh: '拜師', ja: '入門の礼' },
 	'Pay respects to Elder Shen in the courtyard': {
 		zh: '到庭院向沈長老行禮',
 		ja: '中庭の沈長老に挨拶する'
 	},
-	'轻功 Lightness Training': { zh: '輕功訓練', ja: '軽功の修行' },
+	'Lightness Training': { zh: '輕功訓練', ja: '軽功の修行' },
 	'Dash through the three gate markers in order': {
 		zh: '依序衝過三處山門標記',
 		ja: '門の目印三つを順に駆け抜ける'
 	},
-	'取药 Fetch Medicine': { zh: '取藥', ja: '薬の受け取り' },
+	'Fetch Medicine': { zh: '取藥', ja: '薬の受け取り' },
 	'Fetch medicine from Auntie Qin by the Herbalist and assign a pill to a quick slot': {
 		zh: '向藥鋪旁的秦大娘取藥，並把一顆丹藥放進快捷欄',
 		ja: '薬屋のそばの秦おばさんから薬を受け取り、丹薬を早使い枠に入れる'
 	},
-	'鸣钟 Ring the Shrine Bell': { zh: '鳴鐘', ja: '祠の鐘を鳴らす' },
+	'Ring the Shrine Bell': { zh: '鳴鐘', ja: '祠の鐘を鳴らす' },
 	'Ring the shrine bell at the Whispering Bamboo Shrine west of the village': {
 		zh: '到村子西邊的竹語祠敲響祠鐘',
 		ja: '村の西、竹語祠の鐘を鳴らす'
 	},
-	'切磋 Spar': { zh: '切磋', ja: '手合わせ' },
+	Spar: { zh: '切磋', ja: '手合わせ' },
 	'Speak with Senior Brother Lu and win the spar': {
 		zh: '與陸師兄交談，並贏得切磋',
 		ja: '陸師兄に話しかけ、手合わせに勝つ'
@@ -215,46 +215,45 @@ export const DIALOGUE: Catalog = {
 
 	// Errands
 	"Junior Sister Mei's Darts": { zh: '梅師妹的飛鏢', ja: '梅師妹の鏢' },
-	'梅 Find the Darts': { zh: '尋找飛鏢', ja: '鏢を探して' },
+	'Find the Darts': { zh: '尋找飛鏢', ja: '鏢を探して' },
 	'Speak with Junior Sister Mei at the west end of the bridge': {
 		zh: '到橋的西端與梅師妹交談',
 		ja: '橋の西のたもとで梅師妹に話しかける'
 	},
-	'梅 Pick Up the Darts': { zh: '拾回飛鏢', ja: '鏢を拾う' },
+	'Pick Up the Darts': { zh: '拾回飛鏢', ja: '鏢を拾う' },
 	"Pick up the three practice darts on the river's west bank": {
 		zh: '在河西岸拾回三枚練習鏢',
 		ja: '川の西岸で稽古用の鏢を三本拾う'
 	},
-	'梅 Return to Mei': { zh: '回報梅師妹', ja: '梅のもとへ戻る' },
+	'Return to Mei': { zh: '回報梅師妹', ja: '梅のもとへ戻る' },
 	'Return the darts to Junior Sister Mei': {
 		zh: '把飛鏢還給梅師妹',
 		ja: '梅師妹に鏢を返す'
 	},
 	"Brother Shi's Challenge": { zh: '石師兄的挑戰', ja: '石師兄の挑戦' },
-	'石 Accept the Challenge': { zh: '接受挑戰', ja: '挑戦を受ける' },
+	'Accept the Challenge': { zh: '接受挑戰', ja: '挑戦を受ける' },
 	'Speak with Brother Shi in the courtyard and win his spar': {
 		zh: '到庭院與石師兄交談，並贏得切磋',
 		ja: '中庭の石師兄に話しかけ、手合わせに勝つ'
 	},
 	'Medicine for Sister Lan': { zh: '嵐師姐的藥', ja: '嵐師姐への薬' },
-	'岚 Ask Auntie Qin': { zh: '詢問秦大娘', ja: '秦おばさんに尋ねる' },
+	'Ask Auntie Qin': { zh: '詢問秦大娘', ja: '秦おばさんに尋ねる' },
 	'Ask Auntie Qin about Sister Lan': {
 		zh: '向秦大娘打聽嵐師姐',
 		ja: '秦おばさんに嵐師姐のことを尋ねる'
 	},
-	'岚 Visit Sister Lan': { zh: '探望嵐師姐', ja: '嵐師姐を訪ねる' },
+	'Visit Sister Lan': { zh: '探望嵐師姐', ja: '嵐師姐を訪ねる' },
 	'Visit Sister Lan at the Whispering Bamboo Shrine': {
 		zh: '到竹語祠探望嵐師姐',
 		ja: '竹語祠の嵐師姐を訪ねる'
 	},
 	'Two Against Two': { zh: '二對二', ja: '二対二' },
-	'陶 Two Against Two': { zh: '二對二', ja: '二対二' },
 	'Speak with Brother Tao and win the pair spar with Senior Brother Lu': {
 		zh: '與陶師兄交談，並和陸師兄聯手贏得雙人切磋',
 		ja: '陶師兄に話しかけ、陸師兄と組んで二人組の手合わせに勝つ'
 	},
 	'Bandits at the Gate': { zh: '賊寇臨門', ja: '門前の賊' },
-	'敌 Drive Off the Bandits': { zh: '擊退賊寇', ja: '賊を追い払う' },
+	'Drive Off the Bandits': { zh: '擊退賊寇', ja: '賊を追い払う' },
 	'Speak with Elder Shen to drive the bandits from the shrine grove': {
 		zh: '與沈長老交談，把賊寇趕出祠堂竹林',
 		ja: '沈長老に話しかけ、祠の竹林から賊を追い払う'

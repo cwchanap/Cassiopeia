@@ -159,7 +159,6 @@ export type MasteryLevelDefinition = {
 	/** The four named levels; the six between them only raise numbers. */
 	readonly milestone: {
 		readonly name: string;
-		readonly hanzi: string;
 		/** Which of the art's own effects starts here. */
 		readonly effect: 'master' | 'perfected' | null;
 	} | null;

@@ -25,6 +25,7 @@ import type { BattleIntent } from '$lib/game/simulation/types';
 import {
 	cellClick,
 	expectCellHit,
+	expectOneLanguage,
 	expectPlacement,
 	readDeployment,
 	waitAssetsSettled
@@ -135,6 +136,7 @@ const openPractice = async (page: Page, advanceFrame: () => Promise<void>): Prom
 	await page.keyboard.press('e');
 	await advanceFrame();
 	await expect(prompt).toContainText('So the initiate can hold a blade');
+	await expectOneLanguage(page, 'en', 'dialogue');
 	await page.keyboard.press('e');
 	await advanceFrame();
 	await expect(prompt).toContainText('bring the others and we will drill as a squad');
@@ -785,7 +787,7 @@ test('deploys five disciples, wins the practice through the authored tactic, and
 	expect(saved?.firstWinsClaimed).toEqual(['practice_spar']);
 });
 
-test('wins the second practice grade, replays it for the repeat reward and keeps it open', async ({
+test('wins the second practice grade in one language, replays it for the repeat reward and keeps it open', async ({
 	page
 }, testInfo) => {
 	test.setTimeout(PRACTICE_TEST_TIMEOUT);
@@ -840,6 +842,7 @@ test('wins the second practice grade, replays it for the repeat reward and keeps
 		expect((await readBoard(page)).fighters.practice_senior.maxHealth).toBe(120);
 		for (const step of steps) {
 			await waitForActor(page, advanceFrame, step.round, step.actor);
+			await expectOneLanguage(page, 'en', `battle round ${step.round}`);
 			for (const intent of step.intents) await page.keyboard.press(keyForIntent(intent));
 			await advanceFrame();
 		}
@@ -853,16 +856,37 @@ test('wins the second practice grade, replays it for the repeat reward and keeps
 			)
 			.toBe('victory');
 		await expect(page.getByTestId('battle-result-grade')).toHaveText('Grade 2');
+		await expectOneLanguage(page, 'en', 'victory');
 	};
+
+	// English shows no Chinese character on any screen; `openPractice` checks the dialogue.
+	await advanceFrame();
+	await expectOneLanguage(page, 'en', 'village HUD');
+	await page.keyboard.press('i');
+	await advanceFrame();
+	await expect(page.getByTestId('bag-panel')).toBeVisible();
+	await expectOneLanguage(page, 'en', 'bag');
+	await page.keyboard.press('i');
+	await advanceFrame();
+	await page.keyboard.press('u');
+	await advanceFrame();
+	await expect(page.getByTestId('arts-preview')).toBeVisible();
+	await expectOneLanguage(page, 'en', 'arts');
+	await page.getByTestId('arts-tab-meridians').click();
+	await expect(page.getByTestId('meridian-chart')).toBeVisible();
+	await expectOneLanguage(page, 'en', 'meridians');
+	await page.keyboard.press('u');
+	await advanceFrame();
 
 	// The practice opens on the highest open grade, with the first win still to earn.
 	await openPractice(page, advanceFrame);
 	await expect(deployment).toBeVisible();
+	await expectOneLanguage(page, 'en', 'deployment');
 	await expect(gradeCard).toHaveAttribute('data-grade', '2');
 	expect(await gradeStates(page)).toEqual(['won', 'open', 'locked', 'locked', 'locked']);
 	await expect(page.getByTestId('practice-grade-health')).toContainText('×1.2');
 	await expect(page.getByTestId('practice-grade-power')).toContainText('+1');
-	await expect(page.getByTestId('practice-grade-stage')).toContainText('小成');
+	await expect(page.getByTestId('practice-grade-stage')).toContainText('Adept');
 	await expect(page.getByTestId('practice-first-win')).toContainText('60');
 	await expect(page.getByTestId('practice-repeat-win')).toContainText('15');
 

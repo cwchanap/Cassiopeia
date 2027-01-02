@@ -487,9 +487,8 @@ export type HudBattle = {
 	actedIds: string[];
 	nextRound: string[];
 	objective: string;
-	/** Neutral battle chrome beside the objective: the encounter's name and single glyph. */
+	/** The encounter's name, beside the objective. */
 	name: string;
-	hanzi: string;
 	/** Result-scroll labels from the same encounter descriptor. */
 	retryLabel: string;
 	replayLabel: string;
@@ -573,8 +572,8 @@ export type HudPracticeGrade = {
 	dots: { grade: PracticeGradeId; status: 'won' | 'open' | 'locked' }[];
 	healthPercent: number;
 	power: number;
-	/** The named stage of the opponents' arts. */
-	stage: { name: string; hanzi: string };
+	/** The level of the opponents' arts, which is one of the four named ones. */
+	stage: { level: MasteryLevel; name: string };
 	firstWin: number;
 	repeatWin: number;
 	firstWinClaimed: boolean;
@@ -587,7 +586,7 @@ export type HudMasteryLevel = {
 	/** What this level adds to the one before. */
 	gain: Message;
 	/** The four named levels; `effect` is the art's own there, and Novice has none. */
-	milestone: { name: string; hanzi: string; effect: Message | null } | null;
+	milestone: { name: string; effect: Message | null } | null;
 	/** Levels are reached in order: only the first missing one is `next`. */
 	status: 'reached' | 'next' | 'locked';
 };

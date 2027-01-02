@@ -1,27 +1,6 @@
-import type {
-	BattleSide,
-	MeridianStat,
-	MoveId,
-	Terrain,
-	WeaponId
-} from '$lib/game/simulation/battle';
+import type { MeridianStat, MoveId, Terrain, WeaponId } from '$lib/game/simulation/battle';
 import type { ArtId, ItemId, VillagerId } from '$lib/game/simulation/types';
 import type { StatIconName } from './statGlyphs';
-
-export const HUD_HANZI_LABELS = {
-	health: '气血',
-	qi: '内力',
-	rankSeal: '初',
-	qinggong: '轻功',
-	bag: '行囊',
-	dialogue: '对话',
-	north: '北',
-	manual: '秘',
-	arts: '武学',
-	meridians: '经脉',
-	cultivation: '修为',
-	cultivationSeal: '修'
-} as const;
 
 /** What one point of a meridian adds to its stat. */
 export const MERIDIAN_BONUS_LABELS: Record<MeridianStat, string> = {
@@ -29,17 +8,6 @@ export const MERIDIAN_BONUS_LABELS: Record<MeridianStat, string> = {
 	maxQi: '+{amount} max qi',
 	power: '+{amount} power',
 	agility: '+{amount} agility'
-};
-
-export const VILLAGER_TITLES: Partial<Record<VillagerId, string>> = {
-	elder_shen: '沈长老',
-	senior_brother_lu: '陆师兄'
-};
-
-export const REGION_TITLES: Record<string, string> = {
-	'Whispering Bamboo Shrine': '竹语祠',
-	'Cloudrest Monastery': '云栖寺',
-	'Jadebank Market': '玉岸集'
 };
 
 /**
@@ -74,7 +42,7 @@ export function atlasBackgroundPosition(index: number): string {
 }
 
 /**
- * Portrait cell per fighter id; a fighter without an entry draws its hanzi medallion instead.
+ * Portrait cell per fighter id; a fighter without an entry draws a plain figure instead.
  * Cell order is fixed by assets/wuxia/battle-art-prompts.txt. The painted Gate Bandit
  * (battle 7) and Bandit Chief (village 6) map to the bandit encounter; the four blades and two
  * archers deliberately share the one painted bandit look.
@@ -101,47 +69,6 @@ export const BATTLE_PORTRAITS: Record<string, PortraitCell> = {
 	tao_partner: battlePortrait(4)
 };
 
-/** Supported hanzi for battle chrome; every value is in the shipped font subset. */
-export const BATTLE_HANZI_LABELS = {
-	victory: '胜',
-	guard: '守',
-	gather: '蓄',
-	health: '气血',
-	qi: '内力',
-	arts: '剑招',
-	enemy: '敌',
-	medicine: '药',
-	side: '侧',
-	rear: '背'
-} as const;
-
-/** Deployment chrome hanzi; every value is in the shipped font subset. */
-export const DEPLOYMENT_HANZI_LABELS = {
-	deployment: '布阵'
-} as const;
-
-/**
- * Single-glyph portrait fallback per fighter; the medallion takes the side's color.
- * Every roster disciple has a glyph so squad cards and plates share one medallion.
- * 败 is deliberately absent from the licensed subset, so a defeat result uses the English
- * title instead of a wrong glyph (documented deferred parity gap).
- */
-export const BATTLE_FIGHTER_FALLBACK_HANZI: Record<string, string> = {
-	hero: '初',
-	lu: '陆',
-	mei: '梅',
-	shi: '石',
-	lan: '岚',
-	tao: '陶'
-};
-
-export function battleFallbackHanzi(id: string, side?: BattleSide): string {
-	return (
-		BATTLE_FIGHTER_FALLBACK_HANZI[id] ??
-		(side === 'squad' ? BATTLE_FIGHTER_FALLBACK_HANZI.hero : BATTLE_HANZI_LABELS.enemy)
-	);
-}
-
 /**
  * Icon sheets: 'hud' is hud-atlas.png, 'battle' is ink-icons-battle.png and 'arts' is
  * ink-icons-arts.png, selected the same way as portraits. Sect Sword Form has no cell of its own
@@ -167,11 +94,10 @@ const battleIcon = (index: number): IconCell => ({ atlas: 'battle', index });
 
 export type AtlasArt = { readonly kind: 'atlas' } & IconCell;
 
-/** One item icon: a painted cell, or a Hanzi medallion where nothing is painted yet. */
-export type IconArt = AtlasArt | { readonly kind: 'hanzi'; readonly hanzi: string };
+/** One item icon: a painted cell, or a drawn glyph ('item' for one with no picture of its own). */
+export type IconArt = AtlasArt | { readonly kind: 'glyph'; readonly icon: StatIconName };
 
 const atlasArt = (cell: IconCell): AtlasArt => ({ kind: 'atlas', ...cell });
-const hanziArt = (hanzi: string): IconArt => ({ kind: 'hanzi', hanzi });
 
 /** Terrain names on the battle cell tag. */
 export const TERRAIN_LABELS: Record<Terrain, string> = {
@@ -203,14 +129,17 @@ export type StatChipId = keyof typeof STAT_CHIPS;
 
 export const CORE_STATS = ['maxHealth', 'maxQi', 'power', 'agility', 'movement'] as const;
 
-/** Weapon name and badge glyph, shown on roster rows and the disciple sheet. */
-export const WEAPON_LABELS: Record<WeaponId, { readonly name: string; readonly hanzi: string }> = {
-	sword: { name: 'Sword', hanzi: '剑' },
-	sabre: { name: 'Sabre', hanzi: '刀' },
-	hidden_weapons: { name: 'Hidden weapons', hanzi: '暗' },
-	staff: { name: 'Staff', hanzi: '棍' },
-	palm: { name: 'Palm', hanzi: '掌' },
-	spear: { name: 'Spear', hanzi: '枪' }
+/** Weapon name and badge icon, shown on roster rows and the disciple sheet. */
+export const WEAPON_LABELS: Record<
+	WeaponId,
+	{ readonly name: string; readonly icon: StatIconName }
+> = {
+	sword: { name: 'Sword', icon: 'sword' },
+	sabre: { name: 'Sabre', icon: 'sabre' },
+	hidden_weapons: { name: 'Hidden weapons', icon: 'dart' },
+	staff: { name: 'Staff', icon: 'staff' },
+	palm: { name: 'Palm', icon: 'palm' },
+	spear: { name: 'Spear', icon: 'spear' }
 };
 
 /** ink-icons-arts.png holds these arts, then the moves below, in the order of ARTS_ICONS in the
@@ -282,7 +211,7 @@ export const ART_ICON: Record<ArtId, AtlasArt> = {
 
 /**
  * Exhaustive item art, shared by the village bag, quick slots and the battle result scroll.
- * An item without a painted icon draws a Hanzi medallion instead of borrowing wrong art.
+ * An item without a painted icon draws a glyph on a medallion instead of borrowing wrong art.
  */
 export const ITEM_ART: Record<ItemId, IconArt> = {
 	lesser_healing_pill: atlasArt(hudIcon(4)),
@@ -293,7 +222,7 @@ export const ITEM_ART: Record<ItemId, IconArt> = {
 	reinforced_training_robe: atlasArt(hudIcon(7)),
 	jade_breathing_charm: atlasArt(hudIcon(3)),
 	manual_stone_palm: atlasArt(battleIcon(BATTLE_ICON_CELLS.manual)),
-	jade_coin: hanziArt('玉'),
+	jade_coin: { kind: 'glyph', icon: 'coin' },
 	manual_still_lake: atlasArt(battleIcon(BATTLE_ICON_CELLS.manual))
 };
 

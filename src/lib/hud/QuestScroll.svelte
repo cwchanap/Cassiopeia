@@ -26,24 +26,9 @@
 			markerProgress ? ` · ${markerProgress.current}/${markerProgress.total}` : ''
 		}`
 	);
-	const titleParts = $derived(quest && t(quest.title).match(/^(\S+)\s+(.+)$/));
-	const duelSuffix = $derived(
-		quest?.chainId === 'first_day' && quest.stepIndex === quest.stepCount - 1
-	);
 	const dotCount = $derived(quest?.stepCount ?? 0);
 	let detailPinned = $state(false);
 </script>
-
-{#snippet title(duel = false)}
-	{#if titleParts}
-		<span class="step-hanzi hanzi" lang="zh">{titleParts[1]}</span>&#32;{titleParts[2]}{duel &&
-		duelSuffix
-			? ' with the rival'
-			: ''}
-	{:else}
-		{t(quest?.title ?? objective)}
-	{/if}
-{/snippet}
 
 <section
 	class="objective-chip quest-scroll paper-panel"
@@ -56,7 +41,7 @@
 		{#if variant === 'full'}
 			{#if quest}<span class="chain-title">{t(quest.chainTitle)}</span>{/if}
 			{#if region}<span class="region-name">{t(region)}</span>{/if}
-			{#if quest}<strong>{@render title()}</strong>{/if}
+			{#if quest}<strong>{t(quest.title)}</strong>{/if}
 			<p class="instruction">
 				{t(objective)}{markerProgress ? ` · ${markerProgress.current}/${markerProgress.total}` : ''}
 			</p>
@@ -100,7 +85,7 @@
 					aria-pressed={detailPinned}
 					onclick={() => (detailPinned = !detailPinned)}
 				>
-					{@render title(true)}
+					{t(quest?.title ?? objective)}
 				</button>
 			</strong>
 			<span id="duel-objective" class="objective-detail" class:pinned={detailPinned} role="tooltip"
@@ -175,7 +160,7 @@
 		padding: 0;
 		background: transparent;
 		color: inherit;
-		font: 600 14px/1.15 var(--font-latin-cjk);
+		font: 600 14px/1.15 var(--font-latin);
 		text-align: left;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -229,14 +214,7 @@
 	.quest-scroll strong {
 		display: block;
 		margin-top: 9px;
-		font: 600 17px/1.15 var(--font-latin-cjk);
-	}
-	.step-hanzi {
-		margin-right: 3px;
-		font-size: 24px;
-	}
-	.collapsed .step-hanzi {
-		font-size: 19px;
+		font: 600 17px/1.15 var(--font-latin);
 	}
 	.instruction {
 		position: relative;
@@ -334,9 +312,6 @@
 		.quest-scroll strong {
 			font-size: 16px;
 			margin-top: 6px;
-		}
-		.step-hanzi {
-			font-size: 21px;
 		}
 	}
 	@media (max-height: 540px) and (min-width: 600px) {

@@ -278,8 +278,7 @@ function hudPracticeGrade(
 	{ encounterId, grade }: DeploymentSession,
 	firstWins: readonly FirstWinId[]
 ): HudPracticeGrade {
-	const { healthPercent, power, firstWin, repeatWin } = practiceGrade(grade);
-	const { name, hanzi } = practiceStage(grade);
+	const { healthPercent, power, artLevel, firstWin, repeatWin } = practiceGrade(grade);
 	const openGrades = openPracticeGrades(firstWins);
 	const isWon = (id: PracticeGradeId) => firstWins.includes(firstWinId(encounterId, id));
 	return {
@@ -290,7 +289,7 @@ function hudPracticeGrade(
 		})),
 		healthPercent,
 		power,
-		stage: { name, hanzi },
+		stage: { level: artLevel, name: practiceStage(grade).name },
 		firstWin,
 		repeatWin,
 		firstWinClaimed: isWon(grade)

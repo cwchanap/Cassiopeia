@@ -253,10 +253,6 @@ export const CONTENT: Catalog = {
 	Adept: { zh: '小成', ja: '小成' },
 	Master: { zh: '大成', ja: '大成' },
 	Perfected: { zh: '圓滿', ja: '円満' },
-	入门: { zh: '入門', ja: '入門' },
-	小成: { zh: '小成', ja: '小成' },
-	大成: { zh: '大成', ja: '大成' },
-	圆满: { zh: '圓滿', ja: '円満' },
 	'Piercing Thrust reaches a third cell': {
 		zh: '穿刺可及第三格',
 		ja: '貫き突きが三マス目まで届く'
@@ -345,10 +341,6 @@ export const CONTENT: Catalog = {
 	Governing: { zh: '督脈', ja: '督脈' },
 	Pericardium: { zh: '手厥陰心包經', ja: '手厥陰心包経' },
 	Kidney: { zh: '足少陰腎經', ja: '足少陰腎経' },
-	任脉: { zh: '任脈', ja: '任脈' },
-	督脉: { zh: '督脈', ja: '督脈' },
-	手厥阴: { zh: '手厥陰', ja: '手厥陰' },
-	足少阴: { zh: '足少陰', ja: '足少陰' },
 	'Gather restores 10 more qi': { zh: '聚氣多回復 10 真氣', ja: '練気の回復 +10' },
 	'Take 10% less damage': { zh: '所受傷害減少 10%', ja: '被ダメージ 10% 減' },
 	'Counters hit at 75%, not 50%': {
@@ -370,17 +362,5 @@ export const CONTENT: Catalog = {
 	'Palace of Toil': { zh: '勞宮穴', ja: '労宮穴' },
 	'Bubbling Spring': { zh: '湧泉穴', ja: '湧泉穴' },
 	'Great Ravine': { zh: '太谿穴', ja: '太渓穴' },
-	'Yin Valley': { zh: '陰谷穴', ja: '陰谷穴' },
-	关元: { zh: '關元', ja: '関元' },
-	气海: { zh: '氣海', ja: '気海' },
-	膻中: { zh: '膻中', ja: '壇中' },
-	命门: { zh: '命門', ja: '命門' },
-	大椎: { zh: '大椎', ja: '大椎' },
-	百会: { zh: '百會', ja: '百会' },
-	曲泽: { zh: '曲澤', ja: '曲沢' },
-	内关: { zh: '內關', ja: '内関' },
-	劳宫: { zh: '勞宮', ja: '労宮' },
-	涌泉: { zh: '湧泉', ja: '湧泉' },
-	太溪: { zh: '太谿', ja: '太渓' },
-	阴谷: { zh: '陰谷', ja: '陰谷' }
+	'Yin Valley': { zh: '陰谷穴', ja: '陰谷穴' }
 };

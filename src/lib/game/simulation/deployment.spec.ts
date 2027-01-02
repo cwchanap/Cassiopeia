@@ -830,7 +830,7 @@ describe('practice grade', () => {
 			],
 			healthPercent: 120,
 			power: 1,
-			stage: { name: 'Adept', hanzi: '小成' },
+			stage: { level: 4, name: 'Adept' },
 			firstWin: 60,
 			repeatWin: 15,
 			firstWinClaimed: false

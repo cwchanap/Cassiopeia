@@ -17,11 +17,9 @@
 		ART_ICON,
 		BATTLE_PORTRAITS,
 		CORE_STATS,
-		HUD_HANZI_LABELS,
 		MOVE_ART,
 		WEAPON_LABELS,
-		atlasBackgroundPosition,
-		battleFallbackHanzi
+		atlasBackgroundPosition
 	} from './labels';
 	import ArtPicture from './ArtPicture.svelte';
 	import MeridiansPanel from './MeridiansPanel.svelte';
@@ -84,10 +82,9 @@
 	const nextLevel = $derived(shown?.levels.find(({ status }) => status === 'next') ?? null);
 	/** The named level ahead, or the last one once the art is Perfected. */
 	const aheadMilestone = $derived(
-		(
-			shown?.levels.find(({ status, milestone }) => status !== 'reached' && milestone) ??
-			shown?.levels.at(-1)
-		)?.milestone ?? null
+		shown?.levels.find(({ status, milestone }) => status !== 'reached' && milestone) ??
+			shown?.levels.at(-1) ??
+			null
 	);
 	const weaponArts = $derived(
 		arts.library.external.filter((entry) => entry.weaponId === card?.weaponId)
@@ -215,23 +212,24 @@
 				style:background-position={atlasBackgroundPosition(cell.index)}
 			></span>
 		{:else}
-			<span class="fallback hanzi">{t(battleFallbackHanzi(discipleId, 'squad'))}</span>
+			<span class="fallback"><StatIcon name="figure" /></span>
 		{/if}
 	</span>
 {/snippet}
 
 {#snippet weaponBadge(weaponId: WeaponId)}
-	<span class="weapon-badge hanzi" aria-hidden="true">{t(WEAPON_LABELS[weaponId].hanzi)}</span>
+	{@const { name, icon } = WEAPON_LABELS[weaponId]}
+	<span class="weapon-badge" title={t(name)} aria-hidden="true"><StatIcon name={icon} /></span>
 {/snippet}
 
-<!-- The level number beside the name of the last milestone reached. -->
-{#snippet levelMark(levels: HudMasteryLevel[])}
+<!-- The level number, beside the name of the last milestone reached where there is room for it. -->
+{#snippet levelMark(levels: HudMasteryLevel[], named = false)}
 	{@const reached = levels.filter(({ status }) => status === 'reached')}
 	{@const milestone = reached.findLast((level) => level.milestone)?.milestone}
 	{#if milestone}
 		<span class="level-mark" data-raised={reached.length > 1}>
 			<span class="level-number" aria-hidden="true">{reached.length}</span>
-			<span class="hanzi" aria-hidden="true">{t(milestone.hanzi)}</span>
+			{#if named}<span aria-hidden="true">{t(milestone.name)}</span>{/if}
 			<span class="sr-only"
 				>{t('Level {level}', { level: reached.length })} {t(milestone.name)}</span
 			>
@@ -309,8 +307,8 @@
 		{#each levels as level (level.level)}
 			<li class="level" data-status={level.status} title={levelEffects(level).join(' · ')}>
 				{#if level.milestone}
-					<span class="level-seal hanzi" aria-hidden="true">{t(level.milestone.hanzi)}</span>
-					<strong class="en-only" aria-hidden="true">{t(level.milestone.name)}</strong>
+					<span class="level-seal" aria-hidden="true">{level.level}</span>
+					<strong aria-hidden="true">{t(level.milestone.name)}</strong>
 				{:else}
 					<span class="level-dot" aria-hidden="true">{level.level}</span>
 				{/if}
@@ -325,13 +323,20 @@
 	</ol>
 {/snippet}
 
-<!-- What a named level gives, after its seal. -->
-{#snippet milestoneEffect(milestone: NonNullable<HudMasteryLevel['milestone']>, testid: string)}
-	<span class="milestone-effect" data-testid={testid}>
-		<span class="milestone-seal hanzi" aria-hidden="true">{t(milestone.hanzi)}</span>
-		<span class="sr-only">{t(milestone.name)}</span>
-		{t(milestone.effect ?? '')}
-	</span>
+<!-- What a named level gives, after its number. -->
+{#snippet milestoneEffect({ level, milestone, status }: HudMasteryLevel, testid: string)}
+	{#if milestone}
+		<span
+			class="milestone-effect"
+			data-testid={testid}
+			data-status={status}
+			title={t(milestone.name)}
+		>
+			<span class="level-dot" aria-hidden="true">{level}</span>
+			<span class="sr-only">{t(milestone.name)}</span>
+			{t(milestone.effect ?? '')}
+		</span>
+	{/if}
 {/snippet}
 
 {#snippet users(people: HudArtsPractitioner[], label: string)}
@@ -363,7 +368,7 @@
 				>
 				<strong>{t(name)}</strong>
 				<span class="slot-facts">
-					{@render levelMark(levelsOf(artId))}
+					{@render levelMark(levelsOf(artId), true)}
 					{#if sheet}{@render passiveStats(sheet)}{/if}
 				</span>
 			</span>
@@ -427,7 +432,6 @@
 					aria-pressed={tab === id}
 					onclick={() => (tab = id)}
 				>
-					<span class="tab-hanzi hanzi en-only" aria-hidden="true">{HUD_HANZI_LABELS[id]}</span>
 					{t(name)}
 				</button>
 			{/each}
@@ -650,9 +654,7 @@
 </div>
 
 {#snippet cultivationSeal()}
-	<span class="medallion cultivation-seal hanzi" aria-hidden="true"
-		>{t(HUD_HANZI_LABELS.cultivationSeal)}</span
-	>
+	<span class="medallion cultivation-seal"><StatIcon name="cultivation" /></span>
 {/snippet}
 
 <style>
@@ -692,9 +694,6 @@
 	}
 	.tab[aria-pressed='true'] {
 		border-bottom-color: var(--cinnabar);
-	}
-	.tab[aria-pressed='true'] .tab-hanzi {
-		color: var(--cinnabar);
 	}
 	.cultivation {
 		display: flex;
@@ -808,6 +807,7 @@
 		color: color-mix(in srgb, var(--ink) 58%, transparent);
 		font-size: 15px;
 		line-height: 1.25;
+		white-space: nowrap;
 	}
 	.level-mark[data-raised='true'] {
 		color: var(--open);
@@ -1025,7 +1025,7 @@
 	}
 	.levels {
 		--dot: 24px;
-		--seal-height: 42px;
+		--seal-height: 36px;
 		--seal-column: 46fr;
 		--dot-column: 40fr;
 		display: grid;
@@ -1073,14 +1073,11 @@
 		line-height: 1;
 	}
 	.level-seal {
-		width: 46px;
+		width: 42px;
 		height: var(--seal-height);
-		border-radius: 21px;
-		font-size: 19px;
-	}
-	/* The Chinese and Japanese faces are wider than the English page's brush hanzi. */
-	.level-seal:where(:lang(zh), :lang(ja)) {
-		font-size: 17px;
+		border-radius: 18px;
+		font: 700 19px/1 var(--font-latin);
+		font-variant-numeric: lining-nums;
 	}
 	.level-dot {
 		flex: 0 0 auto;
@@ -1099,7 +1096,7 @@
 		color: var(--paper);
 	}
 	.level[data-status='next'] > :is(.level-seal, .level-dot),
-	.next-gain .level-dot {
+	:is(.next-gain, .milestone-effect) .level-dot {
 		border: 1px dashed var(--cinnabar);
 		color: var(--cinnabar);
 	}
@@ -1219,13 +1216,9 @@
 		padding-left: 10px;
 		border-left: 1px solid color-mix(in srgb, var(--wood) 25%, transparent);
 	}
-	.milestone-seal {
-		flex: 0 0 auto;
-		padding: 2px 7px;
-		border: 1px solid color-mix(in srgb, var(--wood) 32%, transparent);
-		border-radius: 12px;
-		font-size: 15px;
-		line-height: 1.15;
+	.milestone-effect[data-status='reached'] .level-dot {
+		border: 1px solid var(--open);
+		color: var(--open);
 	}
 	.equip {
 		margin-left: auto;

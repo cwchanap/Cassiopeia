@@ -1,12 +1,4 @@
 @font-face {
-	font-family: 'Ma Shan Zheng';
-	src: url('/fonts/wuxia/MaShanZheng-hanzi.woff2') format('woff2');
-	font-weight: 400;
-	font-style: normal;
-	font-display: swap;
-}
-
-@font-face {
 	font-family: 'Cormorant Garamond';
 	src: url('/fonts/wuxia/CormorantGaramond.woff2') format('woff2');
 	font-weight: 300 700;
@@ -47,9 +39,6 @@
 	--gold: #e9c46a;
 	--wood: #3a2a1c;
 	--font-latin: 'Cormorant Garamond', Georgia, serif;
-	--font-hanzi: 'Ma Shan Zheng', 'Songti SC', STSong, SimSun, serif;
-	--font-cjk-small: 'Songti SC', STSong, SimSun, 'Ma Shan Zheng', serif;
-	--font-latin-cjk: 'Cormorant Garamond', 'Songti SC', STSong, SimSun, 'Ma Shan Zheng', serif;
 	font-family: var(--font-latin);
 	color: var(--ink);
 }
@@ -63,17 +52,6 @@
 	word-break: auto-phrase;
 }
 
-.hud-layer:is(:lang(zh), :lang(ja)) {
-	--font-hanzi: var(--font-latin);
-	--font-cjk-small: var(--font-latin);
-	--font-latin-cjk: var(--font-latin);
-}
-
-/* A hanzi accent beside an English label would only repeat a Chinese or Japanese one. */
-.hud-layer:is(:lang(zh), :lang(ja)) .en-only {
-	display: none;
-}
-
 .hud-layer .sr-only {
 	position: absolute;
 	width: 1px;
@@ -81,14 +59,6 @@
 	overflow: hidden;
 	clip-path: inset(50%);
 	white-space: nowrap;
-}
-
-.hud-layer .hanzi {
-	font-family: var(--font-hanzi);
-}
-
-.hud-layer .hanzi-small {
-	font-family: var(--font-cjk-small);
 }
 
 .hud-layer .paper-panel {
@@ -192,7 +162,7 @@
 	background: var(--open);
 }
 
-/* Items without an atlas cell (manuals) draw a single Hanzi on the same ink medallion. */
+/* Items without an atlas cell draw a glyph on the same ink medallion. */
 .hud-layer .item-medallion {
 	display: grid;
 	place-items: center;
@@ -202,7 +172,6 @@
 	background: radial-gradient(circle at 35% 30%, #2a241d, var(--ink) 72%);
 	box-shadow: inset 0 0 0 1px rgb(236 226 204 / 55%);
 	color: var(--paper);
-	font-family: var(--font-hanzi);
 	line-height: 1;
 }
 

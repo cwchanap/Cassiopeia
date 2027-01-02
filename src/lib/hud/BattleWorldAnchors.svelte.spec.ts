@@ -79,11 +79,9 @@ describe('BattleWorldAnchors', () => {
 			expect(marker.closest<HTMLElement>('[data-fighter-id]')?.dataset.fighterId).toBe('hero');
 			const flank = host.querySelector<HTMLElement>('[data-testid="battle-flank-lu"]')!;
 			const hit = battle.forecast!.hits.find((entry) => entry.targetId === 'lu')!;
-			const flankGlyph = hit.facingPercent >= 150 ? '背' : '侧';
 			const flankLabel = hit.facingPercent >= 150 ? 'Rear' : 'Side';
-			expect(flank.textContent?.trim()).toBe(flankGlyph);
+			expect(flank.textContent?.trim()).toBe(flankLabel);
 			expect(flank.getAttribute('aria-label')).toBe(`${flankLabel} strike`);
-			expect(flank.classList.contains('hanzi')).toBe(true);
 			expect(flank.closest<HTMLElement>('[data-fighter-id]')?.dataset.fighterId).toBe('lu');
 			const cellTag = host.querySelector<HTMLElement>('[data-testid="battle-cell-tag"]')!;
 			expect(cellTag.dataset.cell).toBe(`${battle.cellTag.cell.x},${battle.cellTag.cell.z}`);
@@ -468,7 +466,7 @@ describe('BattleWorldAnchors', () => {
 		const view = render(BattleWorldAnchors, { target: host, props: { battle: rear, frame } });
 		try {
 			const seal = host.querySelector<HTMLElement>('[data-testid="battle-flank-lu"]')!;
-			expect(seal.textContent?.trim()).toBe('背');
+			expect(seal.textContent?.trim()).toBe('Rear');
 			expect(seal.getAttribute('aria-label')).toBe('Rear strike');
 			await view.rerender({
 				battle: {
@@ -689,9 +687,8 @@ describe('BattleWorldAnchors', () => {
 		const view = render(BattleWorldAnchors, { target: host, props: { battle, frame } });
 		try {
 			const luCard = host.querySelector<HTMLElement>('[data-testid="battle-plate-card-lu"]')!;
-			expect(luCard.querySelector('.plate-meta')?.textContent).toContain('守');
-			const separator = luCard.querySelector('.plate-meta [aria-hidden="true"]');
-			expect(separator?.textContent).toBe('·');
+			expect(luCard.querySelector('.plate-meta')?.textContent).toContain('Guarding');
+			expect(luCard.querySelector('.plate-meta [data-icon="guard"]')).not.toBeNull();
 			await view.rerender({
 				battle: {
 					...battle,

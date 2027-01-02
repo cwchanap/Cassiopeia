@@ -196,21 +196,21 @@ export const QUEST_STEPS: QuestStep[] = [
 		id: 'pay_respects',
 		kind: 'talk',
 		targetId: 'elder_shen',
-		title: '拜师 Pay Respects',
+		title: 'Pay Respects',
 		instruction: 'Pay respects to Elder Shen in the courtyard'
 	},
 	{
 		id: 'lightness_training',
 		kind: 'dashMarkers',
 		targetId: 'gate_markers',
-		title: '轻功 Lightness Training',
+		title: 'Lightness Training',
 		instruction: 'Dash through the three gate markers in order'
 	},
 	{
 		id: 'fetch_medicine',
 		kind: 'receiveItem',
 		targetId: 'auntie_qin',
-		title: '取药 Fetch Medicine',
+		title: 'Fetch Medicine',
 		instruction:
 			'Fetch medicine from Auntie Qin by the Herbalist and assign a pill to a quick slot',
 		grant: { itemId: 'lesser_healing_pill', count: 2 }
@@ -219,14 +219,14 @@ export const QUEST_STEPS: QuestStep[] = [
 		id: 'ring_shrine_bell',
 		kind: 'object',
 		targetId: 'shrine_bell',
-		title: '鸣钟 Ring the Shrine Bell',
+		title: 'Ring the Shrine Bell',
 		instruction: 'Ring the shrine bell at the Whispering Bamboo Shrine west of the village'
 	},
 	{
 		id: 'spar',
 		kind: 'battle',
 		targetId: 'senior_brother_lu',
-		title: '切磋 Spar',
+		title: 'Spar',
 		instruction: 'Speak with Senior Brother Lu and win the spar',
 		encounterId: 'first_day_spar'
 	}
@@ -251,7 +251,7 @@ export const QUEST_LINES: readonly QuestLine[] = [
 				id: 'mei_talk_start',
 				kind: 'talk',
 				targetId: 'junior_sister_mei',
-				title: '梅 Find the Darts',
+				title: 'Find the Darts',
 				instruction: 'Speak with Junior Sister Mei at the west end of the bridge',
 				lines: [
 					'You found me. My darts did not.',
@@ -263,7 +263,7 @@ export const QUEST_LINES: readonly QuestLine[] = [
 				id: 'mei_collect_darts',
 				kind: 'collect',
 				targetId: 'practice_dart',
-				title: '梅 Pick Up the Darts',
+				title: 'Pick Up the Darts',
 				instruction: "Pick up the three practice darts on the river's west bank",
 				points: MEI_DART_POINTS
 			},
@@ -271,7 +271,7 @@ export const QUEST_LINES: readonly QuestLine[] = [
 				id: 'mei_talk_return',
 				kind: 'talk',
 				targetId: 'junior_sister_mei',
-				title: '梅 Return to Mei',
+				title: 'Return to Mei',
 				instruction: 'Return the darts to Junior Sister Mei',
 				lines: [
 					'All three? You walk quickly for a first-day initiate.',
@@ -290,7 +290,7 @@ export const QUEST_LINES: readonly QuestLine[] = [
 				id: 'shi_battle',
 				kind: 'battle',
 				targetId: 'brother_shi',
-				title: '石 Accept the Challenge',
+				title: 'Accept the Challenge',
 				instruction: 'Speak with Brother Shi in the courtyard and win his spar',
 				encounterId: 'shi_spar',
 				lines: [
@@ -310,7 +310,7 @@ export const QUEST_LINES: readonly QuestLine[] = [
 				id: 'lan_talk_qin',
 				kind: 'talk',
 				targetId: 'auntie_qin',
-				title: '岚 Ask Auntie Qin',
+				title: 'Ask Auntie Qin',
 				instruction: 'Ask Auntie Qin about Sister Lan',
 				lines: [
 					'Sister Lan? She prays at the bamboo shrine almost every morning.',
@@ -321,7 +321,7 @@ export const QUEST_LINES: readonly QuestLine[] = [
 				id: 'lan_talk_lan',
 				kind: 'talk',
 				targetId: 'sister_lan',
-				title: '岚 Visit Sister Lan',
+				title: 'Visit Sister Lan',
 				instruction: 'Visit Sister Lan at the Whispering Bamboo Shrine',
 				lines: [
 					'Auntie Qin sent you? She worries like the mountain leans — constantly.',
@@ -340,7 +340,7 @@ export const QUEST_LINES: readonly QuestLine[] = [
 				id: 'tao_battle',
 				kind: 'battle',
 				targetId: 'brother_tao',
-				title: '陶 Two Against Two',
+				title: 'Two Against Two',
 				instruction: 'Speak with Brother Tao and win the pair spar with Senior Brother Lu',
 				encounterId: 'tao_pair_spar',
 				lines: [
@@ -359,7 +359,7 @@ export const QUEST_LINES: readonly QuestLine[] = [
 				id: 'bandits_battle',
 				kind: 'battle',
 				targetId: 'elder_shen',
-				title: '敌 Drive Off the Bandits',
+				title: 'Drive Off the Bandits',
 				instruction: 'Speak with Elder Shen to drive the bandits from the shrine grove',
 				encounterId: 'bandits_at_the_gate',
 				lines: [

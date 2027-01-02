@@ -95,8 +95,6 @@ export type Encounter = {
 	readonly objective: string;
 	readonly retryLabel: string;
 	readonly replayLabel: string;
-	/** Single-glyph battle chrome label; 切磋 marks a spar and 敌 a hostile battle. */
-	readonly hanzi: string;
 	readonly deploy: boolean;
 	readonly board: BattleBoard;
 	readonly startingCells: readonly Readonly<Cell>[];
@@ -349,7 +347,6 @@ export const ENCOUNTERS: Readonly<Record<EncounterId, Encounter>> = deepFreeze({
 		board: SECT_TRAINING_YARD_BOARD,
 		startingCells: [{ x: 1, z: 3 }],
 		defaultHeroCell: { x: 1, z: 3 },
-		hanzi: '切磋',
 		enemies: [
 			{
 				id: 'lu',
@@ -374,7 +371,6 @@ export const ENCOUNTERS: Readonly<Record<EncounterId, Encounter>> = deepFreeze({
 		board: SECT_TRAINING_YARD_BOARD,
 		startingCells: PRACTICE_STARTING_CELLS,
 		defaultHeroCell: { x: 1, z: 3 },
-		hanzi: '切磋',
 		enemies: [
 			{
 				id: 'practice_senior',
@@ -472,7 +468,6 @@ export const ENCOUNTERS: Readonly<Record<EncounterId, Encounter>> = deepFreeze({
 		board: SECT_TRAINING_YARD_BOARD,
 		startingCells: [{ x: 1, z: 3 }],
 		defaultHeroCell: { x: 1, z: 3 },
-		hanzi: '切磋',
 		enemies: [
 			{
 				id: 'shi',
@@ -501,7 +496,6 @@ export const ENCOUNTERS: Readonly<Record<EncounterId, Encounter>> = deepFreeze({
 		],
 		defaultHeroCell: { x: 1, z: 3 },
 		fixedAllies: { lu: { x: 1, z: 4 } },
-		hanzi: '切磋',
 		enemies: [
 			{
 				id: 'tao',
@@ -549,7 +543,6 @@ export const ENCOUNTERS: Readonly<Record<EncounterId, Encounter>> = deepFreeze({
 			{ x: 5, z: 2 }
 		],
 		defaultHeroCell: { x: 4, z: 1 },
-		hanzi: '敌',
 		enemies: [
 			{
 				id: 'bandit_chief',

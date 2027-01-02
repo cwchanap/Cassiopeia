@@ -9,7 +9,6 @@ from fontTools.ttLib import TTFont
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'static' / 'fonts' / 'wuxia'
-GLYPHS_FILE = OUT / 'hanzi-glyphs.txt'
 I18N = ROOT / 'src' / 'lib' / 'i18n'
 
 
@@ -70,7 +69,6 @@ def catalog_glyphs(locale: str) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description='Rebuild the HUD font subsets that are given.')
-    parser.add_argument('--hanzi', type=Path, metavar='MaShanZheng-Regular.ttf')
     parser.add_argument('--latin', type=Path, metavar='CormorantGaramond.ttf')
     parser.add_argument('--zh', type=Path, metavar='LXGWWenKaiTC-Regular.ttf')
     parser.add_argument('--ja', type=Path, metavar='KleeOne-Regular.ttf')
@@ -79,11 +77,6 @@ def main() -> None:
         parser.error('give at least one source TTF')
     if args.zh and not args.ja:
         parser.error('--zh also needs --ja, which supplies two of its glyphs')
-
-    if args.hanzi:
-        hanzi = ''.join(ch for ch in GLYPHS_FILE.read_text(encoding='utf-8') if not ch.isspace())
-        dest = OUT / 'MaShanZheng-hanzi.woff2'
-        write_checks(subset_font(args.hanzi, dest, ''.join(dict.fromkeys(hanzi))), dest, 'hanzi-subset')
 
     if args.latin:
         latin = ''.join(chr(cp) for cp in range(0x20, 0x7F)) + '’‘“”–—…·'

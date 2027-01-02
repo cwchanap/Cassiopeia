@@ -118,7 +118,7 @@ describe('BattleResultScroll', () => {
 		}
 	});
 
-	it('renders the Hanzi medallion for a manual reward with no atlas cell', async () => {
+	it('draws a manual reward with its painted icon', async () => {
 		const battle = resultBattle('victory');
 		battle.result = {
 			outcome: 'victory',
@@ -232,7 +232,7 @@ describe('BattleResultScroll', () => {
 			expect(rows[0].textContent).toContain('Jade Coin x50');
 			const coinMedallion = rows[0].querySelector<HTMLElement>('.item-medallion');
 			expect(coinMedallion).not.toBeNull();
-			expect(coinMedallion?.textContent).toBe('玉');
+			expect(coinMedallion?.querySelector('[data-icon="coin"]')).not.toBeNull();
 			expect(rows[0].querySelector('.item-art')).toBeNull();
 			expect(rows[1].textContent).toContain('Lesser Healing Pill x2');
 			expect(rows[2].textContent).toContain('Lesser Qi Pill x2');

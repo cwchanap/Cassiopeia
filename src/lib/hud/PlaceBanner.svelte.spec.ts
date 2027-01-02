@@ -13,14 +13,13 @@ describe('PlaceBanner', () => {
 		expect(page.getByTestId('place-banner').all()).toHaveLength(0);
 	});
 
-	it('announces a named arrival in hanzi and english, then fades out', async () => {
+	it('announces a named arrival by its name, then fades out', async () => {
 		const { rerender } = render(PlaceBanner, { props: { region: null, duration: SHORT } });
 
 		await rerender({ region: 'Jadebank Market', duration: SHORT });
 		const banner = page.getByTestId('place-banner');
 		await expect.element(banner).toBeInTheDocument();
-		await expect.element(banner).toHaveTextContent('玉岸集');
-		await expect.element(banner).toHaveTextContent('Jadebank Market');
+		await expect.element(banner).toHaveTextContent(/^Jadebank Market$/);
 
 		await expect.element(banner).not.toBeInTheDocument();
 	});
@@ -29,13 +28,15 @@ describe('PlaceBanner', () => {
 		const { rerender } = render(PlaceBanner, {
 			props: { region: 'Whispering Bamboo Shrine', duration: LONG }
 		});
-		await expect.element(page.getByTestId('place-banner')).toHaveTextContent('竹语祠');
+		await expect
+			.element(page.getByTestId('place-banner'))
+			.toHaveTextContent('Whispering Bamboo Shrine');
 
 		await rerender({ region: null, duration: LONG });
 		await expect.element(page.getByTestId('place-banner')).not.toBeInTheDocument();
 
 		await rerender({ region: 'Cloudrest Monastery', duration: LONG });
-		await expect.element(page.getByTestId('place-banner')).toHaveTextContent('云栖寺');
+		await expect.element(page.getByTestId('place-banner')).toHaveTextContent('Cloudrest Monastery');
 	});
 
 	it('re-announces the same region when it is entered again after expiry', async () => {
@@ -49,7 +50,7 @@ describe('PlaceBanner', () => {
 		await rerender({ region: null, duration: SHORT });
 		await rerender({ region: 'Jadebank Market', duration: SHORT });
 		await expect.element(banner).toBeInTheDocument();
-		await expect.element(banner).toHaveTextContent('玉岸集');
+		await expect.element(banner).toHaveTextContent('Jadebank Market');
 	});
 
 	it('re-announces a region after visiting another (A to B to A)', async () => {
@@ -66,7 +67,7 @@ describe('PlaceBanner', () => {
 
 		await rerender({ region: 'Whispering Bamboo Shrine', duration: SHORT });
 		await expect.element(banner).toBeInTheDocument();
-		await expect.element(banner).toHaveTextContent('竹语祠');
+		await expect.element(banner).toHaveTextContent('Whispering Bamboo Shrine');
 	});
 
 	it('hides under an overlay without losing the remaining display time', async () => {

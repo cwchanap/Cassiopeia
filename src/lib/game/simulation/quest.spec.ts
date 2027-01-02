@@ -271,18 +271,6 @@ describe('quest line content', () => {
 		}
 		expect(QUEST_STEPS.find((step) => step.id === 'spar')?.encounterId).toBe('first_day_spar');
 	});
-
-	it('keeps every step-title hanzi inside the shipped font subset', () => {
-		const allowed = new Set(['梅', '石', '岚', '陶', '敌']);
-		for (const line of QUEST_LINES) {
-			for (const step of line.steps) {
-				for (const char of step.title) {
-					if (!/[\u4e00-\u9fff]/.test(char)) continue;
-					expect(allowed.has(char), `${line.id}/${step.id}: ${step.title}`).toBe(true);
-				}
-			}
-		}
-	});
 });
 
 function lineState(

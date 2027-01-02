@@ -42,7 +42,7 @@ describe('BattleFighterPanel', () => {
 		}
 	});
 
-	it('follows the active fighter and falls back to a side-coloured hanzi medallion', async () => {
+	it('follows the active fighter and falls back to a plain figure on the side colour', async () => {
 		const battle = createBattleHud();
 		battle.activeId = 'lu';
 		battle.activeName = 'Senior Brother Lu';
@@ -76,8 +76,7 @@ describe('BattleFighterPanel', () => {
 			});
 			const portrait = host.querySelector<HTMLElement>('[data-testid="battle-portrait"]')!;
 			expect(portrait.getAttribute('data-portrait-index')).toBe('');
-			expect(portrait.textContent?.trim()).toBe('敌');
-			expect(portrait.querySelector('.fallback')).not.toBeNull();
+			expect(portrait.querySelector('.fallback [data-icon="figure"]')).not.toBeNull();
 
 			const ally = { ...guest, id: 'sworn_friend', side: 'squad' as const };
 			await view.rerender({
@@ -88,8 +87,7 @@ describe('BattleFighterPanel', () => {
 					fighters: { ...battle.fighters, sworn_friend: ally }
 				}
 			});
-			expect(portrait.textContent?.trim()).toBe('初');
-			expect(portrait.textContent?.trim()).not.toBe('敌');
+			expect(portrait.querySelector('.fallback [data-icon="figure"]')).not.toBeNull();
 		} finally {
 			await view.unmount();
 			host.remove();
@@ -182,7 +180,7 @@ describe('BattleFighterPanel', () => {
 			const panel = host.querySelector<HTMLElement>('[data-testid="battle-fighter-panel"]')!;
 			const health = panel.querySelector<HTMLElement>('.resource.health')!;
 			const qi = panel.querySelector<HTMLElement>('.resource.qi')!;
-			for (const selector of ['.resource-label', '.brush-bar', '.value']) {
+			for (const selector of ['.stat-icon', '.brush-bar', '.value']) {
 				const first = health.querySelector<HTMLElement>(selector)!.getBoundingClientRect();
 				const second = qi.querySelector<HTMLElement>(selector)!.getBoundingClientRect();
 				expect(first.bottom).toBeLessThanOrEqual(second.top + 0.5);

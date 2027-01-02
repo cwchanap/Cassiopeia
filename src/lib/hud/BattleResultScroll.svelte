@@ -4,12 +4,8 @@
 	import { formatReward } from '$lib/game/simulation/items';
 	import type { BattleIntent, HudBattle } from '$lib/game/simulation/types';
 	import type { Attachment } from 'svelte/attachments';
-	import {
-		BATTLE_HANZI_LABELS,
-		HUD_HANZI_LABELS,
-		ITEM_ART,
-		atlasBackgroundPosition
-	} from './labels';
+	import { ITEM_ART, atlasBackgroundPosition } from './labels';
+	import StatIcon from './StatIcon.svelte';
 
 	let {
 		battle,
@@ -132,10 +128,6 @@
 		tabindex="-1"
 		{@attach manageResultFocus}
 	>
-		{#if result.outcome === 'victory'}
-			<!-- Deliberate deferred parity gap: 败 is not in the licensed subset, so no seal. -->
-			<span class="result-seal hanzi" aria-hidden="true">{t(BATTLE_HANZI_LABELS.victory)}</span>
-		{/if}
 		<strong class="result-title">{t(result.outcome === 'victory' ? 'Victory' : 'Defeat')}</strong>
 		{#if result.practiceGrade}
 			<span class="result-grade" data-testid="battle-result-grade"
@@ -149,7 +141,7 @@
 		{#if result.cultivation}
 			<div class="result-reward" data-testid="battle-result-cultivation">
 				<span class="reward-art" aria-hidden="true"
-					><span class="item-medallion">{t(HUD_HANZI_LABELS.cultivationSeal)}</span></span
+					><span class="item-medallion"><StatIcon name="cultivation" /></span></span
 				>
 				<span class="reward-copy">{t('Cultivation +{amount}', { amount: result.cultivation })}</span
 				>
@@ -163,7 +155,8 @@
 							class="item-art"
 							data-atlas={rewardArt.atlas}
 							style:background-position={atlasBackgroundPosition(rewardArt.index)}
-						></span>{:else}<span class="item-medallion">{t(rewardArt.hanzi)}</span>{/if}</span
+						></span>{:else}<span class="item-medallion"><StatIcon name={rewardArt.icon} /></span
+						>{/if}</span
 				>
 				<span class="reward-copy">
 					<span class="reward-heading">
@@ -248,11 +241,6 @@
 		/* Paper surface: the battle root's cream is for ink panels only. */
 		color: var(--ink, #1b1815);
 		text-align: center;
-	}
-	.result-seal {
-		color: var(--cinnabar);
-		font-size: clamp(30px, 3.6vw, 44px);
-		line-height: 1;
 	}
 	.result-title {
 		font: 600 clamp(28px, 4vw, 40px) / 1.05 var(--font-latin);

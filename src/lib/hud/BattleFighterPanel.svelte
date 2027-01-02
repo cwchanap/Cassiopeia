@@ -1,12 +1,8 @@
 <script lang="ts">
 	import { t } from '$lib/i18n/locale.svelte';
 	import type { HudBattle } from '$lib/game/simulation/types';
-	import {
-		BATTLE_HANZI_LABELS,
-		BATTLE_PORTRAITS,
-		atlasBackgroundPosition,
-		battleFallbackHanzi
-	} from './labels';
+	import { BATTLE_PORTRAITS, atlasBackgroundPosition } from './labels';
+	import StatIcon from './StatIcon.svelte';
 
 	let { battle }: { battle: HudBattle } = $props();
 
@@ -15,7 +11,6 @@
 		(battle.activeId ? battle.fighters[battle.activeId] : undefined) ?? hero
 	);
 	const portrait = $derived(BATTLE_PORTRAITS[fighter.id]);
-	const fallback = $derived(battleFallbackHanzi(fighter.id, fighter.side));
 	const healthPercent = $derived(
 		fighter.maxHealth > 0
 			? Math.max(0, Math.min(100, (fighter.health / fighter.maxHealth) * 100))
@@ -46,7 +41,7 @@
 				style:background-position={atlasBackgroundPosition(portrait.index)}
 			></span>
 		{:else}
-			<span class="fallback hanzi" aria-hidden="true">{t(fallback)}</span>
+			<span class="fallback"><StatIcon name="figure" /></span>
 		{/if}
 	</div>
 
@@ -58,17 +53,13 @@
 		</span>
 		<strong class="name">{t(fighter.name)}</strong>
 		<p class="arts">
-			<span class="hanzi-small en-only" aria-hidden="true">{BATTLE_HANZI_LABELS.arts}</span>
 			{t(fighter.externalArtName)}
 			<span class="sep" aria-hidden="true">·</span>
-			<span class="hanzi-small en-only" aria-hidden="true">{BATTLE_HANZI_LABELS.qi}</span>
 			{t(fighter.internalArtName)}
 		</p>
 
 		<div class="resource health">
-			<span class="resource-label hanzi-small" aria-hidden="true"
-				>{t(BATTLE_HANZI_LABELS.health)}</span
-			>
+			<StatIcon name="health" />
 			<div class="brush-bar" aria-hidden="true">
 				<span class="fill health-fill" style:width={`${healthPercent}%`}></span>
 			</div>
@@ -78,7 +69,7 @@
 			>
 		</div>
 		<div class="resource qi">
-			<span class="resource-label hanzi-small" aria-hidden="true">{t(BATTLE_HANZI_LABELS.qi)}</span>
+			<StatIcon name="qi" />
 			<div class="brush-bar" aria-hidden="true">
 				<span class="fill qi-fill" style:width={`${qiPercent}%`}></span>
 			</div>
@@ -185,25 +176,19 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	.arts .hanzi-small {
-		color: var(--cinnabar);
-	}
 	.sep {
 		margin: 0 4px;
 		color: color-mix(in srgb, var(--ink-soft) 55%, transparent);
 	}
 	.resource {
 		display: grid;
-		grid-template-columns: 30px minmax(30px, 1fr) 50px;
+		grid-template-columns: 15px minmax(30px, 1fr) 50px;
 		align-items: center;
 		gap: 5px;
 		min-height: 0;
 	}
-	.resource-label {
-		color: var(--ink-soft);
-		font-size: 13px;
-		line-height: 1;
-		white-space: nowrap;
+	.resource :global(.stat-icon) {
+		font-size: 11px;
 	}
 	.resource .brush-bar {
 		height: 9px;

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { t } from '$lib/i18n/locale.svelte';
-	import { HUD_HANZI_LABELS } from './labels';
+	import StatIcon from './StatIcon.svelte';
 
 	let {
 		health,
@@ -13,21 +13,19 @@
 <section class="vitals ink-panel" data-testid="status-cluster" aria-label={t('Player status')}>
 	<div class="portrait-wrap">
 		<div class="portrait" aria-hidden="true"></div>
-		<span class="rank-seal hanzi" aria-hidden="true">{t(HUD_HANZI_LABELS.rankSeal)}</span>
 	</div>
 	<div class="bars">
 		<span class="eyebrow">{t('Mountain sect')}</span>
 		<strong class="player-name">{t('Initiate')}</strong>
 		<div class="resource health">
-			<span class="resource-label hanzi-small" aria-hidden="true">{t(HUD_HANZI_LABELS.health)}</span
-			>
+			<StatIcon name="health" />
 			<div class="brush-bar">
 				<meter aria-label={t('Health')} min="0" max={maxHealth} value={health}></meter>
 			</div>
 			<strong>{health}/{maxHealth}</strong>
 		</div>
 		<div class="resource qi">
-			<span class="resource-label hanzi-small" aria-hidden="true">{t(HUD_HANZI_LABELS.qi)}</span>
+			<StatIcon name="qi" />
 			<div class="brush-bar">
 				<meter aria-label={t('Qi')} min="0" max={maxQi} value={qi}></meter>
 			</div>
@@ -76,22 +74,6 @@
 		background-position: 0% 0%;
 		background-color: var(--paper-deep);
 	}
-	.rank-seal {
-		position: absolute;
-		right: -4px;
-		bottom: -2px;
-		display: grid;
-		place-items: center;
-		width: 24px;
-		height: 24px;
-		border-radius: 2px;
-		background: var(--cinnabar);
-		color: var(--paper);
-		font-size: 16px;
-		line-height: 1;
-		box-shadow: 0 1px 4px rgb(0 0 0 / 40%);
-		transform: rotate(-4deg);
-	}
 	.bars {
 		display: grid;
 		grid-template-columns: auto 1fr;
@@ -117,15 +99,15 @@
 	.resource {
 		display: grid;
 		grid-column: 1 / -1;
-		grid-template-columns: 25px minmax(40px, 1fr) 43px;
+		grid-template-columns: 18px minmax(40px, 1fr) 43px;
 		align-items: center;
 		gap: 5px;
 		margin-top: 4px;
 		font-size: 11px;
 	}
-	.resource-label {
-		font-size: 12px;
-		white-space: nowrap;
+	.resource :global(.stat-icon) {
+		justify-self: center;
+		font-size: 13px;
 	}
 	.resource > strong {
 		font-size: 11px;
@@ -203,11 +185,6 @@
 			width: 62px;
 			height: 62px;
 		}
-		.rank-seal {
-			width: 20px;
-			height: 20px;
-			font-size: 13px;
-		}
 		.player-name {
 			font-size: 18px;
 			margin-bottom: 2px;
@@ -234,7 +211,7 @@
 			display: none;
 		}
 		.resource {
-			grid-template-columns: 23px minmax(30px, 1fr) 39px;
+			grid-template-columns: 17px minmax(30px, 1fr) 39px;
 			gap: 4px;
 		}
 	}

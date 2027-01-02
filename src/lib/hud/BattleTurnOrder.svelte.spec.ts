@@ -117,7 +117,7 @@ describe('BattleTurnOrder', () => {
 		}
 	});
 
-	it('falls back to a side-coloured hanzi medallion for an unknown fighter', async () => {
+	it('falls back to a plain figure on the side colour for an unknown fighter', async () => {
 		const battle = { ...createBattleHud(), order: ['hero', 'stray_blade'], nextRound: [] };
 		const host = createHudHost(1180, 720);
 		const view = render(BattleTurnOrder, { target: host, props: { battle } });
@@ -126,7 +126,7 @@ describe('BattleTurnOrder', () => {
 			expect(unit.dataset.side).toBeUndefined();
 			expect(unit.dataset.active).toBe('false');
 			expect(unit.querySelector('.token-art .portrait')).toBeNull();
-			expect(unit.querySelector('.token-art .fallback')?.textContent?.trim()).toBe('敌');
+			expect(unit.querySelector('.token-art .fallback [data-icon="figure"]')).not.toBeNull();
 			expect(unit.querySelector('.unit-name')?.textContent?.trim()).toBe('stray_blade');
 
 			const base = createBattleHud();
@@ -141,7 +141,7 @@ describe('BattleTurnOrder', () => {
 			});
 			const allyUnit = host.querySelector<HTMLElement>('[data-fighter-id="sworn_friend"]')!;
 			expect(allyUnit.dataset.side).toBe('squad');
-			expect(allyUnit.querySelector('.token-art .fallback')?.textContent?.trim()).toBe('初');
+			expect(allyUnit.querySelector('.token-art .fallback [data-icon="figure"]')).not.toBeNull();
 			expect(host.querySelector('[data-testid="battle-next-round"]')).toBeNull();
 		} finally {
 			await view.unmount();
